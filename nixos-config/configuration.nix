@@ -1,64 +1,46 @@
-# Edit this configuration file to define what should be installed on
-# your system.  Help is available in the configuration.nix(5) man page
-# and in the NixOS manual (accessible by running ‘nixos-help’).
-
-{ config, pkgs, ... }:
-
 {
-  imports =
-    [ # Include the results of the hardware scan.
-      ./hardware-configuration.nix
-    ];
+  pkgs,
+  lib,
+  ...
+}:
+let
+  username = "vagrant";
+  home-manager = builtins.fetchTarball https://github.com/nix-community/home-manager/archive/release-24.11.tar.gz;
+in
+{
+  imports = [
+    ./hardware-configuration.nix
+    ./guest-agent.nix
+    ./wg.nix
+    (import "${home-manager}/nixos")
+  ];
 
-  # Bootloader.
-  boot.loader.systemd-boot.enable = true;
-  boot.loader.efi.canTouchEfiVariables = true;
-   
+   users.users.vagrant = {
+      name = "${username}";
+      home = "/home/${username}";
+   };
+
+   home-manager = {
+     useGlobalPkgs = true;
+     useUserPackages = true;
+     extraSpecialArgs = { inherit username; };  # Передаємо username в Home Manager
+     users.${username} = import ./home.nix;
+  };
+
+
   programs.nix-ld.enable = true;
 
-  systemd.targets.sleep.enable = false;
-  systemd.targets.suspend.enable = false;
-  systemd.targets.hibernate.enable = false;
-  systemd.targets.hybrid-sleep.enable = false;
+  programs.direnv.enable = true;
 
-  virtualisation.virtualbox.host.enable = true;
-  users.extraGroups.vboxusers.members = [ "mark" ];
+  programs.zsh.enable = true;
 
-  virtualisation.libvirtd = {
-  enable = true;
-  qemu = {
-    package = pkgs.qemu_kvm;
-    runAsRoot = true;
-    swtpm.enable = true;
-    ovmf = {
-      enable = true;
-      packages = [(pkgs.OVMF.override {
-        secureBoot = true;
-        tpmSupport = true;
-      }).fd];
-    };
-  };
-};
-
-  networking.hostName = "nixos"; # Define your hostname.
-  # networking.wireless.enable = true;  # Enables wireless support via wpa_supplicant.
-
-  # Configure network proxy if necessary
-  # networking.proxy.default = "http://user:password@proxy:port/";
-  # networking.proxy.noProxy = "127.0.0.1,localhost,internal.domain";
-
-  # Enable networking
-  networking.networkmanager.enable = true;
+  users.defaultUserShell = pkgs.zsh;
 
   virtualisation.docker.enable = true;
   virtualisation.podman.enable = true;
 
-  services.teamviewer.enable = true;
-
   virtualisation.oci-containers = {
     backend = "docker";
-
-    # docker run -d --restart=always --network=host localtonet/localtonet authtoken 5wfLqAd4KJj8yBcgSNZn97s2PGzpMTHOR
 
     containers = {
       localhost = {
@@ -71,135 +53,117 @@
     };
   };
 
-  users.extraGroups.docker.members = [ "mark" ];
+  system.stateVersion = "24.11";
 
-  programs.zsh.enable = true;
+  # Packages installed on the whole system
+  environment.systemPackages = with pkgs; [
+    curl
+    nano
+    python3
+    home-manager
+  ];
+  # Services that are running
+  # services = {
+  #   openssh.enable = true;
+  #   #xserver.enable = true;
+  # };
 
-  users.defaultUserShell = pkgs.zsh;
-
-  # Set your time zone.
-  time.timeZone = "Europe/Lisbon";
-
-  # Select internationalisation properties.
-  i18n.defaultLocale = "en_US.UTF-8";
-
-  i18n.extraLocaleSettings = {
-    LC_ADDRESS = "pt_PT.UTF-8";
-    LC_IDENTIFICATION = "pt_PT.UTF-8";
-    LC_MEASUREMENT = "pt_PT.UTF-8";
-    LC_MONETARY = "pt_PT.UTF-8";
-    LC_NAME = "pt_PT.UTF-8";
-    LC_NUMERIC = "pt_PT.UTF-8";
-    LC_PAPER = "pt_PT.UTF-8";
-    LC_TELEPHONE = "pt_PT.UTF-8";
-    LC_TIME = "pt_PT.UTF-8";
-  };
-
-  # Enable the X11 windowing system.
-  services.xserver.enable = true;
-
-  # Enable the GNOME Desktop Environment.
-  services.xserver.displayManager.gdm.enable = true;
-  services.xserver.desktopManager.gnome.enable = true;
-  # services.xserver.displayManager.sddm.enable = true;
-  # services.xserver.desktopManager.plasma5.enable = true;
-
-  # services.xrdp.enable = true;
-  # services.xrdp.defaultWindowManager = "startplasma-x11";
-  # services.xrdp.openFirewall = true;
-
-  # Configure keymap in X11
-  services.xserver.xkb = {
-    layout = "us";
-    variant = "";
-  };
-
-  # Enable CUPS to print documents.
-  services.printing.enable = true;
-
-  # Enable sound with pipewire.
-  hardware.pulseaudio.enable = false;
-  security.rtkit.enable = true;
-  services.pipewire = {
+  services.openssh = {
     enable = true;
-    alsa.enable = true;
-    alsa.support32Bit = true;
-    pulse.enable = true;
-    # If you want to use JACK applications, uncomment this
-    #jack.enable = true;
-
-    # use the example session manager (no others are packaged yet so this is enabled by default,
-    # no need to redefine it in your config for now)
-    #media-session.enable = true;
+    ports = [ 22 ];
+    settings = {
+      PasswordAuthentication = false;
+      AllowUsers = null; # Allows all users by default. Can be [ "user1" "user2" ]
+      UseDns = true;
+      X11Forwarding = false;
+      PermitRootLogin = "prohibit-password"; # "yes", "without-password", "prohibit-password", "forced-commands-only", "no"
+    };
   };
 
-  # Enable touchpad support (enabled default in most desktopManager).
-  # services.xserver.libinput.enable = true;
-
-  # Define a user account. Don't forget to set a password with ‘passwd’.
-  users.users.mark = {
+  # User setup
+  users.groups.vagrant = { };
+  users.users.vagrant = {
     isNormalUser = true;
-    description = "mark";
-    extraGroups = [ "networkmanager" "wheel" "docker" "libvirtd" ];
+    group = "vagrant";
+    extraGroups = [ "wheel" "docker" ];
+    password = "vagrant";
+
     packages = with pkgs; [
-    #  thunderbird
-       git 
-       gh 
+      home-manager
+      yq
+      jq
+      clang
+      git
+      bat
+      stow
+      gnumake
+      fzf
 
-       vscode
-       brave
+      devbox
+      gh
 
-       tigervnc
-       realvnc-vnc-viewer
-       
-       vagrant
-       qemu
-       neovim
+      vscode
+      neofetch
+      neovim
+
+      httpie
+      unzip
+      cloud-utils
+      btop
+      htop
+      git-open
+      go
+
+      yarn
+      nodejs_22
     ];
   };
-
-  users.users."mark".openssh.authorizedKeys.keys = [
-     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMPoR4fSiNYvssPzdzb5O++QTfEa79UrkaTUff5Rh9rZ Generated By Termius" # content of authorized_keys file
-  ];
-
-  # Install firefox.
-  programs.firefox.enable = true;
 
   # Allow unfree packages
   nixpkgs.config.allowUnfree = true;
 
-  # List packages installed in system profile. To search, run:
-  # $ nix search wget
-  environment.systemPackages = with pkgs; [
-  #  vim # Do not forget to add an editor to edit configuration.nix! The Nano editor is also installed by default.
-  #  wget
+  users.users."vagrant".openssh.authorizedKeys.keys = [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB+h8/N/kBYVqu0W23RhgbGT+Y75kGHKXecYfiG/8pzc vagrant"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMPoR4fSiNYvssPzdzb5O++QTfEa79UrkaTUff5Rh9rZ Generated By Termius" # content of authorized_keys file
   ];
 
-  # Some programs need SUID wrappers, can be configured further or are
-  # started in user sessions.
-  # programs.mtr.enable = true;
-  # programs.gnupg.agent = {
-  #   enable = true;
-  #   enableSSHSupport = true;
-  # };
+  security.sudo.extraRules = [
+    {
+      users = [ "vagrant" ];
+      groups = [ "vagrant" ];
+      commands = [
+        {
+          command = "ALL";
+          options = [ "NOPASSWD" ];
+        }
+      ];
+    }
+  ];
 
-  # List services that you want to enable:
+  boot.loader = {
+    systemd-boot = {
+      enable = true;
+    };
+    efi.canTouchEfiVariables = true;
+  };
+  networking = {
+    hostName = "vagrant";
+    networkmanager.enable = true;
+    #proxy.default = "http://user:password@proxy:port/";
+    #proxy.noProxy = "127.0.0.1,localhost,internal.domain";
+  };
+  time.timeZone = "UTC";
 
-  # Enable the OpenSSH daemon.
-  services.openssh.enable = true;
+  i18n.defaultLocale = "en_US.UTF-8";
+  console = {
+    font = "Lat2-Terminux16";
+    keyMap = lib.mkForce "us";
+    useXkbConfig = true;
+  };
 
-  # Open ports in the firewall.
-  networking.firewall.allowedTCPPorts = [ 2022 ];
-  # networking.firewall.allowedUDPPorts = [ ... ];
-  # Or disable the firewall altogether.
-  networking.firewall.enable = false;
-
-  # This value determines the NixOS release from which the default
-  # settings for stateful data, like file locations and database versions
-  # on your system were taken. It‘s perfectly fine and recommended to leave
-  # this value at the release version of the first install of this system.
-  # Before changing this value read the documentation for this option
-  # (e.g. man configuration.nix or on https://nixos.org/nixos/options.html).
-  system.stateVersion = "24.11"; # Did you read the comment?
-
+  nix = {
+    settings = {
+      experimental-features = "nix-command flakes";
+    };
+  };
 }
