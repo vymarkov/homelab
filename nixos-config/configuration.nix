@@ -84,9 +84,9 @@ in
   users.groups.vagrant = { };
   users.users.vagrant = {
     isNormalUser = true;
-    group = "vagrant";
+    group = "${username}";
     extraGroups = [ "wheel" "docker" ];
-    password = "vagrant";
+    password = "${username}";
 
     packages = with pkgs; [
       home-manager
@@ -129,8 +129,8 @@ in
 
   security.sudo.extraRules = [
     {
-      users = [ "vagrant" ];
-      groups = [ "vagrant" ];
+      users = [ "${username}" ];
+      groups = [ "${username}" ];
       commands = [
         {
           command = "ALL";
@@ -147,7 +147,7 @@ in
     efi.canTouchEfiVariables = true;
   };
   networking = {
-    hostName = "vagrant";
+    hostName = "${username}";
     networkmanager.enable = true;
     #proxy.default = "http://user:password@proxy:port/";
     #proxy.noProxy = "127.0.0.1,localhost,internal.domain";

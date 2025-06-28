@@ -17,7 +17,7 @@ Vagrant.configure("2") do |config|
       # boxes at https://vagrantcloud.com/search.
       # config.vm.box = "nixos-25.05"
       # cloud-utils
-      config.vm.box = "boxen/nixos-24.05"
+      config.vm.box = "boxen/nixos-24.11"
       # config.vm.box_version = "2025.01.22.09"
 
       config.vm.disk :disk, size: "80GB", primary: true
@@ -77,20 +77,21 @@ Vagrant.configure("2") do |config|
         growpart /dev/vda 2
         resize2fs /dev/vda2
       SHELL
-      
+
       config.vm.provision "file", source: "./wireguard/diaio_private_key", destination: "/etc/nixos/files/wireguard/private_key"
       config.vm.provision "file", source: "./wireguard/diaio.conf", destination: "/etc/nixos/files/wireguard/wg0.conf"
 
       config.vm.provision "file", source: "./nixos-config", destination: "/etc/nixos"
-      config.vm.provision "shell", name: "nixos-rebuild", inline: "nixos-rebuild switch"
-      
-      config.vm.provision "file", source: "./nixos-config/home-manager", destination: "~/.config/home-manager"
-      config.vm.provision "shell", privileged: false, name: "home-manager-rebuild", inline: "home-manager switch"
+      config.vm.provision "file", source: "./dotfiles/home-manager/home.nix", destination: "/etc/nixos/home.nix"
+      config.vm.provision "shell", name: "nixos-rebuild", inline: "nixos-rebuild switch --impure"
+
+      # config.vm.provision "file", source: "./nixos-config/home-manager", destination: "~/.config/home-manager"
+      # config.vm.provision "shell", privileged: false, name: "home-manager-rebuild", inline: "home-manager switch"
 
       # config.vm.provision "shell", name: "install_localtonet", inline: <<-SHELL
       #   docker run -d --restart=always --network=host localtonet/localtonet authtoken Ud8OkoL7jngZRTH13mrJXu2visSCbe9wl
       # SHELL
-      
+
       config.vm.provider "libvirt" do |vb|
         vb.memory = "8096"
         vb.cpus = 4
@@ -100,7 +101,7 @@ Vagrant.configure("2") do |config|
       config.vm.provider "virtualbox" do |vb|
         # Display the VirtualBox GUI when booting the machine
         vb.gui = false
-      
+
         # Customize the amount of memory on the VM:
         # vb.memory = "4096"
       end
@@ -115,6 +116,6 @@ Vagrant.configure("2") do |config|
       #   apt-get update
       #   apt-get install -y apache2
       # SHELL
-    end 
+    end
   end
 end
