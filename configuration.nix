@@ -58,10 +58,7 @@
   virtualisation.oci-containers = {
     backend = "docker";
 
-    # docker run -d --restart=always --network=host localtonet/localtonet authtoken 5wfLqAd4KJj8yBcgSNZn97s2PGzpMTHOR
-
-    containers = {
-    };
+    containers = {};
   };
 
   users.extraGroups.docker.members = [ "brucewayne" ];
@@ -148,6 +145,8 @@
        vagrant
        qemu
        neovim
+       direnv
+       devbox
     ];
   };
 
