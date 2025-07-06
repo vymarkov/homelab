@@ -85,6 +85,10 @@
     LC_TIME = "pt_PT.UTF-8";
   };
 
+  services.ollama = {
+    enable = true;
+  };
+
   # Enable the X11 windowing system.
   services.xserver.enable = true;
 
