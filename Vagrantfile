@@ -7,8 +7,9 @@
 # you're doing.
 Vagrant.configure("2") do |config|
 
-  for i in 0..1 do
+  for i in 0..3 do
     config.vm.define "vm#{i}" do |config|
+      config.env.enable
       # The most common configuration options are documented and commented below.
       # For a complete reference, please see the online documentation at
       # https://docs.vagrantup.com.
@@ -78,19 +79,44 @@ Vagrant.configure("2") do |config|
         resize2fs /dev/vda2
       SHELL
 
-      config.vm.provision "file", source: "./wireguard/diaio_private_key", destination: "/etc/nixos/files/wireguard/private_key"
-      config.vm.provision "file", source: "./wireguard/diaio.conf", destination: "/etc/nixos/files/wireguard/wg0.conf"
-
       config.vm.provision "file", source: "./nixos-config", destination: "/etc/nixos"
-      config.vm.provision "file", source: "./dotfiles/home-manager/home.nix", destination: "/etc/nixos/home.nix"
-      config.vm.provision "shell", name: "nixos-rebuild", inline: "nixos-rebuild switch --impure"
 
-      # config.vm.provision "file", source: "./nixos-config/home-manager", destination: "~/.config/home-manager"
-      # config.vm.provision "shell", privileged: false, name: "home-manager-rebuild", inline: "home-manager switch"
+      # config.vm.provision "shell", name: "nixos-rebuild", inline: "nixos-rebuild switch --impure"
+      config.vm.provision "shell", name: "home-manager-rebuild",   privileged: false, inline: "nix run home-manager/master -- switch --flake /etc/nixos/#vagrant"
 
-      # config.vm.provision "shell", name: "install_localtonet", inline: <<-SHELL
-      #   docker run -d --restart=always --network=host localtonet/localtonet authtoken Ud8OkoL7jngZRTH13mrJXu2visSCbe9wl
-      # SHELL
+      config.vm.provision "shell" do |s|
+        s.inline = <<-SHELL
+          echo $GITHUB_AUTH_TOKEN | gh auth login --with-token
+        SHELL
+
+        s.env = {
+          GITHUB_AUTH_TOKEN: ENV['GH_TOKEN']
+        };
+        s.privileged = false
+      end
+
+      config.vm.provision "shell" do |s|
+        s.inline = <<-SHELL
+          [ ! -d ~/.dotfiles ] && gh repo clone stuzo/dotfiles ~/.dotfiles -- --depth=1 || echo 'Dotfiles directory already exists, skipping clone'
+          cd ~/.dotfiles && stow .
+        SHELL
+
+        s.env = {
+          GH_TOKEN: ENV['GH_TOKEN']
+        };
+        s.privileged = false
+     end
+
+
+      config.vm.provision "shell" do |s|
+         s.inline = "atuin login -u $AUTIN_USERNAME -p $ATUIN_PASSWORD -k \"$ATUIN_KEY\" && atuin sync"
+         s.env = {
+            AUTIN_USERNAME: ENV['ATUIN_USERNAME'],
+            ATUIN_PASSWORD: ENV['ATUIN_PASSWORD'],
+            ATUIN_KEY: ENV['ATUIN_KEY'],
+         };
+         s.privileged = false;
+      end
 
       config.vm.provider "libvirt" do |vb|
         vb.memory = "8096"

@@ -1,0 +1,13 @@
+{
+  "lockfile_version": "1",
+  "packages": {
+    "github:NixOS/nixpkgs/nixpkgs-unstable": {
+      "last_modified": "2025-07-06T07:15:37Z",
+      "resolved": "github:NixOS/nixpkgs/ceb24d94c6feaa4e8737a8e2bd3cf71c3a7eaaa0?lastModified=1751786137&narHash=sha256-lIlUKVGCGsh0Q2EA7%2F6xRtKUZjaQ%2Fur8uUyY%2BMynHXQ%3D"
+    },
+    "github:vymarkov/nvim/d78ad0a98a4cd1790a55bf983e6bb04fd505536f": {
+      "last_modified": "1970-01-01T00:00:00Z",
+      "resolved": "github:vymarkov/nvim/d78ad0a98a4cd1790a55bf983e6bb04fd505536f"
+    }
+  }
+}

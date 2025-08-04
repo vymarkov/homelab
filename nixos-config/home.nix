@@ -1,4 +1,4 @@
-{ config, pkgs, ... }:
+{ config, pkgs, nvim, ... }:
 
 {
   # Home Manager needs a bit of information about you and the paths it should
@@ -18,8 +18,9 @@
   # The home.packages option allows you to install Nix packages into your
   # environment.
   home.packages = [
+    pkgs.stow
     pkgs.httpie
-    pkgs.neovim
+    nvim.packages.${pkgs.system}.default
     pkgs.devbox
     pkgs.gh
     pkgs.git
@@ -79,7 +80,7 @@
   };
 
   programs.zsh = {
-    initExtra = ''
+    initContent = ''
       eval "$(/opt/homebrew/bin/brew shellenv)"
     '';
 
@@ -94,6 +95,8 @@
       q = "exit";
       t = "npm t";
       v = "nvim";
+      vi = "nvim";
+      vim = "nvim";
       b = "npm run build";
       c = "clear";
     };
@@ -103,7 +106,6 @@
       plugins = [
         "git"
         "nvm"
-        "thefuck"
       ];
       theme = "robbyrussell";
     };
@@ -112,6 +114,37 @@
   # Let Home Manager install and manage itself.
   programs.home-manager.enable = true;
   programs.zsh.enable = true;
-  programs.thefuck.enable = true;
-  programs.atuin.enable = true;
+
+  programs.atuin = {
+    enable = true;
+    settings = {
+      # The default filter to use when searching
+      # https://docs.atuin.sh/configuration/config/#filter_mode
+      filter_mode = "directory";
+      
+      auto_sync = true;
+      sync_frequency = "5m";
+      sync_address = "https://api.atuin.sh";
+      search_mode = "fuzzy";
+
+      dotfiles = {
+        enabled = true;
+      };  
+    };
+  };
+
+  # programs.git = {
+  #   enable = true;
+  #   userName = "Vitaly Krivtsov";
+  #   userEmail = "vitaly.krivtsov@partech.com";
+  # };
+
+  # Handle file conflicts by backing up existing files
+  home.activation = {
+    backupExistingFiles = ''
+      if [ -f "$HOME/.config/atuin/config.toml" ]; then
+        $DRY_RUN_CMD mv "$HOME/.config/atuin/config.toml" "$HOME/.config/atuin/config.toml.backup"
+      fi
+    '';
+  };
 }

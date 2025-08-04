@@ -1,3 +1,4 @@
 .vagrant/
 result
 wireguard/diaio_private_key
+.env

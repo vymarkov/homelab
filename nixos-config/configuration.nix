@@ -11,7 +11,6 @@ in
   imports = [
     ./hardware-configuration.nix
     ./guest-agent.nix
-    ./wg.nix
     (import "${home-manager}/nixos")
   ];
 

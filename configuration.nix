@@ -151,6 +151,7 @@
        neovim
        direnv
        devbox
+       atuin
     ];
   };
 
