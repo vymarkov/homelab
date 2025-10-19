@@ -1,6 +1,13 @@
 # -*- mode: ruby -*-
 # vi: set ft=ruby :
 
+# Function to check if all Atuin environment variables are present
+def is_atuin_enabled?
+  !ENV['ATUIN_USERNAME'].nil? && !ENV['ATUIN_USERNAME'].empty? &&
+  !ENV['ATUIN_PASSWORD'].nil? && !ENV['ATUIN_PASSWORD'].empty? &&
+  !ENV['ATUIN_KEY'].nil? && !ENV['ATUIN_KEY'].empty?
+end
+
 # All Vagrant configuration is done below. The "2" in Vagrant.configure
 # configures the configuration version (we support older styles for
 # backwards compatibility). Please don't change it unless you know what
@@ -82,9 +89,20 @@ Vagrant.configure("2") do |config|
       config.vm.provision "file", source: "./nixos-config", destination: "/etc/nixos"
 
       # config.vm.provision "shell", name: "nixos-rebuild", inline: "nixos-rebuild switch --impure"
-      config.vm.provision "shell", name: "home-manager-rebuild",   privileged: false, inline: "nix run home-manager/master -- switch --flake /etc/nixos/#vagrant"
+      # config.vm.provision "shell", name: "home-manager-rebuild",   privileged: false, inline: "nix run home-manager/master -- switch -b backup --flake /etc/nixos/#vagrant"
+
+      config.vm.provision "shell",
+        name: "configure node version manager",
+        privileged: false,
+        inline: "curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash"
+
+      config.vm.provision "shell",
+        name: "nixos-rebuild",
+        privileged: true,
+        inline: "nixos-rebuild switch --flake /etc/nixos/#vagrant --impure"
 
       config.vm.provision "shell" do |s|
+        s.name = "gh-auth"
         s.inline = <<-SHELL
           echo $GITHUB_AUTH_TOKEN | gh auth login --with-token
         SHELL
@@ -95,9 +113,26 @@ Vagrant.configure("2") do |config|
         s.privileged = false
       end
 
+      # TODO: do not clone oc-docker-compose if it already exists
       config.vm.provision "shell" do |s|
+        s.name = "clone_oc_repo"
         s.inline = <<-SHELL
-          [ ! -d ~/.dotfiles ] && gh repo clone stuzo/dotfiles ~/.dotfiles -- --depth=1 || echo 'Dotfiles directory already exists, skipping clone'
+          gh repo clone stuzo/oc-docker-compose ~/oc -- -b sandbox --depth=1 || echo 'OC directory already exists, skipping clone'
+          cp ~/oc/.env.example ~/oc/.env
+          cd ~/oc
+          devbox run -- just --yes git-clone
+        SHELL
+
+        s.env = {
+          GITHUB_AUTH_TOKEN: ENV['GH_TOKEN']
+        };
+        s.privileged = false
+      end
+
+      config.vm.provision "shell" do |s|
+        s.name = "clone_dotfiles"
+        s.inline = <<-SHELL
+          [ ! -d ~/.dotfiles ] && gh repo clone stuzo/dotfiles ~/.dotfiles -- --recurse-submodules -j8 --depth=1 || echo 'Dotfiles directory already exists, skipping clone'
           cd ~/.dotfiles && stow .
         SHELL
 
@@ -107,21 +142,28 @@ Vagrant.configure("2") do |config|
         s.privileged = false
      end
 
-
-      config.vm.provision "shell" do |s|
-         s.inline = "atuin login -u $AUTIN_USERNAME -p $ATUIN_PASSWORD -k \"$ATUIN_KEY\" && atuin sync"
-         s.env = {
-            AUTIN_USERNAME: ENV['ATUIN_USERNAME'],
+     if is_atuin_enabled?
+        config.vm.provision "shell" do |s|
+          s.inline = <<-SHELL
+            echo "Setup Atuin CLI"
+            atuin logout || echo 'No previous login found, skipping logout'
+            atuin login -u $ATUIN_USERNAME -p $ATUIN_PASSWORD -k \"$ATUIN_KEY\"
+            # atuin sync
+          SHELL
+          s.env = {
+            ATUIN_USERNAME: ENV['ATUIN_USERNAME'],
             ATUIN_PASSWORD: ENV['ATUIN_PASSWORD'],
             ATUIN_KEY: ENV['ATUIN_KEY'],
-         };
-         s.privileged = false;
-      end
+          };
+          s.privileged = false
+          s.name = "setup_atuin"
+        end
+     end
 
       config.vm.provider "libvirt" do |vb|
-        vb.memory = "8096"
-        vb.cpus = 4
-        vb.machine_virtual_size = 80
+        vb.memory = 16192
+        vb.cpus = 16
+        vb.machine_virtual_size = 200
       end
 
       config.vm.provider "virtualbox" do |vb|

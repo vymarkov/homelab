@@ -18,6 +18,8 @@
   # The home.packages option allows you to install Nix packages into your
   # environment.
   home.packages = [
+    pkgs.bat
+    pkgs.zoxide
     pkgs.stow
     pkgs.httpie
     nvim.packages.${pkgs.system}.default
@@ -26,6 +28,9 @@
     pkgs.git
     pkgs.git-open
     pkgs.nixfmt-rfc-style
+    pkgs.kubectx
+    pkgs.starship
+    pkgs.nodejs_20
     # # Adds the 'hello' command to your environment. It prints a friendly
     # # "Hello, world!" when run.
     # pkgs.hello
@@ -81,47 +86,121 @@
 
   programs.zsh = {
     initContent = ''
-      eval "$(/opt/homebrew/bin/brew shellenv)"
+      # place this after nvm initialization!
+      autoload -U add-zsh-hook
+
+      load-nvmrc() {
+        local nvmrc_path
+          nvmrc_path="$(nvm_find_nvmrc)"
+
+          if [ -n "$nvmrc_path" ]; then
+            local nvmrc_node_version
+              nvmrc_node_version=$(nvm version "$(cat $nvmrc_path)")
+
+              if [ "$nvmrc_node_version" = "N/A" ]; then
+                nvm install
+                  elif [ "$nvmrc_node_version" != "$(nvm version)" ]; then
+                  nvm use
+                  fi
+                  elif [ -n "$(PWD=$OLDPWD nvm_find_nvmrc)" ] && [ "$(nvm version)" != "$(nvm version default)" ]; then
+                  echo "Reverting to nvm default version"
+                  nvm use default
+                  fi
+      }
+
+      add-zsh-hook chpwd load-nvmrc
+      load-nvmrc
+
+      eval $(starship init zsh)
     '';
 
     shellAliases = {
-      dco = "docker compose";
-      edit-aerospace-config = "v ~/.config/aerospace/aerospace.toml";
       edit-wizeterm-config = "nvim ~/.config/wezterm/wezterm.lua";
-      edit-nix-darwin-config = "nvim ~/.config/nix-darwin/flake.nix";
-      nix-darwin-switch = "nix run nix-darwin --extra-experimental-features nix-command --extra-experimental-features flakes -- switch --flake ~/.config/nix-darwin/.#oc";
       build = "npm run build";
-      go = "git open";
-      q = "exit";
+      lint = "npm run lint";
       t = "npm t";
-      v = "nvim";
       vi = "nvim";
       vim = "nvim";
-      b = "npm run build";
-      c = "clear";
+      cl = "clear";
+      q = "exit";
+      # Removed aliases now provided by plugins:
+      # dco = "docker compose" (provided by docker plugin)
+      # gop = "git open" (provided by git plugin)
+      # cd = "z" (provided by z plugin, though we keep zoxide for better functionality)
     };
 
     oh-my-zsh = {
       enable = true;
       plugins = [
-        "git"
-        "nvm"
+        "git"        # Provides git aliases including gop
+        "nvm"        # Node version manager
+        "docker"     # Provides docker aliases including dco
+        "npm"        # npm-related aliases and functions
+        "node"       # Node.js related aliases
+        "z"          # Directory jumping (similar to zoxide)
       ];
-      theme = "robbyrussell";
+      # Disable oh-my-zsh theme since we'll use Starship
+      theme = "";
+    };
+  };
+
+  # Starship prompt configuration
+  programs.starship = {
+    enable = true;
+    settings = {
+      # Disable all modules by default
+      format = "$directory$git_branch$kubernetes$nodejs$character";
+
+      directory = {
+        disabled = false;
+        format = "[$path]($style) ";
+        style = "bold blue";
+      };
+
+      # Kubernetes context and namespace
+      kubernetes = {
+        disabled = false;
+        format = "[⛵ $context ($namespace) ](dimmed green)";
+        # show kubernetes context and namespace in oc-docker-compose folder only
+        detect_files = ["devbox.json"];
+      };
+
+      git_branch = {
+        disabled = false;
+        symbol = "🌱 ";
+      };
+
+      # Node.js version
+      nodejs = {
+        disabled = false;
+        format = "[⬢ $version](bold green) ";
+        detect_extensions = ["js" "mjs" "cjs" "ts" "tsx"];
+        detect_files = ["package.json" ".nvmrc"];
+      };
+
+      # Character (prompt symbol)
+      character = {
+        success_symbol = "[❯](bold green)";
+        error_symbol = "[❯](bold red)";
+      };
     };
   };
 
   # Let Home Manager install and manage itself.
   programs.home-manager.enable = true;
   programs.zsh.enable = true;
+  programs.zoxide.enable = true;
+  # programs.zoxide.flags = [
+  #   "--cmd cd"
+  # ];
 
   programs.atuin = {
     enable = true;
     settings = {
       # The default filter to use when searching
       # https://docs.atuin.sh/configuration/config/#filter_mode
-      filter_mode = "directory";
-      
+      # filter_mode = "directory";
+
       auto_sync = true;
       sync_frequency = "5m";
       sync_address = "https://api.atuin.sh";
@@ -129,7 +208,7 @@
 
       dotfiles = {
         enabled = true;
-      };  
+      };
     };
   };
 
