@@ -17,12 +17,17 @@
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
+      nixHostname = builtins.getEnv "NIXOS_HOSTNAME";
+      defaultHostname = if nixHostname != "" then nixHostname else "nixos";
     in {
       # NixOS system configurations
       nixosConfigurations = {
         # Vagrant VM configuration
         vagrant = nixpkgs.lib.nixosSystem {
           inherit system;
+          specialArgs = {
+            hostname = defaultHostname;
+          };
           modules = [
             ./configuration.nix
             home-manager.nixosModules.home-manager
@@ -51,9 +56,10 @@
           ];
           extraSpecialArgs = {
             inherit nvim;
+            hostname = defaultHostname;
           };
         };
-        
+
         "brucewayne" = home-manager.lib.homeManagerConfiguration {
           inherit pkgs;
           modules = [

@@ -14,9 +14,23 @@ end
 # you're doing.
 Vagrant.configure("2") do |config|
 
-  for i in 0..3 do
+  # VM configurations with different resource allocations
+  vm_configs = [
+    { memory: 8096, cpus: 8 }, # 8GB RAM, 8 CPUs
+    { memory: 16192, cpus: 16 }, # 16GB RAM, 16 CPUs
+    { memory: 32384, cpus: 16 }, # 32GB RAM, 16 CPUs
+  ]
+
+  (0..3).each do |i|
     config.vm.define "vm#{i}" do |config|
       config.env.enable
+
+      # Get VM configuration for this instance
+      vm_memory = vm_configs[2][:memory]
+      vm_cpus = vm_configs[2][:cpus]
+
+      hostname = "vagrant-oc-vm#{i}-#{vm_cpus}cpu-#{vm_memory}mb"
+
       # The most common configuration options are documented and commented below.
       # For a complete reference, please see the online documentation at
       # https://docs.vagrantup.com.
@@ -26,9 +40,9 @@ Vagrant.configure("2") do |config|
       # config.vm.box = "nixos-25.05"
       # cloud-utils
       config.vm.box = "boxen/nixos-24.11"
-      # config.vm.box_version = "2025.01.22.09"
+      config.vm.hostname = hostname
 
-      config.vm.disk :disk, size: "80GB", primary: true
+      config.vm.disk :disk, size: "10GB", primary: true
       # config.disksize.size = '50GB'
 
       # config.vm.box = "generic/ubuntu2204"
@@ -96,10 +110,15 @@ Vagrant.configure("2") do |config|
         privileged: false,
         inline: "curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash"
 
-      config.vm.provision "shell",
-        name: "nixos-rebuild",
-        privileged: true,
-        inline: "nixos-rebuild switch --flake /etc/nixos/#vagrant --impure"
+      config.vm.provision "shell" do |s|
+        s.name = "nixos-rebuild"
+        s.privileged = true
+        s.inline = "nixos-rebuild switch --flake /etc/nixos/#vagrant --impure"
+        s.env = {
+          # Format: vagrant-vm{i}-{cpus}cpu-{memory}mb
+          NIXOS_HOSTNAME: hostname
+        };
+      end
 
       config.vm.provision "shell" do |s|
         s.name = "gh-auth"
@@ -120,11 +139,12 @@ Vagrant.configure("2") do |config|
           gh repo clone stuzo/oc-docker-compose ~/oc -- -b sandbox --depth=1 || echo 'OC directory already exists, skipping clone'
           cp ~/oc/.env.example ~/oc/.env
           cd ~/oc
-          devbox run -- just --yes git-clone
+          devbox run -- just --yes project-setup
         SHELL
 
         s.env = {
-          GITHUB_AUTH_TOKEN: ENV['GH_TOKEN']
+          GITHUB_AUTH_TOKEN: ENV['GH_TOKEN'],
+          NPM_TOKEN: ENV['NPM_TOKEN']
         };
         s.privileged = false
       end
@@ -161,8 +181,9 @@ Vagrant.configure("2") do |config|
      end
 
       config.vm.provider "libvirt" do |vb|
-        vb.memory = 16192
-        vb.cpus = 16
+        # Use the defined variables for consistent configuration
+        vb.memory = vm_memory
+        vb.cpus = vm_cpus
         vb.machine_virtual_size = 200
       end
 
@@ -170,8 +191,9 @@ Vagrant.configure("2") do |config|
         # Display the VirtualBox GUI when booting the machine
         vb.gui = false
 
-        # Customize the amount of memory on the VM:
-        # vb.memory = "4096"
+        # Use the defined variables for consistent configuration
+        vb.memory = vm_memory
+        vb.cpus = vm_cpus
       end
       #
       # View the documentation for the provider you are using for more

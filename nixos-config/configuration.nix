@@ -1,6 +1,8 @@
 {
   pkgs,
   lib,
+  hostname ? "vagrant-nixos",
+  tailscaleKey,
   ...
 }:
 let
@@ -12,6 +14,12 @@ in
     ./hardware-configuration.nix
     ./guest-agent.nix
   ];
+
+  services.tailscale = {
+    enable = true;
+
+    extraSetFlags = [ "--ssh" ];
+  };
 
    users.users.vagrant = {
       name = "${username}";
@@ -138,7 +146,7 @@ in
     efi.canTouchEfiVariables = true;
   };
   networking = {
-    hostName = "${username}";
+    hostName = "${hostname}";
     networkmanager.enable = true;
     #proxy.default = "http://user:password@proxy:port/";
     #proxy.noProxy = "127.0.0.1,localhost,internal.domain";
