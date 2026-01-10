@@ -8,6 +8,10 @@ def is_atuin_enabled?
   !ENV['ATUIN_KEY'].nil? && !ENV['ATUIN_KEY'].empty?
 end
 
+def is_github_token_provided?
+  !ENV['GH_TOKEN'].nil? && !ENV['GH_TOKEN'].empty?
+end
+
 # All Vagrant configuration is done below. The "2" in Vagrant.configure
 # configures the configuration version (we support older styles for
 # backwards compatibility). Please don't change it unless you know what
@@ -16,7 +20,7 @@ Vagrant.configure("2") do |config|
 
   # VM configurations with different resource allocations
   vm_configs = [
-    { memory: 8096, cpus: 8 }, # 8GB RAM, 8 CPUs
+    { memory: 2048, cpus: 8 }, # 8GB RAM, 8 CPUs
     { memory: 16192, cpus: 16 }, # 16GB RAM, 16 CPUs
     { memory: 32384, cpus: 16 }, # 32GB RAM, 16 CPUs
   ]
@@ -26,10 +30,10 @@ Vagrant.configure("2") do |config|
       config.env.enable
 
       # Get VM configuration for this instance
-      vm_memory = vm_configs[2][:memory]
-      vm_cpus = vm_configs[2][:cpus]
+      vm_memory = vm_configs[1][:memory]
+      vm_cpus = vm_configs[1][:cpus]
 
-      hostname = "vagrant-oc-vm#{i}-#{vm_cpus}cpu-#{vm_memory}mb"
+      hostname = "vagrant-ot-vm#{i}-#{vm_cpus}cpu-#{vm_memory}mb"
 
       # The most common configuration options are documented and commented below.
       # For a complete reference, please see the online documentation at
@@ -60,7 +64,9 @@ Vagrant.configure("2") do |config|
       # within the machine from a port on the host machine. In the example below,
       # accessing "localhost:8080" will access port 80 on the guest machine.
       # NOTE: This will enable public access to the opened port
-      # config.vm.network "forwarded_port", guest: 80, host: 8080
+      config.vm.network "forwarded_port", guest: 22, host: 2222 + i
+      #
+        # ip: "192.168.1.100"
 
       # Create a forwarded port mapping which allows access to a specific port
       # within the machine from a port on the host machine and only allow access
@@ -100,16 +106,13 @@ Vagrant.configure("2") do |config|
         resize2fs /dev/vda2
       SHELL
 
-      config.vm.provision "file", source: "./nixos-config", destination: "/etc/nixos"
-
-      # config.vm.provision "shell", name: "nixos-rebuild", inline: "nixos-rebuild switch --impure"
-      # config.vm.provision "shell", name: "home-manager-rebuild",   privileged: false, inline: "nix run home-manager/master -- switch -b backup --flake /etc/nixos/#vagrant"
 
       config.vm.provision "shell",
         name: "configure node version manager",
         privileged: false,
         inline: "curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash"
 
+      config.vm.provision "file", source: "./nixos-config", destination: "/etc/nixos"
       config.vm.provision "shell" do |s|
         s.name = "nixos-rebuild"
         s.privileged = true
@@ -132,34 +135,30 @@ Vagrant.configure("2") do |config|
         s.privileged = false
       end
 
-      # TODO: do not clone oc-docker-compose if it already exists
-      config.vm.provision "shell" do |s|
-        s.name = "clone_oc_repo"
-        s.inline = <<-SHELL
-          gh repo clone stuzo/oc-docker-compose ~/oc -- -b sandbox --depth=1 || echo 'OC directory already exists, skipping clone'
-          cp ~/oc/.env.example ~/oc/.env
-          cd ~/oc
-          devbox run -- just --yes project-setup
-        SHELL
+      if is_github_token_provided?
+        config.vm.provision "shell" do |s|
+          s.name = "clone_dotfiles"
+          s.inline = <<-SHELL
+            [ ! -d ~/.dotfiles ] && gh repo clone vymarkov/dotfiles ~/.dotfiles -- --recurse-submodules -j8 --depth=1 || echo 'Dotfiles directory already exists, skipping clone'
+            cd ~/.dotfiles && stow .
+          SHELL
 
-        s.env = {
-          GITHUB_AUTH_TOKEN: ENV['GH_TOKEN'],
-          NPM_TOKEN: ENV['NPM_TOKEN']
-        };
-        s.privileged = false
+          s.env = {
+            # NOTE: dotfiles is still in a private github repo so github token is required
+            GH_TOKEN: ENV['GH_TOKEN']
+          };
+          s.privileged = false
+        end
       end
 
-      config.vm.provision "shell" do |s|
-        s.name = "clone_dotfiles"
-        s.inline = <<-SHELL
-          [ ! -d ~/.dotfiles ] && gh repo clone stuzo/dotfiles ~/.dotfiles -- --recurse-submodules -j8 --depth=1 || echo 'Dotfiles directory already exists, skipping clone'
-          cd ~/.dotfiles && stow .
-        SHELL
-
-        s.env = {
-          GH_TOKEN: ENV['GH_TOKEN']
-        };
-        s.privileged = false
+     config.vm.provision "shell" do |s|
+       s.name = "setup_neovim"
+       s.inline = <<-SHELL
+          nvim --headless "+Lazy restore" +qa
+          nvim --headless "+Lazy health" +qa
+          nvim --headless "+MasonInstall stylua" +qa
+       SHELL
+       s.privileged = false
      end
 
      if is_atuin_enabled?
@@ -184,7 +183,7 @@ Vagrant.configure("2") do |config|
         # Use the defined variables for consistent configuration
         vb.memory = vm_memory
         vb.cpus = vm_cpus
-        vb.machine_virtual_size = 200
+        vb.machine_virtual_size = 80
       end
 
       config.vm.provider "virtualbox" do |vb|

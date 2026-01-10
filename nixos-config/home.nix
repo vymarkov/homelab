@@ -82,6 +82,7 @@
   #
   home.sessionVariables = {
     EDITOR = "nvim";
+    ZELLIJ_ENABLED = "1";
   };
 
   programs.zsh = {
@@ -111,7 +112,18 @@
       add-zsh-hook chpwd load-nvmrc
       load-nvmrc
 
+      function gb() {
+        branch_name=$(git branch --format='%(refname:short)' | fzf)
+        [[ ! -z $branch_name ]] && git checkout $branch_name
+      }
+
       eval $(starship init zsh)
+      if [ ! -z $SSH_CONNECTION ] && [ ! -z $ZELLIJ_ENABLED ]; then
+        if [ -z $ZELLIJ ]; then
+          echo "We are connected to this machine via ssh, lets start a zellij session..."
+          zellij a -c $HOST
+        fi
+      fi
     '';
 
     shellAliases = {

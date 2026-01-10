@@ -31,23 +31,11 @@ in
   programs.direnv.enable = true;
 
   programs.zsh.enable = true;
-
   users.defaultUserShell = pkgs.zsh;
 
   virtualisation.docker.enable = true;
-
   virtualisation.oci-containers = {
     backend = "docker";
-
-    containers = {
-      localtohost = {
-        autoStart = true;
-        image = "localtonet/localtonet";
-        extraOptions = [
-          "--network=host"
-        ];
-      };
-    };
   };
 
   system.stateVersion = "24.11";
@@ -55,8 +43,6 @@ in
   # Packages installed on the whole system
   environment.systemPackages = with pkgs; [
     curl
-    nano
-    python3
     home-manager
   ];
   # Services that are running
@@ -87,6 +73,9 @@ in
     password = "${username}";
 
     packages = with pkgs; [
+      zellij
+      tmux
+
       home-manager
       yq
       jq
