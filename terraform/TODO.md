@@ -1,0 +1,11 @@
+- [] Deploy Plex Server as a helm release by using terraform
+- [] Deploy [onetimesecret](https://github.com/onetimesecret/helm-chart) helm release
+- [] Deploy Minio as S3 storage via helm release by using terraform
+- [] Deploy ArgoCD via helm release by using terraform
+- [] Deploy Atuin via helm release by using terraform
+- [] Deploy Nginx Ingress Controller via helm release by using terraform
+- [] Deploy Longhorn via helm release by using terraform
+- [] Deploy Redis via ArgoCD with using Longhorn volumes
+- [] Setup S3 backup for Longhorn volumes
+- [] Deploy PostgeSQL via ArgoCD with using Longhorn volumes
+- [] Setup S3 backup for PostgreSQL database
