@@ -1,0 +1,63 @@
+# Manage Tailscale ACL policy
+# This preserves your existing ACL while adding tag:k8s for the K8s operator
+resource "tailscale_acl" "this" {
+  acl = jsonencode({
+    // Define tag owners - admins can assign the k8s-operator tag
+    tagOwners = {
+      "tag:k8s-operator" = ["autogroup:admin"]
+    }
+
+    // Grants - allow all connections (matches your existing config)
+    grants = [
+      { src = ["*"], dst = ["*"], ip = ["*"] }
+    ]
+
+    // SSH access rules
+    ssh = [
+      {
+        action = "check"
+        src    = ["autogroup:member"]
+        dst    = ["autogroup:self"]
+        users  = ["autogroup:nonroot", "root"]
+      }
+    ]
+
+    // Preserve existing Mullvad exit node attributes
+    nodeAttrs = [
+      { target = ["100.83.13.7"], attr = ["mullvad"] },
+      { target = ["100.74.221.65"], attr = ["mullvad"] },
+      { target = ["100.89.88.75"], attr = ["mullvad"] },
+      { target = ["100.112.135.85"], attr = ["mullvad"] },
+      { target = ["100.111.60.127"], attr = ["mullvad"] }
+    ]
+  })
+}
+
+# Create OAuth client for the Kubernetes operator
+resource "tailscale_oauth_client" "k8s_operator" {
+  description = "Tailscale Kubernetes Operator"
+  scopes      = ["devices:core", "auth_keys"]
+  tags        = ["tag:k8s-operator"]
+
+  depends_on = [tailscale_acl.this]
+}
+
+# Deploy Tailscale operator via Helm
+resource "helm_release" "tailscale_operator" {
+  name             = "tailscale-operator"
+  repository       = "https://pkgs.tailscale.com/helmcharts"
+  chart            = "tailscale-operator"
+  namespace        = "tailscale-system"
+  create_namespace = true
+
+  set_sensitive = [
+    {
+      name  = "oauth.clientId"
+      value = tailscale_oauth_client.k8s_operator.id
+    },
+    {
+      name  = "oauth.clientSecret"
+      value = tailscale_oauth_client.k8s_operator.key
+    }
+  ]
+}

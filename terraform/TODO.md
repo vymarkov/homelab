@@ -1,7 +1,8 @@
-- [] Deploy Plex Server as a helm release by using terraform
+- [x] Deploy Tailscale as a helm release by using terraform
+- [] Deploy Plex Server as a helm release by using terraform (plex server must not be exposed to public internet, we should use Tailscale to have access to Plex Server from within private network)
+- [] Deploy ArgoCD via helm release by using terraform
 - [] Deploy [onetimesecret](https://github.com/onetimesecret/helm-chart) helm release
 - [] Deploy Minio as S3 storage via helm release by using terraform
-- [] Deploy ArgoCD via helm release by using terraform
 - [] Deploy Atuin via helm release by using terraform
 - [] Deploy Nginx Ingress Controller via helm release by using terraform
 - [] Deploy Longhorn via helm release by using terraform

@@ -18,3 +18,15 @@ variable "linkding_hostname" {
   description = "Full hostname for linkding (e.g., linkding.example.com)"
   type        = string
 }
+
+variable "tailscale_oauth_client_id" {
+  description = "Tailscale OAuth client ID for Terraform provider authentication"
+  type        = string
+  sensitive   = true
+}
+
+variable "tailscale_oauth_client_secret" {
+  description = "Tailscale OAuth client secret for Terraform provider authentication"
+  type        = string
+  sensitive   = true
+}
