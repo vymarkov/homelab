@@ -30,3 +30,16 @@ variable "tailscale_oauth_client_secret" {
   type        = string
   sensitive   = true
 }
+
+variable "plex_claim_token" {
+  description = "Plex claim token from https://plex.tv/claim (valid for 4 minutes)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "plex_media_storage_size" {
+  description = "Size of the media PVC"
+  type        = string
+  default     = "100Gi"
+}

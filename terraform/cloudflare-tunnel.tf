@@ -1,4 +1,4 @@
-# Generate a random secret for the tunnel
+# Generate a random secret for the tunnel (only used for initial creation)
 resource "random_id" "tunnel_secret" {
   byte_length = 32
 }
@@ -8,6 +8,10 @@ resource "cloudflare_zero_trust_tunnel_cloudflared" "linkding" {
   account_id = var.cloudflare_account_id
   name       = "linkding-tunnel"
   secret     = random_id.tunnel_secret.b64_std
+
+  lifecycle {
+    ignore_changes = [secret]
+  }
 }
 
 # Configure the tunnel ingress rules
@@ -30,7 +34,7 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "linkding" {
 # Create DNS CNAME record pointing to the tunnel
 resource "cloudflare_record" "linkding" {
   zone_id = var.cloudflare_zone_id
-  name    = var.linkding_hostname
+  name    = "linkding"  # Subdomain only, Cloudflare adds the zone
   type    = "CNAME"
   content = "${cloudflare_zero_trust_tunnel_cloudflared.linkding.id}.cfargotunnel.com"
   proxied = true

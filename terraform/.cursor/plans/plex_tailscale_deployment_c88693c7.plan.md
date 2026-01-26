@@ -4,13 +4,13 @@ overview: Deploy Plex Media Server as a Helm release with persistent storage, ex
 todos:
   - id: add-variables
     content: Add plex_claim_token and plex_media_storage_size to variables.tf
-    status: pending
+    status: completed
   - id: create-plex-tf
     content: Create plex.tf with namespace, PVCs, Helm release, and Tailscale Ingress
-    status: pending
+    status: completed
   - id: update-tfvars
     content: Add plex_claim_token to terraform.tfvars (user provides value)
-    status: pending
+    status: completed
 ---
 
 # Deploy Plex Server with Tailscale Access
@@ -48,7 +48,7 @@ Add to [variables.tf](variables.tf):
 
 ```hcl
 variable "plex_claim_token" {
-  description = "Plex claim token from https://plex.tv/claim (valid for 4 minutes)"
+  description = "Plex claim token from https://plex.tv/claim (valid for 3 minutes)"
   type        = string
   sensitive   = true
   default     = ""

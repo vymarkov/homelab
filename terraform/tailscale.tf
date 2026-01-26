@@ -2,9 +2,12 @@
 # This preserves your existing ACL while adding tag:k8s for the K8s operator
 resource "tailscale_acl" "this" {
   acl = jsonencode({
-    // Define tag owners - admins can assign the k8s-operator tag
+    // Define tag owners
+    // - admins can assign k8s-operator tag (for the operator itself)
+    // - k8s-operator can assign k8s tag (for ingress/egress proxies it creates)
     tagOwners = {
       "tag:k8s-operator" = ["autogroup:admin"]
+      "tag:k8s"          = ["autogroup:admin", "tag:k8s-operator"]
     }
 
     // Grants - allow all connections (matches your existing config)
