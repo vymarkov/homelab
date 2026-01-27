@@ -1,11 +1,14 @@
+- [] Label k8s nodes that are eligible to run Longhorn on the bootstrap cluster
+- [] Label k8s nodes with OS name 
 - [x] Deploy Tailscale as a helm release by using terraform
 - [x] Deploy Plex Server as a helm release by using terraform (plex server must not be exposed to public internet, we should use Tailscale to have access to Plex Server from within private network)
+- [x] Deploy torrent client as a helm release by using terraform (the directory for download must be attached to PVC with media for Plex server)
 - [] Deploy ArgoCD via helm release by using terraform
 - [] Deploy [onetimesecret](https://github.com/onetimesecret/helm-chart) helm release
 - [] Deploy Minio as S3 storage via helm release by using terraform
 - [] Deploy Atuin via helm release by using terraform
 - [] Deploy Nginx Ingress Controller via helm release by using terraform
-- [] Deploy Longhorn via helm release by using terraform
+- [x] Deploy Longhorn via helm release by using terraform
 - [] Deploy Redis via ArgoCD with using Longhorn volumes
 - [] Setup S3 backup for Longhorn volumes
 - [] Deploy PostgeSQL via ArgoCD with using Longhorn volumes
