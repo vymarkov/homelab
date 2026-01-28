@@ -43,3 +43,66 @@ variable "plex_media_storage_size" {
   type        = string
   default     = "100Gi"
 }
+
+variable "transmission_download_dir" {
+  description = "Download directory within media mount for Transmission"
+  type        = string
+  default     = "/media/downloads"
+}
+
+variable "transmission_exit_node" {
+  description = "Tailscale exit node hostname or IP for Transmission traffic"
+  type        = string
+}
+
+# PostgreSQL variables
+variable "postgresql_storage_size" {
+  description = "Size of the PostgreSQL data PVC"
+  type        = string
+  default     = "10Gi"
+}
+
+variable "postgresql_database_name" {
+  description = "Name of the default database to create"
+  type        = string
+  default     = "app"
+}
+
+# Longhorn S3 backup variables
+variable "longhorn_backup_enabled" {
+  description = "Enable S3 backup for Longhorn volumes"
+  type        = bool
+  default     = false
+}
+
+variable "longhorn_backup_s3_endpoint" {
+  description = "S3 endpoint URL for Longhorn backups (e.g., https://s3.us-east-1.amazonaws.com)"
+  type        = string
+  default     = ""
+}
+
+variable "longhorn_backup_s3_bucket" {
+  description = "S3 bucket name for Longhorn backups"
+  type        = string
+  default     = ""
+}
+
+variable "longhorn_backup_s3_region" {
+  description = "S3 region for Longhorn backups"
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "longhorn_backup_s3_access_key" {
+  description = "S3 access key for Longhorn backups"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "longhorn_backup_s3_secret_key" {
+  description = "S3 secret key for Longhorn backups"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
