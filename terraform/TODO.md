@@ -14,3 +14,4 @@
 - [] Deploy Redis via ArgoCD with using Longhorn volumes
 - [x] Setup S3 backup for Longhorn volumes
 - [x] Setup S3 backup for PostgreSQL database
+- [x] Create s3.tf to upload a file directly from Terraform to ensure that S3 credentials are valid

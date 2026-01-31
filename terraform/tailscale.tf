@@ -1,6 +1,8 @@
 # Manage Tailscale ACL policy
 # This preserves your existing ACL while adding tag:k8s for the K8s operator
 resource "tailscale_acl" "this" {
+  count = var.tailscale_operator_enabled ? 1 : 0
+
   acl = jsonencode({
     // Define tag owners
     // - admins can assign k8s-operator tag (for the operator itself)
@@ -38,6 +40,8 @@ resource "tailscale_acl" "this" {
 
 # Create OAuth client for the Kubernetes operator
 resource "tailscale_oauth_client" "k8s_operator" {
+  count = var.tailscale_operator_enabled ? 1 : 0
+
   description = "Tailscale Kubernetes Operator"
   scopes      = ["devices:core", "auth_keys"]
   tags        = ["tag:k8s-operator"]
@@ -47,6 +51,8 @@ resource "tailscale_oauth_client" "k8s_operator" {
 
 # Deploy Tailscale operator via Helm
 resource "helm_release" "tailscale_operator" {
+  count = var.tailscale_operator_enabled ? 1 : 0
+
   name             = "tailscale-operator"
   repository       = "https://pkgs.tailscale.com/helmcharts"
   chart            = "tailscale-operator"
@@ -56,11 +62,11 @@ resource "helm_release" "tailscale_operator" {
   set_sensitive = [
     {
       name  = "oauth.clientId"
-      value = tailscale_oauth_client.k8s_operator.id
+      value = tailscale_oauth_client.k8s_operator[0].id
     },
     {
       name  = "oauth.clientSecret"
-      value = tailscale_oauth_client.k8s_operator.key
+      value = tailscale_oauth_client.k8s_operator[0].key
     }
   ]
 }

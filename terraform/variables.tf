@@ -14,6 +14,12 @@ variable "cloudflare_zone_id" {
   type        = string
 }
 
+variable "linkding_enabled" {
+  description = "Enable Linkding bookmark manager deployment"
+  type        = bool
+  default     = false
+}
+
 variable "linkding_hostname" {
   description = "Full hostname for linkding (e.g., linkding.example.com)"
   type        = string
@@ -31,6 +37,37 @@ variable "tailscale_oauth_client_secret" {
   sensitive   = true
 }
 
+# ============================================================================
+# Component Enable/Disable Variables
+# Per terraform-k8s.mdc, every helm_release must be controllable via variable
+# ============================================================================
+
+# Core Infrastructure
+variable "tailscale_operator_enabled" {
+  description = "Enable Tailscale Kubernetes operator deployment"
+  type        = bool
+  default     = false
+}
+
+variable "longhorn_enabled" {
+  description = "Enable Longhorn distributed storage deployment"
+  type        = bool
+  default     = false
+}
+
+variable "longhorn_ui_enabled" {
+  description = "Enable Tailscale ingress for Longhorn UI"
+  type        = bool
+  default     = false
+}
+
+# Application Workloads
+variable "plex_enabled" {
+  description = "Enable Plex Media Server deployment"
+  type        = bool
+  default     = false
+}
+
 variable "plex_claim_token" {
   description = "Plex claim token from https://plex.tv/claim (valid for 4 minutes)"
   type        = string
@@ -42,6 +79,12 @@ variable "plex_media_storage_size" {
   description = "Size of the media PVC"
   type        = string
   default     = "100Gi"
+}
+
+variable "transmission_enabled" {
+  description = "Enable Transmission torrent client deployment"
+  type        = bool
+  default     = false
 }
 
 variable "transmission_download_dir" {
@@ -56,6 +99,12 @@ variable "transmission_exit_node" {
 }
 
 # PostgreSQL variables
+variable "cloudnative_pg_enabled" {
+  description = "Enable CloudNativePG operator and PostgreSQL cluster deployment"
+  type        = bool
+  default     = false
+}
+
 variable "postgresql_storage_size" {
   description = "Size of the PostgreSQL data PVC"
   type        = string
@@ -102,6 +151,39 @@ variable "longhorn_backup_s3_access_key" {
 
 variable "longhorn_backup_s3_secret_key" {
   description = "S3 secret key for Longhorn backups"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+# PostgreSQL CNPG backup variables
+variable "postgresql_backup_enabled" {
+  description = "Enable CNPG native PostgreSQL backups to S3"
+  type        = bool
+  default     = true
+}
+
+variable "postgresql_backup_s3_endpoint" {
+  description = "S3 endpoint URL for PostgreSQL backups"
+  type        = string
+  default     = ""
+}
+
+variable "postgresql_backup_s3_bucket" {
+  description = "S3 bucket name for PostgreSQL backups"
+  type        = string
+  default     = ""
+}
+
+variable "postgresql_backup_s3_access_key" {
+  description = "S3 access key for PostgreSQL backups"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "postgresql_backup_s3_secret_key" {
+  description = "S3 secret key for PostgreSQL backups"
   type        = string
   sensitive   = true
   default     = ""

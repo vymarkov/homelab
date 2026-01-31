@@ -1,0 +1,14 @@
+# ScheduledBackup CRD for CloudNativePG
+# Runs daily at 3 AM UTC to avoid conflict with Longhorn backup at 2 AM
+# Requires postgresql_backup_enabled = true in Terraform to configure S3 credentials
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: postgresql-daily
+  namespace: postgresql
+spec:
+  # Daily at 3 AM UTC (uses 6-field cron: sec min hour day month weekday)
+  schedule: "0 0 3 * * *"
+  backupOwnerReference: cluster
+  cluster:
+    name: postgresql

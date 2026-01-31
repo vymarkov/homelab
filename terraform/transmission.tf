@@ -1,10 +1,12 @@
 # Transmission torrent client deployment
-# Shares media PVC with Plex for downloaded content
+# Shares media namespace with Plex for downloaded content
 # Accessible only via Tailscale private network
 # All traffic routed through Tailscale exit node for privacy
 
 # Auth key for Tailscale sidecar container
 resource "tailscale_tailnet_key" "transmission" {
+  count = var.transmission_enabled ? 1 : 0
+
   reusable      = true
   ephemeral     = true
   preauthorized = true
@@ -12,34 +14,17 @@ resource "tailscale_tailnet_key" "transmission" {
   description   = "Transmission Tailscale sidecar"
 }
 
-# Persistent Volume Claim for Transmission configuration
-resource "kubernetes_persistent_volume_claim_v1" "transmission_config" {
-  metadata {
-    name      = "transmission-config"
-    namespace = kubernetes_namespace_v1.plex.metadata[0].name
-  }
-
-  # Don't wait for binding - local-path uses WaitForFirstConsumer
-  wait_until_bound = false
-
-  spec {
-    access_modes = ["ReadWriteOnce"]
-    resources {
-      requests = {
-        storage = "10Gi"
-      }
-    }
-  }
-}
-
 # Deploy Transmission using the bjw-s app-template Helm chart
 # Uses linuxserver/transmission container image
 resource "helm_release" "transmission" {
-  name       = "transmission"
-  repository = "https://bjw-s-labs.github.io/helm-charts"
-  chart      = "app-template"
-  version    = "4.6.2"
-  namespace  = kubernetes_namespace_v1.plex.metadata[0].name
+  count = var.transmission_enabled ? 1 : 0
+
+  name             = "transmission"
+  repository       = "https://bjw-s-labs.github.io/helm-charts"
+  chart            = "app-template"
+  version          = "4.6.2"
+  namespace        = "media"
+  create_namespace = true
 
   values = [yamlencode({
     controllers = {
@@ -52,7 +37,7 @@ resource "helm_release" "transmission" {
               tag        = "v1.80.3"
             }
             env = {
-              TS_AUTHKEY     = tailscale_tailnet_key.transmission.key
+              TS_AUTHKEY     = tailscale_tailnet_key.transmission[0].key
               TS_EXTRA_ARGS  = "--exit-node=${var.transmission_exit_node}"
               TS_USERSPACE   = "true"
               TS_KUBE_SECRET = ""
@@ -85,17 +70,9 @@ resource "helm_release" "transmission" {
         pod = {
           # Share network namespace so Transmission uses Tailscale's network
           shareProcessNamespace = true
-          affinity = {
-            podAffinity = {
-              requiredDuringSchedulingIgnoredDuringExecution = [{
-                labelSelector = {
-                  matchLabels = {
-                    "app.kubernetes.io/name" = "plex"
-                  }
-                }
-                topologyKey = "kubernetes.io/hostname"
-              }]
-            }
+          # Schedule on Longhorn nodes for PVC access
+          nodeSelector = {
+            "node.longhorn.io/create-default-disk" = "true"
           }
         }
       }
@@ -113,14 +90,22 @@ resource "helm_release" "transmission" {
     }
 
     persistence = {
+      # Config volume - Helm managed PVC
       config = {
-        existingClaim = kubernetes_persistent_volume_claim_v1.transmission_config.metadata[0].name
+        enabled      = true
+        type         = "persistentVolumeClaim"
+        accessMode   = "ReadWriteOnce"
+        size         = "10Gi"
         globalMounts = [{
           path = "/config"
         }]
       }
+      # Media volume - Helm managed PVC
       media = {
-        existingClaim = kubernetes_persistent_volume_claim_v1.plex_media.metadata[0].name
+        enabled      = true
+        type         = "persistentVolumeClaim"
+        accessMode   = "ReadWriteOnce"
+        size         = var.plex_media_storage_size
         globalMounts = [{
           path = "/media"
         }]
@@ -140,8 +125,6 @@ resource "helm_release" "transmission" {
   })]
 
   depends_on = [
-    kubernetes_persistent_volume_claim_v1.transmission_config,
-    helm_release.plex,
     tailscale_tailnet_key.transmission
   ]
 }
@@ -149,9 +132,11 @@ resource "helm_release" "transmission" {
 # Tailscale Ingress to expose Transmission on the private Tailnet
 # This creates a machine named "transmission" accessible at https://transmission.<tailnet>.ts.net
 resource "kubernetes_ingress_v1" "transmission_tailscale" {
+  count = var.transmission_enabled ? 1 : 0
+
   metadata {
     name      = "transmission"
-    namespace = kubernetes_namespace_v1.plex.metadata[0].name
+    namespace = "media"
   }
 
   spec {
@@ -175,8 +160,5 @@ resource "kubernetes_ingress_v1" "transmission_tailscale" {
     }
   }
 
-  depends_on = [
-    helm_release.transmission,
-    helm_release.tailscale_operator
-  ]
+  depends_on = [helm_release.transmission]
 }

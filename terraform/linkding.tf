@@ -1,4 +1,6 @@
 resource "helm_release" "linkding" {
+  count = var.linkding_enabled ? 1 : 0
+
   name             = "linkding"
   repository       = "https://charts.pascaliske.dev"
   chart            = "linkding"
@@ -8,6 +10,8 @@ resource "helm_release" "linkding" {
 
 # Cloudflared deployment to connect to Cloudflare Tunnel
 resource "kubernetes_deployment_v1" "cloudflared" {
+  count = var.linkding_enabled ? 1 : 0
+
   metadata {
     name      = "cloudflared"
     namespace = "linkding"
@@ -42,7 +46,7 @@ resource "kubernetes_deployment_v1" "cloudflared" {
             "--no-autoupdate",
             "run",
             "--token",
-            cloudflare_zero_trust_tunnel_cloudflared.linkding.tunnel_token
+            cloudflare_zero_trust_tunnel_cloudflared.linkding[0].tunnel_token
           ]
 
           resources {

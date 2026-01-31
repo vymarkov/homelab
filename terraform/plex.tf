@@ -1,58 +1,15 @@
 # Plex Media Server deployment with Tailscale-only access
 # No public internet exposure - accessible only via Tailscale private network
 
-resource "kubernetes_namespace_v1" "plex" {
-  metadata {
-    name = "plex"
-  }
-}
-
-# Persistent Volume Claim for Plex configuration/database
-resource "kubernetes_persistent_volume_claim_v1" "plex_config" {
-  metadata {
-    name      = "plex-config"
-    namespace = kubernetes_namespace_v1.plex.metadata[0].name
-  }
-
-  # Don't wait for binding - local-path uses WaitForFirstConsumer
-  wait_until_bound = false
-
-  spec {
-    access_modes = ["ReadWriteOnce"]
-    resources {
-      requests = {
-        storage = "10Gi"
-      }
-    }
-  }
-}
-
-# Persistent Volume Claim for media files
-resource "kubernetes_persistent_volume_claim_v1" "plex_media" {
-  metadata {
-    name      = "plex-media"
-    namespace = kubernetes_namespace_v1.plex.metadata[0].name
-  }
-
-  # Don't wait for binding - local-path uses WaitForFirstConsumer
-  wait_until_bound = false
-
-  spec {
-    access_modes = ["ReadWriteOnce"]
-    resources {
-      requests = {
-        storage = var.plex_media_storage_size
-      }
-    }
-  }
-}
-
 # Deploy Plex using the gabe565 Helm chart
 resource "helm_release" "plex" {
-  name       = "plex"
-  repository = "https://charts.gabe565.com"
-  chart      = "plex"
-  namespace  = kubernetes_namespace_v1.plex.metadata[0].name
+  count = var.plex_enabled ? 1 : 0
+
+  name             = "plex"
+  repository       = "https://charts.gabe565.com"
+  chart            = "plex"
+  namespace        = "plex"
+  create_namespace = true
 
   # Configuration values
   set = [
@@ -61,22 +18,22 @@ resource "helm_release" "plex" {
       name  = "env.TZ"
       value = "UTC"
     },
-    # Use existing PVCs for persistence
+    # Persistence - let Helm manage the PVCs
     {
       name  = "persistence.config.enabled"
       value = "true"
     },
     {
-      name  = "persistence.config.existingClaim"
-      value = kubernetes_persistent_volume_claim_v1.plex_config.metadata[0].name
+      name  = "persistence.config.size"
+      value = "10Gi"
     },
     {
       name  = "persistence.media.enabled"
       value = "true"
     },
     {
-      name  = "persistence.media.existingClaim"
-      value = kubernetes_persistent_volume_claim_v1.plex_media.metadata[0].name
+      name  = "persistence.media.size"
+      value = var.plex_media_storage_size
     },
     {
       name  = "persistence.media.mountPath"
@@ -90,6 +47,11 @@ resource "helm_release" "plex" {
     {
       name  = "service.main.ports.http.port"
       value = "32400"
+    },
+    # Schedule on Longhorn nodes for PVC access
+    {
+      name  = "nodeSelector.node\\.longhorn\\.io/create-default-disk"
+      value = "true"
     }
   ]
 
@@ -105,9 +67,11 @@ resource "helm_release" "plex" {
 # Tailscale Ingress to expose Plex on the private Tailnet
 # This creates a machine named "plex" accessible at https://plex.<tailnet>.ts.net
 resource "kubernetes_ingress_v1" "plex_tailscale" {
+  count = var.plex_enabled ? 1 : 0
+
   metadata {
     name      = "plex"
-    namespace = kubernetes_namespace_v1.plex.metadata[0].name
+    namespace = "plex"
   }
 
   spec {
@@ -131,8 +95,5 @@ resource "kubernetes_ingress_v1" "plex_tailscale" {
     }
   }
 
-  depends_on = [
-    helm_release.plex,
-    helm_release.tailscale_operator
-  ]
+  depends_on = [helm_release.plex]
 }

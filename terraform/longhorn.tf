@@ -4,6 +4,8 @@
 
 # Local variables for Longhorn configuration
 locals {
+  longhorn_system_namespace = "longhorn-system"
+
   # Base Longhorn settings
   longhorn_base_settings = [
     # Replica settings
@@ -71,23 +73,25 @@ locals {
 }
 
 resource "helm_release" "longhorn" {
+  count = var.longhorn_enabled ? 1 : 0
+
   name             = "longhorn"
   repository       = "https://charts.longhorn.io"
   chart            = "longhorn"
-  namespace        = "longhorn-system"
+  namespace        = local.longhorn_system_namespace
   create_namespace = true
 
   set = concat(local.longhorn_base_settings, local.longhorn_backup_settings)
 }
 
 # S3 credentials secret for Longhorn backups (conditional)
-# Only created when longhorn_backup_enabled = true
+# Only created when longhorn_enabled and longhorn_backup_enabled = true
 resource "kubernetes_secret_v1" "longhorn_s3_backup" {
-  count = var.longhorn_backup_enabled ? 1 : 0
+  count = var.longhorn_enabled && var.longhorn_backup_enabled ? 1 : 0
 
   metadata {
     name      = "longhorn-s3-backup"
-    namespace = "longhorn-system"
+    namespace = local.longhorn_system_namespace
   }
 
   data = {
@@ -100,16 +104,16 @@ resource "kubernetes_secret_v1" "longhorn_s3_backup" {
 }
 
 # RecurringJob for daily PostgreSQL backups (conditional)
-# Only created when longhorn_backup_enabled = true
+# Only created when longhorn_enabled and longhorn_backup_enabled = true
 resource "kubernetes_manifest" "postgresql_backup_job" {
-  count = var.longhorn_backup_enabled ? 1 : 0
+  count = var.longhorn_enabled && var.longhorn_backup_enabled ? 1 : 0
 
   manifest = {
     apiVersion = "longhorn.io/v1beta2"
     kind       = "RecurringJob"
     metadata = {
       name      = "postgresql-daily-backup"
-      namespace = "longhorn-system"
+      namespace = local.longhorn_system_namespace
     }
     spec = {
       name        = "postgresql-daily-backup"
@@ -131,9 +135,11 @@ resource "kubernetes_manifest" "postgresql_backup_job" {
 
 # Tailscale Ingress for Longhorn UI
 resource "kubernetes_ingress_v1" "longhorn_tailscale" {
+  count = var.longhorn_enabled && var.longhorn_ui_enabled ? 1 : 0
+
   metadata {
     name      = "longhorn"
-    namespace = "longhorn-system"
+    namespace = local.longhorn_system_namespace
   }
 
   spec {
@@ -157,8 +163,5 @@ resource "kubernetes_ingress_v1" "longhorn_tailscale" {
     }
   }
 
-  depends_on = [
-    helm_release.longhorn,
-    helm_release.tailscale_operator
-  ]
+  depends_on = [helm_release.longhorn]
 }

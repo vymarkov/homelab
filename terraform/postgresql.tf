@@ -5,6 +5,8 @@
 # CloudNativePG Operator - manages PostgreSQL clusters
 # Per terraform-k8s.mdc, let Helm create the namespace
 resource "helm_release" "cloudnative_pg" {
+  count = var.cloudnative_pg_enabled ? 1 : 0
+
   name             = "cloudnative-pg"
   repository       = "https://cloudnative-pg.github.io/charts"
   chart            = "cloudnative-pg"
@@ -17,6 +19,8 @@ resource "helm_release" "cloudnative_pg" {
 # However, this is an exception because we're deploying raw Kubernetes secrets
 # that must exist before the cluster Helm chart runs.
 resource "kubernetes_namespace_v1" "postgresql" {
+  count = var.cloudnative_pg_enabled ? 1 : 0
+
   metadata {
     name = "postgresql"
   }
@@ -24,12 +28,16 @@ resource "kubernetes_namespace_v1" "postgresql" {
 
 # Generate secure password for PostgreSQL superuser
 resource "random_password" "postgresql_superuser" {
+  count = var.cloudnative_pg_enabled ? 1 : 0
+
   length  = 32
   special = true
 }
 
 # Generate secure password for PostgreSQL app user
 resource "random_password" "postgresql_app_user" {
+  count = var.cloudnative_pg_enabled ? 1 : 0
+
   length  = 24
   special = false
 }
@@ -37,37 +45,59 @@ resource "random_password" "postgresql_app_user" {
 # Kubernetes secret for PostgreSQL superuser credentials
 # CloudNativePG requires credentials in secrets with specific format
 resource "kubernetes_secret_v1" "postgresql_superuser" {
+  count = var.cloudnative_pg_enabled ? 1 : 0
+
   metadata {
     name      = "postgresql-superuser"
-    namespace = kubernetes_namespace_v1.postgresql.metadata[0].name
+    namespace = kubernetes_namespace_v1.postgresql[0].metadata[0].name
   }
   data = {
     username = "postgres"
-    password = random_password.postgresql_superuser.result
+    password = random_password.postgresql_superuser[0].result
   }
 }
 
 # Kubernetes secret for PostgreSQL app user credentials
 resource "kubernetes_secret_v1" "postgresql_app" {
+  count = var.cloudnative_pg_enabled ? 1 : 0
+
   metadata {
     name      = "postgresql-app"
-    namespace = kubernetes_namespace_v1.postgresql.metadata[0].name
+    namespace = kubernetes_namespace_v1.postgresql[0].metadata[0].name
   }
   data = {
     username = "app"
-    password = random_password.postgresql_app_user.result
+    password = random_password.postgresql_app_user[0].result
+  }
+}
+
+# S3 credentials secret for PostgreSQL CNPG backups (conditional)
+# Only created when cloudnative_pg_enabled and postgresql_backup_enabled = true
+resource "kubernetes_secret_v1" "postgresql_s3_backup" {
+  count = var.cloudnative_pg_enabled && var.postgresql_backup_enabled ? 1 : 0
+
+  metadata {
+    name      = "postgresql-s3-backup"
+    namespace = kubernetes_namespace_v1.postgresql[0].metadata[0].name
+  }
+
+  data = {
+    ACCESS_KEY_ID     = var.postgresql_backup_s3_access_key
+    SECRET_ACCESS_KEY = var.postgresql_backup_s3_secret_key
   }
 }
 
 # PostgreSQL Cluster using CloudNativePG cluster Helm chart
 # Note: create_namespace is not used since namespace is created separately (exception case)
 resource "helm_release" "postgresql_cluster" {
+  count = var.cloudnative_pg_enabled ? 1 : 0
+
   name       = "postgresql"
   repository = "https://cloudnative-pg.github.io/charts"
   chart      = "cluster"
-  namespace  = kubernetes_namespace_v1.postgresql.metadata[0].name
+  namespace  = kubernetes_namespace_v1.postgresql[0].metadata[0].name
 
-  values = [yamlencode({
+  values = [yamlencode(merge({
     name      = "postgresql"
     instances = 1 # Single instance for homelab
 
@@ -101,7 +131,7 @@ resource "helm_release" "postgresql_cluster" {
     }
 
     superuserSecret = {
-      name = kubernetes_secret_v1.postgresql_superuser.metadata[0].name
+      name = kubernetes_secret_v1.postgresql_superuser[0].metadata[0].name
     }
 
     bootstrap = {
@@ -109,11 +139,32 @@ resource "helm_release" "postgresql_cluster" {
         database = var.postgresql_database_name
         owner    = "app"
         secret = {
-          name = kubernetes_secret_v1.postgresql_app.metadata[0].name
+          name = kubernetes_secret_v1.postgresql_app[0].metadata[0].name
         }
       }
     }
-  })]
+
+    backups = {
+      enabled         = var.postgresql_backup_enabled
+      provider        = "s3"
+      retentionPolicy = "7d"
+      endpointURL     = var.postgresql_backup_s3_endpoint
+      destinationPath = "s3://${var.postgresql_backup_s3_bucket}/postgresql"
+
+      s3 = {
+        bucket    = var.postgresql_backup_s3_bucket
+        path      = "/postgresql"
+        accessKey = var.postgresql_backup_s3_access_key
+        secretKey = var.postgresql_backup_s3_secret_key
+      }
+
+      scheduledBackups = [{
+        name                 = "daily-backup"
+        schedule             = "0 0 0 * * *"
+        backupOwnerReference = "self"
+      }]
+    }
+  }, {}))]
 
   depends_on = [
     helm_release.cloudnative_pg,
@@ -125,48 +176,50 @@ resource "helm_release" "postgresql_cluster" {
 
 # Tailscale LoadBalancer service to expose PostgreSQL on private Tailnet
 # For TCP services, use LoadBalancer with tailscale class instead of Ingress
-resource "kubernetes_service_v1" "postgresql_tailscale" {
-  metadata {
-    name      = "postgresql-tailscale"
-    namespace = kubernetes_namespace_v1.postgresql.metadata[0].name
-    annotations = {
-      "tailscale.com/expose"   = "true"
-      "tailscale.com/hostname" = "postgresql"
-    }
-  }
+# resource "kubernetes_service_v1" "postgresql_tailscale" {
+#   count = 0
 
-  spec {
-    type                = "LoadBalancer"
-    load_balancer_class = "tailscale"
+#   metadata {
+#     name      = "postgresql-tailscale"
+#     namespace = kubernetes_namespace_v1.postgresql[0].metadata[0].name
+#     annotations = {
+#       "tailscale.com/expose"   = "true"
+#       "tailscale.com/hostname" = "postgresql"
+#     }
+#   }
 
-    selector = {
-      "cnpg.io/cluster" = "postgresql"
-      "role"            = "primary"
-    }
+#   spec {
+#     type                = "LoadBalancer"
+#     load_balancer_class = "tailscale"
 
-    port {
-      port        = 5432
-      target_port = 5432
-      protocol    = "TCP"
-    }
-  }
+#     selector = {
+#       "cnpg.io/cluster" = "postgresql"
+#       "role"            = "primary"
+#     }
 
-  depends_on = [
-    helm_release.postgresql_cluster,
-    helm_release.tailscale_operator
-  ]
-}
+#     port {
+#       port        = 5432
+#       target_port = 5432
+#       protocol    = "TCP"
+#     }
+#   }
+
+#   depends_on = [
+#     helm_release.postgresql_cluster,
+#     helm_release.tailscale_operator
+#   ]
+# }
 
 # Terraform outputs for PostgreSQL credentials
 output "postgresql_app_password" {
   description = "Password for the PostgreSQL app user"
-  value       = random_password.postgresql_app_user.result
+  value       = var.cloudnative_pg_enabled ? random_password.postgresql_app_user[0].result : null
   sensitive   = true
 }
 
 output "postgresql_superuser_password" {
   description = "Password for the PostgreSQL superuser (postgres)"
-  value       = random_password.postgresql_superuser.result
+  value       = var.cloudnative_pg_enabled ? random_password.postgresql_superuser[0].result : null
   sensitive   = true
 }
 
@@ -174,12 +227,12 @@ output "postgresql_superuser_password" {
 # Uses Tailscale hostname for access via private tailnet
 output "postgresql_app_url" {
   description = "PostgreSQL connection URL for the app user (via Tailscale)"
-  value       = "postgresql://app:${urlencode(random_password.postgresql_app_user.result)}@postgresql:5432/${var.postgresql_database_name}"
+  value       = var.cloudnative_pg_enabled ? "postgresql://app:${urlencode(random_password.postgresql_app_user[0].result)}@postgresql:5432/${var.postgresql_database_name}" : null
   sensitive   = true
 }
 
 output "postgresql_superuser_url" {
   description = "PostgreSQL connection URL for the superuser (via Tailscale)"
-  value       = "postgresql://postgres:${urlencode(random_password.postgresql_superuser.result)}@postgresql:5432/${var.postgresql_database_name}"
+  value       = var.cloudnative_pg_enabled ? "postgresql://postgres:${urlencode(random_password.postgresql_superuser[0].result)}@postgresql:5432/${var.postgresql_database_name}" : null
   sensitive   = true
 }
