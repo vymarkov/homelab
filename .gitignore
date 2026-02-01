@@ -23,6 +23,9 @@ crash.*.log
 *.tfvars
 *.tfvars.json
 
+# Encrypted tfvars files
+!terraform/*.enc.tfvars
+
 # Override files as they are usually used for local overrides
 override.tf
 override.tf.json
