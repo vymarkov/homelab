@@ -149,11 +149,10 @@ resource "helm_release" "postgresql_cluster" {
       provider        = "s3"
       retentionPolicy = "7d"
       endpointURL     = var.postgresql_backup_s3_endpoint
-      destinationPath = "s3://${var.postgresql_backup_s3_bucket}/postgresql"
+      destinationPath = "s3://${var.postgresql_backup_s3_bucket}"
 
       s3 = {
         bucket    = var.postgresql_backup_s3_bucket
-        path      = "/postgresql"
         accessKey = var.postgresql_backup_s3_access_key
         secretKey = var.postgresql_backup_s3_secret_key
       }

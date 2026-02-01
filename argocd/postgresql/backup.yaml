@@ -20,7 +20,7 @@
 apiVersion: postgresql.cnpg.io/v1
 kind: Backup
 metadata:
-  name: postgresql-manual
+  name: postgresql-manual-01-02-2026
   namespace: postgresql
 spec:
   cluster:
