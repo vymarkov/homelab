@@ -1,0 +1,1 @@
+- as of Feb 1, 2026 the CNPG operator does not support a separate CRD for creating new users; users must be defined in the Cluster CRD

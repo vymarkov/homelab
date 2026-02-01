@@ -25,6 +25,12 @@ variable "linkding_hostname" {
   type        = string
 }
 
+variable "tailnet_network_name" {
+  description = "Tailscale tailnet network name"
+  type        = string
+  default     = ""
+}
+
 variable "tailscale_oauth_client_id" {
   description = "Tailscale OAuth client ID for Terraform provider authentication"
   type        = string
@@ -187,4 +193,17 @@ variable "postgresql_backup_s3_secret_key" {
   type        = string
   sensitive   = true
   default     = ""
+}
+
+# Atuin variables
+variable "atuin_enabled" {
+  description = "Enable Atuin shell history sync server deployment"
+  type        = bool
+  default     = false
+}
+
+variable "atuin_open_registration" {
+  description = "Allow open registration on Atuin server (set to false to manage users manually)"
+  type        = bool
+  default     = true
 }

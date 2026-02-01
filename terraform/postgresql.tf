@@ -87,6 +87,35 @@ resource "kubernetes_secret_v1" "postgresql_s3_backup" {
   }
 }
 
+# Generate secure password for PostgreSQL app user
+resource "random_password" "postgresql_atuin_user" {
+  count = var.cloudnative_pg_enabled ? 1 : 0
+
+  length  = 24
+  special = false
+}
+
+# PostgreSQL Role for application access
+resource "kubernetes_secret_v1" "postgresql_atuin_user" {
+  count = var.cloudnative_pg_enabled ? 1 : 0
+
+  type = "kubernetes.io/basic-auth"
+
+  metadata {
+    name      = "postgresql-atuin-role"
+    namespace = kubernetes_namespace_v1.postgresql[0].metadata[0].name
+
+    labels = {
+      "cnpg.io/reload" = "true"
+    }
+  }
+
+  data = {
+    username = "atuin"
+    password = random_password.postgresql_atuin_user[0].result
+  }
+}
+
 # PostgreSQL Cluster using CloudNativePG cluster Helm chart
 # Note: create_namespace is not used since namespace is created separately (exception case)
 resource "helm_release" "postgresql_cluster" {
@@ -95,6 +124,7 @@ resource "helm_release" "postgresql_cluster" {
   name       = "postgresql"
   repository = "https://cloudnative-pg.github.io/charts"
   chart      = "cluster"
+  version    = "0.5.0"
   namespace  = kubernetes_namespace_v1.postgresql[0].metadata[0].name
 
   values = [yamlencode(merge({
@@ -144,6 +174,33 @@ resource "helm_release" "postgresql_cluster" {
       }
     }
 
+    roles = [
+      {
+        name   = "atuin"
+        ensure = "present"
+        login  = true
+        passwordSecret = {
+          name = kubernetes_secret_v1.postgresql_atuin_user[0].metadata[0].name
+        }
+      }
+    ]
+
+    databases = [
+      {
+        name   = "atuin"
+        owner  = "atuin"
+        ensure = "present"
+
+        schemas = [
+          {
+            name   = "public"
+            owner  = "atuin"
+            ensure = "present"
+          }
+        ]
+      }
+    ]
+
     backups = {
       enabled         = var.postgresql_backup_enabled
       provider        = "s3"
@@ -172,42 +229,6 @@ resource "helm_release" "postgresql_cluster" {
     kubernetes_secret_v1.postgresql_app
   ]
 }
-
-# Tailscale LoadBalancer service to expose PostgreSQL on private Tailnet
-# For TCP services, use LoadBalancer with tailscale class instead of Ingress
-# resource "kubernetes_service_v1" "postgresql_tailscale" {
-#   count = 0
-
-#   metadata {
-#     name      = "postgresql-tailscale"
-#     namespace = kubernetes_namespace_v1.postgresql[0].metadata[0].name
-#     annotations = {
-#       "tailscale.com/expose"   = "true"
-#       "tailscale.com/hostname" = "postgresql"
-#     }
-#   }
-
-#   spec {
-#     type                = "LoadBalancer"
-#     load_balancer_class = "tailscale"
-
-#     selector = {
-#       "cnpg.io/cluster" = "postgresql"
-#       "role"            = "primary"
-#     }
-
-#     port {
-#       port        = 5432
-#       target_port = 5432
-#       protocol    = "TCP"
-#     }
-#   }
-
-#   depends_on = [
-#     helm_release.postgresql_cluster,
-#     helm_release.tailscale_operator
-#   ]
-# }
 
 # Terraform outputs for PostgreSQL credentials
 output "postgresql_app_password" {

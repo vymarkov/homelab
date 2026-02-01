@@ -42,7 +42,7 @@ resource "cloudflare_record" "linkding" {
   count = var.linkding_enabled ? 1 : 0
 
   zone_id = var.cloudflare_zone_id
-  name    = "linkding"  # Subdomain only, Cloudflare adds the zone
+  name    = "linkding" # Subdomain only, Cloudflare adds the zone
   type    = "CNAME"
   content = "${cloudflare_zero_trust_tunnel_cloudflared.linkding[0].id}.cfargotunnel.com"
   proxied = true

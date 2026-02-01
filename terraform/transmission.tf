@@ -92,20 +92,20 @@ resource "helm_release" "transmission" {
     persistence = {
       # Config volume - Helm managed PVC
       config = {
-        enabled      = true
-        type         = "persistentVolumeClaim"
-        accessMode   = "ReadWriteOnce"
-        size         = "10Gi"
+        enabled    = true
+        type       = "persistentVolumeClaim"
+        accessMode = "ReadWriteOnce"
+        size       = "10Gi"
         globalMounts = [{
           path = "/config"
         }]
       }
       # Media volume - Helm managed PVC
       media = {
-        enabled      = true
-        type         = "persistentVolumeClaim"
-        accessMode   = "ReadWriteOnce"
-        size         = var.plex_media_storage_size
+        enabled    = true
+        type       = "persistentVolumeClaim"
+        accessMode = "ReadWriteOnce"
+        size       = var.plex_media_storage_size
         globalMounts = [{
           path = "/media"
         }]

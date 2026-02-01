@@ -1,7 +1,8 @@
 # Manage Tailscale ACL policy
 # This preserves your existing ACL while adding tag:k8s for the K8s operator
 resource "tailscale_acl" "this" {
-  count = var.tailscale_operator_enabled ? 1 : 0
+  # count = var.tailscale_operator_enabled ? 1 : 0
+  count = 0
 
   acl = jsonencode({
     // Define tag owners
@@ -46,7 +47,7 @@ resource "tailscale_oauth_client" "k8s_operator" {
   scopes      = ["devices:core", "auth_keys"]
   tags        = ["tag:k8s-operator"]
 
-  depends_on = [tailscale_acl.this]
+  # depends_on = [tailscale_acl.this]
 }
 
 # Deploy Tailscale operator via Helm
