@@ -8,7 +8,8 @@
     "kubectx@0.9.5",
     "postgresql@16",
     "sops@3.11.0",
-    "age@1.3.1"
+    "age@1.3.1",
+    "argocd@3.1.9"
   ],
   "shell": {
     "init_hook": [

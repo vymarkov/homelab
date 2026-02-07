@@ -207,3 +207,16 @@ variable "atuin_open_registration" {
   type        = bool
   default     = true
 }
+
+# ArgoCD variables
+variable "argocd_enabled" {
+  description = "Enable ArgoCD GitOps continuous delivery deployment"
+  type        = bool
+  default     = false
+}
+
+variable "argocd_ui_enabled" {
+  description = "Enable Tailscale ingress for ArgoCD UI"
+  type        = bool
+  default     = false
+}

@@ -82,7 +82,7 @@
   #
   home.sessionVariables = {
     EDITOR = "nvim";
-    ZELLIJ_ENABLED = "1";
+    ZELLIJ_ENABLED = "0";
   };
 
   programs.zsh = {
@@ -121,12 +121,14 @@
       if [ ! -z $SSH_CONNECTION ] && [ ! -z $ZELLIJ_ENABLED ]; then
         if [ -z $ZELLIJ ]; then
           echo "We are connected to this machine via ssh, lets start a zellij session..."
-          zellij a -c $HOST
+          # zellij a -c $HOST
         fi
       fi
     '';
 
     shellAliases = {
+      rebuild-nixos = "nixos-rebuild switch --flake /etc/nixos/#vagrant --impure";
+      edit-nixos-config = "nvim /etc/nixos/configuration.nix";
       edit-wizeterm-config = "nvim ~/.config/wezterm/wezterm.lua";
       build = "npm run build";
       lint = "npm run lint";

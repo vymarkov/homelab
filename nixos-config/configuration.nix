@@ -143,11 +143,11 @@ in
   time.timeZone = "UTC";
 
   i18n.defaultLocale = "en_US.UTF-8";
-  console = {
-    font = "Lat2-Terminux16";
-    keyMap = lib.mkForce "us";
-    useXkbConfig = true;
-  };
+  # console = {
+  #   font = "Lat2-Terminux16";
+  #   keyMap = lib.mkForce "us";
+  #   useXkbConfig = true;
+  # };
 
   nix = {
     settings = {

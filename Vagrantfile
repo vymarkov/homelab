@@ -20,20 +20,21 @@ Vagrant.configure("2") do |config|
 
   # VM configurations with different resource allocations
   vm_configs = [
-    { memory: 2048, cpus: 8 }, # 8GB RAM, 8 CPUs
-    { memory: 16192, cpus: 16 }, # 16GB RAM, 16 CPUs
-    { memory: 32384, cpus: 16 }, # 32GB RAM, 16 CPUs
+    { memory: 8096, cpus: 8, vm_disk_size: 30 }, # 8GB RAM, 8 CPUs
+    { memory: 4096, cpus: 8, vm_disk_size: 20  }, # 4GB RAM, 8 CPUs
+    { memory: 4096, cpus: 8, vm_disk_size: 20  }, # 4GB RAM, 8 CPUs
   ]
 
-  (0..3).each do |i|
+  (0..2).each do |i|
     config.vm.define "vm#{i}" do |config|
       config.env.enable
 
       # Get VM configuration for this instance
-      vm_memory = vm_configs[1][:memory]
-      vm_cpus = vm_configs[1][:cpus]
+      vm_memory = vm_configs[i][:memory]
+      vm_cpus = vm_configs[i][:cpus]
+      vm_disk_size = vm_configs[i][:vm_disk_size]
 
-      hostname = "vagrant-ot-vm#{i}-#{vm_cpus}cpu-#{vm_memory}mb"
+      hostname = "vagrant-vm#{i}-#{vm_cpus}cpu-#{vm_memory}mb"
 
       # The most common configuration options are documented and commented below.
       # For a complete reference, please see the online documentation at
@@ -43,7 +44,7 @@ Vagrant.configure("2") do |config|
       # boxes at https://vagrantcloud.com/search.
       # config.vm.box = "nixos-25.05"
       # cloud-utils
-      config.vm.box = "boxen/nixos-24.11"
+      config.vm.box = "boxen/nixos-25.05"
       config.vm.hostname = hostname
 
       config.vm.disk :disk, size: "10GB", primary: true
@@ -156,7 +157,7 @@ Vagrant.configure("2") do |config|
        s.inline = <<-SHELL
           nvim --headless "+Lazy restore" +qa
           nvim --headless "+Lazy health" +qa
-          nvim --headless "+MasonInstall stylua" +qa
+          # nvim --headless "+MasonInstall stylua" +qa
        SHELL
        s.privileged = false
      end
@@ -183,7 +184,7 @@ Vagrant.configure("2") do |config|
         # Use the defined variables for consistent configuration
         vb.memory = vm_memory
         vb.cpus = vm_cpus
-        vb.machine_virtual_size = 80
+        vb.machine_virtual_size = vm_disk_size
       end
 
       config.vm.provider "virtualbox" do |vb|

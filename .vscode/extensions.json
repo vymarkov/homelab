@@ -1,5 +1,7 @@
 {
     "recommendations": [
-        "pinage404.nix-extension-pack"
+        "pinage404.nix-extension-pack",
+        "ms-azuretools.vscode-azureterraform",
+        "hashicorp.terraform"
     ]
 }

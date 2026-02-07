@@ -1,22 +1,23 @@
-- [] Setup [Neon](https://neon.com/) PostgreSQL database to use as [pg](https://developer.hashicorp.com/terraform/language/backend/pg) terraform backend
-- [] Setup terraform pg backend 
+- [ ] Setup [Neon](https://neon.com/) PostgreSQL database to use as [pg](https://developer.hashicorp.com/terraform/language/backend/pg) terraform backend
+- [ ] Setup terraform pg backend
 - [x] Setup sops to encrypt ./terraform/terraform.tvfars
-- [] Label k8s nodes that are eligible to run Longhorn on the bootstrap cluster
-- [] Label k8s nodes with OS name 
+- [ ] Label k8s nodes that are eligible to run Longhorn on the bootstrap cluster
+- [ ] Label k8s nodes with OS name
 - [x] Deploy Tailscale as a helm release by using terraform
 - [x] Deploy Longhorn via helm release by using terraform
 - [x] Deploy PostgeSQL via helm release by using terraform with using Longhorn volumes
-- [] Deploy PostgeSQL via ArgoCD with using Longhorn volumes
+- [ ] Deploy PostgeSQL via ArgoCD with using Longhorn volumes
 - [x] Deploy Plex Server as a helm release by using terraform (plex server must not be exposed to public internet, we should use Tailscale to have access to Plex Server from within private network)
 - [x] Deploy torrent client as a helm release by using terraform (the directory for download must be attached to PVC with media for Plex server)
-- [] Deploy ArgoCD via helm release by using terraform
-- [] Deploy [onetimesecret](https://github.com/onetimesecret/helm-chart) helm release
-- [] Deploy Minio as S3 storage via helm release by using terraform
+- [ ] Deploy ArgoCD via helm release by using terraform
+- [ ] Deploy [onetimesecret](https://github.com/onetimesecret/helm-chart) helm release
+- [ ] Deploy Minio as S3 storage via helm release by using terraform
 - [x] Deploy Atuin via helm release by using terraform
-- [] Deploy Nginx Ingress Controller via helm release by using terraform
-- [] Deploy Redis via ArgoCD with using Longhorn volumes
+- [ ] Deploy Mattermost via ArgoCd with using PostgreSQL database
+- [ ] Deploy Nginx Ingress Controller via helm release by using terraform
+- [ ] Deploy Redis via ArgoCD with using Longhorn volumes
 - [x] Setup S3 backup for Longhorn volumes
 - [x] Setup S3 backup for PostgreSQL database
 - [x] Create s3.tf to upload a file directly from Terraform to ensure that S3 credentials are valid
-- [] Setup Kubernetes cluster via [hetzner-k3s](https://github.com/vitobotta/hetzner-k3s) cli with 1 master and 3 worker nodes (for new accounts 5 VM can be created due to limits)
-- [] Setup GitHub Actions Workflow to create Kubernetes cluster for testing terraform configuration, we want to make sure that it will be possible to setup Kubernetes cluster from scratch on every push to main branch
+- [ ] Setup Kubernetes cluster via [hetzner-k3s](https://github.com/vitobotta/hetzner-k3s) cli with 1 master and 3 worker nodes (for new accounts 5 VM can be created due to limits)
+- [ ] Setup GitHub Actions Workflow to create Kubernetes cluster for testing terraform configuration, we want to make sure that it will be possible to setup Kubernetes cluster from scratch on every push to main branch
