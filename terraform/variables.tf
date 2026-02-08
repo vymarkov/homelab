@@ -220,3 +220,55 @@ variable "argocd_ui_enabled" {
   type        = bool
   default     = false
 }
+
+# Argo CD backup/recovery (S3) - used by Argo CD Operator ArgoCDExport/import
+variable "argocd_backup_enabled" {
+  description = "Enable Argo CD backup/recovery resources (Secret, ArgoCDExport for S3)"
+  type        = bool
+  default     = false
+}
+
+variable "argocd_restore_from_backup" {
+  description = "When true, ArgoCD CR spec.import is set to restore from ArgoCDExport (S3). Set back to false after successful restore."
+  type        = bool
+  default     = false
+}
+
+variable "argocd_backup_s3_bucket" {
+  description = "S3 bucket name for Argo CD backup/restore (bucket name only, no s3:// prefix)"
+  type        = string
+  default     = ""
+}
+
+variable "argocd_backup_s3_region" {
+  description = "S3 region for Argo CD backup bucket"
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "argocd_backup_s3_endpoint" {
+  description = "S3-compatible endpoint URL for Argo CD backup (MinIO, etc.). Leave empty for AWS."
+  type        = string
+  default     = ""
+}
+
+variable "argocd_backup_s3_access_key" {
+  description = "S3 access key for Argo CD backup/restore"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "argocd_backup_s3_secret_key" {
+  description = "S3 secret key for Argo CD backup/restore"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "argocd_backup_encryption_key" {
+  description = "Encryption key for Argo CD export/import (must match the key used when backup was created). Base64-encoded."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
