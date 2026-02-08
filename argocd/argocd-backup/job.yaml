@@ -11,24 +11,16 @@ spec:
     spec:
       serviceAccountName: argocd-backup
       restartPolicy: OnFailure
-      containers:
-        - name: export
+      initContainers:
+        - name: backup
           image: quay.io/argoproj/argocd:latest
           command:
             - /bin/sh
             - -c
             - |
               set -e
-              export BACKUP_ENCRYPTION_KEY=$(cat /etc/backup/backup.key)
-              export AWS_ACCESS_KEY_ID=$(cat /etc/backup/aws.access.key.id)
-              export AWS_SECRET_ACCESS_KEY=$(cat /etc/backup/aws.secret.access.key)
-              export AWS_DEFAULT_REGION=$(cat /etc/backup/aws.bucket.region)
-              BUCKET=$(cat /etc/backup/aws.bucket.name)
-              echo "Starting ArgoCD backup..."
-              argocd admin export -n $ARGOCD_NAMESPACE > /tmp/backup.yaml
-              echo "Uploading ArgoCD backup to S3 bucket ${BUCKET}..."
-              aws s3 cp /tmp/backup.yaml s3://${BUCKET}/argocd-backup.yaml
-              echo "ArgoCD backup completed successfully and uploaded to S3 bucket ${BUCKET}"
+              argocd admin export -n $ARGOCD_NAMESPACE > /backup-data/backup.yaml
+              echo "ArgoCD backup completed successfully and saved to /backup-data/backup.yaml"
           env:
             - name: ARGOCD_NAMESPACE
               valueFrom:
@@ -37,6 +29,45 @@ spec:
           volumeMounts:
             - name: backup-secret
               mountPath: /etc/backup
+              readOnly: true
+            - name: backup-data
+              mountPath: /backup-data
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+      containers:
+        - name: upload
+          image: amazon/aws-cli:latest
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              export AWS_ENDPOINT_URL=$(cat /etc/backup/aws.endpoint | base64 -d)
+              export AWS_ACCESS_KEY_ID=$(cat /etc/backup/aws.access.key.id | base64 -d)
+              export AWS_SECRET_ACCESS_KEY=$(cat /etc/backup/aws.secret.access.key | base64 -d)
+              export AWS_DEFAULT_REGION=$(cat /etc/backup/aws.bucket.region | base64 -d)
+              export BUCKET=$(cat /etc/backup/aws.bucket.name | base64 -d)
+              export DATE_FOLDER=$(date +%Y-%m-%d-%H-%M-%S)
+              export LATEST_FOLDER=latest
+              #
+              echo "Uploading backup to s3://${BUCKET}/${DATE_FOLDER}/argocd-backup.yaml"
+              aws s3 cp /backup-data/backup.yaml "s3://${BUCKET}/${DATE_FOLDER}/argocd-backup.yaml"
+              #
+              echo "Uploading latest to s3://${BUCKET}/${LATEST_FOLDER}/argocd-backup.yaml"
+              aws s3 cp /backup-data/backup.yaml "s3://${BUCKET}/${LATEST_FOLDER}/argocd-backup.yaml"
+              #
+              echo "Backup uploaded successfully."
+          volumeMounts:
+            - name: backup-secret
+              mountPath: /etc/backup
+              readOnly: true
+            - name: backup-data
+              mountPath: /backup-data
               readOnly: true
           resources:
             requests:
@@ -49,3 +80,5 @@ spec:
         - name: backup-secret
           secret:
             secretName: argocd-backup-s3
+        - name: backup-data
+          emptyDir: {}
