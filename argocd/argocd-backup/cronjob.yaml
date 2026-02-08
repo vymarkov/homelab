@@ -12,6 +12,7 @@ spec:
     spec:
       template:
         spec:
+          serviceAccountName: argocd-backup
           restartPolicy: OnFailure
           containers:
             - name: export

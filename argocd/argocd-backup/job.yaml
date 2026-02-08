@@ -6,13 +6,14 @@ metadata:
   name: argocd-backup-once
   namespace: argocd
 spec:
-  backoffLimit: 2
+  backoffLimit: 3
   template:
     spec:
+      serviceAccountName: argocd-backup
       restartPolicy: OnFailure
       containers:
         - name: export
-          image: quay.io/jmckind/argocd-operator-util:v0.0.15
+          image: quay.io/argoproj/argocd:latest
           command:
             - /bin/sh
             - -c
@@ -23,9 +24,11 @@ spec:
               export AWS_SECRET_ACCESS_KEY=$(cat /etc/backup/aws.secret.access.key)
               export AWS_DEFAULT_REGION=$(cat /etc/backup/aws.bucket.region)
               BUCKET=$(cat /etc/backup/aws.bucket.name)
-              argocd-util export -n argocd > /tmp/backup.yaml
-              argocd-util encrypt /tmp/backup.yaml
-              aws s3 cp /tmp/backup.yaml.encrypted s3://${BUCKET}/argocd-backup.yaml
+              echo "Starting ArgoCD backup..."
+              argocd admin export -n $ARGOCD_NAMESPACE > /tmp/backup.yaml
+              echo "Uploading ArgoCD backup to S3 bucket ${BUCKET}..."
+              aws s3 cp /tmp/backup.yaml s3://${BUCKET}/argocd-backup.yaml
+              echo "ArgoCD backup completed successfully and uploaded to S3 bucket ${BUCKET}"
           env:
             - name: ARGOCD_NAMESPACE
               valueFrom:
@@ -37,8 +40,8 @@ spec:
               readOnly: true
           resources:
             requests:
-              cpu: 50m
-              memory: 64Mi
+              cpu: 200m
+              memory: 256Mi
             limits:
               cpu: 200m
               memory: 256Mi
