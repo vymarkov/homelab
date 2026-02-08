@@ -272,3 +272,4 @@ variable "argocd_backup_encryption_key" {
   sensitive   = true
   default     = ""
 }
+
