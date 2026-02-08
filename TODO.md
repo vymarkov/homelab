@@ -1,5 +1,5 @@
-- [ ] Setup [Neon](https://neon.com/) PostgreSQL database to use as [pg](https://developer.hashicorp.com/terraform/language/backend/pg) terraform backend
-- [ ] Setup terraform pg backend
+- [x] Setup [Neon](https://neon.com/) PostgreSQL database to use as [pg](https://developer.hashicorp.com/terraform/language/backend/pg) terraform backend
+- [x] Setup terraform pg backend
 - [x] Setup sops to encrypt ./terraform/terraform.tvfars
 - [ ] Label k8s nodes that are eligible to run Longhorn on the bootstrap cluster
 - [ ] Label k8s nodes with OS name
