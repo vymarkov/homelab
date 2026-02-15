@@ -27,10 +27,6 @@ terraform {
   }
 }
 
-provider "kubernetes" {
-  # config_path    = "/home/brucewayne/k8s-homelab/.kube/config"
-}
-
 provider "helm" {
   kubernetes = {
     # config_path  = "/home/brucewayne/k8s-homelab/.kube/config"

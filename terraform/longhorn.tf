@@ -105,6 +105,9 @@ resource "kubernetes_secret_v1" "longhorn_s3_backup" {
 
 # RecurringJob for daily PostgreSQL backups (conditional)
 # Only created when longhorn_enabled and longhorn_backup_enabled = true
+
+# FIXME: deploy it as ArgoCD application instead of using Terraform 
+# RecurringJob CRD does not exist during the first terraform apply, so we need to deploy it as a separate resource
 resource "kubernetes_manifest" "postgresql_backup_job" {
   count = var.longhorn_enabled && var.longhorn_backup_enabled ? 1 : 0
 

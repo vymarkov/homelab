@@ -53,14 +53,6 @@ locals {
   argocd_export_secret    = "argocd-backup-s3"
 }
 
-# Namespace for Argo CD backup/restore resources (so DR can run without Helm creating it)
-resource "kubernetes_namespace_v1" "argocd_backup" {
-  count = var.argocd_backup_enabled && var.argocd_restore_from_backup ? 1 : 0
-
-  metadata {
-    name = local.argocd_backup_namespace
-  }
-}
 
 # ------------------------------------------------------------------------------
 # Secret for backup key and S3 credentials (operator-compatible shape)

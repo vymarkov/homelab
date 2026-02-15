@@ -1,0 +1,57 @@
+module "k8s" {
+  source = "../terraform"
+
+  # Cloudflare configuration
+  cloudflare_api_token  = var.cloudflare_api_token
+  cloudflare_account_id = var.cloudflare_account_id
+  cloudflare_zone_id    = var.cloudflare_zone_id
+
+  # Linkding configuration
+  linkding_hostname = var.linkding_hostname
+
+  # Tailscale configuration
+  tailscale_operator_enabled    = var.tailscale_operator_enabled
+  tailnet_network_name          = var.tailnet_network_name
+  tailscale_oauth_client_id     = var.tailscale_oauth_client_id
+  tailscale_oauth_client_secret = var.tailscale_oauth_client_secret
+
+  # Transmission configuration
+  transmission_exit_node = var.transmission_exit_node
+
+  # Longhorn backup configuratio
+  # FIXME: deploy it as ArgoCD application instead of using Terraform
+  longhorn_backup_enabled       = false
+  longhorn_backup_s3_region     = var.longhorn_backup_s3_region
+  longhorn_backup_s3_bucket     = var.longhorn_backup_s3_bucket
+  longhorn_backup_s3_access_key = var.longhorn_backup_s3_access_key
+  longhorn_backup_s3_secret_key = var.longhorn_backup_s3_secret_key
+  longhorn_backup_s3_endpoint   = var.longhorn_backup_s3_endpoint
+
+  # PostgreSQL backup configuration
+  postgresql_backup_enabled       = var.postgresql_backup_enabled
+  postgresql_backup_s3_endpoint   = var.postgresql_backup_s3_endpoint
+  postgresql_backup_s3_bucket     = var.postgresql_backup_s3_bucket
+  postgresql_backup_s3_access_key = var.postgresql_backup_s3_access_key
+  postgresql_backup_s3_secret_key = var.postgresql_backup_s3_secret_key
+
+  # Component enable/disable flags
+  longhorn_enabled       = var.longhorn_enabled
+  cloudnative_pg_enabled = var.cloudnative_pg_enabled
+  # s3_validation_enabled  = var.s3_validation_enabled
+
+  atuin_enabled = var.atuin_enabled
+
+  argocd_enabled    = var.argocd_enabled
+  argocd_ui_enabled = var.argocd_ui_enabled
+
+  # ArgoCD backup configuration
+  argocd_backup_enabled        = var.argocd_backup_enabled
+  argocd_backup_encryption_key = var.argocd_backup_encryption_key
+  argocd_backup_s3_bucket      = var.argocd_backup_s3_bucket
+  argocd_backup_s3_region      = var.argocd_backup_s3_region
+  argocd_backup_s3_access_key  = var.argocd_backup_s3_access_key
+  argocd_backup_s3_secret_key  = var.argocd_backup_s3_secret_key
+  argocd_backup_s3_endpoint    = var.argocd_backup_s3_endpoint
+  argocd_restore_from_backup   = var.argocd_restore_from_backup
+  # argocd_backup_app_repo_url      = var.argocd_backup_app_repo_url
+}

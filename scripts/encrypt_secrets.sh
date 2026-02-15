@@ -4,4 +4,6 @@
 set -euo pipefail
 
 # Encrypt terraform.tfvars for use with Terraform
-sops encrypt ./terraform/terraform.tfvars > terraform/terraform.enc.tfvars
+sops encrypt ./terraform/terraform.tfvars >terraform/terraform.enc.tfvars
+sops encrypt ./terraform-dr/terraform.tfvars >terraform-dr/terraform.enc.tfvars
+

@@ -2,6 +2,15 @@
 # GitOps continuous delivery tool for Kubernetes
 # UI accessible via Tailscale private network
 
+# Namespace for Argo CD backup/restore resources (so DR can run without Helm creating it)
+resource "kubernetes_namespace_v1" "argocd_backup" {
+  count = var.argocd_enabled || (var.argocd_backup_enabled && var.argocd_restore_from_backup) ? 1 : 0
+
+  metadata {
+    name = local.argocd_backup_namespace
+  }
+}
+
 # Generate secure password for ArgoCD admin user
 resource "random_password" "argocd_admin" {
   count = var.argocd_enabled ? 1 : 0

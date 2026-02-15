@@ -5,4 +5,5 @@ set -euo pipefail
 
 # Decrypt terraform.tfvars for use with Terraform
 
-sops decrypt ./terraform/terraform.enc.tfvars > terraform/terraform.tfvars1
+sops decrypt ./terraform/terraform.enc.tfvars >terraform/terraform.tfvars
+sops decrypt ./terraform-dr/terraform.enc.tfvars >terraform-dr/terraform.tfvars
