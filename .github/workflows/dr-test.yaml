@@ -79,6 +79,7 @@ jobs:
         env:
           PG_CONN_STR: ${{ secrets.TF_DR_PG_CONN_STR }}
           KUBECONFIG: ${{ env.CI_KUBECONFIG }}
+          KUBE_CONFIG_PATH: ${{ env.CI_KUBECONFIG }}
         run: terraform init
 
       - name: Terraform apply
@@ -86,6 +87,7 @@ jobs:
         env:
           PG_CONN_STR: ${{ secrets.TF_DR_PG_CONN_STR }}
           KUBECONFIG: ${{ env.CI_KUBECONFIG }}
+          KUBE_CONFIG_PATH: ${{ env.CI_KUBECONFIG }}
         run: terraform apply -auto-approve -var-file=terraform.tfvars
 
       - name: Validate cluster
