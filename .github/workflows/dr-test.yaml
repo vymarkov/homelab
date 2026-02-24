@@ -23,16 +23,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install devbox
-        uses: jetify-com/devbox-install-action@v0.12.0
-        with:
-          enable-cache: true
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
 
-      - name: Install hetzner-k3s
+      - name: Install tools
         run: |
           wget -qO hetzner-k3s https://github.com/vitobotta/hetzner-k3s/releases/latest/download/hetzner-k3s-linux-amd64
           chmod +x hetzner-k3s
           sudo mv hetzner-k3s /usr/local/bin/
+
+          wget -qO /usr/local/bin/yq https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
+          chmod +x /usr/local/bin/yq
+
+          wget -qO sops.deb https://github.com/getsops/sops/releases/download/v3.9.4/sops_3.9.4_amd64.deb
+          sudo dpkg -i sops.deb
+          rm sops.deb
 
       - name: Generate ephemeral SSH keys
         run: |
@@ -42,10 +47,10 @@ jobs:
       - name: Prepare CI cluster config
         run: |
           cp hetzner/hetzner-cluster.yaml "$CI_CLUSTER_CONFIG"
-          devbox run -- yq e '.cluster_name = "k8s-dr-test-${{ github.run_id }}"' -i "$CI_CLUSTER_CONFIG"
-          devbox run -- yq e '.networking.ssh.public_key_path = "~/.ssh/ci_key.pub"' -i "$CI_CLUSTER_CONFIG"
-          devbox run -- yq e '.networking.ssh.private_key_path = "~/.ssh/ci_key"' -i "$CI_CLUSTER_CONFIG"
-          devbox run -- yq e '.kubeconfig_path = "${{ env.CI_KUBECONFIG }}"' -i "$CI_CLUSTER_CONFIG"
+          yq e '.cluster_name = "k8s-dr-test-${{ github.run_id }}"' -i "$CI_CLUSTER_CONFIG"
+          yq e '.networking.ssh.public_key_path = "~/.ssh/ci_key.pub"' -i "$CI_CLUSTER_CONFIG"
+          yq e '.networking.ssh.private_key_path = "~/.ssh/ci_key"' -i "$CI_CLUSTER_CONFIG"
+          yq e '.kubeconfig_path = "${{ env.CI_KUBECONFIG }}"' -i "$CI_CLUSTER_CONFIG"
 
       - name: Create Kubernetes cluster
         run: hetzner-k3s create --config "$CI_CLUSTER_CONFIG"
@@ -54,9 +59,9 @@ jobs:
         run: |
           export KUBECONFIG="$CI_KUBECONFIG"
           for i in $(seq 1 30); do
-            if devbox run -- kubectl get nodes | grep -q " Ready"; then
+            if kubectl get nodes | grep -q " Ready"; then
               echo "Nodes are ready"
-              devbox run -- kubectl get nodes
+              kubectl get nodes
               break
             fi
             echo "Waiting for nodes to be ready... ($i/30)"
@@ -66,34 +71,34 @@ jobs:
       - name: Decrypt terraform variables
         env:
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
-        run: devbox run -- sops -d terraform-dr/terraform.enc.tfvars > terraform-dr/terraform.tfvars
+        run: sops -d terraform-dr/terraform.enc.tfvars > terraform-dr/terraform.tfvars
 
       - name: Terraform init
         working-directory: terraform-dr
         env:
           PG_CONN_STR: ${{ secrets.TF_DR_PG_CONN_STR }}
           KUBECONFIG: ${{ env.CI_KUBECONFIG }}
-        run: devbox run -- terraform init
+        run: terraform init
 
       - name: Terraform apply
         working-directory: terraform-dr
         env:
           PG_CONN_STR: ${{ secrets.TF_DR_PG_CONN_STR }}
           KUBECONFIG: ${{ env.CI_KUBECONFIG }}
-        run: devbox run -- terraform apply -auto-approve -var-file=terraform.tfvars
+        run: terraform apply -auto-approve -var-file=terraform.tfvars
 
       - name: Validate cluster
         env:
           KUBECONFIG: ${{ env.CI_KUBECONFIG }}
         run: |
           echo "--- Nodes ---"
-          devbox run -- kubectl get nodes
+          kubectl get nodes
           echo "--- Pods (all namespaces) ---"
-          devbox run -- kubectl get pods --all-namespaces
+          kubectl get pods --all-namespaces
           echo "--- Helm releases ---"
-          devbox run -- helm list --all-namespaces
+          helm list --all-namespaces
           echo "--- PVCs ---"
-          devbox run -- kubectl get pvc --all-namespaces
+          kubectl get pvc --all-namespaces
 
       - name: Terraform destroy
         if: always() && github.event.inputs.keep_cluster != 'true'
@@ -101,7 +106,7 @@ jobs:
         env:
           PG_CONN_STR: ${{ secrets.TF_DR_PG_CONN_STR }}
           KUBECONFIG: ${{ env.CI_KUBECONFIG }}
-        run: devbox run -- terraform destroy -auto-approve -var-file=terraform.tfvars
+        run: terraform destroy -auto-approve -var-file=terraform.tfvars
         continue-on-error: true
 
       - name: Delete Kubernetes cluster
