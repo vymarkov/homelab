@@ -2,7 +2,7 @@ name: DR Test - Kubernetes Cluster from Backups
 
 on:
   push:
-    branches: [main, add-github-action-workflow-dr-test]
+    branches: [main]
   workflow_dispatch:
     inputs:
       keep_cluster:
@@ -78,7 +78,6 @@ jobs:
         working-directory: terraform-dr
         env:
           PG_CONN_STR: ${{ secrets.TF_DR_PG_CONN_STR }}
-          KUBECONFIG: ${{ env.CI_KUBECONFIG }}
           KUBE_CONFIG_PATH: ${{ env.CI_KUBECONFIG }}
         run: terraform init
 
@@ -86,7 +85,6 @@ jobs:
         working-directory: terraform-dr
         env:
           PG_CONN_STR: ${{ secrets.TF_DR_PG_CONN_STR }}
-          KUBECONFIG: ${{ env.CI_KUBECONFIG }}
           KUBE_CONFIG_PATH: ${{ env.CI_KUBECONFIG }}
         run: terraform apply -auto-approve -var-file=terraform.tfvars
 
@@ -108,7 +106,7 @@ jobs:
         working-directory: terraform-dr
         env:
           PG_CONN_STR: ${{ secrets.TF_DR_PG_CONN_STR }}
-          KUBECONFIG: ${{ env.CI_KUBECONFIG }}
+          KUBE_CONFIG_PATH: ${{ env.CI_KUBECONFIG }}
         run: |
           echo "Marking Longhorn as deleting confirmation flag"
           if kubectl -n longhorn-system get lhs deleting-confirmation-flag; then
