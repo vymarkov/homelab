@@ -67,6 +67,7 @@ jobs:
             echo "Waiting for nodes to be ready... ($i/30)"
             sleep 10
           done
+          sleep 30
 
       - name: Decrypt terraform variables
         env:
@@ -106,7 +107,15 @@ jobs:
         env:
           PG_CONN_STR: ${{ secrets.TF_DR_PG_CONN_STR }}
           KUBECONFIG: ${{ env.CI_KUBECONFIG }}
-        run: terraform destroy -auto-approve -var-file=terraform.tfvars
+        run: |
+          echo "Marking Longhorn as deleting confirmation flag"
+          if kubectl -n longhorn-system get lhs deleting-confirmation-flag; then
+            kubectl -n longhorn-system patch -p '{"value": "true"}' --type=merge lhs deleting-confirmation-flag
+          else
+            echo "Longhorn deleting confirmation flag not found"
+          fi
+          echo "Destroying Terraform resources"
+          terraform destroy -auto-approve -var-file=terraform.tfvars
         continue-on-error: true
 
       - name: Delete Kubernetes cluster
