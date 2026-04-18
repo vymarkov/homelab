@@ -1,4 +1,5 @@
-FROM mcr.microsoft.com/devcontainers/base:bookworm
+# FROM mcr.microsoft.com/devcontainers/base:ubuntu
+FROM mcr.microsoft.com/devcontainers/typescript-node:22-bookworm
 
 RUN curl -fsSL https://get.jetify.com/devbox >> install_devbox.sh &&\
   chmod +x ./install_devbox.sh
@@ -12,26 +13,27 @@ ENV EGET_VERSION=1.3.4 \
     CURSOR_AGENT_CLI_VERSION=2026.04.08-a41fba1
 
 RUN ./install_devbox.sh --force &&\
+  devbox install || echo "do not fail docker build" &&\
   devbox version &&\
-  mkdir -p /nix &&\
-  sudo chown -R vscode:vscode /nix/ &&\
-  sudo chown -R vscode:vscode /usr/local/bin/
+  sudo chown -R node:node /nix/ &&\
+  sudo chown -R node:node /usr/local/bin/
 
 RUN apt-get update && apt-get install -yq \
     stow
 
-# Install eget at pinned version
+# Install eget at pinned version (asset name: eget-VERSION-linux_amd64.tar.gz; extracts to subdir)
 RUN curl -sSL "https://github.com/zyedidia/eget/releases/download/v${EGET_VERSION}/eget-${EGET_VERSION}-linux_amd64.tar.gz" -o /tmp/eget.tar.gz && \
     tar -xzf /tmp/eget.tar.gz -C /tmp && \
     mv /tmp/eget-${EGET_VERSION}-linux_amd64/eget /usr/local/bin/eget && \
     rm -rf /tmp/eget.tar.gz /tmp/eget-${EGET_VERSION}-linux_amd64
 
-# Install just, gh via eget at pinned versions
+# Install just, gh via eget at pinned versions (--asset tar.gz for gh to avoid interactive choice)
 RUN mkdir -p /tmp/eget-install && cd /tmp/eget-install && \
     eget casey/just --tag ${JUST_VERSION} --to /usr/local/bin && \
     eget cli/cli --tag v${GH_VERSION} --asset tar.gz --to /usr/local/bin && \
     rm -rf /tmp/eget-install
 
+# TODO: build a devcontainer feature for cursor agent cli and remove this from the Dockerfile
 # Install cursor agent cli
 RUN ARCH="$(uname -m)" && \
     case "${ARCH}" in \

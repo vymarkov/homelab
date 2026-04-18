@@ -7,7 +7,7 @@
   },
 
   // Persist ~/.local across container rebuilds (caches, tool data, shell history, etc.)
-  "mounts": ["source=k8s-homelab-local,target=/home/vscode/.local,type=volume"],
+  "mounts": ["source=k8s-homelab-local,target=/home/node/.local,type=volume"],
 
   "customizations": {
     "vscode": {

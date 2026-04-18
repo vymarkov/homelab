@@ -105,7 +105,7 @@ To use Cursor Cloud Agents with this devcontainer, set `CURSOR_API_KEY` in your 
 
 ### Permission issues
 
-- The container runs as the `vscode` user
+- The container runs as the `node` user
 - If you need root access, use `sudo` inside the container
 
 ### Devbox tools not available

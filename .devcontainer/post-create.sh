@@ -3,9 +3,9 @@ set -e
 
 echo "Running post-create setup for k8s-homelab devcontainer..."
 
-if [ -d /home/vscode/.local ]; then
-    echo "Updating ownership of /home/vscode/.local to vscode user..."
-    sudo chown -R vscode:vscode /home/vscode/.local/
+if [ -d /home/node/.local ]; then
+    echo "Updating ownership of /home/node/.local to node user..."
+    sudo chown -R node:node /home/node/.local/
 fi
 
 if [ ! -f .env ]; then
