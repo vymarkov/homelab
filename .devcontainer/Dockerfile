@@ -12,12 +12,6 @@ ENV EGET_VERSION=1.3.4 \
     GH_VERSION=2.69.0 \
     CURSOR_AGENT_CLI_VERSION=2026.04.08-a41fba1
 
-RUN ./install_devbox.sh --force &&\
-  devbox install || echo "do not fail docker build" &&\
-  devbox version &&\
-  sudo chown -R node:node /nix/ &&\
-  sudo chown -R node:node /usr/local/bin/
-
 RUN apt-get update && apt-get install -yq \
     stow
 
