@@ -1,0 +1,55 @@
+{
+  "name": "k8s-homelab",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": "..",
+    "options": []
+  },
+
+  // Persist ~/.local across container rebuilds (caches, tool data, shell history, etc.)
+  "mounts": ["source=k8s-homelab-local,target=/home/vscode/.local,type=volume"],
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "hashicorp.terraform",
+        "pinage404.nix-extension-pack",
+        "ms-azuretools.vscode-azureterraform",
+        "redhat.vscode-yaml",
+        "editorconfig.editorconfig",
+        "Anthropic.claude-code"
+      ],
+      "settings": {
+        "editor.formatOnSave": true
+      }
+    }
+  },
+
+  "features": {
+    "ghcr.io/christophermacgown/devcontainer-features/direnv:1": {
+      "version": "latest"
+    },
+    "ghcr.io/devcontainers/features/git:1": {
+      "version": "2.47.1"
+    },
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {
+      "version": "27.4.1",
+      "dockerComposeVersion": "v2.32.1"
+    },
+    "ghcr.io/devcontainers/features/sshd:1": {},
+    "ghcr.io/duduribeiro/devcontainer-features/tmux:1": {
+      "version": "3.5"
+    }
+  },
+
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+
+  "containerEnv": {
+    "DIRENV_LOG_FORMAT": "",
+    "DIRENV_SKIP_WORKDIR_CHECK": "1"
+  },
+
+  "postAttachCommand": {
+    "cursor-agent": "DEVCONTAINER_POST_ATTACH_COMMAND=yes .devcontainer/start-cursor-agent.sh"
+  }
+}
