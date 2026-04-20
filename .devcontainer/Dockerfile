@@ -19,7 +19,11 @@ RUN ./install_devbox.sh --force &&\
   sudo chown -R node:node /usr/local/bin/
 
 RUN apt-get update && apt-get install -yq \
-    stow
+    stow \
+    zsh
+
+# Set zsh as the default shell for the node user
+RUN chsh -s /usr/bin/zsh node
 
 # Install eget at pinned version (asset name: eget-VERSION-linux_amd64.tar.gz; extracts to subdir)
 RUN curl -sSL "https://github.com/zyedidia/eget/releases/download/v${EGET_VERSION}/eget-${EGET_VERSION}-linux_amd64.tar.gz" -o /tmp/eget.tar.gz && \
