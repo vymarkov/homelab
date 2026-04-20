@@ -1,0 +1,134 @@
+# AGENTS.md — k8s-homelab
+
+Agent guidance for working in this repository.
+
+## Repository overview
+
+Homelab Kubernetes infrastructure managed with Terraform, ArgoCD, and k3s.
+The cluster runs on Hetzner Cloud nodes connected via Tailscale.
+Secrets are encrypted with SOPS + age.
+
+```
+terraform/        # Helm releases and Kubernetes resources via Terraform
+argocd/           # ArgoCD application manifests
+hetzner/          # hetzner-k3s cluster config
+nixos-config/     # NixOS node configuration
+scripts/          # SOPS encrypt/decrypt helpers
+devbox.json       # Pinned tool versions (terraform, kubectl, helm, sops, age, …)
+```
+
+## Toolchain
+
+All tools are pinned in `devbox.json`. Always run commands inside `devbox shell`
+or prefix with `devbox run --`.
+
+Key tools: `terraform 1.14.3`, `kubectl 1.33.3`, `helm 3.19.1`, `sops 3.11.0`,
+`age 1.3.1`, `argocd 3.1.9`, `k9s`, `kubectx`, `yq`.
+
+## Environment setup
+
+1. Copy `.env.example` → `.env` and fill in values (never commit `.env`).
+2. `PG_CONN_STR` must be set before any `terraform` command — it points to the
+   Neon PostgreSQL backend. For Neon, include
+   `?sslmode=require&options=endpoint%3D<endpoint-id>` in the URL.
+3. Decrypt tfvars before planning/applying:
+   ```bash
+   ./scripts/decrypt_secrets.sh   # produces terraform/terraform.tfvars (gitignored)
+   ```
+4. Run Terraform from the `terraform/` directory:
+   ```bash
+   cd terraform && terraform init && terraform plan
+   ```
+
+## Secrets
+
+- Sensitive tfvars live in `terraform/terraform.enc.tfvars` (SOPS-encrypted, safe to commit).
+- Decrypted `terraform.tfvars` is gitignored — never commit it.
+- age keys live in `~/.config/sops/age/keys.txt` locally; in CI use the
+  `SOPS_AGE_KEY` GitHub Actions secret.
+- Do not put `conn_str` in `backend.tf` — the pg backend reads `PG_CONN_STR`
+  from the environment.
+
+## Terraform conventions
+
+These rules are enforced by `.cursor/rules/terraform-k8s.mdc`:
+
+### Namespace creation
+Use `create_namespace = true` on `helm_release`. Do **not** create a separate
+`kubernetes_namespace` resource unless the namespace is shared by multiple
+releases or requires special labels/annotations.
+
+### Namespace naming
+Declare all namespace names in a `locals` block and reference `local.*_namespace`
+throughout. Never hardcode namespace strings in multiple places.
+
+### Enable/disable pattern
+Every `helm_release` must be gated by a boolean variable:
+```hcl
+variable "my_app_enabled" {
+  description = "Enable my-app deployment"
+  type        = bool
+  default     = false
+}
+
+resource "helm_release" "my_app" {
+  count = var.my_app_enabled ? 1 : 0
+  ...
+}
+```
+All dependent resources (ingresses, secrets, PVCs) must use the same variable.
+Use `[0]` index or splat when referencing counted resources.
+
+### PVC workload scheduling
+Workloads that use PVCs must be scheduled on Longhorn nodes:
+```hcl
+set {
+  name  = "nodeSelector.node\\.longhorn\\.io/create-default-disk"
+  value = "true"
+}
+```
+Verify Longhorn nodes: `kubectl get nodes -l node.longhorn.io/create-default-disk=true`
+
+### Variable naming
+- Component toggle: `<component>_enabled` (bool, default `false`)
+- Namespace local: `<component>_namespace`
+- Sensitive vars: mark `sensitive = true`
+
+## Adding a new Helm release
+
+1. Create `terraform/<component>.tf`.
+2. Add `<component>_enabled` variable to `variables.tf`.
+3. Declare namespace in `locals {}` block inside the new file.
+4. Gate all resources with `count = var.<component>_enabled ? 1 : 0`.
+5. Use `create_namespace = true` on the `helm_release`.
+6. Add node selector if the workload uses PVCs.
+7. Update `TODO.md` to mark the item done.
+
+## ArgoCD applications
+
+ArgoCD manifests live in `argocd/`. The ArgoCD instance itself is deployed via
+Terraform (`argocd.tf`). Application manifests follow standard ArgoCD
+`Application` CRD structure.
+
+## Cluster provisioning
+
+The cluster is created with `hetzner-k3s` using `hetzner/hetzner-cluster.yaml`.
+Worker nodes join via Tailscale (see README for the full join procedure).
+NixOS nodes are excluded from Longhorn — label only non-NixOS nodes with
+`longhorn.io/node=true` and `node.longhorn.io/create-default-disk=true`.
+
+## GitHub Actions
+
+CI workflow provisions a test cluster on every push to `main` to validate the
+Terraform configuration end-to-end. The `SOPS_AGE_KEY` secret must be set in
+the repository for secret decryption to work in CI.
+
+## What NOT to do
+
+- Do not commit `.env`, `terraform.tfvars`, or any decrypted secrets.
+- Do not hardcode `count = 0` or `count = 1` — use the enable variable.
+- Do not create `kubernetes_namespace` resources for Helm-managed namespaces.
+- Do not put `conn_str` in `backend.tf`.
+- Do not run `terraform` outside `devbox shell` — tool versions will differ.
+- Do not add Mullvad exit node IPs to `tailscale_acl` without verifying they
+  are still active nodes in the tailnet.
