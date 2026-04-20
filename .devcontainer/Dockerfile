@@ -5,7 +5,7 @@ RUN curl -fsSL https://get.jetify.com/devbox >> install_devbox.sh &&\
   chmod +x ./install_devbox.sh
 
 # trigger rebuild when devbox version is changed
-ENV DEVBOX_USE_VERSION=0.14.2
+ENV DEVBOX_USE_VERSION=0.13.6
 
 ENV EGET_VERSION=1.3.4 \
     JUST_VERSION=1.40.0 \
