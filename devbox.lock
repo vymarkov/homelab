@@ -97,10 +97,6 @@
         }
       }
     },
-    "github:NixOS/nixpkgs/nixpkgs-unstable": {
-      "last_modified": "2026-02-08T07:51:33Z",
-      "resolved": "github:NixOS/nixpkgs/fef9403a3e4d31b0a23f0bacebbec52c248fbb51?lastModified=1770537093&narHash=sha256-pF1quXG5wsgtyuPOHcLfYg%2Fft%2FQMr8NnX0i6tW2187s%3D"
-    },
     "k9s@0.50.18": {
       "last_modified": "2026-01-23T17:20:52Z",
       "resolved": "github:NixOS/nixpkgs/a1bab9e494f5f4939442a57a58d0449a109593fe#k9s",
@@ -499,54 +495,6 @@
             }
           ],
           "store_path": "/nix/store/y8marwkdnr8xn5fcfa977k8zq8qvc78y-sops-3.11.0"
-        }
-      }
-    },
-    "terraform@1.14.3": {
-      "last_modified": "2026-01-23T17:20:52Z",
-      "resolved": "github:NixOS/nixpkgs/a1bab9e494f5f4939442a57a58d0449a109593fe#terraform",
-      "source": "devbox-search",
-      "version": "1.14.3",
-      "systems": {
-        "aarch64-darwin": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/6ncchns5kh3pyaqdnam7ivsl133s8zci-terraform-1.14.3",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/6ncchns5kh3pyaqdnam7ivsl133s8zci-terraform-1.14.3"
-        },
-        "aarch64-linux": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/ypg9s86cyfljmydl90vkj8mfc4zrwgvb-terraform-1.14.3",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/ypg9s86cyfljmydl90vkj8mfc4zrwgvb-terraform-1.14.3"
-        },
-        "x86_64-darwin": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/269il9qb8njzp7i9gzmpg6qrnw7f0d49-terraform-1.14.3",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/269il9qb8njzp7i9gzmpg6qrnw7f0d49-terraform-1.14.3"
-        },
-        "x86_64-linux": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/n45qds5m35ngb672pqbx2hk2crfr0vf7-terraform-1.14.3",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/n45qds5m35ngb672pqbx2hk2crfr0vf7-terraform-1.14.3"
         }
       }
     },
