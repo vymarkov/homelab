@@ -2,7 +2,6 @@
   "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.14.2/.schema/devbox.schema.json",
   "packages": [
     "kubernetes-helm@3.19.1",
-    "terraform@1.14.3",
     "kubectl@1.33.3",
     "k9s@0.50.18",
     "kubectx@0.9.5",
