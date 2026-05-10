@@ -46,6 +46,38 @@ terraform plan
 terraform apply
 ```
 
+## Adding a K3s Server Node (Ubuntu 24.04) with Tailscale Enabled
+
+### 1. Install Tailscale
+
+```bash
+# Install Tailscale using the official install script
+curl -fsSL https://tailscale.com/install.sh | sh
+
+# Start Tailscale and authenticate with auth key
+sudo tailscale up --auth-key=<your-auth-key>
+```
+
+
+### 2. Configure Tailscale for Kubernetes
+
+```bash
+# Enable IP forwarding (required for pod networking)
+echo 'net.ipv4.ip_forward = 1' | sudo tee -a /etc/sysctl.d/99-tailscale.conf
+echo 'net.ipv6.conf.all.forwarding = 1' | sudo tee -a /etc/sysctl.d/99-tailscale.conf
+sudo sysctl -p /etc/sysctl.d/99-tailscale.conf
+
+# Verify Tailscale IP
+tailscale ip -4
+```
+
+### 3. Install K3s Server
+
+```bash
+# 
+curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="server --tls-san $(tailscale ip -4)" sh -
+```
+
 ## Adding a K3s Worker Node (Ubuntu 24.04)
 
 This guide covers setting up a new Ubuntu 24.04 machine as a k3s worker node connected via Tailscale.
