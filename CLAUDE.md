@@ -20,8 +20,10 @@ shell will use unpinned versions and cause drift.
 
 ## Environment setup (required before any terraform command)
 
-1. Copy `.env.example` → `.env` and fill values (gitignored).
-2. `PG_CONN_STR` **must** be exported — the Terraform state uses a `pg` backend (Neon).
+1. Copy `.env.example` → `.env` and fill values (gitignored). `devbox.json` has
+   `env_from: .env`, so devbox auto-loads these into every `devbox shell`/`devbox run`
+   — no manual `export` needed.
+2. `PG_CONN_STR` **must** be set in `.env` — the Terraform state uses a `pg` backend (Neon).
    `backend.tf` is intentionally empty (`backend "pg" {}`); the connection string comes
    only from the `PG_CONN_STR` env var. Never put `conn_str` in `backend.tf`. For Neon,
    append `?sslmode=require&options=endpoint%3D<endpoint-id>` to the URL.
