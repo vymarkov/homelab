@@ -1,0 +1,100 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+Terraform + ArgoCD configuration for a self-hosted k3s homelab cluster. Nodes run on
+Hetzner Cloud (provisioned by `hetzner-k3s`) and join over Tailscale. Terraform deploys
+Helm releases and Kubernetes resources; ArgoCD manages GitOps applications; Longhorn
+provides distributed storage; secrets are SOPS + age encrypted.
+
+`AGENTS.md` and `terraform/.cursor/rules/terraform-k8s.mdc` contain the full, authoritative
+Terraform conventions — read them before editing `.tf` files. This file is the fast-start summary.
+
+## Toolchain — always use devbox
+
+All CLI tool versions are pinned in `devbox.json`. Run every command inside `devbox shell`
+or prefix it with `devbox run --`. Running `terraform`/`kubectl`/`helm`/`sops` from a bare
+shell will use unpinned versions and cause drift.
+
+## Environment setup (required before any terraform command)
+
+1. Copy `.env.example` → `.env` and fill values (gitignored).
+2. `PG_CONN_STR` **must** be exported — the Terraform state uses a `pg` backend (Neon).
+   `backend.tf` is intentionally empty (`backend "pg" {}`); the connection string comes
+   only from the `PG_CONN_STR` env var. Never put `conn_str` in `backend.tf`. For Neon,
+   append `?sslmode=require&options=endpoint%3D<endpoint-id>` to the URL.
+3. Decrypt secrets: `./scripts/decrypt_secrets.sh` — produces `terraform/terraform.tfvars`
+   and `terraform-dr/terraform.tfvars` (both gitignored). Encrypt back with
+   `./scripts/encrypt_secrets.sh`.
+
+## Common commands
+
+```bash
+# Terraform (main infra) — always -chdir into the dir
+terraform -chdir=terraform init
+terraform -chdir=terraform plan
+terraform -chdir=terraform apply
+terraform -chdir=terraform fmt && terraform -chdir=terraform validate
+
+# Single-target plan/apply
+terraform -chdir=terraform plan -target=helm_release.longhorn
+
+# Edit encrypted secrets in place
+sops terraform/terraform.enc.tfvars
+
+# justfile (guards gh CLI version against devbox.json)
+just check-gh-version
+```
+
+There is no test/lint runner configured (`devbox run test` is a stub). Validation is
+`terraform fmt`/`validate` plus the DR integration test (below).
+
+## Architecture
+
+- **`terraform/`** — the single source of infrastructure. Each component is one file
+  (`longhorn.tf`, `plex.tf`, `postgresql.tf`, `argocd.tf`, `tailscale.tf`, `cloudflare-tunnel.tf`,
+  etc.), each gated by a `<component>_enabled` boolean. This directory is also a reusable
+  **module**.
+- **`terraform-dr/`** — a thin wrapper that consumes `terraform/` as a module (`source = "../terraform"`)
+  with its own `pg` backend and tfvars. It exists to spin up a disposable cluster from
+  backups and verify disaster recovery. Changing a variable in `terraform/variables.tf`
+  usually requires wiring it through `terraform-dr/main.tf` too.
+- **`argocd/`** — ArgoCD `Application` manifests and backup CronJobs. ArgoCD itself is
+  deployed via `terraform/argocd.tf`, not by ArgoCD.
+- **`hetzner/hetzner-cluster.yaml`** — `hetzner-k3s` cluster definition.
+- **`nixos-config/`** — NixOS node configs. NixOS nodes are deliberately excluded from Longhorn.
+- **`.github/workflows/dr-test.yaml`** — on push to `master`, creates an ephemeral Hetzner
+  k3s cluster, applies `terraform-dr/`, validates resources, then destroys everything.
+  Requires `HETZNER_TOKEN`, `SOPS_AGE_KEY`, `TF_DR_PG_CONN_STR` repo secrets.
+
+## Terraform conventions (enforced — see AGENTS.md / .cursor rule for detail)
+
+- **Enable/disable pattern**: every `helm_release` and its dependent resources use
+  `count = var.<component>_enabled ? 1 : 0`. Never hardcode `count = 0/1`. Reference
+  counted resources with `[0]`.
+- **Namespaces**: use `create_namespace = true` on `helm_release`; do not create a separate
+  `kubernetes_namespace` resource unless the namespace is shared or needs special labels.
+  Declare namespace names in a `locals {}` block as `<component>_namespace` and reference
+  `local.*` everywhere — never hardcode the string twice.
+- **PVC scheduling**: workloads using PVCs must pin to Longhorn nodes via
+  `nodeSelector."node.longhorn.io/create-default-disk" = "true"`.
+- Mark sensitive variables `sensitive = true`.
+
+To add a component: create `terraform/<component>.tf`, add `<component>_enabled` to
+`variables.tf`, declare its namespace in `locals`, gate all resources on the variable,
+and wire the variable through `terraform-dr/main.tf` if it should participate in DR tests.
+
+## Longhorn on new nodes
+
+Longhorn has PATH issues on NixOS, so only non-NixOS nodes participate. On such a node:
+install `open-iscsi` (`systemctl enable --now iscsid`) and label it
+`longhorn.io/node=true` and `node.longhorn.io/create-default-disk=true`.
+
+## Never
+
+- Commit `.env`, `terraform/terraform.tfvars`, `terraform-dr/terraform.tfvars`, kubeconfigs,
+  or any decrypted secret. Only the `.enc.tfvars` files are safe to commit.
+- Put `conn_str` in `backend.tf` (use `PG_CONN_STR`).
+- Run terraform outside devbox.
