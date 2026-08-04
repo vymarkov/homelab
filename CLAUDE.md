@@ -14,9 +14,13 @@ Terraform conventions — read them before editing `.tf` files. This file is the
 
 ## Toolchain — always use devbox
 
-All CLI tool versions are pinned in `devbox.json`. Run every command inside `devbox shell`
-or prefix it with `devbox run --`. Running `terraform`/`kubectl`/`helm`/`sops` from a bare
-shell will use unpinned versions and cause drift.
+All CLI tool versions are pinned in `devbox.json`. Running `terraform`/`kubectl`/`helm`/`sops`
+from a bare shell will use unpinned versions and cause drift.
+
+**First check whether you're already inside devbox** — the `DEVBOX_SHELL_ENABLED` env var is
+set inside a `devbox shell`:
+- If `DEVBOX_SHELL_ENABLED` is set → run commands directly (`terraform …`); no prefix needed.
+- If it's unset → prefix every command with `devbox run --` (or start a `devbox shell` first).
 
 ## Environment setup (required before any terraform command)
 
