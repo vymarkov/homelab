@@ -10,7 +10,11 @@ Helm releases and Kubernetes resources; ArgoCD manages GitOps applications; Long
 provides distributed storage; secrets are SOPS + age encrypted.
 
 `AGENTS.md` and `terraform/.cursor/rules/terraform-k8s.mdc` contain the full, authoritative
-Terraform conventions — read them before editing `.tf` files. This file is the fast-start summary.
+Terraform conventions. This file is the fast-start summary; the imports below pull the full
+conventions into context automatically so they are always considered during planning and edits:
+
+@AGENTS.md
+@terraform/.cursor/rules/terraform-k8s.mdc
 
 ## Toolchain — always use devbox
 
