@@ -51,7 +51,7 @@ Key tools: `terraform 1.14.3`, `kubectl 1.33.3`, `helm 3.19.1`, `sops 3.11.0`,
 
 ## Terraform conventions
 
-These rules are enforced by `.cursor/rules/terraform-k8s.mdc`:
+These rules are documented in full in `docs/best-practices/terraform-k8s.md`:
 
 ### Namespace creation
 Use `create_namespace = true` on `helm_release`. Do **not** create a separate

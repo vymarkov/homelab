@@ -9,12 +9,12 @@ Hetzner Cloud (provisioned by `hetzner-k3s`) and join over Tailscale. Terraform 
 Helm releases and Kubernetes resources; ArgoCD manages GitOps applications; Longhorn
 provides distributed storage; secrets are SOPS + age encrypted.
 
-`AGENTS.md` and `terraform/.cursor/rules/terraform-k8s.mdc` contain the full, authoritative
+`AGENTS.md` and `docs/best-practices/terraform-k8s.md` contain the full, authoritative
 Terraform conventions. This file is the fast-start summary; the imports below pull the full
 conventions into context automatically so they are always considered during planning and edits:
 
 @AGENTS.md
-@terraform/.cursor/rules/terraform-k8s.mdc
+@docs/best-practices/terraform-k8s.md
 
 ## Toolchain — always use devbox
 
