@@ -33,6 +33,12 @@ Longhorn has PATH compatibility issues with NixOS nodes. To exclude NixOS nodes 
    sudo systemctl enable --now iscsid
    ```
 
+### Backups (S3 / Hetzner Object Storage)
+
+Longhorn, PostgreSQL (CNPG), and Argo CD back up to an S3-compatible bucket. See
+[docs/hetzner-object-storage.md](docs/hetzner-object-storage.md) for creating the bucket,
+generating S3 credentials, and wiring them into the encrypted tfvars.
+
 ## Usage
 
 ```bash
