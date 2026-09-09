@@ -123,6 +123,63 @@ CI workflow provisions a test cluster on every push to `main` to validate the
 Terraform configuration end-to-end. The `SOPS_AGE_KEY` secret must be set in
 the repository for secret decryption to work in CI.
 
+## TrueNAS (`midclt`)
+
+The DevContainer installs the official TrueNAS websocket client (`midclt`) via
+the `truenas-cli` feature (`ghcr.io/vymarkov/devcontainer-features/truenas-cli`).
+Credentials live in `.env` (gitignored):
+
+- `TRUENAS_API_URL` — websocket URI (`wss://<host>/api/current`)
+- `TRUENAS_USERNAME` — user the API key belongs to (required by the TS-26 client)
+- `TRUENAS_API_KEY` — raw key (`{id}-{secret}`) or path to a key file
+
+### Calling the server
+
+Against TrueNAS **25.10** with the current DevContainer client (**TS-26 beta**),
+authenticated calls need TLS, username, PLAIN auth, and (for self-signed certs)
+`--insecure`:
+
+```bash
+set -a && source .env && set +a
+
+# connectivity only — does not prove the API key works
+midclt -u "$TRUENAS_API_URL" ping
+
+# authenticated call (working pattern for this lab)
+midclt -u "$TRUENAS_API_URL" \
+  -U "$TRUENAS_USERNAME" \
+  -K "$TRUENAS_API_KEY" \
+  --plain --insecure \
+  call system.info
+```
+
+Useful examples:
+
+```bash
+# list filesystem datasets (compact)
+midclt -u "$TRUENAS_API_URL" -U "$TRUENAS_USERNAME" -K "$TRUENAS_API_KEY" \
+  --plain --insecure \
+  call pool.dataset.query \
+  '[["type", "=", "FILESYSTEM"]]' \
+  '{"select":["name","used.parsed","available.parsed","mountpoint","quota","refquota"]}'
+
+# installed apps and bind mounts
+midclt -u "$TRUENAS_API_URL" -U "$TRUENAS_USERNAME" -K "$TRUENAS_API_KEY" \
+  --plain --insecure \
+  call app.query '[]' '{"select":["name","state","active_workloads"]}'
+```
+
+### Gotchas (from lab use)
+
+- Prefer **`wss://…/api/current`**. On TrueNAS 25.04+, API keys used over
+  insecure `ws://` can be **auto-revoked**; reset the key in the UI after that.
+- `midclt` does **not** read the API key from an env var by itself — pass `-K`
+  (and `-U`). Exporting `TRUENAS_API_*` only helps shell expansion.
+- TS-26 `midclt` defaults to SCRAM; TrueNAS before 26 needs **`--plain`**.
+- Self-signed NAS certs need **`--insecure`** (or install the CA in the trust store).
+- `ping` can succeed without auth; treat `call …` login errors as the real check.
+- Do not set a dataset `quota`/`refquota` below current used space.
+
 ## What NOT to do
 
 - Do not commit `.env`, `terraform.tfvars`, or any decrypted secrets.
@@ -132,3 +189,4 @@ the repository for secret decryption to work in CI.
 - Do not run `terraform` outside `devbox shell` — tool versions will differ.
 - Do not add Mullvad exit node IPs to `tailscale_acl` without verifying they
   are still active nodes in the tailnet.
+- Do not authenticate to TrueNAS with `ws://` when using user-linked API keys.
