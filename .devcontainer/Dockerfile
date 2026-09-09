@@ -10,7 +10,7 @@ ENV DEVBOX_USE_VERSION=0.13.6
 ENV EGET_VERSION=1.3.4 \
     JUST_VERSION=1.40.0 \
     GH_VERSION=2.69.0 \
-    CURSOR_AGENT_CLI_VERSION=2026.04.08-a41fba1
+    CURSOR_AGENT_CLI_VERSION=2026.09.08-6caf4ff
 
 RUN ./install_devbox.sh --force &&\
   devbox install || echo "do not fail docker build" &&\

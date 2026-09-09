@@ -42,6 +42,9 @@
     "ghcr.io/devcontainers/features/sshd:1": {},
     "ghcr.io/duduribeiro/devcontainer-features/tmux:1": {
       "version": "3.5"
+    },
+    "ghcr.io/vymarkov/devcontainer-features/truenas-cli:1": {
+      "version": "TS-26.0.0-BETA.3"
     }
   },
 
