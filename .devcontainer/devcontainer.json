@@ -45,6 +45,12 @@
     },
     "ghcr.io/vymarkov/devcontainer-features/truenas-cli:1": {
       "version": "TS-26.0.0-BETA.3"
+    },
+    "ghcr.io/devcontainer-community/devcontainer-features/zyedidia-eget:1": {
+      "version": "latest"
+    },
+    "ghcr.io/vymarkov/devcontainer-features/pmx-cli:1": {
+      "version": "v0.6.1"
     }
   },
 

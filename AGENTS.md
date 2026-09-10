@@ -123,6 +123,18 @@ CI workflow provisions a test cluster on every push to `main` to validate the
 Terraform configuration end-to-end. The `SOPS_AGE_KEY` secret must be set in
 the repository for secret decryption to work in CI.
 
+## Proxmox (`pmx`)
+
+The DevContainer installs the community Proxmox CLI (`pmx`) via the `pmx-cli`
+feature (`ghcr.io/vymarkov/devcontainer-features/pmx-cli`), which uses `eget`
+from `zyedidia-eget`. Persona symlinks `pve`, `pbs`, and `pdm` are also on
+`PATH`. Pin is currently **v0.6.1**.
+
+```bash
+pmx --help
+pve --help
+```
+
 ## TrueNAS (`midclt`)
 
 The DevContainer installs the official TrueNAS websocket client (`midclt`) via

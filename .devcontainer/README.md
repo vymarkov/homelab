@@ -63,6 +63,8 @@ Additional devcontainer features:
 - **direnv** - Automatic environment loading
 - **tmux** - Terminal multiplexer
 - **sshd** - SSH server
+- **eget** (`zyedidia-eget`) - GitHub release binary installer
+- **pmx** (`pmx-cli` v0.6.1) - Proxmox CLI (`pve` / `pbs` / `pdm` personas)
 
 ## VS Code Extensions
 
