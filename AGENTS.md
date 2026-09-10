@@ -135,6 +135,21 @@ pmx --help
 pve --help
 ```
 
+Credentials live in `.env` (gitignored): `PMX_TOKEN_ID`, `PMX_TOKEN`. Contexts are
+typically under `~/.config/pmx/config.yml`. Lab TLS often needs `--insecure`.
+
+## Talos on Proxmox (`terraform-talos/`)
+
+Parallel cluster (does **not** replace Hetzner k3s). Terraform root module under
+`terraform-talos/` provisions 1 control plane + 3 worker VMs on Proxmox, bootstraps
+Talos, and writes `kubeconfig-talos` + `talosconfig` (gitignored). State uses the
+pg backend with `schema_name = "talos"`. See [`terraform-talos/README.md`](terraform-talos/README.md).
+
+```bash
+devbox run -- terraform -chdir=terraform-talos init
+devbox run -- terraform -chdir=terraform-talos plan
+```
+
 ## TrueNAS (`midclt`)
 
 The DevContainer installs the official TrueNAS websocket client (`midclt`) via

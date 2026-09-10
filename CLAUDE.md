@@ -67,6 +67,8 @@ There is no test/lint runner configured (`devbox run test` is a stub). Validatio
   (`longhorn.tf`, `plex.tf`, `postgresql.tf`, `argocd.tf`, `tailscale.tf`, `cloudflare-tunnel.tf`,
   etc.), each gated by a `<component>_enabled` boolean. This directory is also a reusable
   **module**.
+- **`terraform-talos/`** — parallel Talos Kubernetes cluster on Proxmox VE (1 CP + 3 workers).
+  Separate pg backend schema (`talos`). Does not replace Hetzner k3s or `terraform/` apps.
 - **`terraform-dr/`** — a thin wrapper that consumes `terraform/` as a module (`source = "../terraform"`)
   with its own `pg` backend and tfvars. It exists to spin up a disposable cluster from
   backups and verify disaster recovery. Changing a variable in `terraform/variables.tf`
