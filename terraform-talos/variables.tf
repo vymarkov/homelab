@@ -19,18 +19,6 @@ variable "proxmox_insecure" {
   default     = true
 }
 
-variable "proxmox_ssh_username" {
-  description = "SSH username on the Proxmox host (used by bpg/proxmox for disk import helpers)"
-  type        = string
-  default     = "root"
-}
-
-variable "proxmox_ssh_agent" {
-  description = "Use ssh-agent for Proxmox SSH (required for some disk operations)"
-  type        = bool
-  default     = true
-}
-
 # ---------------------------------------------------------------------------
 # Proxmox placement
 # ---------------------------------------------------------------------------
@@ -136,8 +124,8 @@ variable "controlplane_nodes" {
     vm_id     = number
     ip        = string
     cores     = optional(number, 4)
-    memory_mb = optional(number, 8192)
-    disk_gb   = optional(number, 40)
+    memory_mb = optional(number, 4096)
+    disk_gb   = optional(number, 100)
   }))
 
   validation {
@@ -151,9 +139,9 @@ variable "worker_nodes" {
   type = map(object({
     vm_id     = number
     ip        = string
-    cores     = optional(number, 4)
+    cores     = optional(number, 2)
     memory_mb = optional(number, 8192)
-    disk_gb   = optional(number, 40)
+    disk_gb   = optional(number, 300)
   }))
 
   validation {

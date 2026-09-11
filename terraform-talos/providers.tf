@@ -25,12 +25,9 @@ provider "proxmox" {
   endpoint  = var.proxmox_endpoint
   api_token = var.proxmox_api_token
   insecure  = var.proxmox_insecure
-
-  # bpg/proxmox uses SSH for some disk operations. Prefer ssh-agent.
-  ssh {
-    agent    = var.proxmox_ssh_agent
-    username = var.proxmox_ssh_username
-  }
+  # No ssh {} block: this module only uses API-backed resources
+  # (proxmox_download_file + empty disks + ISO cdrom). SSH is only required
+  # for snippets, local file uploads, or disk source_file.path imports.
 }
 
 provider "talos" {}

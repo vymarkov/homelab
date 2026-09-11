@@ -5,15 +5,16 @@
 # If pve --insecure version returns 401, regenerate the API token first.
 # ---------------------------------------------------------------------------
 proxmox_endpoint  = "https://192.168.8.101:8006"
-proxmox_api_token = "root@pam!terraform=REPLACE-ME"
+# Least-privilege token: talos-tf@pve!terraform (see .env PMX_TALOS_TOKEN*)
+proxmox_api_token = "talos-tf@pve!terraform=REPLACE-ME"
 proxmox_insecure  = true
 
 # ---------------------------------------------------------------------------
-# Placement — confirm with: pve --insecure node list / storage list
+# Placement — confirm with: pve -c talos-tf --insecure storage list
 # ---------------------------------------------------------------------------
-proxmox_node_name      = "pve"          # REPLACE with your node name
+proxmox_node_name      = "pve"
 proxmox_iso_datastore  = "local"
-proxmox_disk_datastore = "local-lvm"
+proxmox_disk_datastore = "local-zfs"
 proxmox_bridge         = "vmbr0"
 
 # ---------------------------------------------------------------------------
@@ -36,14 +37,16 @@ talos_config_delay = "90s"
 
 # ---------------------------------------------------------------------------
 # Nodes — 1 control plane + 3 workers
+# CP: Talos recommended (4 GiB / 4 cores / 100 GiB)
+# Workers: >= 8 GiB RAM, 300 GiB disk (2 cores = Talos recommended CPU)
 # ---------------------------------------------------------------------------
 controlplane_nodes = {
   "talos-cp-1" = {
     vm_id     = 810
     ip        = "192.168.8.110"
     cores     = 4
-    memory_mb = 8192
-    disk_gb   = 40
+    memory_mb = 4096
+    disk_gb   = 100
   }
 }
 
@@ -51,22 +54,22 @@ worker_nodes = {
   "talos-wk-1" = {
     vm_id     = 811
     ip        = "192.168.8.111"
-    cores     = 4
+    cores     = 2
     memory_mb = 8192
-    disk_gb   = 40
+    disk_gb   = 300
   }
   "talos-wk-2" = {
     vm_id     = 812
     ip        = "192.168.8.112"
-    cores     = 4
+    cores     = 2
     memory_mb = 8192
-    disk_gb   = 40
+    disk_gb   = 300
   }
   "talos-wk-3" = {
     vm_id     = 813
     ip        = "192.168.8.113"
-    cores     = 4
+    cores     = 2
     memory_mb = 8192
-    disk_gb   = 40
+    disk_gb   = 300
   }
 }
