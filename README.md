@@ -52,6 +52,34 @@ terraform plan
 terraform apply
 ```
 
+These commands target the **homelab** (`terraform/` + Neon `pg` backend). To
+iterate on Terraform against a disposable local cluster instead, see
+[Local Talos cluster (Terraform development)](#local-talos-cluster-terraform-development).
+
+## Local Talos cluster (Terraform development)
+
+Use `talosctl` (Docker provisioner) to create a throwaway Kubernetes cluster,
+apply `terraform/` through the `terraform-dev/` wrapper (local state), then
+destroy everything. This does not use Hetzner, Tailscale, or the production
+Terraform backend.
+
+```bash
+devbox shell
+./scripts/talos_cluster.sh up
+eval "$(./scripts/talos_cluster.sh env)"
+
+cp terraform-dev/terraform.tfvars.example terraform-dev/terraform.tfvars
+terraform -chdir=terraform-dev init
+terraform -chdir=terraform-dev plan   # flip components in terraform.tfvars
+terraform -chdir=terraform-dev apply
+
+terraform -chdir=terraform-dev destroy
+./scripts/talos_cluster.sh down
+```
+
+Full flags, limitations (no Longhorn on Docker Talos), and kubeconfig wiring:
+[docs/talos-dev-cluster.md](docs/talos-dev-cluster.md).
+
 ## Adding a K3s Server Node (Ubuntu 24.04) with Tailscale Enabled
 
 ### 1. Install Tailscale

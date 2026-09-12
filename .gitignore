@@ -27,6 +27,11 @@ crash.*.log
 !terraform/*.enc.tfvars
 !terraform-dr/*.enc.tfvars
 
+# Local Talos cluster (also ignored via talos/.gitignore)
+talos/clusters/
+talos/talosconfig
+talos/kubeconfig
+
 # Override files as they are usually used for local overrides
 override.tf
 override.tf.json

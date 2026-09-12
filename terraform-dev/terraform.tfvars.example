@@ -1,0 +1,34 @@
+# Copy to terraform.tfvars (gitignored) and flip the components you want to test.
+# Dummy cloud credentials are enough when those providers have no resources in the graph.
+#
+#   cp terraform-dev/terraform.tfvars.example terraform-dev/terraform.tfvars
+
+cloudflare_api_token  = "dev-unused"
+cloudflare_account_id = "dev-unused"
+cloudflare_zone_id    = "dev-unused"
+linkding_hostname     = "linkding.localhost"
+
+tailscale_oauth_client_id     = "dev-unused"
+tailscale_oauth_client_secret = "dev-unused"
+transmission_exit_node        = "unused"
+
+# Docker Talos cannot run Longhorn (no iSCSI). Keep this false.
+longhorn_enabled        = false
+longhorn_ui_enabled     = false
+longhorn_backup_enabled = false
+
+# PVC charts can bind via local-path after scripts/talos_cluster.sh up.
+# They still require the Longhorn node labels the script applies.
+cloudnative_pg_enabled    = false
+postgresql_backup_enabled = false
+atuin_enabled             = false
+plex_enabled              = false
+transmission_enabled      = false
+linkding_enabled          = false
+
+# First-apply smoke test: set true after the cluster is up.
+argocd_enabled        = false
+argocd_ui_enabled     = false
+argocd_backup_enabled = false
+
+tailscale_operator_enabled = false

@@ -53,6 +53,7 @@ And these tools via **Devbox** (from `devbox.json`):
 - **sops** + **age** - Secret encryption/decryption
 - **Argo CD CLI** - GitOps continuous delivery
 - **yq** - YAML processor
+- **talosctl** - Local Talos cluster (`scripts/talos_cluster.sh`)
 - **PostgreSQL client** - For Terraform pg backend
 
 Additional devcontainer features:

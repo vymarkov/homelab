@@ -1,0 +1,275 @@
+variable "cloudflare_api_token" {
+  description = "Cloudflare API token with Tunnel and DNS permissions"
+  type        = string
+  sensitive   = true
+}
+
+variable "cloudflare_account_id" {
+  description = "Cloudflare account ID"
+  type        = string
+}
+
+variable "cloudflare_zone_id" {
+  description = "Cloudflare zone ID for the domain"
+  type        = string
+}
+
+variable "linkding_enabled" {
+  description = "Enable Linkding bookmark manager deployment"
+  type        = bool
+  default     = false
+}
+
+variable "linkding_hostname" {
+  description = "Full hostname for linkding (e.g., linkding.example.com)"
+  type        = string
+}
+
+variable "tailnet_network_name" {
+  description = "Tailscale tailnet network name"
+  type        = string
+  default     = ""
+}
+
+variable "tailscale_oauth_client_id" {
+  description = "Tailscale OAuth client ID for Terraform provider authentication"
+  type        = string
+  sensitive   = true
+}
+
+variable "tailscale_oauth_client_secret" {
+  description = "Tailscale OAuth client secret for Terraform provider authentication"
+  type        = string
+  sensitive   = true
+}
+
+# ============================================================================
+# Component Enable/Disable Variables
+# Per terraform-k8s.mdc, every helm_release must be controllable via variable
+# ============================================================================
+
+# Core Infrastructure
+variable "tailscale_operator_enabled" {
+  description = "Enable Tailscale Kubernetes operator deployment"
+  type        = bool
+  default     = false
+}
+
+variable "longhorn_enabled" {
+  description = "Enable Longhorn distributed storage deployment"
+  type        = bool
+  default     = false
+}
+
+variable "longhorn_ui_enabled" {
+  description = "Enable Tailscale ingress for Longhorn UI"
+  type        = bool
+  default     = false
+}
+
+# Application Workloads
+variable "plex_enabled" {
+  description = "Enable Plex Media Server deployment"
+  type        = bool
+  default     = false
+}
+
+variable "plex_claim_token" {
+  description = "Plex claim token from https://plex.tv/claim (valid for 4 minutes)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "plex_media_storage_size" {
+  description = "Size of the media PVC"
+  type        = string
+  default     = "100Gi"
+}
+
+variable "transmission_enabled" {
+  description = "Enable Transmission torrent client deployment"
+  type        = bool
+  default     = false
+}
+
+variable "transmission_download_dir" {
+  description = "Download directory within media mount for Transmission"
+  type        = string
+  default     = "/media/downloads"
+}
+
+variable "transmission_exit_node" {
+  description = "Tailscale exit node hostname or IP for Transmission traffic"
+  type        = string
+}
+
+# PostgreSQL variables
+variable "cloudnative_pg_enabled" {
+  description = "Enable CloudNativePG operator and PostgreSQL cluster deployment"
+  type        = bool
+  default     = false
+}
+
+variable "postgresql_storage_size" {
+  description = "Size of the PostgreSQL data PVC"
+  type        = string
+  default     = "10Gi"
+}
+
+variable "postgresql_database_name" {
+  description = "Name of the default database to create"
+  type        = string
+  default     = "app"
+}
+
+# Longhorn S3 backup variables
+variable "longhorn_backup_enabled" {
+  description = "Enable S3 backup for Longhorn volumes"
+  type        = bool
+  default     = false
+}
+
+variable "longhorn_backup_s3_endpoint" {
+  description = "S3 endpoint URL for Longhorn backups (e.g., https://s3.us-east-1.amazonaws.com)"
+  type        = string
+  default     = ""
+}
+
+variable "longhorn_backup_s3_bucket" {
+  description = "S3 bucket name for Longhorn backups"
+  type        = string
+  default     = ""
+}
+
+variable "longhorn_backup_s3_region" {
+  description = "S3 region for Longhorn backups"
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "longhorn_backup_s3_access_key" {
+  description = "S3 access key for Longhorn backups"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "longhorn_backup_s3_secret_key" {
+  description = "S3 secret key for Longhorn backups"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+# PostgreSQL CNPG backup variables
+variable "postgresql_backup_enabled" {
+  description = "Enable CNPG native PostgreSQL backups to S3"
+  type        = bool
+  default     = false
+}
+
+variable "postgresql_backup_s3_endpoint" {
+  description = "S3 endpoint URL for PostgreSQL backups"
+  type        = string
+  default     = ""
+}
+
+variable "postgresql_backup_s3_bucket" {
+  description = "S3 bucket name for PostgreSQL backups"
+  type        = string
+  default     = ""
+}
+
+variable "postgresql_backup_s3_access_key" {
+  description = "S3 access key for PostgreSQL backups"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "postgresql_backup_s3_secret_key" {
+  description = "S3 secret key for PostgreSQL backups"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+# Atuin variables
+variable "atuin_enabled" {
+  description = "Enable Atuin shell history sync server deployment"
+  type        = bool
+  default     = false
+}
+
+variable "atuin_open_registration" {
+  description = "Allow open registration on Atuin server (set to false to manage users manually)"
+  type        = bool
+  default     = true
+}
+
+# ArgoCD variables
+variable "argocd_enabled" {
+  description = "Enable ArgoCD GitOps continuous delivery deployment"
+  type        = bool
+  default     = false
+}
+
+variable "argocd_ui_enabled" {
+  description = "Enable Tailscale ingress for ArgoCD UI"
+  type        = bool
+  default     = false
+}
+
+# Argo CD backup/recovery (S3) - used by Argo CD Operator ArgoCDExport/import
+variable "argocd_backup_enabled" {
+  description = "Enable Argo CD backup/recovery resources (Secret, ArgoCDExport for S3)"
+  type        = bool
+  default     = false
+}
+
+variable "argocd_restore_from_backup" {
+  description = "When true, ArgoCD CR spec.import is set to restore from ArgoCDExport (S3). Set back to false after successful restore."
+  type        = bool
+  default     = false
+}
+
+variable "argocd_backup_s3_bucket" {
+  description = "S3 bucket name for Argo CD backup/restore (bucket name only, no s3:// prefix)"
+  type        = string
+  default     = ""
+}
+
+variable "argocd_backup_s3_region" {
+  description = "S3 region for Argo CD backup bucket"
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "argocd_backup_s3_endpoint" {
+  description = "S3-compatible endpoint URL for Argo CD backup (MinIO, etc.). Leave empty for AWS."
+  type        = string
+  default     = ""
+}
+
+variable "argocd_backup_s3_access_key" {
+  description = "S3 access key for Argo CD backup/restore"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "argocd_backup_s3_secret_key" {
+  description = "S3 secret key for Argo CD backup/restore"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "argocd_backup_encryption_key" {
+  description = "Encryption key for Argo CD export/import (must match the key used when backup was created). Base64-encoded."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
