@@ -42,7 +42,6 @@ The devcontainer provides these tools via the Dockerfile:
 - **Devbox** - Nix-based package manager for reproducible toolchains
 - **Just** - Command runner
 - **GitHub CLI** (`gh`)
-- **Cursor Agent CLI** - For Cursor Cloud Agents
 
 And these tools via **Devbox** (from `devbox.json`):
 
@@ -65,6 +64,7 @@ Additional devcontainer features:
 - **sshd** - SSH server
 - **eget** (`zyedidia-eget`) - GitHub release binary installer
 - **pmx** (`pmx-cli` v0.6.1) - Proxmox CLI (`pve` / `pbs` / `pdm` personas)
+- **cursor-agent** — Cursor Agent CLI (pinned lab version); persists `~/.cursor` across rebuilds via a named volume
 
 ## VS Code Extensions
 
@@ -94,6 +94,8 @@ scripts/encrypt_secrets.sh
 ```
 
 ## Cursor Cloud Agents
+
+The Cursor Agent CLI is installed by `ghcr.io/vymarkov/devcontainer-features/cursor-agent` (requires `zyedidia-eget`). Config/auth under `~/.cursor` is persisted across rebuilds.
 
 To use Cursor Cloud Agents with this devcontainer, set `CURSOR_API_KEY` in your environment before starting the container. The agent will start automatically via `postAttachCommand`.
 

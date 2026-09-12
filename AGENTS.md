@@ -135,6 +135,18 @@ pmx --help
 pve --help
 ```
 
+## Cursor Agent CLI
+
+The DevContainer installs the Cursor Agent CLI via
+`ghcr.io/vymarkov/devcontainer-features/cursor-agent` (also requires
+`zyedidia-eget`). The binary is reinstalled on each rebuild; `~/.cursor` is
+persisted with a named volume. Pin is currently **2026.09.08-6caf4ff**.
+
+```bash
+agent --version
+cursor-agent --version
+```
+
 ## TrueNAS (`midclt`)
 
 The DevContainer installs the official TrueNAS websocket client (`midclt`) via
