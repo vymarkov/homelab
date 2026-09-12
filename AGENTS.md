@@ -157,6 +157,10 @@ Credentials live in `.env` (gitignored):
 - `TRUENAS_USERNAME` — user the API key belongs to (required by the TS-26 client)
 - `TRUENAS_API_KEY` — raw key (`{id}-{secret}`) or path to a key file
 
+> For diagnosing a stuck/failing TrueNAS app (Plex, qBittorrent, etc.) — reading
+> `app_lifecycle.log`, finding the failing job, known failure patterns — see
+> `docs/truenas-troubleshooting.md`.
+
 ### Calling the server
 
 Against TrueNAS **25.10** with the current DevContainer client (**TS-26 beta**),
