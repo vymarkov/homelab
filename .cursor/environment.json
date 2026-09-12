@@ -1,5 +1,8 @@
 {
   "name": "k8s-homelab",
   "install": "bash .cursor/install.sh",
-  "start": "bash .cursor/start-docker.sh"
+  "start": "bash .cursor/start-docker.sh",
+  "repositoryDependencies": [
+    "github.com/vymarkov/dotfiles"
+  ]
 }

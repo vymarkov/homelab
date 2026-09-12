@@ -96,4 +96,39 @@ fi
 sudo usermod -aG docker "$(id -un)" 2>/dev/null || true
 echo "install: dockerd=$(command -v dockerd) (started by .cursor/start-docker.sh on boot)"
 
+# 9. Personal dotfiles (https://github.com/vymarkov/dotfiles).
+#    repositoryDependencies only expands the GitHub token — it does not clone.
+#    README says ./setup.sh; the tree currently ships install.sh (GNU Stow +
+#    nvim submodule). No flake/Nix is required for that path; apt stow is.
+#    Idempotent: fetch/pull if the clone exists; stow / ln -sfn restow safely.
+DOTFILES_DIR="${DOTFILES_DIR:-$HOME/dotfiles}"
+DOTFILES_URL="https://github.com/vymarkov/dotfiles.git"
+if ! command -v stow >/dev/null 2>&1; then
+  echo "install: installing GNU stow"
+  sudo apt-get update -qq
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends stow
+fi
+if [ -d "$DOTFILES_DIR/.git" ]; then
+  echo "install: updating $DOTFILES_DIR"
+  git -C "$DOTFILES_DIR" fetch --prune origin
+  git -C "$DOTFILES_DIR" pull --ff-only --recurse-submodules || \
+    echo "install: warning: ff-only pull of $DOTFILES_DIR failed; continuing with existing tree"
+else
+  echo "install: cloning $DOTFILES_URL -> $DOTFILES_DIR"
+  git clone --recurse-submodules "$DOTFILES_URL" "$DOTFILES_DIR"
+fi
+(
+  cd "$DOTFILES_DIR"
+  if [ -f setup.sh ]; then
+    echo "install: running $DOTFILES_DIR/setup.sh"
+    bash ./setup.sh
+  elif [ -f install.sh ]; then
+    echo "install: setup.sh not in tree; running $DOTFILES_DIR/install.sh"
+    bash ./install.sh
+  else
+    echo "install: neither setup.sh nor install.sh in $DOTFILES_DIR" >&2
+    exit 1
+  fi
+)
+
 echo "install: done. Use 'devbox run -- <cmd>' or 'devbox shell' to use the toolchain."
