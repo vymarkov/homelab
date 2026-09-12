@@ -24,9 +24,11 @@ if [ ! -e /nix/var/nix/profiles/default/bin/nix ]; then
   sudo sh /tmp/nix-install.sh install linux --init none --no-confirm
 fi
 
-# 3. Start the Nix daemon so the (non-root) build user can build derivations
-#    during this install. start.sh is idempotent.
-bash "$REPO_ROOT/.cursor/start.sh"
+# 3. Start the Nix daemon (background mode) so the (non-root) build user can
+#    build derivations during this install. start.sh --background is idempotent
+#    and returns once the daemon is ready. Per-boot startup is handled by the
+#    `start` hook (start.sh in foreground mode).
+bash "$REPO_ROOT/.cursor/start.sh" --background
 
 # 4. Make nix available in this shell.
 # shellcheck disable=SC1091
