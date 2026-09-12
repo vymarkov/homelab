@@ -6,6 +6,23 @@ Terraform configuration for deploying applications to the k3s homelab cluster.
 
 Before applying the Terraform configuration, ensure the following prerequisites are met:
 
+### Development environment
+
+CLI tools are pinned in `devbox.json`. Enter them with `devbox shell` or
+`devbox run -- …`. The DevContainer runs the same file after create.
+
+`docker` comes from `docker-client@27.4.1` (CLI only). A running engine is
+still required:
+
+| Path | Engine |
+| --- | --- |
+| DevContainer | Docker-in-Docker (same 27.4.1 pin) |
+| Host `devbox shell` | Docker Desktop or Docker Engine (`/var/run/docker.sock`) |
+| Cloud Agent / CI | Usually **no** daemon — `docker info` fails; `talosctl cluster create docker` cannot start |
+
+Do not add a Docker daemon to the Cloud Agent install hook (no systemd, no
+reliable start hook). Use a machine with Docker or the DevContainer.
+
 ### Longhorn Storage
 
 Longhorn has PATH compatibility issues with NixOS nodes. To exclude NixOS nodes from Longhorn:

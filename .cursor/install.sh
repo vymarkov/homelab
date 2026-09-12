@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Cloud Agent install hook: provision the devbox/Nix toolchain and materialize
 # all pinned tools declared in devbox.json (terraform, kubectl, helm, sops, age,
-# argocd, yq, ...). Runs after the repository is checked out and must be
-# idempotent — safe to run repeatedly and against cached/partial state.
+# argocd, yq, docker-client, ...). Runs after the repository is checked out and
+# must be idempotent — safe to run repeatedly and against cached/partial state.
 #
 # Design note: we use SINGLE-USER Nix (store owned by the invoking user, no
 # nix-daemon). Cloud Agent VMs have no systemd and do not reliably run a
@@ -10,6 +10,11 @@
 # every boot. Single-user Nix needs no daemon: the /nix store is captured in the
 # environment snapshot and works immediately on boot, so no `start` hook is
 # required.
+#
+# docker-client is the CLI only. This hook does not start dockerd: Cloud Agent
+# VMs have no systemd and typically no Docker socket. `docker info` and
+# `talosctl cluster create docker` need a host engine, a mounted
+# /var/run/docker.sock, or the DevContainer Docker-in-Docker feature.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

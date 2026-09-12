@@ -18,8 +18,14 @@ conventions into context automatically so they are always considered during plan
 
 ## Toolchain — always use devbox
 
-All CLI tool versions are pinned in `devbox.json`. Running `terraform`/`kubectl`/`helm`/`sops`
+All CLI tool versions are pinned in `devbox.json`. Running `terraform`/`kubectl`/`helm`/`sops`/`docker`
 from a bare shell will use unpinned versions and cause drift.
+
+`docker-client` (pinned in `devbox.json`) provides the `docker` CLI. A running
+engine is still required: Docker Desktop / Docker Engine on the host, or
+Docker-in-Docker in the DevContainer. Cloud Agent and CI VMs usually have no
+daemon — `docker info` fails there, and `talosctl cluster create docker` cannot
+start.
 
 **First check whether you're already inside devbox** — the `DEVBOX_SHELL_ENABLED` env var is
 set inside a `devbox shell`:

@@ -22,8 +22,18 @@ devbox.json       # Pinned tool versions (terraform, kubectl, helm, sops, age, �
 All tools are pinned in `devbox.json`. Always run commands inside `devbox shell`
 or prefix with `devbox run --`.
 
-Key tools: `terraform 1.14.3`, `kubectl 1.33.3`, `helm 3.19.1`, `sops 3.11.0`,
-`age 1.3.1`, `argocd 3.1.9`, `k9s`, `kubectx`, `yq`.
+Key tools: `terraform 1.15.0`, `kubectl 1.33.3`, `helm 3.19.1`, `sops 3.11.0`,
+`age 1.3.1`, `argocd 3.1.9`, `k9s`, `kubectx`, `yq`, `docker-client 27.4.1`.
+
+`docker-client` is the CLI only. It talks to a running engine via
+`/var/run/docker.sock` (or `DOCKER_HOST`). That engine is **not** started by
+devbox:
+
+- **DevContainer** — Docker-in-Docker (`devcontainer.json` feature, same 27.4.1 pin)
+- **Host** — Docker Desktop or Docker Engine
+- **Cloud Agent / CI** — typically no daemon and no systemd; `docker info` will
+  fail there. Do not expect `talosctl cluster create docker` to work in those
+  VMs unless a socket is mounted.
 
 ## Environment setup
 
