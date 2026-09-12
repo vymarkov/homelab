@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Cloud Agent install hook: provision the devbox/Nix toolchain and materialize
 # all pinned tools declared in devbox.json (terraform, kubectl, helm, sops, age,
-# argocd, yq, ...). Runs after the repository is checked out and must be
-# idempotent — safe to run repeatedly and against cached/partial state.
+# argocd, yq, docker-client, ...). Runs after the repository is checked out and
+# must be idempotent — safe to run repeatedly and against cached/partial state.
 #
 # Design note: we use SINGLE-USER Nix (store owned by the invoking user, no
 # nix-daemon). Cloud Agent VMs have no systemd and do not reliably run a
@@ -10,6 +10,12 @@
 # every boot. Single-user Nix needs no daemon: the /nix store is captured in the
 # environment snapshot and works immediately on boot, so no `start` hook is
 # required.
+#
+# Docker Engine: install docker.io (CLI + dockerd) via apt. Cloud Agent VMs
+# have no systemd, so we do **not** start dockerd here (install must terminate
+# and its process tree does not survive a later boot). `.cursor/start-docker.sh`
+# (the environment.json `start` hook) launches dockerd with `setsid --fork`
+# and waits until `docker info` succeeds.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -78,5 +84,16 @@ fi
 echo "install: running devbox install"
 export DEVBOX_NO_PROMPT=1
 devbox install
+
+# 8. Docker Engine (dockerd). The nix `docker-client` package is CLI-only;
+#    the engine comes from Ubuntu's docker.io. No systemd start here.
+if ! command -v dockerd >/dev/null 2>&1; then
+  echo "install: installing docker.io + iptables"
+  sudo apt-get update -qq
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    docker.io iptables ca-certificates
+fi
+sudo usermod -aG docker "$(id -un)" 2>/dev/null || true
+echo "install: dockerd=$(command -v dockerd) (started by .cursor/start-docker.sh on boot)"
 
 echo "install: done. Use 'devbox run -- <cmd>' or 'devbox shell' to use the toolchain."

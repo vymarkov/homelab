@@ -22,8 +22,20 @@ devbox.json       # Pinned tool versions (terraform, kubectl, helm, sops, age, �
 All tools are pinned in `devbox.json`. Always run commands inside `devbox shell`
 or prefix with `devbox run --`.
 
-Key tools: `terraform 1.14.3`, `kubectl 1.33.3`, `helm 3.19.1`, `sops 3.11.0`,
-`age 1.3.1`, `argocd 3.1.9`, `k9s`, `kubectx`, `yq`.
+Key tools: `terraform 1.15.0`, `kubectl 1.33.3`, `helm 3.19.1`, `sops 3.11.0`,
+`age 1.3.1`, `argocd 3.1.9`, `k9s`, `kubectx`, `yq`, `docker-client 27.4.1`.
+
+`docker-client` is the CLI (talks to `/var/run/docker.sock`). The engine is
+started by the documented environment, not by `devbox` itself:
+
+- **DevContainer** — Docker-in-Docker feature + `runArgs: ["--init", "--privileged"]`.
+  `postStartCommand` / `wait-for-docker.sh` block until `docker info` works.
+- **Cloud Agent** — `install.sh` apt-installs `docker.io`; `start-docker.sh`
+  (environment.json `start`) launches `dockerd` with `setsid --fork` (no
+  systemd) and waits for `docker info`. Privileged Ubuntu VMs can run this;
+  if `start` is skipped, run `bash .cursor/start-docker.sh`.
+- **Host macOS/Windows** — start Docker Desktop yourself. `start-docker.sh`
+  cannot launch Desktop; it no-ops if `docker info` already works.
 
 ## Environment setup
 

@@ -145,6 +145,54 @@
         }
       }
     },
+    "docker-client@27.4.1": {
+      "last_modified": "2025-01-09T11:09:19Z",
+      "resolved": "github:NixOS/nixpkgs/32af3611f6f05655ca166a0b1f47b57c762b5192#docker-client",
+      "source": "devbox-search",
+      "version": "27.4.1",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/4j3f6xqn2wi3590fw54hj9pcwz58dcbd-docker-27.4.1",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/4j3f6xqn2wi3590fw54hj9pcwz58dcbd-docker-27.4.1"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/iiksdd46nb48ghfk90ph1rypg6kjbqrx-docker-27.4.1",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/iiksdd46nb48ghfk90ph1rypg6kjbqrx-docker-27.4.1"
+        },
+        "x86_64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/rflmb941mrih44am3girmnadq04vqghv-docker-27.4.1",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/rflmb941mrih44am3girmnadq04vqghv-docker-27.4.1"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/v9nddd32i27pwcjd1zhwmcanfj4xyim9-docker-27.4.1",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/v9nddd32i27pwcjd1zhwmcanfj4xyim9-docker-27.4.1"
+        }
+      }
+    },
     "gh@2.92.0": {
       "last_modified": "2026-05-01T13:14:57Z",
       "resolved": "github:NixOS/nixpkgs/c6d65881c5624c9cae5ea6cedef24699b0c0a4c0#gh",
@@ -289,9 +337,41 @@
         }
       }
     },
+    "github:NixOS/nixpkgs/nixpkgs-unstable": {
+      "last_modified": "2026-09-10T20:56:27Z",
+      "resolved": "github:NixOS/nixpkgs/aff8a0b28396750446e5537a96461bc4facdb287?lastModified=1789073787&narHash=sha256-xfX%2FtoC2QV707s06GbP4II%2FTxYF0fNQj7s5%2FLClNDKc%3D"
+    },
     "github:vymarkov/nvim/175e2167ce1f16ef86fae7dcdf0cee9a148f2be2": {
       "last_modified": "1970-01-01T00:00:00Z",
       "resolved": "github:vymarkov/nvim/175e2167ce1f16ef86fae7dcdf0cee9a148f2be2"
+    },
+    "glibcLocales@latest": {
+      "last_modified": "2026-08-27T07:16:00Z",
+      "resolved": "github:NixOS/nixpkgs/c27cdad491a991b11ed731760aa2ef8db0cb0410#glibcLocales",
+      "source": "devbox-search",
+      "version": "2.42-84",
+      "systems": {
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/iacrshzwi3r6k7jr98p94v3naji51f04-glibc-locales-2.42-84",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/iacrshzwi3r6k7jr98p94v3naji51f04-glibc-locales-2.42-84"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/f65j04fnffn1wb67s11m8mhghf3xzpc1-glibc-locales-2.42-84",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/f65j04fnffn1wb67s11m8mhghf3xzpc1-glibc-locales-2.42-84"
+        }
+      }
     },
     "k9s@0.50.18": {
       "last_modified": "2026-01-23T17:20:52Z",
