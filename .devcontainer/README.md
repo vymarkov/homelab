@@ -59,10 +59,11 @@ And these tools via **Devbox** (from `devbox.json`):
 Additional devcontainer features:
 
 - **Git** with pinned version
-- **Docker-in-Docker** - Engine the `docker` CLI talks to (`/var/run/docker.sock`).
-  The CLI pin in `devbox.json` (`docker-client@27.4.1`) matches this feature
-  (`27.4.1`). This is what `talosctl cluster create docker` / `just` need.
-  A Cloud Agent or CI VM without this feature (or a host socket) has no daemon.
+- **Docker-in-Docker** - The feature's `/usr/local/share/docker-init.sh`
+  entrypoint starts `dockerd`. `runArgs` include `--privileged` so that
+  actually happens. `postStartCommand` runs `wait-for-docker.sh` until
+  `docker info` succeeds (the feature backgrounds dockerd and can race
+  lifecycle scripts).
 - **direnv** - Automatic environment loading
 - **tmux** - Terminal multiplexer
 - **sshd** - SSH server
@@ -123,12 +124,10 @@ To use Cursor Cloud Agents with this devcontainer, set `CURSOR_API_KEY` in your 
 
 ### `docker info` fails inside the container
 
-- DinD provides the daemon; `devbox.json` provides the CLI (`docker-client@27.4.1`)
-- Confirm `/var/run/docker.sock` exists and `docker info` works **before**
-  `devbox shell` (DinD feature). Inside `devbox shell` the same socket is used.
-- Cloud Agent VMs and CI runners typically have no socket and no dockerd.
-  That is expected — start the cluster on a host with Docker or in this
-  DevContainer, not in those VMs.
+- Rebuild with `--privileged` (`runArgs` in `devcontainer.json`).
+- Run `bash .devcontainer/wait-for-docker.sh` (same as `postStartCommand`).
+- Confirm `/usr/local/share/docker-init.sh` exists (DinD feature install).
+- Cloud Agent VMs use `.cursor/start-docker.sh` instead of DinD.
 
 ### Terraform init fails
 
@@ -139,6 +138,6 @@ To use Cursor Cloud Agents with this devcontainer, set `CURSOR_API_KEY` in your 
 
 If you prefer not to use devcontainers, you can use:
 
-- [Devbox](https://www.jetify.com/devbox) directly on your host with `devbox shell`
-  (install Docker Desktop or Docker Engine; `devbox` only supplies the CLI)
+- [Devbox](https://www.jetify.com/devbox) on the host with `devbox shell`, plus
+  a running engine (Docker Desktop, or `bash .cursor/start-docker.sh` on Linux)
 - Vagrant with NixOS (see `Vagrantfile`)

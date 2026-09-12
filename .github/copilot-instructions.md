@@ -5,9 +5,10 @@ Build, test, and lint commands
 - Dev environment: use devbox for consistent tools and versions (see devbox.json).
   - Start a devbox shell: devbox shell
   - Run a command inside devbox: devbox run -- <command>
-  - `docker` comes from `docker-client` in `devbox.json`. A running engine
-    (Docker Desktop / Engine, or DevContainer Docker-in-Docker) is still
-    required. Cloud Agent and CI VMs usually have no daemon.
+  - `docker` CLI is `docker-client` in `devbox.json`. The engine is started
+    by DevContainer DinD (`wait-for-docker.sh`) or Cloud Agent
+    `.cursor/start-docker.sh`. `docker info` must succeed after entering
+    the environment.
 
 - Terraform (project infra):
   - Initialize: terraform -chdir=terraform init

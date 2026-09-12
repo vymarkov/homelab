@@ -11,17 +11,19 @@ Before applying the Terraform configuration, ensure the following prerequisites 
 CLI tools are pinned in `devbox.json`. Enter them with `devbox shell` or
 `devbox run -- …`. The DevContainer runs the same file after create.
 
-`docker` comes from `docker-client@27.4.1` (CLI only). A running engine is
-still required:
+`docker` CLI is `docker-client@27.4.1` in `devbox.json`. The engine is started
+by the environment you enter:
 
 | Path | Engine |
 | --- | --- |
-| DevContainer | Docker-in-Docker (same 27.4.1 pin) |
-| Host `devbox shell` | Docker Desktop or Docker Engine (`/var/run/docker.sock`) |
-| Cloud Agent / CI | Usually **no** daemon — `docker info` fails; `talosctl cluster create docker` cannot start |
+| DevContainer | Docker-in-Docker (`--privileged`) + `wait-for-docker.sh` until `docker info` |
+| Cloud Agent | `install.sh` installs `docker.io`; `start-docker.sh` starts `dockerd` via `setsid --fork` |
+| Host Linux with `dockerd` | `bash .cursor/start-docker.sh` (same helper) |
+| Host Docker Desktop | Start Desktop yourself; `start-docker.sh` no-ops once `docker info` works |
 
-Do not add a Docker daemon to the Cloud Agent install hook (no systemd, no
-reliable start hook). Use a machine with Docker or the DevContainer.
+GitHub Actions CI (ephemeral `ubuntu-latest` without this start hook) still
+has no daemon unless a workflow installs one. That is not this repo's
+documented interactive environment.
 
 ### Longhorn Storage
 
