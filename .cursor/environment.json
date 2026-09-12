@@ -1,0 +1,4 @@
+{
+  "name": "k8s-homelab",
+  "install": "bash .cursor/install.sh"
+}
