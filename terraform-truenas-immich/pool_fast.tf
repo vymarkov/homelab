@@ -38,10 +38,13 @@ resource "truenas_pool" "fast" {
     }
 
     precondition {
-      condition     = var.immich_pg_ssd_enabled
-      error_message = "scsi5 must stay enabled (immich_pg_ssd_enabled) while pool fast exists."
+      condition     = var.immich_pg_ssd_attached
+      error_message = "scsi5 must be attached in the Proxmox UI first (set immich_pg_ssd_attached = true once confirmed) before pool fast can exist."
     }
   }
 
+  # Not a hard dependency for scsi5 itself (Terraform doesn't manage that
+  # disk — see truenas_vm.tf), but pool fast still logically depends on
+  # VM 101 being tracked by this module.
   depends_on = [proxmox_virtual_environment_vm.truenas]
 }

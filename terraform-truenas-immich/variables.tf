@@ -117,7 +117,9 @@ variable "truenas_vm_existing_disks" {
     Exact scsi0–scsi4 disks already attached to VM 101. Copy from
     `pve qemu config 101` (or `qm config 101`) BEFORE the first plan.
     Omitting a passthrough HDD here will detach it from the VM and
-    jeopardize pool main (ADR-001). scsi5 is managed separately.
+    jeopardize pool main (ADR-001). scsi5 (Immich Postgres SSD) is
+    attached manually by the operator in the Proxmox UI and must never
+    be listed here — see truenas_vm.tf and var.immich_pg_ssd_attached.
 
     Leave file_format unset (null) for these already-attached disks.
     bpg/proxmox cannot read a format for raw block-device passthrough
@@ -129,8 +131,7 @@ variable "truenas_vm_existing_disks" {
     fails PVE's hard-coded "Only root can pass arbitrary filesystem paths"
     check (see PVE::Storage.pm; upstream bpg/proxmox issue #1780). scsi0
     (a real local-zfs volume, not passthrough) reads its own format fine,
-    so leaving it unset there is also safe. Only the new scsi5 disk (in
-    locals.immich_pg_ssd_disks) needs an explicit file_format = "raw".
+    so leaving it unset there is also safe.
   EOT
   type = list(object({
     interface         = string
@@ -157,7 +158,7 @@ variable "truenas_vm_existing_disks" {
 
   validation {
     condition     = !contains([for d in var.truenas_vm_existing_disks : d.interface], "scsi5")
-    error_message = "scsi5 is the Immich Postgres SSD and is managed by immich_pg_ssd_enabled, not truenas_vm_existing_disks."
+    error_message = "scsi5 is the Immich Postgres SSD, attached manually by the operator in the Proxmox UI. Do not list it in truenas_vm_existing_disks — Terraform must never plan a scsi5 change on the VM resource (see var.immich_pg_ssd_attached)."
   }
 
   validation {
@@ -178,17 +179,31 @@ variable "truenas_vm_existing_disks" {
 
 # ---------------------------------------------------------------------------
 # Component enable/disable — ADR apply order:
-# import VM → plan gate (scsi5 only) → apply disk → pool + datasets → Immich app
+# operator attaches scsi5 in Proxmox UI → plan gate (0 changes) →
+# set immich_pg_ssd_attached → pool + datasets → Immich app
+#
+# scsi5 is NOT created by Terraform (see truenas_vm.tf header comment):
+# the talos-tf@pve!terraform API token cannot pass scsi1-4's raw
+# passthrough host paths, which any VM disk update would resend. The
+# operator attaches it manually in the Proxmox UI first.
 # ---------------------------------------------------------------------------
 
-variable "immich_pg_ssd_enabled" {
-  description = "Attach the 100 GiB local-zfs scsi5 disk (serial immich-pg-ssd) to VM 101"
+variable "immich_pg_ssd_attached" {
+  description = <<-EOT
+    Set true once the 100 GiB local-zfs scsi5 disk (serial immich-pg-ssd)
+    has been attached to VM 101 manually in the Proxmox UI (Datacenter
+    -> pve -> 101 -> Hardware -> Add: SCSI, storage local-zfs, 100 GiB,
+    cache none, discard on, SSD emulation, IO thread, Async IO io_uring,
+    then set the serial to immich-pg-ssd). Terraform does not create
+    this disk. Gates fast_pool_enabled: pool_fast.tf's precondition
+    checks this flag before creating pool fast.
+  EOT
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "fast_pool_enabled" {
-  description = "Create pool fast (STRIPE on the scsi5 volume) plus Immich datasets. Keep false until scsi5 is attached and fast_pool_disk_name is known."
+  description = "Create pool fast (STRIPE on the scsi5 volume) plus Immich datasets. Keep false until scsi5 is attached (immich_pg_ssd_attached = true) and fast_pool_disk_name is known."
   type        = bool
   default     = false
 }
@@ -203,20 +218,8 @@ variable "immich_app_enabled" {
 # scsi5 / pool fast
 # ---------------------------------------------------------------------------
 
-variable "immich_pg_ssd_size_gb" {
-  description = "Size of the NVMe-backed Immich Postgres volume on local-zfs"
-  type        = number
-  default     = 100
-}
-
-variable "immich_pg_ssd_datastore" {
-  description = "Proxmox datastore for the Immich Postgres volume"
-  type        = string
-  default     = "local-zfs"
-}
-
 variable "immich_pg_ssd_serial" {
-  description = "Guest-visible disk serial used to select the volume on TrueNAS (max 20 bytes)"
+  description = "Guest-visible disk serial the operator must set on the manually-attached scsi5 volume (max 20 bytes). Used to verify the correct TrueNAS disk before creating pool fast."
   type        = string
   default     = "immich-pg-ssd"
 

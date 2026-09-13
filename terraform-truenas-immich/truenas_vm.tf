@@ -1,27 +1,23 @@
 # Import the existing TrueNAS VM. Do not recreate it.
 # Import id format for bpg/proxmox: <node_name>/<vm_id>
+#
+# scsi5 (the 100 GiB Immich Postgres SSD, serial immich-pg-ssd) is NOT
+# managed here. It is attached manually by the operator in the Proxmox
+# UI (Datacenter -> pve -> 101 -> Hardware -> Add: SCSI, local-zfs, 100
+# GiB, cache none, discard on, SSD emulation, IO thread, Async IO
+# io_uring, then set the serial to immich-pg-ssd). Reason: the
+# talos-tf@pve!terraform API token is not root@pam, and any VM config
+# update that resends scsi1-4's raw passthrough path_in_datastore host
+# paths (/dev/sda-/dev/sdd) fails PVE's hard-coded "Only root can pass
+# arbitrary filesystem paths" check (PVE::Storage.pm; see
+# bpg/terraform-provider-proxmox#1780). This resource intentionally
+# avoids planning any disk or on_boot/protection change that could
+# trigger that resend. pool_fast.tf still verifies (via the TrueNAS API,
+# not Proxmox) that a disk with serial immich-pg-ssd exists before
+# creating pool fast — see var.immich_pg_ssd_attached.
 import {
   to = proxmox_virtual_environment_vm.truenas
   id = "${var.proxmox_node_name}/${var.truenas_vm_id}"
-}
-
-locals {
-  immich_pg_ssd_disks = var.immich_pg_ssd_enabled ? [{
-    interface         = "scsi5"
-    datastore_id      = var.immich_pg_ssd_datastore
-    path_in_datastore = null
-    size              = var.immich_pg_ssd_size_gb
-    file_format       = "raw"
-    backup            = true
-    iothread          = true
-    discard           = "on"
-    ssd               = true
-    cache             = "none"
-    serial            = var.immich_pg_ssd_serial
-    aio               = "io_uring"
-  }] : []
-
-  truenas_vm_disks = concat(var.truenas_vm_existing_disks, local.immich_pg_ssd_disks)
 }
 
 resource "proxmox_virtual_environment_vm" "truenas" {
@@ -29,13 +25,10 @@ resource "proxmox_virtual_environment_vm" "truenas" {
   node_name = var.proxmox_node_name
   vm_id     = var.truenas_vm_id
 
-  description = "TrueNAS SCALE — imported; scsi5 Immich Postgres SSD managed by terraform-truenas-immich"
+  description = "TrueNAS SCALE — imported by terraform-truenas-immich. scsi5 (Immich Postgres SSD) is attached manually in the Proxmox UI, not by Terraform."
 
-  on_boot             = true
-  started             = true
-  stop_on_destroy     = false
-  protection          = true
-  reboot_after_update = false
+  started         = true
+  stop_on_destroy = false
 
   cpu {
     cores = var.truenas_vm_cores
@@ -53,7 +46,7 @@ resource "proxmox_virtual_environment_vm" "truenas" {
   }
 
   dynamic "disk" {
-    for_each = { for d in local.truenas_vm_disks : d.interface => d }
+    for_each = { for d in var.truenas_vm_existing_disks : d.interface => d }
     content {
       interface         = disk.value.interface
       datastore_id      = disk.value.datastore_id
@@ -77,9 +70,14 @@ resource "proxmox_virtual_environment_vm" "truenas" {
   lifecycle {
     prevent_destroy = true
 
-    # First plan after import must only add scsi5 (ADR-001). CPU, memory,
-    # and NICs stay under ignore_changes so a slightly stale HCL copy cannot
-    # rewrite the live TrueNAS VM.
+    # This resource must plan zero changes on a healthy first plan: it
+    # only imports/tracks VM 101's identity, CPU, memory, NIC, and the
+    # pre-existing scsi0-4 disks (never scsi5). on_boot/protection are
+    # deliberately left unmanaged (not assigned above) and ignored here
+    # too, because a diff on them forces a full VM config PUT that also
+    # resends scsi1-4 host paths and fails the non-root-token check
+    # above. CPU, memory, and NICs stay under ignore_changes so a
+    # slightly stale HCL copy cannot rewrite the live TrueNAS VM.
     ignore_changes = [
       agent,
       audio_device,
@@ -96,8 +94,11 @@ resource "proxmox_virtual_environment_vm" "truenas" {
       memory,
       network_device,
       numa,
+      on_boot,
       operating_system,
+      protection,
       reboot,
+      reboot_after_update,
       scsi_hardware,
       serial_device,
       startup,

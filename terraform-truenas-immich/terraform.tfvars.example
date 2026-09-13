@@ -37,8 +37,12 @@ truenas_destroy_protection = true
 # host path. A non-root API token cannot pass that path (PVE's hard-coded
 # "Only root can pass arbitrary filesystem paths" check; see
 # bpg/terraform-provider-proxmox#1780) and the apply will fail. Leaving
-# these attributes unset lets the provider's own computed value stand, so
-# the first plan/apply touches only the new scsi5 disk.
+# these attributes unset lets the provider's own computed value stand.
+#
+# Do NOT list scsi5 here. It is attached manually by the operator in the
+# Proxmox UI (see the "scsi5 / pool fast" section below) — Terraform
+# never creates or plans that disk, for the same non-root-token reason.
+# A healthy first plan on this resource shows 0 changes.
 # ---------------------------------------------------------------------------
 truenas_vm_id        = 101
 truenas_vm_name      = "truenas"
@@ -81,30 +85,33 @@ truenas_vm_existing_disks = [
 
 # ---------------------------------------------------------------------------
 # Phased apply (ADR-001)
-# 1) defaults below → plan/apply must only add scsi5
-# 2) set fast_pool_disk_name + fast_pool_enabled = true
+# 0) Attach scsi5 manually in the Proxmox UI BEFORE any of this:
+#    Datacenter -> pve -> 101 -> Hardware -> Add: SCSI, storage
+#    local-zfs, 100 GiB, cache none, discard on, SSD emulation, IO
+#    thread, Async IO io_uring, then set the serial to immich-pg-ssd.
+# 1) defaults below → plan/apply on the VM resource must show 0 changes
+# 2) set immich_pg_ssd_attached = true, look up fast_pool_disk_name via
+#    midclt disk.query (see README), then fast_pool_enabled = true
 # 3) set immich_app_enabled = true
 # ---------------------------------------------------------------------------
-immich_pg_ssd_enabled = true
-fast_pool_enabled     = false
-immich_app_enabled    = false
+immich_pg_ssd_attached = false
+fast_pool_enabled      = false
+immich_app_enabled     = false
 
-immich_pg_ssd_size_gb    = 100
-immich_pg_ssd_datastore  = "local-zfs"
-immich_pg_ssd_serial     = "immich-pg-ssd"
-fast_pool_name           = "fast"
-fast_pool_disk_name      = ""
-main_pool_name           = "main"
+immich_pg_ssd_serial = "immich-pg-ssd"
+fast_pool_name       = "fast"
+fast_pool_disk_name  = ""
+main_pool_name       = "main"
 
 # ---------------------------------------------------------------------------
 # Immich catalog app (community train, port 30041)
 # ---------------------------------------------------------------------------
-immich_app_name         = "immich"
-immich_app_train        = "community"
-immich_app_version      = "1.14.37"
-immich_timezone         = "Etc/UTC"
-immich_web_port         = 30041
-immich_db_password      = "REPLACE-ME-db"
-immich_redis_password   = "REPLACE-ME-redis"
-immich_db_storage_type  = "SSD"
-immich_enable_ml        = true
+immich_app_name        = "immich"
+immich_app_train       = "community"
+immich_app_version     = "1.14.37"
+immich_timezone        = "Etc/UTC"
+immich_web_port        = 30041
+immich_db_password     = "REPLACE-ME-db"
+immich_redis_password  = "REPLACE-ME-redis"
+immich_db_storage_type = "SSD"
+immich_enable_ml       = true

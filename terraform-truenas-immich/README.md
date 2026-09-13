@@ -1,8 +1,17 @@
 # Immich on TrueNAS — dedicated Terraform root
 
 Implements [ADR-001](../docs/decisions/ADR-001-truenas-immich-terraform.md):
-Immich as a TrueNAS SCALE community app, Postgres on a 100 GiB `local-zfs`
+Immich as a TrueNAS SCALE community app, Postgres on a 100 GiB `local-zfs`
 volume (`scsi5`, serial `immich-pg-ssd`), library on pool `main`.
+
+**`scsi5` is attached manually by the operator in the Proxmox UI, not by
+Terraform.** The `talos-tf@pve!terraform` API token is not `root@pam`, and
+any VM config update that resends `scsi1`-`scsi4`'s raw passthrough host
+paths (`/dev/sda`-`/dev/sdd`) fails PVE's hard-coded "Only root can pass
+arbitrary filesystem paths" check
+([bpg/terraform-provider-proxmox#1780](https://github.com/bpg/terraform-provider-proxmox/issues/1780)).
+Terraform only imports/tracks VM 101 and the pre-existing `scsi0`-`scsi4`
+disks; it never plans a `scsi5` add or change. See "Attach scsi5" below.
 
 This root is independent of `terraform/` (Hetzner k3s), `terraform-dr/`
 (DR Neon + Hetzner), and `terraform-dev/` (local Talos wrapper). State uses
@@ -16,7 +25,7 @@ so it never writes the production `terraform_remote` schema.
 | Terraform | `>= 1.15.0` (devbox `terraform@1.15.0`) |
 | Providers | `bpg/proxmox` `~> 0.112`, `PjSalty/truenas` `~> 3.0` |
 | Backend | `pg` schema `terraform_truenas_immich` via `PG_CONN_STR` (no `conn_str` in HCL) |
-| Apply | **No production apply from CI/cloud agents.** First live plan must add **only** `scsi5`. |
+| Apply | **No production apply from CI/cloud agents.** First live plan against the VM resource must show **0 changes**. |
 
 ## Prerequisites
 
@@ -28,10 +37,16 @@ so it never writes the production `terraform_remote` schema.
    # or: qm config 101
    ```
 
-2. A **read-write** TrueNAS API key (not `truenas_ro_admin`) plus the
+2. Attach `scsi5` manually in the Proxmox UI (Datacenter -> `pve` -> `101`
+   -> Hardware -> Add: SCSI, storage `local-zfs`, 100 GiB, cache `none`,
+   discard on, SSD emulation, IO thread, Async IO `io_uring`, then set the
+   disk serial to `immich-pg-ssd`). Terraform does not create this disk —
+   see the note at the top of this file.
+
+3. A **read-write** TrueNAS API key (not `truenas_ro_admin`) plus the
    username the key belongs to (`truenas_admin` on current SCALE).
 
-3. `PG_CONN_STR` in `.env` (Neon). This module uses schema
+4. `PG_CONN_STR` in `.env` (Neon). This module uses schema
    `terraform_truenas_immich`, not `terraform_remote`.
 
 ## Configure
@@ -62,25 +77,34 @@ devbox run -- terraform -chdir=terraform-truenas-immich validate
 devbox run -- terraform -chdir=terraform-truenas-immich test
 ```
 
-### 1. Import VM 101 and attach scsi5
+### 0. Attach scsi5 in the Proxmox UI
 
-Defaults: `immich_pg_ssd_enabled = true`, `fast_pool_enabled = false`,
+Before touching Terraform: attach the 100 GiB `local-zfs` volume to VM 101
+as `scsi5` (see Prerequisites above), with serial `immich-pg-ssd`. This is
+a one-time manual step — Terraform never creates, plans, or destroys this
+disk.
+
+### 1. Import VM 101
+
+Defaults: `immich_pg_ssd_attached = false`, `fast_pool_enabled = false`,
 `immich_app_enabled = false`.
 
 ```bash
 devbox run -- terraform -chdir=terraform-truenas-immich plan
 ```
 
-**Plan gate:** the plan must show **only** adding `scsi5` (100 GiB,
-`local-zfs`, serial `immich-pg-ssd`). No changes to scsi0–4, CPU, memory,
-or NICs. If anything else appears, fix `truenas_vm_existing_disks` and
-re-plan. Do not apply.
+**Plan gate:** the plan for `proxmox_virtual_environment_vm.truenas` must
+show **0 changes** (only the import). No changes to scsi0-4, `scsi5`,
+CPU, memory, NICs, `on_boot`, or `protection`. If anything else appears,
+fix `truenas_vm_existing_disks` and re-plan — do not apply.
 
 ```bash
 devbox run -- terraform -chdir=terraform-truenas-immich apply
 ```
 
 ### 2. Identify the TrueNAS disk and create pool `fast` + datasets
+
+Confirm `scsi5` is visible to TrueNAS with the right serial:
 
 ```bash
 midclt -u "$TRUENAS_API_URL" -U "$TRUENAS_USERNAME" -K "$TRUENAS_API_KEY" \
@@ -89,15 +113,15 @@ midclt -u "$TRUENAS_API_URL" -U "$TRUENAS_USERNAME" -K "$TRUENAS_API_KEY" \
   '{"select":["name","serial","size"]}'
 ```
 
-Set `fast_pool_disk_name` to that `name`, then
-`fast_pool_enabled = true`. Re-plan / apply. This creates:
+Set `fast_pool_disk_name` to that `name`, set `immich_pg_ssd_attached =
+true`, then `fast_pool_enabled = true`. Re-plan / apply. This creates:
 
 - pool `fast` (single-disk STRIPE)
 - `main/immich/data` (`share_type = APPS`)
 - `fast/immich/pgData` (`record_size = 16K`, `atime = OFF`)
 
-The pool resource refuses to create if the named disk’s serial is not
-`immich-pg-ssd`.
+The pool resource refuses to create if `immich_pg_ssd_attached` is still
+`false`, or if the named disk's serial is not `immich-pg-ssd`.
 
 ### 3. Install Immich
 
@@ -110,16 +134,24 @@ Verify `RUNNING` on port **30041**.
 ## Out of scope
 
 Reverse proxy, Cloudflare, Tailscale Serve, and PCI passthrough (ADR-001).
+Attaching `scsi5` itself is also out of scope for Terraform — see the note
+at the top of this file.
 
 ## Safety rails
 
 - `lifecycle.prevent_destroy` on the VM, pool `fast`, and Immich datasets
-- Proxmox `protection = true` on VM 101
+- `on_boot` and `protection` on VM 101 are intentionally **not** managed
+  by Terraform (not assigned, and listed in `ignore_changes`) — changing
+  either forces a full VM config PUT that also resends `scsi1`-`scsi4`
+  host paths, which the non-root API token cannot do. Set them manually
+  in the Proxmox UI if desired.
 - TrueNAS provider `destroy_protection = true` by default
 - `truenas_read_only` defaults to `true` (fail-closed). The first plan cannot mutate the NAS until you set it `false` to apply.
 - Immich catalog chart is pinned to **1.14.37** (`app_version` v3.2.0). Bump `immich_app_version` from [`app.yaml`](https://github.com/truenas/apps/blob/master/ix-dev/community/immich/app.yaml); do not use `latest`.
-- Existing disks must list scsi0–scsi4 with sizes; scsi1–4 need
-  `path_in_datastore`
+- Existing disks must list scsi0-scsi4 with sizes; scsi1-4 need
+  `path_in_datastore`. Never list `scsi5` there — it's operator-managed
+  (see `var.immich_pg_ssd_attached`), and a `variables.tf` validation
+  rejects it if present.
 - Do not set `file_format` (or other disk attributes you haven't verified
   against `pve qemu config get 101`) on `truenas_vm_existing_disks`. A
   value that doesn't match the provider's own computed read marks that
@@ -127,5 +159,5 @@ Reverse proxy, Cloudflare, Tailscale Serve, and PCI passthrough (ADR-001).
   path on apply, which a non-root API token cannot do (PVE's hard-coded
   "Only root can pass arbitrary filesystem paths" check;
   [bpg/terraform-provider-proxmox#1780](https://github.com/bpg/terraform-provider-proxmox/issues/1780)).
-  Leave those attributes unset so the first plan/apply touches only the
-  new `scsi5` disk.
+  Leave those attributes unset so the first plan/apply against
+  `truenas_vm_existing_disks` shows 0 changes.

@@ -115,3 +115,73 @@ run "existing_disks_must_include_scsi0_to_scsi4" {
     var.truenas_vm_existing_disks,
   ]
 }
+
+run "existing_disks_must_not_include_scsi5" {
+  command = plan
+
+  variables {
+    truenas_vm_existing_disks = [
+      {
+        interface    = "scsi0"
+        datastore_id = "local-zfs"
+        size         = 32
+      },
+      {
+        interface         = "scsi1"
+        datastore_id      = ""
+        path_in_datastore = "/dev/disk/by-id/ata-disk1"
+        size              = 7452
+      },
+      {
+        interface         = "scsi2"
+        datastore_id      = ""
+        path_in_datastore = "/dev/disk/by-id/ata-disk2"
+        size              = 7452
+      },
+      {
+        interface         = "scsi3"
+        datastore_id      = ""
+        path_in_datastore = "/dev/disk/by-id/ata-disk3"
+        size              = 7452
+      },
+      {
+        interface         = "scsi4"
+        datastore_id      = ""
+        path_in_datastore = "/dev/disk/by-id/ata-disk4"
+        size              = 7452
+      },
+      {
+        # scsi5 is attached manually in the Proxmox UI (immich_pg_ssd_attached),
+        # never via truenas_vm_existing_disks. This must fail validation.
+        interface    = "scsi5"
+        datastore_id = "local-zfs"
+        size         = 100
+      },
+    ]
+  }
+
+  expect_failures = [
+    var.truenas_vm_existing_disks,
+  ]
+}
+
+run "pool_requires_immich_pg_ssd_attached" {
+  command = plan
+
+  override_data {
+    target = data.truenas_disk.immich_pg_ssd
+    values = {
+      serial = "immich-pg-ssd"
+    }
+  }
+
+  variables {
+    fast_pool_enabled      = true
+    fast_pool_disk_name    = "sde"
+    immich_pg_ssd_attached = false
+  }
+
+  expect_failures = [
+    truenas_pool.fast,
+  ]
+}
