@@ -116,6 +116,7 @@ Reverse proxy, Cloudflare, Tailscale Serve, and PCI passthrough (ADR-001).
 - `lifecycle.prevent_destroy` on the VM, pool `fast`, and Immich datasets
 - Proxmox `protection = true` on VM 101
 - TrueNAS provider `destroy_protection = true` by default
-- `truenas_read_only = true` for a first read-only plan against the NAS
+- `truenas_read_only` defaults to `true` (fail-closed). The first plan cannot mutate the NAS until you set it `false` to apply.
+- Immich catalog chart is pinned to **1.14.37** (`app_version` v3.2.0). Bump `immich_app_version` from [`app.yaml`](https://github.com/truenas/apps/blob/master/ix-dev/community/immich/app.yaml); do not use `latest`.
 - Existing disks must list scsi0–scsi4 with sizes; scsi1–4 need
   `path_in_datastore`

@@ -52,9 +52,9 @@ variable "truenas_insecure" {
 }
 
 variable "truenas_read_only" {
-  description = "Refuse every mutating TrueNAS JSON-RPC call. Use true for the first plan against the live NAS."
+  description = "Refuse every mutating TrueNAS JSON-RPC call. Defaults true (fail-closed) so the first plan cannot write. Set false only when you intend to apply."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "truenas_destroy_protection" {
@@ -253,9 +253,20 @@ variable "immich_app_train" {
 }
 
 variable "immich_app_version" {
-  description = "Catalog chart version. latest lets TrueNAS pick the current community release."
+  description = <<-EOT
+    TrueNAS community catalog chart version (not the Immich app_version).
+    Pinned to trains/community/immich 1.14.37 (app_version v3.2.0) from
+    https://github.com/truenas/apps/blob/master/ix-dev/community/immich/app.yaml
+    (2026-09-13). To bump: read that app.yaml version field and update this
+    default plus terraform.tfvars.example. Do not use "latest".
+  EOT
   type        = string
-  default     = "latest"
+  default     = "1.14.37"
+
+  validation {
+    condition     = var.immich_app_version != "" && var.immich_app_version != "latest"
+    error_message = "Pin a concrete catalog chart version (e.g. 1.14.37). Do not use latest."
+  }
 }
 
 variable "immich_timezone" {

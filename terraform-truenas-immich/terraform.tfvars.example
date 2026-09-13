@@ -20,8 +20,8 @@ truenas_api_key  = "REPLACE-ME"
 truenas_username = "truenas_admin"
 truenas_insecure = true
 
-# First NAS plan: set true so the provider cannot mutate anything.
-truenas_read_only          = false
+# First NAS plan stays read-only. Set false only when you intend to apply.
+truenas_read_only          = true
 truenas_destroy_protection = true
 
 # ---------------------------------------------------------------------------
@@ -99,6 +99,7 @@ main_pool_name           = "main"
 # ---------------------------------------------------------------------------
 immich_app_name         = "immich"
 immich_app_train        = "community"
+immich_app_version      = "1.14.37"
 immich_timezone         = "Etc/UTC"
 immich_web_port         = 30041
 immich_db_password      = "REPLACE-ME-db"

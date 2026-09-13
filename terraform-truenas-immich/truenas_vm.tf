@@ -53,7 +53,7 @@ resource "proxmox_virtual_environment_vm" "truenas" {
   }
 
   dynamic "disk" {
-    for_each = local.truenas_vm_disks
+    for_each = { for d in local.truenas_vm_disks : d.interface => d }
     content {
       interface         = disk.value.interface
       datastore_id      = disk.value.datastore_id
