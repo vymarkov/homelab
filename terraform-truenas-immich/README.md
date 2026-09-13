@@ -120,3 +120,12 @@ Reverse proxy, Cloudflare, Tailscale Serve, and PCI passthrough (ADR-001).
 - Immich catalog chart is pinned to **1.14.37** (`app_version` v3.2.0). Bump `immich_app_version` from [`app.yaml`](https://github.com/truenas/apps/blob/master/ix-dev/community/immich/app.yaml); do not use `latest`.
 - Existing disks must list scsi0–scsi4 with sizes; scsi1–4 need
   `path_in_datastore`
+- Do not set `file_format` (or other disk attributes you haven't verified
+  against `pve qemu config get 101`) on `truenas_vm_existing_disks`. A
+  value that doesn't match the provider's own computed read marks that
+  disk "changed" and makes Terraform resend its `path_in_datastore` host
+  path on apply, which a non-root API token cannot do (PVE's hard-coded
+  "Only root can pass arbitrary filesystem paths" check;
+  [bpg/terraform-provider-proxmox#1780](https://github.com/bpg/terraform-provider-proxmox/issues/1780)).
+  Leave those attributes unset so the first plan/apply touches only the
+  new `scsi5` disk.

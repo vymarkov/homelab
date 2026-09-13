@@ -10,52 +10,60 @@ override_resource {
 }
 
 variables {
-  proxmox_endpoint     = "https://pve.example.test:8006"
-  proxmox_api_token    = "user@pam!terraform=test"
-  truenas_url          = "https://truenas.example.test"
-  truenas_api_key      = "test-key"
-  truenas_username     = "truenas_admin"
-  truenas_vm_name      = "truenas"
-  truenas_vm_cores     = 4
-  truenas_vm_memory_mb = 8192
-  immich_db_password   = "test-db"
+  proxmox_endpoint      = "https://pve.example.test:8006"
+  proxmox_api_token     = "user@pam!terraform=test"
+  truenas_url           = "https://truenas.example.test"
+  truenas_api_key       = "test-key"
+  truenas_username      = "truenas_admin"
+  truenas_vm_name       = "truenas"
+  truenas_vm_cores      = 4
+  truenas_vm_memory_mb  = 8192
+  immich_db_password    = "test-db"
   immich_redis_password = "test-redis"
+  # file_format intentionally omitted on scsi0-4: forcing it creates a
+  # config-vs-state diff on already-attached disks that makes the
+  # provider resend path_in_datastore on apply, which a non-root API
+  # token cannot do (see variables.tf / README "Safety rails").
   truenas_vm_existing_disks = [
     {
       interface    = "scsi0"
       datastore_id = "local-zfs"
       size         = 32
-      file_format  = "raw"
     },
     {
       interface         = "scsi1"
       datastore_id      = ""
       path_in_datastore = "/dev/disk/by-id/ata-disk1"
       size              = 7452
-      file_format       = "raw"
     },
     {
       interface         = "scsi2"
       datastore_id      = ""
       path_in_datastore = "/dev/disk/by-id/ata-disk2"
       size              = 7452
-      file_format       = "raw"
     },
     {
       interface         = "scsi3"
       datastore_id      = ""
       path_in_datastore = "/dev/disk/by-id/ata-disk3"
       size              = 7452
-      file_format       = "raw"
     },
     {
       interface         = "scsi4"
       datastore_id      = ""
       path_in_datastore = "/dev/disk/by-id/ata-disk4"
       size              = 7452
-      file_format       = "raw"
     },
   ]
+}
+
+run "existing_disks_default_file_format_to_null" {
+  command = plan
+
+  assert {
+    condition     = alltrue([for d in var.truenas_vm_existing_disks : d.file_format == null])
+    error_message = "file_format must stay null when omitted from truenas_vm_existing_disks so the provider's own computed value stands; a forced default here caused apply to resend path_in_datastore for scsi1-4 to a non-root API token (bpg/terraform-provider-proxmox#1780)."
+  }
 }
 
 run "defaults_do_not_create_pool_or_app" {

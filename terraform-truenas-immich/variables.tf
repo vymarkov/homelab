@@ -118,13 +118,26 @@ variable "truenas_vm_existing_disks" {
     `pve qemu config 101` (or `qm config 101`) BEFORE the first plan.
     Omitting a passthrough HDD here will detach it from the VM and
     jeopardize pool main (ADR-001). scsi5 is managed separately.
+
+    Leave file_format unset (null) for these already-attached disks.
+    bpg/proxmox cannot read a format for raw block-device passthrough
+    (scsi1–scsi4), so it stores it as unknown; forcing "raw" here (even
+    though that's the correct value) creates a config-vs-state diff that
+    marks the disk changed and makes the provider resend it — including
+    its path_in_datastore host path — on apply. The talos-tf@pve!terraform
+    token is not root@pam, so any update that resends a passthrough path
+    fails PVE's hard-coded "Only root can pass arbitrary filesystem paths"
+    check (see PVE::Storage.pm; upstream bpg/proxmox issue #1780). scsi0
+    (a real local-zfs volume, not passthrough) reads its own format fine,
+    so leaving it unset there is also safe. Only the new scsi5 disk (in
+    locals.immich_pg_ssd_disks) needs an explicit file_format = "raw".
   EOT
   type = list(object({
     interface         = string
     datastore_id      = optional(string, "")
     path_in_datastore = optional(string)
     size              = optional(number)
-    file_format       = optional(string, "raw")
+    file_format       = optional(string)
     backup            = optional(bool)
     iothread          = optional(bool)
     discard           = optional(string)
