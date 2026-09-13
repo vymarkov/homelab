@@ -70,14 +70,25 @@ resource "proxmox_virtual_environment_vm" "truenas" {
   lifecycle {
     prevent_destroy = true
 
-    # This resource must plan zero changes on a healthy first plan: it
-    # only imports/tracks VM 101's identity, CPU, memory, NIC, and the
-    # pre-existing scsi0-4 disks (never scsi5). on_boot/protection are
+    # This resource must plan zero changes: it only imports/tracks VM
+    # 101's identity, CPU, memory, and NIC. on_boot/protection are
     # deliberately left unmanaged (not assigned above) and ignored here
     # too, because a diff on them forces a full VM config PUT that also
     # resends scsi1-4 host paths and fails the non-root-token check
     # above. CPU, memory, and NICs stay under ignore_changes so a
     # slightly stale HCL copy cannot rewrite the live TrueNAS VM.
+    #
+    # `disk` is ALSO ignored, even though truenas_vm_existing_disks (and
+    # the dynamic "disk" block above) still declare scsi0-4: once scsi5
+    # is attached live (manually, in the Proxmox UI), a refresh pulls it
+    # into state, and because this resource's config no longer declares
+    # a scsi5 block, Terraform reads that as "detach scsi5" on the next
+    # plan/apply — exactly the change this module must never make. There
+    # is no per-disk ignore in this provider, only the whole `disk` list,
+    # so this sacrifices drift detection on scsi0-4 too; the disk block
+    # above still matters for the initial import's config match and for
+    # `terraform show`, but the provider will no longer act on any future
+    # diff for it (add, change, or detach).
     ignore_changes = [
       agent,
       audio_device,
@@ -86,6 +97,7 @@ resource "proxmox_virtual_environment_vm" "truenas" {
       cdrom,
       cpu,
       description,
+      disk,
       efi_disk,
       hostpci,
       initialization,

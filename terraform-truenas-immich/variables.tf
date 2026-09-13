@@ -116,10 +116,16 @@ variable "truenas_vm_existing_disks" {
   description = <<-EOT
     Exact scsi0–scsi4 disks already attached to VM 101. Copy from
     `pve qemu config 101` (or `qm config 101`) BEFORE the first plan.
-    Omitting a passthrough HDD here will detach it from the VM and
-    jeopardize pool main (ADR-001). scsi5 (Immich Postgres SSD) is
-    attached manually by the operator in the Proxmox UI and must never
-    be listed here — see truenas_vm.tf and var.immich_pg_ssd_attached.
+    scsi5 (Immich Postgres SSD) is attached manually by the operator in
+    the Proxmox UI and must never be listed here — see truenas_vm.tf and
+    var.immich_pg_ssd_attached.
+
+    NOTE: `disk` is in this resource's `lifecycle.ignore_changes` (see
+    truenas_vm.tf), so Terraform will not actually act on a diff here —
+    omitting or editing an entry no longer detaches/changes anything on
+    apply. This variable still matters for the initial import to match
+    live state cleanly and for documentation/validation (below); keep it
+    accurate anyway.
 
     Leave file_format unset (null) for these already-attached disks.
     bpg/proxmox cannot read a format for raw block-device passthrough

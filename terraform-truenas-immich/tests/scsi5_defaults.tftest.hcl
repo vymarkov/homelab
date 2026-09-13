@@ -1,3 +1,11 @@
+# NOTE: proxmox_virtual_environment_vm.truenas has `disk`, `on_boot`, and
+# `protection` in lifecycle.ignore_changes (see truenas_vm.tf) specifically
+# so a live scsi5 discovered during a real refresh is never read as a
+# detach. That behavior depends on real provider refresh/drift and can't
+# be exercised against the mock provider below (mocks don't simulate
+# drift between a prior state and live infra), so it isn't covered by a
+# `terraform test` run here — verify it with a real `terraform plan`
+# against VM 101 instead.
 mock_provider "proxmox" {}
 mock_provider "truenas" {}
 

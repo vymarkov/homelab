@@ -171,3 +171,22 @@ thread, Async IO `io_uring`, serial `immich-pg-ssd`). Terraform:
 imported and tracked (still `prevent_destroy = true`); `scsi5` is outside
 Terraform's management boundary entirely, verified only indirectly via the
 TrueNAS-side disk serial check in `pool_fast.tf`.
+
+## Addendum (2026-09-13): `disk` also added to `ignore_changes`
+
+After the operator attached `scsi5` in the Proxmox UI (per the addendum
+above), the next `terraform plan` refreshed state from the live VM and
+picked up that disk — but because the config's `dynamic "disk"` block
+still only declares `scsi0`–`scsi4`, Terraform read the live `scsi5` as a
+disk block to *remove* on the next apply (this provider's `disk` attribute
+is a single list; a block present in state but absent from config plans
+as a detach). That is exactly the change this module must never make.
+
+Fix: add `disk` to `proxmox_virtual_environment_vm.truenas`'s
+`lifecycle.ignore_changes` alongside `on_boot`/`protection`. This trades
+away Terraform's drift detection on `scsi0`–`scsi4` (a manual disk change
+there would no longer show in `plan`) in exchange for a hard guarantee
+that no plan/apply against this resource can ever add, change, or detach
+any disk, including a live `scsi5`. The `truenas_vm_existing_disks`
+variable and dynamic block are kept for import-time accuracy and
+documentation, but no longer drive an enforced diff.
