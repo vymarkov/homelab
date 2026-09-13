@@ -1,0 +1,107 @@
+# Copy to terraform.tfvars (gitignored), then fill from the live lab.
+#   cp terraform-truenas-immich/terraform.tfvars.example terraform-truenas-immich/terraform.tfvars
+#
+# CRITICAL: replace truenas_vm_existing_disks with `pve qemu config 101`.
+# Inventing or omitting a passthrough HDD will detach it from VM 101.
+
+# ---------------------------------------------------------------------------
+# Proxmox
+# ---------------------------------------------------------------------------
+proxmox_endpoint  = "https://192.168.8.101:8006"
+proxmox_api_token = "REPLACE@pam!terraform=REPLACE-ME"
+proxmox_insecure  = true
+proxmox_node_name = "pve"
+
+# ---------------------------------------------------------------------------
+# TrueNAS (read-write API key — not truenas_ro_admin)
+# ---------------------------------------------------------------------------
+truenas_url      = "https://truenas.example.com"
+truenas_api_key  = "REPLACE-ME"
+truenas_username = "truenas_admin"
+truenas_insecure = true
+
+# First NAS plan: set true so the provider cannot mutate anything.
+truenas_read_only          = false
+truenas_destroy_protection = true
+
+# ---------------------------------------------------------------------------
+# Imported VM 101 — name/CPU/RAM are ignore_changes after import.
+# Disks are NOT ignored: they must match scsi0–scsi4 exactly.
+# ---------------------------------------------------------------------------
+truenas_vm_id        = 101
+truenas_vm_name      = "truenas"
+truenas_vm_cores     = 4
+truenas_vm_memory_mb = 8192
+truenas_vm_cpu_type  = "host"
+truenas_vm_bridge    = "vmbr0"
+
+truenas_vm_existing_disks = [
+  {
+    interface    = "scsi0"
+    datastore_id = "local-zfs"
+    size         = 32
+    file_format  = "raw"
+    discard      = "on"
+  },
+  {
+    interface         = "scsi1"
+    datastore_id      = ""
+    path_in_datastore = "/dev/disk/by-id/REPLACE-scsi1"
+    size              = 7452
+    file_format       = "raw"
+    backup            = false
+  },
+  {
+    interface         = "scsi2"
+    datastore_id      = ""
+    path_in_datastore = "/dev/disk/by-id/REPLACE-scsi2"
+    size              = 7452
+    file_format       = "raw"
+    backup            = false
+  },
+  {
+    interface         = "scsi3"
+    datastore_id      = ""
+    path_in_datastore = "/dev/disk/by-id/REPLACE-scsi3"
+    size              = 7452
+    file_format       = "raw"
+    backup            = false
+  },
+  {
+    interface         = "scsi4"
+    datastore_id      = ""
+    path_in_datastore = "/dev/disk/by-id/REPLACE-scsi4"
+    size              = 7452
+    file_format       = "raw"
+    backup            = false
+  },
+]
+
+# ---------------------------------------------------------------------------
+# Phased apply (ADR-001)
+# 1) defaults below → plan/apply must only add scsi5
+# 2) set fast_pool_disk_name + fast_pool_enabled = true
+# 3) set immich_app_enabled = true
+# ---------------------------------------------------------------------------
+immich_pg_ssd_enabled = true
+fast_pool_enabled     = false
+immich_app_enabled    = false
+
+immich_pg_ssd_size_gb    = 100
+immich_pg_ssd_datastore  = "local-zfs"
+immich_pg_ssd_serial     = "immich-pg-ssd"
+fast_pool_name           = "fast"
+fast_pool_disk_name      = ""
+main_pool_name           = "main"
+
+# ---------------------------------------------------------------------------
+# Immich catalog app (community train, port 30041)
+# ---------------------------------------------------------------------------
+immich_app_name         = "immich"
+immich_app_train        = "community"
+immich_timezone         = "Etc/UTC"
+immich_web_port         = 30041
+immich_db_password      = "REPLACE-ME-db"
+immich_redis_password   = "REPLACE-ME-redis"
+immich_db_storage_type  = "SSD"
+immich_enable_ml        = true
