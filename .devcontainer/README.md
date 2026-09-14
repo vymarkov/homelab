@@ -54,12 +54,17 @@ And these tools via **Devbox** (from `devbox.json`):
 - **Argo CD CLI** - GitOps continuous delivery
 - **yq** - YAML processor
 - **talosctl** - Local Talos cluster (`scripts/talos_cluster.sh`)
+- **docker-client** - Docker CLI (talks to the DinD daemon below)
 - **PostgreSQL client** - For Terraform pg backend
 
 Additional devcontainer features:
 
 - **Git** with pinned version
-- **Docker-in-Docker** - For running containers inside the devcontainer
+- **Docker-in-Docker** - The feature's `/usr/local/share/docker-init.sh`
+  entrypoint starts `dockerd`. `runArgs` include `--privileged` so that
+  actually happens. `postStartCommand` runs `wait-for-docker.sh` until
+  `docker info` succeeds (the feature backgrounds dockerd and can race
+  lifecycle scripts).
 - **direnv** - Automatic environment loading
 - **tmux** - Terminal multiplexer
 - **sshd** - SSH server
@@ -118,6 +123,13 @@ To use Cursor Cloud Agents with this devcontainer, set `CURSOR_API_KEY` in your 
 - Ensure direnv is allowed: `direnv allow`
 - Or enter the devbox shell manually: `devbox shell`
 
+### `docker info` fails inside the container
+
+- Rebuild with `--privileged` (`runArgs` in `devcontainer.json`).
+- Run `bash .devcontainer/wait-for-docker.sh` (same as `postStartCommand`).
+- Confirm `/usr/local/share/docker-init.sh` exists (DinD feature install).
+- Cloud Agent VMs use `.cursor/start-docker.sh` instead of DinD.
+
 ### Terraform init fails
 
 - Ensure `PG_CONN_STR` is set in `.env` with a valid Neon connection string
@@ -127,5 +139,6 @@ To use Cursor Cloud Agents with this devcontainer, set `CURSOR_API_KEY` in your 
 
 If you prefer not to use devcontainers, you can use:
 
-- [Devbox](https://www.jetify.com/devbox) directly on your host with `devbox shell`
+- [Devbox](https://www.jetify.com/devbox) on the host with `devbox shell`, plus
+  a running engine (Docker Desktop, or `bash .cursor/start-docker.sh` on Linux)
 - Vagrant with NixOS (see `Vagrantfile`)

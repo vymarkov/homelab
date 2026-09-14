@@ -26,6 +26,7 @@ crash.*.log
 # Encrypted tfvars files
 !terraform/*.enc.tfvars
 !terraform-dr/*.enc.tfvars
+!terraform-truenas-immich/*.enc.tfvars
 
 # Local Talos cluster (also ignored via talos/.gitignore)
 talos/clusters/

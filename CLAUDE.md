@@ -18,8 +18,14 @@ conventions into context automatically so they are always considered during plan
 
 ## Toolchain — always use devbox
 
-All CLI tool versions are pinned in `devbox.json`. Running `terraform`/`kubectl`/`helm`/`sops`
+All CLI tool versions are pinned in `devbox.json`. Running `terraform`/`kubectl`/`helm`/`sops`/`docker`
 from a bare shell will use unpinned versions and cause drift.
+
+`docker-client` (pinned in `devbox.json`) provides the `docker` CLI. The engine
+is started by the environment: DevContainer DinD (`wait-for-docker.sh`), Cloud
+Agent `.cursor/start-docker.sh` (setsid dockerd, no systemd), or a host Docker
+Desktop/Engine that is already running. After entering the documented
+environment, `docker info` must talk to a daemon.
 
 **First check whether you're already inside devbox** — the `DEVBOX_SHELL_ENABLED` env var is
 set inside a `devbox shell`:
