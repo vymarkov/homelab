@@ -1,0 +1,25 @@
+# Bootstrap Application: syncs ApplicationSet only (not features.yaml).
+# Apply once after Argo CD is installed (Terraform or kubectl):
+#   kubectl apply -f argocd/root-app.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/vymarkov/k8s-homelab.git
+    targetRevision: HEAD
+    path: argocd/bootstrap
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
