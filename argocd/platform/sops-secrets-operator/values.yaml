@@ -1,0 +1,16 @@
+# sops-secrets-operator (ADR-005 Phase B)
+# Chart pin: 0.22.0 / app 0.16.0 — matches upstream matrix for Kubernetes 1.33.x
+# (homelab kubectl pin). Do NOT jump to ADR draft 0.28.1 until the cluster is 1.36.
+#
+# BEFORE enabling in features.yaml: create Secret `sops-age-key-file` in namespace
+# `sops` with key `key` (age private key material). Never commit that Secret or key.
+# See docs/sops-age-key-bootstrap.md.
+
+secretsAsFiles:
+  - mountPath: /etc/sops-age-key-file
+    name: sops-age-key-file
+    secretName: sops-age-key-file
+
+extraEnv:
+  - name: SOPS_AGE_KEY_FILE
+    value: /etc/sops-age-key-file/key
