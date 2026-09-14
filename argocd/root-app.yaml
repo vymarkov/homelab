@@ -1,17 +1,19 @@
-# Argo CD Application: syncs CronJob and Job from this directory.
-# Create with: argocd app create -f argocd/argocd-backup/application.yaml
-# Or let Terraform create it when argocd_backup_app_repo_url is set.
+# Bootstrap Application: syncs ApplicationSet only (not features.yaml).
+# Apply once after Argo CD is installed (Terraform or kubectl):
+#   kubectl apply -f argocd/root-app.yaml
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: argocd-backup
+  name: root
   namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
   source:
     repoURL: https://github.com/vymarkov/k8s-homelab.git
     targetRevision: HEAD
-    path: argocd/argocd-backup
+    path: argocd/bootstrap
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd
@@ -19,3 +21,5 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -41,9 +41,29 @@ started by the documented environment, not by `devbox` itself:
 - **Host macOS/Windows** — start Docker Desktop yourself. `start-docker.sh`
   cannot launch Desktop; it no-ops if `docker info` already works.
 
-`talosctl` drives the disposable local Talos cluster used for Terraform
-development (see `terraform-dev/` below); it depends on `docker-client`
-since the cluster runs as Docker containers.
+`talosctl` drives the disposable local Talos cluster used for **Terraform
+development** via `terraform-dev/` (see Cluster provisioning). It depends on
+`docker-client` since that cluster runs as Docker containers.
+
+## Local Kubernetes testing
+
+Two local cluster paths — pick by purpose:
+
+| Purpose | Tool | Notes |
+| --- | --- | --- |
+| Argo CD / GitOps manifest smoke tests (ApplicationSet, `features.yaml`, sync) | **`k3d` (default)** | Short-lived: create → apply/test → delete |
+| Iterate on Terraform against a live API | **Talos** via `./scripts/talos_cluster.sh` + `terraform-dev/` | See [docs/talos-dev-cluster.md](docs/talos-dev-cluster.md) |
+| Production-like homelab | **k3s** (`hetzner-k3s`) | Not for disposable agent testing |
+
+Rules for agents:
+
+- For validating `argocd/` wiring, **use k3d by default**. Do not use kind
+  unless k3d cannot run. Do not spin up Talos only to test Argo YAML.
+- Prefer short-lived k3d clusters; do not leave orphans on shared machines.
+- GitOps under test: `argocd/root-app.yaml` → `argocd/bootstrap/` (ApplicationSet)
+  → `argocd/config/features.yaml` (`enabled` / `sourcePath`). Private GitHub
+  from inside the cluster may need a git mirror or repo credentials; CNPG CRs
+  stay OutOfSync until operator CRDs exist.
 
 ## Environment setup
 
@@ -127,9 +147,16 @@ Verify Longhorn nodes: `kubectl get nodes -l node.longhorn.io/create-default-dis
 
 ## ArgoCD applications
 
-ArgoCD manifests live in `argocd/`. The ArgoCD instance itself is deployed via
-Terraform (`argocd.tf`). Application manifests follow standard ArgoCD
-`Application` CRD structure.
+Argo CD itself is still bootstrapped via Terraform (`argocd.tf`). Day-2 apps
+are toggled in Git via ApplicationSet (see ADR-002):
+
+- `argocd/root-app.yaml` → syncs `argocd/bootstrap/` (ApplicationSet only)
+- `argocd/config/features.yaml` — `enabled` / `autoSync` / `sourcePath` / `wave`
+- Workload paths under `argocd/` (and stubs under `argocd/apps/stubs/`)
+
+Prefer flipping `enabled` in `features.yaml` over deleting Application files.
+Disabling an app preserves cluster resources (`preserveResourcesOnDeletion`);
+full uninstall (e.g. Longhorn) is a separate explicit step.
 
 ## Cluster provisioning
 
@@ -323,3 +350,5 @@ that needs authentication:
 - Do not add Mullvad exit node IPs to `tailscale_acl` without verifying they
   are still active nodes in the tailnet.
 - Do not authenticate to TrueNAS with `ws://` when using user-linked API keys.
+- Do not use kind as the default disposable cluster for Argo/GitOps tests —
+  use **k3d** (see Local Kubernetes testing). Talos remains for `terraform-dev/` only.

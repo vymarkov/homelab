@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: longhorn-gitops-placeholder
+  namespace: longhorn-system
+  labels:
+    k8s-homelab.vymarkov/migration: pending
+data:
+  status: |
+    Longhorn Helm still lives in Terraform. Replace this with the chart source
+    when ready; keep RecurringJob CRs in Argo (see FIXME in longhorn.tf).
