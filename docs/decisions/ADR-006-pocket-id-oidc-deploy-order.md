@@ -93,11 +93,13 @@ values or chart pin.
      plaintext in Git Helm values long-term
 5. **Secrets:** OIDC client secrets and Pocket ID `ENCRYPTION_KEY` (and any
    similar bootstrap secrets) via `SopsSecret` / bootstrap per ADR-005; never
-   inline in Helm values long-term.
+   inline in Helm values long-term. If `sops-secrets-operator` is not Healthy
+   yet, first bring-up may use the **ADR-005 temporary TF seed**, then move to
+   `SopsSecret` (same as other day-2 secrets).
 6. **Bootstrap chicken-egg:** first Pocket ID admin (`/setup`) is **manual
-   once**. Terraform may seed `ENCRYPTION_KEY` if needed for first bring-up;
-   the age private key for SOPS remains a separate permanent bootstrap
-   (ADR-005).
+   once**. Terraform may seed `ENCRYPTION_KEY` if needed for first bring-up
+   under the ADR-005 temporary-seed exception; the age private key for SOPS
+   remains a separate permanent bootstrap (ADR-005).
 7. **TrueNAS catalog apps:** follow `AGENTS.md` — OIDC may only be available
    via **native** app config / admin UI / config file, not catalog
    `questions.yaml`. Document any catalog gap in the **per-app** ADR (Immich
@@ -203,16 +205,21 @@ flowchart TB
 This ADR is **docs-only**. Follow-up PRs own the Application path, ingress,
 secrets, and first consumer.
 
+**Data dependency (do not assume the IdP has no storage):** Pocket ID needs
+persistent state. Implement PR chooses **SQLite + PVC** or a **CNPG `Database`
+CR** (wave **0** data plane before identity wave **5**). Either way, plan
+storage/operator readiness before enabling `platform-pocket-id`.
+
 Suggested phases:
 
 | Phase | Work | Done when |
 | --- | --- | --- |
 | A | This ADR accepted | Status → Accepted |
-| B | Add `platform-pocket-id` path + `features.yaml` entry at wave **5**, `enabled: "false"` until ready; packaging = community chart **or** bjw-s app-template / raw manifests (implement PR picks; no invented versions here) | Application exists but disabled |
-| C | HTTPS ingress for `APP_URL` + `ENCRYPTION_KEY` via `SopsSecret` / bootstrap | Pocket ID can start with secure context |
+| B | Add `platform-pocket-id` path + `features.yaml` entry at wave **5**, `enabled: "false"` until ready; packaging = community chart **or** bjw-s app-template / raw manifests (implement PR picks; no invented versions here); pick SQLite+PVC vs CNPG Database CR | Application exists but disabled |
+| C | HTTPS ingress for `APP_URL` + `ENCRYPTION_KEY` via `SopsSecret` (or ADR-005 temporary TF seed if operator not Healthy yet, then move to `SopsSecret`) | Pocket ID can start with secure context |
 | D | Enable Pocket ID; complete `/setup`; document issuer URL + discovery in short runbook `docs/oidc-pocket-id.md` | IdP Healthy; runbook merged |
 | E | First consumer (pick one app with OIDC, e.g. Linkding) — client in admin UI + `SopsSecret` + wave **≥ 10** | Consumer Healthy with Pocket ID OIDC |
-| F | Update `AGENTS.md` to point to **ADR-006** for IdP choice and deploy order | Agents cite ADR-006 |
+| F | Update `AGENTS.md` to cite **ADR-006** *and* identity wave **5** (IdP choice + deploy order — not only “consider OIDC”) | Agents cite ADR-006 and wave 5 |
 
 Feature toggle name expected: `platform-pocket-id` (exact path under `argocd/`
 left to the implement PR). Schema of `features.yaml` stays the same; content
