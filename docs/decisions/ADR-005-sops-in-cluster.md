@@ -98,9 +98,10 @@ As of this ADR draft (2026-09-14), upstream documents:
 - Repo: `https://github.com/isindir/sops-secrets-operator`
 - Helm repo: `https://isindir.github.io/sops-secrets-operator/`
 - Chart name: `sops/sops-secrets-operator`
-- Recent matrix example: chart **0.28.1** / operator **0.21.2** (verify at
-  implement time — pin explicitly in the install PR; do not treat this ADR as
-  a version lock).
+- **Current verified pin for this lab (k8s 1.33):** chart/operator line compatible
+  with **0.22.0**, as pinned in Phase B PR **#24**. Prefer that install-PR pin
+  over older matrix examples. (Do not treat this ADR as a forever version lock —
+  if #24 or a follow-up bumps the pin, follow the install PR.)
 
 If the chart name, repo URL, or CRD API group changes before implementation,
 update the install PR and amend this ADR’s implementation notes — the
@@ -208,7 +209,7 @@ rotation.
   time). Prefer `preserveResourcesOnDeletion` where appropriate; do not prune
   the operator Application casually
 - Chart/operator version drift vs our cluster Kubernetes version (verify matrix
-  at install time)
+  at install time; follow #24’s 0.22.0-compatible pin for k8s 1.33)
 
 ### Mitigations
 
@@ -221,8 +222,8 @@ rotation.
 - **Password continuity**: encrypt the existing DB password into the first
   `SopsSecret`; single-writer during cutover; rotate only as an explicit
   CNPG-role + `SopsSecret` change after Healthy
-- Pin chart/app version in the install PR; follow upstream k8s/sops compatibility
-  table
+- Pin chart/app version in the install PR (see #24 / 0.22.0 for this lab’s
+  k8s 1.33); follow upstream k8s/sops compatibility table
 - Keep TF able to recreate bootstrap Secrets until the operator path is proven
   (do not delete TF secret wiring in the same PR as the first encrypted CR)
 - Use Argo sync-waves / depends-on so operator → `SopsSecret` → consumer Helm;
@@ -239,7 +240,7 @@ Suggested phases:
 | Phase | Work | Done when |
 | --- | --- | --- |
 | A | This ADR accepted | Status → Accepted |
-| B | Install sops-secrets-operator (Argo app or TF Helm); apply CRDs; wire sync-wave so operator precedes consumers; add `features.yaml` entry | Operator Running; CRD present |
+| B | Install sops-secrets-operator (Argo app or TF Helm); apply CRDs; wire sync-wave so operator precedes consumers; add `features.yaml` entry; pin chart per #24 (0.22.0-compatible for k8s 1.33) | Operator Running; CRD present |
 | C | Bootstrap age private key Secret (TF or one-shot); document recovery / DR re-seed forever | Operator can decrypt a test `SopsSecret` |
 | D | Atuin: encrypted `SopsSecret` with **existing** password → Secret → Helm `secretKeyRef` / `existingSecret` (single-writer; no blind new password) | Atuin Healthy without TF-inlined password |
 | E | Optionally rotate (CNPG + `SopsSecret`) or remove obsolete TF password→Helm wiring; keep DB role creation as needed | `terraform plan` no longer manages Atuin DB URI secret material |
