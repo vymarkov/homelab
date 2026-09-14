@@ -131,3 +131,62 @@ terraform-truenas-immich/
 ```
 
 Apply order: import VM → plan gate → apply disk → pool `fast` + datasets → Immich app → verify `RUNNING` on port `30041`.
+
+## Addendum (2026-09-13): scsi5 is attached manually, not by Terraform
+
+The first live plan/apply against real VM 101 failed: the Proxmox API
+token used by this module (`talos-tf@pve!terraform`) is not `root@pam`.
+Any `proxmox_virtual_environment_vm` update — including adding `scsi5` —
+causes the `bpg/proxmox` provider to resend the full disk config in a
+single `PUT /config` call, which includes `scsi1`–`scsi4`'s raw
+passthrough host paths (`/dev/sda`–`/dev/sdd`). PVE hard-rejects that from
+any non-`root@pam` identity with "Only root can pass arbitrary filesystem
+paths" (`PVE::Storage.pm`; see
+[bpg/terraform-provider-proxmox#1780](https://github.com/bpg/terraform-provider-proxmox/issues/1780)).
+This is not an ACL/privilege gap — the token already holds `VM.Config.Disk`
+and `Datastore.AllocateSpace` — it's a hard-coded identity check the RBAC
+system doesn't participate in. Attempted mitigations (fixing a `file_format`
+default that caused a spurious `scsi1`–`scsi4` diff; the `on_boot`/
+`protection` flags matching live values) did not fully prevent the resend,
+and authenticating as literal `root@pam` was explicitly ruled out.
+
+**Decision change:** `scsi5` is attached **manually by the operator in the
+Proxmox UI** (Datacenter -> `pve` -> `101` -> Hardware -> Add: SCSI,
+storage `local-zfs`, 100 GiB, cache `none`, discard on, SSD emulation, IO
+thread, Async IO `io_uring`, serial `immich-pg-ssd`). Terraform:
+
+- No longer declares a `scsi5` disk block on `proxmox_virtual_environment_vm.truenas`.
+- No longer manages `on_boot` or `protection` on that resource (both left
+  unset and added to `lifecycle.ignore_changes`), since changing either
+  also forces the same full-config resend.
+- Gates pool `fast` creation on a new variable, `immich_pg_ssd_attached`
+  (bool, default `false`), which the operator sets to `true` after
+  confirming (via the TrueNAS API, not Proxmox) that a disk with serial
+  `immich-pg-ssd` exists — replacing the old `immich_pg_ssd_enabled`
+  Proxmox-disk-creation toggle.
+
+**Updated plan gate:** the first (and every) plan against
+`proxmox_virtual_environment_vm.truenas` must show **0 changes** — not
+"only adding `scsi5`" as originally stated above. `scsi0`–`scsi4` remain
+imported and tracked (still `prevent_destroy = true`); `scsi5` is outside
+Terraform's management boundary entirely, verified only indirectly via the
+TrueNAS-side disk serial check in `pool_fast.tf`.
+
+## Addendum (2026-09-13): `disk` also added to `ignore_changes`
+
+After the operator attached `scsi5` in the Proxmox UI (per the addendum
+above), the next `terraform plan` refreshed state from the live VM and
+picked up that disk — but because the config's `dynamic "disk"` block
+still only declares `scsi0`–`scsi4`, Terraform read the live `scsi5` as a
+disk block to *remove* on the next apply (this provider's `disk` attribute
+is a single list; a block present in state but absent from config plans
+as a detach). That is exactly the change this module must never make.
+
+Fix: add `disk` to `proxmox_virtual_environment_vm.truenas`'s
+`lifecycle.ignore_changes` alongside `on_boot`/`protection`. This trades
+away Terraform's drift detection on `scsi0`–`scsi4` (a manual disk change
+there would no longer show in `plan`) in exchange for a hard guarantee
+that no plan/apply against this resource can ever add, change, or detach
+any disk, including a live `scsi5`. The `truenas_vm_existing_disks`
+variable and dynamic block are kept for import-time accuracy and
+documentation, but no longer drive an enforced diff.
