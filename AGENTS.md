@@ -208,6 +208,75 @@ midclt -u "$TRUENAS_API_URL" -U "$TRUENAS_USERNAME" -K "$TRUENAS_API_KEY" \
 - `ping` can succeed without auth; treat `call …` login errors as the real check.
 - Do not set a dataset `quota`/`refquota` below current used space.
 
+### TrueNAS catalog apps vs. native app configuration
+
+When evaluating or implementing a TrueNAS SCALE community/catalog app
+(via Terraform `truenas_app` values, `midclt`, or the UI), agents MUST
+compare two distinct surfaces before assuming a feature is available:
+
+- what can be configured through the TrueNAS app **`values` / `questions.yaml`
+  / catalog schema** (i.e. what the chart author exposed as app config), versus
+- what the **application itself** supports for configuration independent of
+  the deployment platform (official upstream docs, environment variables,
+  config file, admin UI).
+
+The catalog schema is frequently a strict subset of what the upstream app
+supports — do not assume TrueNAS `values` cover a feature just because the
+app documents it upstream. Concretely:
+
+1. Read the catalog app's `questions.yaml` / rendered `values` schema (via
+   `midclt call catalog.get_item_details` or the app's edit form in the UI)
+   *before* claiming a setting is or isn't configurable through TrueNAS.
+2. Read the upstream app's own docs/config reference to see the full set of
+   options it supports, independent of any packaging.
+3. If a feature exists upstream but has no corresponding catalog `values`
+   field, **document the gap explicitly** (in the PR description, ADR, or a
+   code comment) rather than silently assuming TrueNAS handles it. State the
+   gap in terms of: what's missing, what native workaround exists (env var
+   injection, mounting a custom config file, using an admin API/UI), and any
+   consequence (e.g. hand-editing a config file usually locks the
+   corresponding section out of the app's own admin UI going forward).
+4. Prefer the native/upstream configuration path (or a deliberate, documented
+   workaround) over inventing a TrueNAS-values-only solution that doesn't
+   actually exist in the catalog schema.
+
+See `docs/decisions/ADR-001-truenas-immich-terraform.md` for a worked example
+of validating `values` against `questions.yaml` before implementation.
+
+## Architecture Decision Records (ADRs)
+
+ADRs live in `docs/decisions/`. When writing or updating an ADR for an app
+that needs authentication:
+
+- **Consider OIDC up front** (e.g. via the lab's Pocket ID instance) as part
+  of the "Decision" and "Consequences" sections, even if the initial scope
+  excludes it — future agents need to know whether OIDC was considered and
+  why it was deferred, not discover it was never evaluated.
+- Explicitly check and record:
+  - Whether OIDC/SSO can be configured through the **catalog `values` /
+    `questions.yaml`** for a TrueNAS app, or only through the app's own
+    **admin UI or native config file** (see the TrueNAS catalog-vs-native
+    guidance above — OIDC support is a common example of a gap between the
+    two).
+  - **Callback/redirect URL requirements** — most OIDC clients require
+    HTTPS callback URLs, which has implications for reverse proxy/Tailscale
+    Serve/Cloudflare Tunnel setup that must be called out even if those are
+    out of scope for the current ADR.
+  - **Terraform implications**: if OIDC can only be set via a full
+    application config file (not discrete catalog fields), note that
+    Terraform can manage the file's contents but that hand-managing it
+    typically **locks the corresponding settings out of the app's admin
+    UI** — e.g. Immich has no native OIDC fields in `questions.yaml`; OIDC
+    is only reachable by supplying a full config file via
+    `IMMICH_CONFIG_FILE`, after which OAuth settings can no longer be
+    edited from the Immich admin UI.
+  - Any Pocket ID (or other OIDC provider) **connector setup quirks** —
+    e.g. client ID/secret provisioning, required scopes, redirect URI
+    format — so the next agent doesn't have to rediscover them.
+- Capture these limitations and quirks directly in the ADR's "Consequences"
+  or a dedicated "Authentication / OIDC" subsection, not just in a PR
+  description, so the constraints survive after the PR is merged.
+
 ## What NOT to do
 
 - Do not commit `.env`, `terraform.tfvars`, or any decrypted secrets.
