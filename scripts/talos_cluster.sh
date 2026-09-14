@@ -76,7 +76,25 @@ load_config() {
 }
 
 cluster_exists() {
-  run_tool talosctl cluster show --name "$CLUSTER_NAME" --state "$STATE_DIR" >/dev/null 2>&1
+  local output
+  output="$(run_tool talosctl cluster show --name "$CLUSTER_NAME" --state "$STATE_DIR" 2>/dev/null)" || return 1
+
+  # talosctl 1.13.x can exit 0 with an empty NODES table when no cluster/state
+  # is present (e.g. after a partial destroy or on a fresh state dir), so exit
+  # code alone is not reliable evidence of a cluster. Require at least one
+  # real node row under the "NAME  TYPE  IP  ..." header.
+  local node_rows
+  node_rows="$(printf '%s\n' "$output" | awk '/^NAME[[:space:]]+TYPE[[:space:]]+IP/{found=1; next} found && NF{print}')"
+  [[ -n "$node_rows" ]] || return 1
+
+  # Cross-check against Docker: the docker provisioner names node containers
+  # "<cluster>-<role>-<n>", so a real cluster must have at least one matching
+  # container (running or not) in addition to a non-empty talosctl table.
+  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+    docker ps -a --filter "name=^${CLUSTER_NAME}-" --format '{{.Names}}' 2>/dev/null | grep -q . || return 1
+  fi
+
+  return 0
 }
 
 print_env() {
