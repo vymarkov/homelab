@@ -1,0 +1,117 @@
+# Copy to terraform.tfvars (gitignored), then fill from the live lab.
+#   cp terraform-truenas-immich/terraform.tfvars.example terraform-truenas-immich/terraform.tfvars
+#
+# CRITICAL: replace truenas_vm_existing_disks with `pve qemu config 101`.
+# Inventing or omitting a passthrough HDD will detach it from VM 101.
+
+# ---------------------------------------------------------------------------
+# Proxmox
+# ---------------------------------------------------------------------------
+proxmox_endpoint  = "https://192.168.8.101:8006"
+proxmox_api_token = "REPLACE@pam!terraform=REPLACE-ME"
+proxmox_insecure  = true
+proxmox_node_name = "pve"
+
+# ---------------------------------------------------------------------------
+# TrueNAS (read-write API key — not truenas_ro_admin)
+# ---------------------------------------------------------------------------
+truenas_url      = "https://truenas.example.com"
+truenas_api_key  = "REPLACE-ME"
+truenas_username = "truenas_admin"
+truenas_insecure = true
+
+# First NAS plan stays read-only. Set false only when you intend to apply.
+truenas_read_only          = true
+truenas_destroy_protection = true
+
+# ---------------------------------------------------------------------------
+# Imported VM 101 — name/CPU/RAM are ignore_changes after import.
+# Disks are NOT ignored: they must match scsi0–scsi4 exactly.
+#
+# Do NOT set file_format (or backup/discard/iothread/ssd/aio) here unless
+# you have confirmed the live value with `pve qemu config get 101` / `qm
+# config 101`. bpg/proxmox cannot introspect a format for raw block-device
+# passthrough (scsi1–scsi4), so it reads it back as unknown; forcing a
+# value that doesn't match creates a diff that marks the disk "changed"
+# and makes Terraform resend it on apply — including its path_in_datastore
+# host path. A non-root API token cannot pass that path (PVE's hard-coded
+# "Only root can pass arbitrary filesystem paths" check; see
+# bpg/terraform-provider-proxmox#1780) and the apply will fail. Leaving
+# these attributes unset lets the provider's own computed value stand.
+#
+# Do NOT list scsi5 here. It is attached manually by the operator in the
+# Proxmox UI (see the "scsi5 / pool fast" section below) — Terraform
+# never creates or plans that disk, for the same non-root-token reason.
+# A healthy first plan on this resource shows 0 changes.
+# ---------------------------------------------------------------------------
+truenas_vm_id        = 101
+truenas_vm_name      = "truenas"
+truenas_vm_cores     = 4
+truenas_vm_memory_mb = 8192
+truenas_vm_cpu_type  = "host"
+truenas_vm_bridge    = "vmbr0"
+
+truenas_vm_existing_disks = [
+  {
+    interface    = "scsi0"
+    datastore_id = "local-zfs"
+    size         = 32
+  },
+  {
+    interface         = "scsi1"
+    datastore_id      = ""
+    path_in_datastore = "/dev/disk/by-id/REPLACE-scsi1"
+    size              = 7452
+  },
+  {
+    interface         = "scsi2"
+    datastore_id      = ""
+    path_in_datastore = "/dev/disk/by-id/REPLACE-scsi2"
+    size              = 7452
+  },
+  {
+    interface         = "scsi3"
+    datastore_id      = ""
+    path_in_datastore = "/dev/disk/by-id/REPLACE-scsi3"
+    size              = 7452
+  },
+  {
+    interface         = "scsi4"
+    datastore_id      = ""
+    path_in_datastore = "/dev/disk/by-id/REPLACE-scsi4"
+    size              = 7452
+  },
+]
+
+# ---------------------------------------------------------------------------
+# Phased apply (ADR-001)
+# 0) Attach scsi5 manually in the Proxmox UI BEFORE any of this:
+#    Datacenter -> pve -> 101 -> Hardware -> Add: SCSI, storage
+#    local-zfs, 100 GiB, cache none, discard on, SSD emulation, IO
+#    thread, Async IO io_uring, then set the serial to immich-pg-ssd.
+# 1) defaults below → plan/apply on the VM resource must show 0 changes
+# 2) set immich_pg_ssd_attached = true, look up fast_pool_disk_name via
+#    midclt disk.query (see README), then fast_pool_enabled = true
+# 3) set immich_app_enabled = true
+# ---------------------------------------------------------------------------
+immich_pg_ssd_attached = false
+fast_pool_enabled      = false
+immich_app_enabled     = false
+
+immich_pg_ssd_serial = "immich-pg-ssd"
+fast_pool_name       = "fast"
+fast_pool_disk_name  = ""
+main_pool_name       = "main"
+
+# ---------------------------------------------------------------------------
+# Immich catalog app (community train, port 30041)
+# ---------------------------------------------------------------------------
+immich_app_name        = "immich"
+immich_app_train       = "community"
+immich_app_version     = "1.14.37"
+immich_timezone        = "Etc/UTC"
+immich_web_port        = 30041
+immich_db_password     = "REPLACE-ME-db"
+immich_redis_password  = "REPLACE-ME-redis"
+immich_db_storage_type = "SSD"
+immich_enable_ml       = true
