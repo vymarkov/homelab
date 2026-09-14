@@ -172,7 +172,14 @@ cmd_up() {
   fi
 
   export TALOSCONFIG="$TALOSCONFIG_PATH"
-  run_tool talosctl kubeconfig "$KUBECONFIG_PATH" --force --merge=false
+  # `cluster create docker` only writes talosconfig (--talosconfig-destination);
+  # it does not write a kubeconfig, so this second call is required. On
+  # talosctl 1.13.x it fails with "nodes are not set for the command" unless
+  # --nodes is passed explicitly (the generated talosconfig context has
+  # endpoints but no default nodes). The docker provisioner always forwards
+  # the controlplane's Talos API to 127.0.0.1, matching the endpoint already
+  # in talosconfig, so target that.
+  run_tool talosctl kubeconfig "$KUBECONFIG_PATH" --force --merge=false --nodes 127.0.0.1
   wait_for_nodes
 
   if [[ "$LABEL_LONGHORN" == "true" ]]; then
