@@ -89,6 +89,27 @@ Rules for agents:
 - Do not put `conn_str` in `backend.tf` — the pg backend reads `PG_CONN_STR`
   from the environment.
 
+### Day-2 app secrets (hard rule — ADR-005)
+
+When deploying apps to Kubernetes, **app secrets MUST always go through the
+SOPS Secrets Operator** (`isindir/sops-secrets-operator`):
+
+1. Commit **encrypted `SopsSecret` CRs** (isindir CRD) under Argo-synced paths —
+   not arbitrary encrypted Secret YAML (that is KSOPS, not this operator).
+2. Apps consume materialized Secrets via `secretKeyRef` / `envFrom` /
+   `existingSecret`.
+3. **Never** inline passwords into Helm values in Git or Terraform for day-2
+   apps.
+
+Exceptions (document clearly when they apply):
+
+- **Age private key** for the operator itself = permanent TF / documented
+  one-shot bootstrap (**never in Git**; bootstrap forever / DR re-seed).
+- **Until the operator is Healthy** (ADR-005 Phase B/C), temporary TF secret
+  seeding remains allowed for **migration only**.
+- **Offline SOPS + age** for `terraform/terraform.enc.tfvars` stays as today
+  (not an in-cluster path).
+
 ## Terraform conventions
 
 These rules are documented in full in `docs/best-practices/terraform-k8s.md`:
@@ -157,6 +178,11 @@ are toggled in Git via ApplicationSet (see ADR-002):
 Prefer flipping `enabled` in `features.yaml` over deleting Application files.
 Disabling an app preserves cluster resources (`preserveResourcesOnDeletion`);
 full uninstall (e.g. Longhorn) is a separate explicit step.
+
+Day-2 app credentials: follow ADR-005 / Secrets — encrypted `SopsSecret` CRs
+via the SOPS Secrets Operator; do not put plaintext passwords in Argo Helm
+values. `features.yaml` will gain operator (and optional secrets-path) entries
+in implement PRs; schema stays the same.
 
 ## Cluster provisioning
 
@@ -352,3 +378,7 @@ that needs authentication:
 - Do not authenticate to TrueNAS with `ws://` when using user-linked API keys.
 - Do not use kind as the default disposable cluster for Argo/GitOps tests —
   use **k3d** (see Local Kubernetes testing). Talos remains for `terraform-dev/` only.
+- Do not inline day-2 app passwords into Helm values in Git or Terraform —
+  use encrypted `SopsSecret` CRs + SOPS Secrets Operator (ADR-005). Exceptions:
+  age private key bootstrap (TF/one-shot, never Git); temporary TF seeding only
+  until operator Healthy (Phase B/C); offline `terraform.enc.tfvars` SOPS+age.
