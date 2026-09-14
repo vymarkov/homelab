@@ -1,10 +1,11 @@
 # Generates Applications from argocd/config/features.yaml (enabled: "true" only).
-# Apply via root-app (path argocd/bootstrap). Requires ApplicationSet controller
-# (included in normal Argo CD installs).
+# Apply via root-app (path argocd/bootstrap).
 #
-# Note: do not put go-template conditionals inside structured template.spec
-# fields — the ApplicationSet controller unmarshals template as YAML first.
-# Conditional syncPolicy uses templatePatch instead (validated locally by Coder).
+# sourceKind:
+#   directory (default) — Git path {{.sourcePath}}
+#   helm — multi-source: upstream chart + valueFiles from this repo ({{.valuesPath}})
+#
+# Conditional fields use templatePatch only (not inline go-template in template.spec).
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -14,8 +15,6 @@ spec:
   goTemplate: true
   goTemplateOptions:
     - missingkey=error
-  # Disabling an app (enabled: "false") drops the Application CR without
-  # cascading delete of synced resources — important for Longhorn PVCs.
   syncPolicy:
     preserveResourcesOnDeletion: true
   generators:
@@ -34,12 +33,9 @@ spec:
       annotations:
         argocd.argoproj.io/sync-wave: "{{.wave}}"
         k8s-homelab.vymarkov/gitops-toggle: features.yaml
+        k8s-homelab.vymarkov/source-kind: "{{.sourceKind}}"
     spec:
       project: default
-      source:
-        repoURL: https://github.com/vymarkov/k8s-homelab.git
-        targetRevision: HEAD
-        path: "{{.sourcePath}}"
       destination:
         server: https://kubernetes.default.svc
         namespace: "{{.namespace}}"
@@ -47,10 +43,34 @@ spec:
         syncOptions:
           - CreateNamespace=true
   templatePatch: |
+    {{- if eq .sourceKind "helm" }}
+    spec:
+      sources:
+        - repoURL: {{ .chartRepo | toJson }}
+          chart: {{ .chart | toJson }}
+          {{- if and .chartVersion (ne .chartVersion "") }}
+          targetRevision: {{ .chartVersion | toJson }}
+          {{- end }}
+          helm:
+            valueFiles:
+              - $values/{{ .valueFile }}
+        - repoURL: https://github.com/vymarkov/k8s-homelab.git
+          targetRevision: HEAD
+          ref: values
+          path: {{ .valuesPath | toJson }}
+    {{- else }}
+    spec:
+      source:
+        repoURL: https://github.com/vymarkov/k8s-homelab.git
+        targetRevision: HEAD
+        path: {{ .sourcePath | toJson }}
+    {{- end }}
     {{- if eq .autoSync "true" }}
     spec:
       syncPolicy:
         automated:
           prune: true
           selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
     {{- end }}

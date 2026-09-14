@@ -1,0 +1,4 @@
+# Placeholder — @Coder: port cluster chart values from terraform/postgresql.tf.
+# Superuser/app secrets must already exist (TF); do not embed passwords here.
+name: postgresql
+instances: 1

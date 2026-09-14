@@ -1,0 +1,27 @@
+# Longhorn values skeleton from terraform/longhorn.tf locals.
+# S3 backup secret name longhorn-s3-backup must exist (TF) before enabling backups.
+
+persistence:
+  defaultClassReplicaCount: 3
+  defaultClass: true
+  defaultFsType: ext4
+
+service:
+  ui:
+    type: ClusterIP
+
+longhornManager:
+  nodeSelector:
+    longhorn.io/node: "true"
+
+longhornDriver:
+  nodeSelector:
+    longhorn.io/node: "true"
+
+longhornUI:
+  nodeSelector:
+    longhorn.io/node: "true"
+
+defaultSettings:
+  systemManagedComponentsNodeSelector: longhorn.io/node:true
+  createDefaultDiskLabeledNodes: "true"

@@ -1,4 +1,4 @@
 # Longhorn (platform)
 
-Placeholder for moving `terraform/longhorn.tf` Helm values into Git (ADR-002).
-Enable via `platform-longhorn` in `argocd/config/features.yaml` when ready.
+Helm values: `values.yaml`. Enable via `platform-longhorn` in features.yaml
+after review. RecurringJob CRs can stay as separate directory Application later.
