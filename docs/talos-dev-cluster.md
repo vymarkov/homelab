@@ -45,6 +45,38 @@ module on the **host** Linux kernel:
 sudo modprobe br_netfilter
 ```
 
+## Order of operations (read this first)
+
+Run these **in order**, and do not skip ahead to `terraform-dev` until step 2
+has fully finished. Each step depends on the previous one:
+
+1. **Docker is available** — `docker info` succeeds (Docker Desktop running,
+   or the devcontainer's Docker-in-Docker).
+2. **`./scripts/talos_cluster.sh up` must complete fully** — it exits `0`
+   only after the cluster is created, `talos/kubeconfig` is written, nodes
+   report `Ready`, and (if enabled in `talos/cluster.yaml`) Longhorn labels
+   and local-path are applied. If `up` exits non-zero or is still printing
+   "Waiting for nodes to be ready…", the cluster is **not** usable yet — do
+   not proceed to step 3.
+3. **Point your shell at the cluster**:
+   `eval "$(./scripts/talos_cluster.sh env)"` (or manually `export
+   TALOSCONFIG=… KUBECONFIG=… KUBE_CONFIG_PATH=…`, see `env`'s output).
+4. **Only then** run any `terraform-dev` command: copy the tfvars example,
+   `terraform -chdir=terraform-dev init`, `plan`, `apply`.
+5. **Tear down in reverse**: `terraform -chdir=terraform-dev destroy` before
+   `./scripts/talos_cluster.sh down` (`down` also works if you skip
+   `destroy`, but you lose the chance to clean up Kubernetes-side resources
+   first).
+
+> [!WARNING]
+> - **Never** point `terraform/` (the production `pg`/Neon backend) at this
+>   cluster — only `terraform-dev/` (local backend) is safe here.
+> - **Do not start any `terraform-dev` command** (`init`/`plan`/`apply`)
+>   until `./scripts/talos_cluster.sh up` or `status` shows the node(s) as
+>   `Ready`. Running Terraform against a cluster that is still bootstrapping
+>   will fail confusingly (e.g. `kubeconfig`/`config_path` errors) rather
+>   than with a clear "not ready" message.
+
 ## 1. Create the cluster
 
 ```bash
@@ -54,7 +86,14 @@ sudo modprobe br_netfilter
 
 This runs `talosctl cluster create docker` using `talos/cluster.yaml`, writes
 `talos/kubeconfig` and `talos/talosconfig` (gitignored), waits for Ready
-nodes, labels workers, and installs local-path.
+nodes, labels workers, and installs local-path. It only exits `0` once all
+of that has succeeded — that is the signal it is safe to move on to step 2.
+
+You can re-check readiness at any time (e.g. before running Terraform) with:
+
+```bash
+./scripts/talos_cluster.sh status   # exits non-zero if the cluster is absent
+```
 
 Point your shell at the cluster (Helm/Kubernetes Terraform providers read
 `KUBE_CONFIG_PATH`, not `KUBECONFIG`):
@@ -77,8 +116,12 @@ commit that. Leave `.env.example` pointing at `./kubeconfig` (the homelab).
 
 ## 2. Point Terraform at it
 
-Use **`terraform-dev/`**, never `terraform/` (production `pg` backend) and
-never `terraform-dr/` (DR Neon backend + Hetzner secrets).
+Only start this once step 1 finished successfully (nodes `Ready`) **and**
+you have exported `TALOSCONFIG`/`KUBECONFIG`/`KUBE_CONFIG_PATH` via
+`./scripts/talos_cluster.sh env`. Use **`terraform-dev/`**, never `terraform/`
+(production `pg` backend, Neon) and never `terraform-dr/` (DR Neon backend +
+Hetzner secrets) — this local Talos cluster is the only safe target for
+`terraform-dev/`.
 
 ```bash
 cp terraform-dev/terraform.tfvars.example terraform-dev/terraform.tfvars

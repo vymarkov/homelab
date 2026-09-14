@@ -143,6 +143,15 @@ To iterate on Terraform locally, create a disposable Talos cluster with
 See [docs/talos-dev-cluster.md](docs/talos-dev-cluster.md). Do not point
 `terraform/` (production `pg` backend) at that cluster.
 
+**Order matters:** Docker up → `./scripts/talos_cluster.sh up` must finish
+completely (nodes `Ready`) → `eval "$(./scripts/talos_cluster.sh env)"` →
+only then `terraform -chdir=terraform-dev init/plan/apply`. Never run any
+`terraform-dev` command before `up`/`status` shows `Ready` nodes, and never
+run `terraform/` (production Neon `pg` backend) against this cluster. See
+the "Order of operations" section in
+[docs/talos-dev-cluster.md](docs/talos-dev-cluster.md) for the full
+sequence including teardown order.
+
 ## GitHub Actions
 
 CI workflow provisions a test cluster on every push to `main` to validate the
