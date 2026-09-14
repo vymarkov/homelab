@@ -20,4 +20,5 @@
 - [x] Setup S3 backup for PostgreSQL database
 - [x] Create s3.tf to upload a file directly from Terraform to ensure that S3 credentials are valid
 - [x] Setup Kubernetes cluster via [hetzner-k3s](https://github.com/vitobotta/hetzner-k3s) cli with 1 master and 3 worker nodes (for new accounts 5 VM can be created due to limits)
+- [x] Setup a local Talos cluster via talosctl (Docker) for developing and testing Terraform changes (`scripts/talos_cluster.sh`, `terraform-dev/`)
 - [x] Setup GitHub Actions Workflow to create Kubernetes cluster for testing terraform configuration, we want to make sure that it will be possible to setup Kubernetes cluster from scratch on every push to main branch

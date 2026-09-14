@@ -37,10 +37,11 @@ set inside a `devbox shell`:
 1. Copy `.env.example` → `.env` and fill values (gitignored). `devbox.json` has
    `env_from: .env`, so devbox auto-loads these into every `devbox shell`/`devbox run`
    — no manual `export` needed.
-2. `PG_CONN_STR` **must** be set in `.env` — the Terraform state uses a `pg` backend (Neon).
-   `backend.tf` is intentionally empty (`backend "pg" {}`); the connection string comes
-   only from the `PG_CONN_STR` env var. Never put `conn_str` in `backend.tf`. For Neon,
-   append `?sslmode=require&options=endpoint%3D<endpoint-id>` to the URL.
+2. `PG_CONN_STR` **must** be set in `.env` for `terraform/` and `terraform-dr/` — those
+   roots use a `pg` backend (Neon). `backend.tf` is intentionally empty (`backend "pg" {}`);
+   the connection string comes only from the `PG_CONN_STR` env var. Never put `conn_str`
+   in `backend.tf`. For Neon, append `?sslmode=require&options=endpoint%3D<endpoint-id>`
+   to the URL. `terraform-dev/` uses a local backend and does **not** need `PG_CONN_STR`.
 3. Decrypt secrets: `./scripts/decrypt_secrets.sh` — produces `terraform/terraform.tfvars`
    and `terraform-dr/terraform.tfvars` (both gitignored). Encrypt back with
    `./scripts/encrypt_secrets.sh`.
@@ -56,6 +57,13 @@ terraform -chdir=terraform fmt && terraform -chdir=terraform validate
 
 # Single-target plan/apply
 terraform -chdir=terraform plan -target=helm_release.longhorn
+
+# Local Talos cluster (does not touch Hetzner or the production pg backend)
+./scripts/talos_cluster.sh up
+eval "$(./scripts/talos_cluster.sh env)"
+terraform -chdir=terraform-dev init
+terraform -chdir=terraform-dev plan
+./scripts/talos_cluster.sh down
 
 # Edit encrypted secrets in place
 sops terraform/terraform.enc.tfvars
@@ -77,9 +85,15 @@ There is no test/lint runner configured (`devbox run test` is a stub). Validatio
   with its own `pg` backend and tfvars. It exists to spin up a disposable cluster from
   backups and verify disaster recovery. Changing a variable in `terraform/variables.tf`
   usually requires wiring it through `terraform-dr/main.tf` too.
+- **`terraform-dev/`** — the same module wrapper for a **local** Talos cluster
+  (`talosctl cluster create docker`). Uses a local state file so `plan`/`apply`
+  cannot touch production or DR Neon state. See `docs/talos-dev-cluster.md`.
+  Wire new module variables through `terraform-dev/main.tf` when they should be
+  testable locally.
 - **`argocd/`** — ArgoCD `Application` manifests and backup CronJobs. ArgoCD itself is
   deployed via `terraform/argocd.tf`, not by ArgoCD.
 - **`hetzner/hetzner-cluster.yaml`** — `hetzner-k3s` cluster definition.
+- **`talos/cluster.yaml`** — local/dev Talos cluster definition (`scripts/talos_cluster.sh`).
 - **`nixos-config/`** — NixOS node configs. NixOS nodes are deliberately excluded from Longhorn.
 - **`.github/workflows/dr-test.yaml`** — on push to `master`, creates an ephemeral Hetzner
   k3s cluster, applies `terraform-dr/`, validates resources, then destroys everything.
@@ -100,7 +114,8 @@ There is no test/lint runner configured (`devbox run test` is a stub). Validatio
 
 To add a component: create `terraform/<component>.tf`, add `<component>_enabled` to
 `variables.tf`, declare its namespace in `locals`, gate all resources on the variable,
-and wire the variable through `terraform-dr/main.tf` if it should participate in DR tests.
+wire the variable through `terraform-dr/main.tf` if it should participate in DR tests,
+and through `terraform-dev/main.tf` if it should be testable on the local Talos cluster.
 
 ## Longhorn on new nodes
 
@@ -110,7 +125,8 @@ install `open-iscsi` (`systemctl enable --now iscsid`) and label it
 
 ## Never
 
-- Commit `.env`, `terraform/terraform.tfvars`, `terraform-dr/terraform.tfvars`, kubeconfigs,
-  or any decrypted secret. Only the `.enc.tfvars` files are safe to commit.
+- Commit `.env`, `terraform/terraform.tfvars`, `terraform-dr/terraform.tfvars`,
+  `terraform-dev/terraform.tfvars`, kubeconfigs, or any decrypted secret. Only the
+  `.enc.tfvars` files are safe to commit.
 - Put `conn_str` in `backend.tf` (use `PG_CONN_STR`).
 - Run terraform outside devbox.

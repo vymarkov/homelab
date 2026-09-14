@@ -10,10 +10,13 @@ Secrets are encrypted with SOPS + age.
 
 ```
 terraform/        # Helm releases and Kubernetes resources via Terraform
+terraform-dr/     # Disposable DR/test wrapper (Neon pg backend, Hetzner CI)
+terraform-dev/    # Local wrapper for Talos docker cluster (local state)
 argocd/           # ArgoCD application manifests
 hetzner/          # hetzner-k3s cluster config
+talos/            # Local/dev Talos cluster config (talosctl docker)
 nixos-config/     # NixOS node configuration
-scripts/          # SOPS encrypt/decrypt helpers
+scripts/          # SOPS helpers and talos_cluster.sh
 devbox.json       # Pinned tool versions (terraform, kubectl, helm, sops, age, …)
 ```
 
@@ -23,7 +26,8 @@ All tools are pinned in `devbox.json`. Always run commands inside `devbox shell`
 or prefix with `devbox run --`.
 
 Key tools: `terraform 1.15.0`, `kubectl 1.33.3`, `helm 3.19.1`, `sops 3.11.0`,
-`age 1.3.1`, `argocd 3.1.9`, `k9s`, `kubectx`, `yq`, `docker-client 27.4.1`.
+`age 1.3.1`, `argocd 3.1.9`, `talosctl 1.13.4`, `k9s`, `kubectx`, `yq`,
+`docker-client 27.4.1`.
 
 `docker-client` is the CLI (talks to `/var/run/docker.sock`). The engine is
 started by the documented environment, not by `devbox` itself:
@@ -36,6 +40,10 @@ started by the documented environment, not by `devbox` itself:
   if `start` is skipped, run `bash .cursor/start-docker.sh`.
 - **Host macOS/Windows** — start Docker Desktop yourself. `start-docker.sh`
   cannot launch Desktop; it no-ops if `docker info` already works.
+
+`talosctl` drives the disposable local Talos cluster used for Terraform
+development (see `terraform-dev/` below); it depends on `docker-client`
+since the cluster runs as Docker containers.
 
 ## Environment setup
 
@@ -115,6 +123,7 @@ Verify Longhorn nodes: `kubectl get nodes -l node.longhorn.io/create-default-dis
 5. Use `create_namespace = true` on the `helm_release`.
 6. Add node selector if the workload uses PVCs.
 7. Update `TODO.md` to mark the item done.
+8. Wire the variable through `terraform-dr/main.tf` if it should participate in DR tests, and through `terraform-dev/main.tf` if it should be testable on the local Talos cluster.
 
 ## ArgoCD applications
 
@@ -124,10 +133,24 @@ Terraform (`argocd.tf`). Application manifests follow standard ArgoCD
 
 ## Cluster provisioning
 
-The cluster is created with `hetzner-k3s` using `hetzner/hetzner-cluster.yaml`.
+The homelab cluster is created with `hetzner-k3s` using `hetzner/hetzner-cluster.yaml`.
 Worker nodes join via Tailscale (see README for the full join procedure).
 NixOS nodes are excluded from Longhorn — label only non-NixOS nodes with
 `longhorn.io/node=true` and `node.longhorn.io/create-default-disk=true`.
+
+To iterate on Terraform locally, create a disposable Talos cluster with
+`./scripts/talos_cluster.sh up` and apply `terraform-dev/` (local backend).
+See [docs/talos-dev-cluster.md](docs/talos-dev-cluster.md). Do not point
+`terraform/` (production `pg` backend) at that cluster.
+
+**Order matters:** Docker up → `./scripts/talos_cluster.sh up` must finish
+completely (nodes `Ready`) → `eval "$(./scripts/talos_cluster.sh env)"` →
+only then `terraform -chdir=terraform-dev init/plan/apply`. Never run any
+`terraform-dev` command before `up`/`status` shows `Ready` nodes, and never
+run `terraform/` (production Neon `pg` backend) against this cluster. See
+the "Order of operations" section in
+[docs/talos-dev-cluster.md](docs/talos-dev-cluster.md) for the full
+sequence including teardown order.
 
 ## GitHub Actions
 
@@ -292,6 +315,7 @@ that needs authentication:
 ## What NOT to do
 
 - Do not commit `.env`, `terraform.tfvars`, or any decrypted secrets.
+- Do not apply `terraform/` (production Neon backend) against the local Talos cluster; use `terraform-dev/`.
 - Do not hardcode `count = 0` or `count = 1` — use the enable variable.
 - Do not create `kubernetes_namespace` resources for Helm-managed namespaces.
 - Do not put `conn_str` in `backend.tf`.

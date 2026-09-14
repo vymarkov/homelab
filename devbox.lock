@@ -774,6 +774,54 @@
         }
       }
     },
+    "talosctl@1.13.4": {
+      "last_modified": "2026-06-27T07:37:20Z",
+      "resolved": "github:NixOS/nixpkgs/3d46470bb3030020f7e1361f33514854f5bfa86d#talosctl",
+      "source": "devbox-search",
+      "version": "1.13.4",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/gzyhv982vf40bl3xxh6py34ihby78a6c-talosctl-1.13.4",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/gzyhv982vf40bl3xxh6py34ihby78a6c-talosctl-1.13.4"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/3wnnbnkhng23mz734qviv91nmfaaiy96-talosctl-1.13.4",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/3wnnbnkhng23mz734qviv91nmfaaiy96-talosctl-1.13.4"
+        },
+        "x86_64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/8s17k7v7mxrxvg1whzamxkd0m8a6s9dq-talosctl-1.13.4",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/8s17k7v7mxrxvg1whzamxkd0m8a6s9dq-talosctl-1.13.4"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/nrxc20hq0yxci8r38dc2qyw4kn8axiaq-talosctl-1.13.4",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/nrxc20hq0yxci8r38dc2qyw4kn8axiaq-talosctl-1.13.4"
+        }
+      }
+    },
     "terraform@1.15.0": {
       "last_modified": "2026-04-30T11:26:30Z",
       "resolved": "github:NixOS/nixpkgs/7aaa00e7cc9be6c316cb5f6617bd740dd435c59d#terraform",
