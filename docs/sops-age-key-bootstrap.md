@@ -13,13 +13,32 @@ when Terraform is unavailable or the Secret was deleted.
 - Same age identity already used for tfvars (see `.sops.yaml` recipients).
 - Local private key file, typically `~/.config/sops/age/keys.txt` (or
   `SOPS_AGE_KEY` / `SOPS_AGE_KEY_FILE`).
-- Namespace `sops` (created by the Terraform Helm release /
-  `create_namespace`).
+- Namespace `sops` (created by Terraform `kubernetes_namespace_v1.sops`).
 
 ## Preferred: Terraform
 
-Enable the sops-secrets-operator Terraform resources and supply age key
-material via env / local path / SOPS-decrypted tfvars (never plaintext Git).
+1. Set in encrypted tfvars (then `./scripts/decrypt_secrets.sh`):
+
+   ```hcl
+   sops_secrets_operator_enabled = true
+   sops_age_private_key = <<-EOT
+     AGE-SECRET-KEY-...
+   EOT
+   ```
+
+   Edit safely with `sops terraform/terraform.enc.tfvars` (and DR/dev enc files
+   if those roots enable the operator).
+
+2. Or override without putting the key in tfvars:
+
+   ```bash
+   export TF_VAR_sops_age_private_key="$(cat "$HOME/.config/sops/age/keys.txt")"
+   # CI: map GitHub Actions secret SOPS_AGE_KEY → TF_VAR_sops_age_private_key
+   ```
+
+3. `terraform apply` creates namespace `sops`, Secret `sops-age-key-file`
+   (data key `key`), and Helm chart `sops-secrets-operator` **0.22.0**.
+
 The age private key will reside in **Terraform state** — same class of risk as
 other seeded Secrets; keep an offline backup of the age identity.
 
@@ -54,3 +73,24 @@ Never put the private key in `*.tf` source or Git.
 4. Native Secret materializes
 5. Apps use `secretKeyRef` / `envFrom`
 6. Remove TF-inlined passwords (Atuin first)
+
+## After apply (smoke checks)
+
+```bash
+kubectl -n sops get secret sops-age-key-file
+kubectl -n sops get deploy,pods
+kubectl get crd sopssecrets.isindir.github.com
+```
+
+## Enable-true plan (operator)
+
+With decrypted tfvars (or `TF_VAR_sops_age_private_key`) and
+`sops_secrets_operator_enabled = true`:
+
+```bash
+devbox run -- terraform -chdir=terraform plan -out=tfplan-sops
+# review plan, then: terraform -chdir=terraform apply tfplan-sops
+```
+
+Disable by setting `sops_secrets_operator_enabled = false` and reviewing the
+destroy plan before apply.

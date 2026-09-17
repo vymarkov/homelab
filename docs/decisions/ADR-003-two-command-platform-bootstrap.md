@@ -2,8 +2,7 @@
 
 ## Status
 
-Accepted (implementation incomplete until Terraform owns
-sops-secrets-operator + `sops-age-key-file` — see Follow-ups)
+Accepted
 
 ## Date
 
@@ -192,11 +191,10 @@ flowchart TB
   owns them
 - Temporary dual source of truth remains for apps still on TF Helm until
   migrated
-- Until Follow-ups land, `terraform apply` does **not** yet install SOPS
 
 ### Follow-ups
 
-- [ ] Add `terraform/` Helm + Secret for sops-secrets-operator (`*_enabled` flag)
+- [x] Add `terraform/` Helm + Secret for sops-secrets-operator (`*_enabled` flag)
       — **blocks** the two-command contract for secret decryption
 - [ ] Prefer removing (or clearly marking reference-only) ApplicationSet entries
       for TF-owned platform charts (`platform-sops-secrets-operator`,

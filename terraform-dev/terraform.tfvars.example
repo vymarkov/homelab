@@ -45,4 +45,10 @@ argocd_enabled        = false
 argocd_ui_enabled     = false
 argocd_backup_enabled = false
 
+# ADR-003: set true and supply sops_age_private_key (tfvars or TF_VAR_) to test operator.
+sops_secrets_operator_enabled = false
+# sops_age_private_key = <<-EOT
+#   AGE-SECRET-KEY-...
+# EOT
+
 tailscale_operator_enabled = false

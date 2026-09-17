@@ -54,4 +54,8 @@ module "k8s" {
   argocd_backup_s3_endpoint    = var.argocd_backup_s3_endpoint
   argocd_restore_from_backup   = var.argocd_restore_from_backup
   # argocd_backup_app_repo_url      = var.argocd_backup_app_repo_url
+
+  # sops-secrets-operator (ADR-003)
+  sops_secrets_operator_enabled = var.sops_secrets_operator_enabled
+  sops_age_private_key          = var.sops_age_private_key
 }

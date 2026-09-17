@@ -273,3 +273,17 @@ variable "argocd_backup_encryption_key" {
   default     = ""
 }
 
+# sops-secrets-operator (ADR-003 platform)
+variable "sops_secrets_operator_enabled" {
+  description = "Enable sops-secrets-operator Helm release and age key Secret (in-cluster SOPS decrypt)"
+  type        = bool
+  default     = false
+}
+
+variable "sops_age_private_key" {
+  description = "Age private key material for Secret sops-age-key-file (contents of keys.txt). Ends up in Terraform state. Prefer encrypted tfvars or TF_VAR_sops_age_private_key."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
