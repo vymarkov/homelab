@@ -162,7 +162,8 @@ flowchart TB
 
 - Pros: Locality
 - Cons: Easy to sync an Application that includes itself; no single root; TF
-  still creates one-off Applications (`argocd_backup_application`)
+  used to create one-off Applications (`argocd_backup_application`) — removed
+  per ADR-003
 - Rejected as the long-term pattern: ApplicationSet owns children; workload
   dirs hold only deployable resources
 
