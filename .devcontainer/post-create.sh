@@ -26,6 +26,9 @@ if [ -f devbox.json ]; then
     devbox install
 fi
 
+echo "Waiting for Docker daemon (DinD)..."
+bash "$(dirname "$0")/wait-for-docker.sh"
+
 if [ -n "$SOPS_AGE_KEY" ]; then
     echo "SOPS_AGE_KEY detected, decrypting secrets..."
     # scripts/decrypt_secrets.sh

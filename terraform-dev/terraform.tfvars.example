@@ -1,0 +1,48 @@
+# Copy to terraform.tfvars (gitignored) and flip the components you want to test.
+# Dummy cloud credentials are enough when those providers have no resources in the graph.
+#
+#   cp terraform-dev/terraform.tfvars.example terraform-dev/terraform.tfvars
+
+# Cloudflare provider validates api_token client-side: 40 chars, a-z/A-Z/0-9/-/_ only.
+# This dummy passes that check; it is never used for real API calls when
+# linkding_enabled = false (no Cloudflare resources in the graph).
+cloudflare_api_token  = "dev0000000000000000000000000000000000000"
+cloudflare_account_id = "dev-unused"
+cloudflare_zone_id    = "dev-unused"
+linkding_hostname     = "linkding.localhost"
+
+tailscale_oauth_client_id     = "dev-unused"
+tailscale_oauth_client_secret = "dev-unused"
+transmission_exit_node        = "unused"
+
+# The aws provider (used for Longhorn/PostgreSQL/ArgoCD S3 backups) is
+# configured unconditionally even when the *_backup_enabled flags below are
+# false, so it always needs non-empty static credentials to plan without
+# falling back to the EC2 IMDS/environment credential chain.
+longhorn_backup_s3_access_key    = "dev-unused-access-key"
+longhorn_backup_s3_secret_key    = "dev-unused-secret-key"
+postgresql_backup_s3_access_key  = "dev-unused-access-key"
+postgresql_backup_s3_secret_key  = "dev-unused-secret-key"
+argocd_backup_s3_access_key      = "dev-unused-access-key"
+argocd_backup_s3_secret_key      = "dev-unused-secret-key"
+
+# Docker Talos cannot run Longhorn (no iSCSI). Keep this false.
+longhorn_enabled        = false
+longhorn_ui_enabled     = false
+longhorn_backup_enabled = false
+
+# PVC charts can bind via local-path after scripts/talos_cluster.sh up.
+# They still require the Longhorn node labels the script applies.
+cloudnative_pg_enabled    = false
+postgresql_backup_enabled = false
+atuin_enabled             = false
+plex_enabled              = false
+transmission_enabled      = false
+linkding_enabled          = false
+
+# First-apply smoke test: set true after the cluster is up.
+argocd_enabled        = false
+argocd_ui_enabled     = false
+argocd_backup_enabled = false
+
+tailscale_operator_enabled = false

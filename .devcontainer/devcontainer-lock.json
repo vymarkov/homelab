@@ -1,0 +1,75 @@
+{
+  "features": {
+    "ghcr.io/christophermacgown/devcontainer-features/direnv:1": {
+      "version": "1.0.1",
+      "resolved": "ghcr.io/christophermacgown/devcontainer-features/direnv@sha256:e9f4907e5a87eeea55c0c89dc5412f5176543f02d54d4d39f20b5d00f03bf26a",
+      "integrity": "sha256:e9f4907e5a87eeea55c0c89dc5412f5176543f02d54d4d39f20b5d00f03bf26a"
+    },
+    "ghcr.io/devcontainer-community/devcontainer-features/zyedidia-eget:1": {
+      "version": "1.0.4",
+      "resolved": "ghcr.io/devcontainer-community/devcontainer-features/zyedidia-eget@sha256:8501dd7f5e90351cbc8d655d1b368950c2a6dee13dcee491727bd4c22160e4ee",
+      "integrity": "sha256:8501dd7f5e90351cbc8d655d1b368950c2a6dee13dcee491727bd4c22160e4ee"
+    },
+    "ghcr.io/devcontainers/features/common-utils": {
+      "version": "2.5.9",
+      "resolved": "ghcr.io/devcontainers/features/common-utils@sha256:cb0c4d3c276f157eed17935747e364178d75fee17f55c4e129966f64633deb3a",
+      "integrity": "sha256:cb0c4d3c276f157eed17935747e364178d75fee17f55c4e129966f64633deb3a"
+    },
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {
+      "version": "2.17.0",
+      "resolved": "ghcr.io/devcontainers/features/docker-in-docker@sha256:25b9f05705ffba7dbe503230ac76081419306f8c8bc88e0ce78c4ecd99a0c78c",
+      "integrity": "sha256:25b9f05705ffba7dbe503230ac76081419306f8c8bc88e0ce78c4ecd99a0c78c"
+    },
+    "ghcr.io/devcontainers/features/git:1": {
+      "version": "1.3.8",
+      "resolved": "ghcr.io/devcontainers/features/git@sha256:fd75977de13a9979000e0e78baf949adb0ca71d2398995fa22e0a36d7e7e7fe2",
+      "integrity": "sha256:fd75977de13a9979000e0e78baf949adb0ca71d2398995fa22e0a36d7e7e7fe2"
+    },
+    "ghcr.io/devcontainers/features/github-cli:1": {
+      "version": "1.1.2",
+      "resolved": "ghcr.io/devcontainers/features/github-cli@sha256:7c409bf6316ffd85f04fd92fba85a744282639e603417dd4796409866bdb6805",
+      "integrity": "sha256:7c409bf6316ffd85f04fd92fba85a744282639e603417dd4796409866bdb6805"
+    },
+    "ghcr.io/devcontainers/features/sshd:1": {
+      "version": "1.1.0",
+      "resolved": "ghcr.io/devcontainers/features/sshd@sha256:f5251b8e4325f68f7280973c6cd65daff414449c66f240621502d4e8e74eb7ee",
+      "integrity": "sha256:f5251b8e4325f68f7280973c6cd65daff414449c66f240621502d4e8e74eb7ee"
+    },
+    "ghcr.io/devcontainers/features/terraform:1": {
+      "version": "1.5.0",
+      "resolved": "ghcr.io/devcontainers/features/terraform@sha256:bc9eaf21aaba050bace59f411c282cb58058535a48232c059e60c19f86caa8f5",
+      "integrity": "sha256:bc9eaf21aaba050bace59f411c282cb58058535a48232c059e60c19f86caa8f5",
+      "dependsOn": [
+        "ghcr.io/devcontainers/features/github-cli:1"
+      ]
+    },
+    "ghcr.io/duduribeiro/devcontainer-features/tmux:1": {
+      "version": "1.0.0",
+      "resolved": "ghcr.io/duduribeiro/devcontainer-features/tmux@sha256:5975486bedb130c1950abb80d1b3b29695e055150d8799175aba1d7473b80719",
+      "integrity": "sha256:5975486bedb130c1950abb80d1b3b29695e055150d8799175aba1d7473b80719",
+      "dependsOn": [
+        "ghcr.io/devcontainers/features/common-utils"
+      ]
+    },
+    "ghcr.io/jpawlowski/devcontainer-features/codespaces-dotfiles:1": {
+      "version": "1.0.0",
+      "resolved": "ghcr.io/jpawlowski/devcontainer-features/codespaces-dotfiles@sha256:fd69ff3231150e016f694709425a9f55ca89c52dd8c1b25f226721754feb5e15",
+      "integrity": "sha256:fd69ff3231150e016f694709425a9f55ca89c52dd8c1b25f226721754feb5e15"
+    },
+    "ghcr.io/vymarkov/devcontainer-features/cursor-agent:1": {
+      "version": "1.0.0",
+      "resolved": "ghcr.io/vymarkov/devcontainer-features/cursor-agent@sha256:1ceacdbe829d232f0d1a4acce45854177f92490813388e39d8551f91048ca0cd",
+      "integrity": "sha256:1ceacdbe829d232f0d1a4acce45854177f92490813388e39d8551f91048ca0cd"
+    },
+    "ghcr.io/vymarkov/devcontainer-features/pmx-cli:1": {
+      "version": "1.0.0",
+      "resolved": "ghcr.io/vymarkov/devcontainer-features/pmx-cli@sha256:c9d3d12497e7b4f9a3c546eb69beed415a49959501d91e6fd193aef78bcf1f32",
+      "integrity": "sha256:c9d3d12497e7b4f9a3c546eb69beed415a49959501d91e6fd193aef78bcf1f32"
+    },
+    "ghcr.io/vymarkov/devcontainer-features/truenas-cli:1": {
+      "version": "1.0.0",
+      "resolved": "ghcr.io/vymarkov/devcontainer-features/truenas-cli@sha256:076e80a1aa962e9a05d2a670b4a01ed4f8722912f84a54adf1355da61cddd4fc",
+      "integrity": "sha256:076e80a1aa962e9a05d2a670b4a01ed4f8722912f84a54adf1355da61cddd4fc"
+    }
+  }
+}

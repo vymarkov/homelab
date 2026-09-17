@@ -5,12 +5,17 @@ Build, test, and lint commands
 - Dev environment: use devbox for consistent tools and versions (see devbox.json).
   - Start a devbox shell: devbox shell
   - Run a command inside devbox: devbox run -- <command>
+  - `docker` CLI is `docker-client` in `devbox.json`. The engine is started
+    by DevContainer DinD (`wait-for-docker.sh`) or Cloud Agent
+    `.cursor/start-docker.sh`. `docker info` must succeed after entering
+    the environment.
 
 - Terraform (project infra):
   - Initialize: terraform -chdir=terraform init
   - Plan: terraform -chdir=terraform plan
   - Apply: terraform -chdir=terraform apply
   - For the DR/test infra: use terraform-dr directory: terraform -chdir=terraform-dr init|plan|apply
+  - For a local Talos cluster: ./scripts/talos_cluster.sh up, then terraform -chdir=terraform-dev init|plan|apply (local backend; see docs/talos-dev-cluster.md)
   - Format & validate: terraform -chdir=terraform fmt && terraform -chdir=terraform validate
   - Run a single-target plan/apply: terraform -chdir=terraform plan -target=<resource_or_module>
 
@@ -31,6 +36,8 @@ High-level architecture (big picture)
 - Terraform layout:
   - terraform/: primary infrastructure and application provisioning (Argocd, Longhorn, Tailscale, Postgres, Plex, Transmission, etc.)
   - terraform-dr/: disposable DR/test infrastructure used by the DR Test GitHub Action to validate restores from backups
+  - terraform-dev/: local wrapper around terraform/ for a Talos docker cluster (local state, no Neon)
+  - talos/: cluster.yaml for scripts/talos_cluster.sh (talosctl cluster create docker)
 - Networking & access:
   - Tailscale used for private networking between nodes and to set node IPs for k3s
   - Longhorn for distributed block storage; Longhorn is intentionally excluded from NixOS nodes (see README)

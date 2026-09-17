@@ -34,6 +34,12 @@ crash.*.log
 # Talos parallel cluster credentials (written by terraform-talos)
 kubeconfig-talos
 talosconfig
+!terraform-truenas-immich/*.enc.tfvars
+
+# Local Talos cluster (also ignored via talos/.gitignore)
+talos/clusters/
+talos/talosconfig
+talos/kubeconfig
 
 # Override files as they are usually used for local overrides
 override.tf

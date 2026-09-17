@@ -42,7 +42,6 @@ The devcontainer provides these tools via the Dockerfile:
 - **Devbox** - Nix-based package manager for reproducible toolchains
 - **Just** - Command runner
 - **GitHub CLI** (`gh`)
-- **Cursor Agent CLI** - For Cursor Cloud Agents
 
 And these tools via **Devbox** (from `devbox.json`):
 
@@ -54,17 +53,24 @@ And these tools via **Devbox** (from `devbox.json`):
 - **sops** + **age** - Secret encryption/decryption
 - **Argo CD CLI** - GitOps continuous delivery
 - **yq** - YAML processor
+- **talosctl** - Local Talos cluster (`scripts/talos_cluster.sh`)
+- **docker-client** - Docker CLI (talks to the DinD daemon below)
 - **PostgreSQL client** - For Terraform pg backend
 
 Additional devcontainer features:
 
 - **Git** with pinned version
-- **Docker-in-Docker** - For running containers inside the devcontainer
+- **Docker-in-Docker** - The feature's `/usr/local/share/docker-init.sh`
+  entrypoint starts `dockerd`. `runArgs` include `--privileged` so that
+  actually happens. `postStartCommand` runs `wait-for-docker.sh` until
+  `docker info` succeeds (the feature backgrounds dockerd and can race
+  lifecycle scripts).
 - **direnv** - Automatic environment loading
 - **tmux** - Terminal multiplexer
 - **sshd** - SSH server
 - **eget** (`zyedidia-eget`) - GitHub release binary installer
 - **pmx** (`pmx-cli` v0.6.1) - Proxmox CLI (`pve` / `pbs` / `pdm` personas)
+- **cursor-agent** — Cursor Agent CLI (pinned lab version); persists `~/.cursor` across rebuilds via a named volume
 
 ## VS Code Extensions
 
@@ -95,6 +101,8 @@ scripts/encrypt_secrets.sh
 
 ## Cursor Cloud Agents
 
+The Cursor Agent CLI is installed by `ghcr.io/vymarkov/devcontainer-features/cursor-agent` (requires `zyedidia-eget`). Config/auth under `~/.cursor` is persisted across rebuilds.
+
 To use Cursor Cloud Agents with this devcontainer, set `CURSOR_API_KEY` in your environment before starting the container. The agent will start automatically via `postAttachCommand`.
 
 ## Troubleshooting
@@ -115,6 +123,13 @@ To use Cursor Cloud Agents with this devcontainer, set `CURSOR_API_KEY` in your 
 - Ensure direnv is allowed: `direnv allow`
 - Or enter the devbox shell manually: `devbox shell`
 
+### `docker info` fails inside the container
+
+- Rebuild with `--privileged` (`runArgs` in `devcontainer.json`).
+- Run `bash .devcontainer/wait-for-docker.sh` (same as `postStartCommand`).
+- Confirm `/usr/local/share/docker-init.sh` exists (DinD feature install).
+- Cloud Agent VMs use `.cursor/start-docker.sh` instead of DinD.
+
 ### Terraform init fails
 
 - Ensure `PG_CONN_STR` is set in `.env` with a valid Neon connection string
@@ -124,5 +139,6 @@ To use Cursor Cloud Agents with this devcontainer, set `CURSOR_API_KEY` in your 
 
 If you prefer not to use devcontainers, you can use:
 
-- [Devbox](https://www.jetify.com/devbox) directly on your host with `devbox shell`
+- [Devbox](https://www.jetify.com/devbox) on the host with `devbox shell`, plus
+  a running engine (Docker Desktop, or `bash .cursor/start-docker.sh` on Linux)
 - Vagrant with NixOS (see `Vagrantfile`)

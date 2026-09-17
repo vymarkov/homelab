@@ -1,0 +1,56 @@
+# Generates Applications from argocd/config/features.yaml (enabled: "true" only).
+# Apply via root-app (path argocd/bootstrap). Requires ApplicationSet controller
+# (included in normal Argo CD installs).
+#
+# Note: do not put go-template conditionals inside structured template.spec
+# fields — the ApplicationSet controller unmarshals template as YAML first.
+# Conditional syncPolicy uses templatePatch instead (validated locally by Coder).
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: homelab
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions:
+    - missingkey=error
+  # Disabling an app (enabled: "false") drops the Application CR without
+  # cascading delete of synced resources — important for Longhorn PVCs.
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  generators:
+    - git:
+        repoURL: https://github.com/vymarkov/k8s-homelab.git
+        revision: HEAD
+        files:
+          - path: argocd/config/features.yaml
+      selector:
+        matchLabels:
+          enabled: "true"
+  template:
+    metadata:
+      name: "{{.name}}"
+      namespace: argocd
+      annotations:
+        argocd.argoproj.io/sync-wave: "{{.wave}}"
+        k8s-homelab.vymarkov/gitops-toggle: features.yaml
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/vymarkov/k8s-homelab.git
+        targetRevision: HEAD
+        path: "{{.sourcePath}}"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{.namespace}}"
+      syncPolicy:
+        syncOptions:
+          - CreateNamespace=true
+  templatePatch: |
+    {{- if eq .autoSync "true" }}
+    spec:
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+    {{- end }}

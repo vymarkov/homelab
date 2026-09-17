@@ -10,3 +10,7 @@ sops decrypt ./terraform-dr/terraform.enc.tfvars >terraform-dr/terraform.tfvars
 if [[ -f ./terraform-talos/terraform.enc.tfvars ]]; then
   sops decrypt ./terraform-talos/terraform.enc.tfvars >terraform-talos/terraform.tfvars
 fi
+ 
+if [[ -f ./terraform-truenas-immich/terraform.enc.tfvars ]]; then
+  sops decrypt ./terraform-truenas-immich/terraform.enc.tfvars >terraform-truenas-immich/terraform.tfvars
+fi

@@ -17,4 +17,17 @@ check-gh-version version=(gh_version):
 default: check-gh-version
     @echo 'Hello, world!'
 
+# Local Talos cluster for terraform-dev (see docs/talos-dev-cluster.md)
+talos-up:
+    ./scripts/talos_cluster.sh up
+
+talos-down:
+    ./scripts/talos_cluster.sh down
+
+talos-status:
+    ./scripts/talos_cluster.sh status
+
+talos-env:
+    ./scripts/talos_cluster.sh env
+
 
