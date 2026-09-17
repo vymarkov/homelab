@@ -6,8 +6,17 @@
 ## Prerequisites
 
 1. **Least-privilege Proxmox API token** `talos-tf@pve!terraform`
-   - Created for Terraform only (roles: `PVEVMAdmin`, `PVEDatastoreAdmin`,
-     `PVESDNUser`, `PVEAuditor` — no `Permissions.Modify` / `Sys.Modify`).
+   - Created for Terraform only. Built-in roles: `PVEVMAdmin`, `PVEDatastoreAdmin`,
+     `PVESDNUser`, `PVEAuditor` — still no `Permissions.Modify` / `Sys.Modify`.
+   - Plus custom role **`HomelabDownloadURL`** (`Sys.AccessNetwork` only) on `/`.
+     Required by `proxmox_download_file` → PVE `query-url-metadata` / `download-url`
+     (without it: HTTP 403 `Permission check failed`). Role IDs cannot start with `PVE`.
+     ```bash
+     pve -c homelab --insecure api post /access/roles \
+       -d roleid=HomelabDownloadURL -d privs=Sys.AccessNetwork
+     pve -c homelab --insecure api put /access/acl \
+       -d path=/ -d roles=HomelabDownloadURL -d users=talos-tf@pve -d propagate=1
+     ```
    - Secrets live in `.env` as `PMX_TALOS_TOKEN_ID` / `PMX_TALOS_TOKEN`.
    - Verify:
      ```bash
@@ -15,7 +24,7 @@
      pve -c talos-tf --insecure storage list
      pve -c talos-tf --insecure node network list --node pve
      ```
-   - Keep the admin CLI token (`PMX_TOKEN` / context `lab`) separate for host admin work.
+   - Keep the admin CLI token (`PMX_TOKEN` / context `homelab`) separate for host admin work.
 
 2. Confirmed placement on this lab host:
    - node: `pve`
@@ -106,7 +115,8 @@ kubectl get nodes
 |------|-----|------------|
 | Boot order `scsi0` then `ide0` | Empty disk first may not fall through to ISO | Prefer ISO-first boot (`ide0`, `scsi0`) on first bring-up |
 | Fixed `talos_config_delay` | Not a real port/readiness check | Increase delay, or re-run `apply` if apply-config times out |
-| IP only via Proxmox cloud-init | Machine config patches hostname/DNS/install disk, not interfaces | Keep cloud-init disk attached; add interface patches if nocloud fails |
+| IP only via Proxmox cloud-init | Machine config patches DNS/install disk, not interfaces | Keep cloud-init disk attached; add interface patches if nocloud fails |
+| Hostname via `HostnameConfig` | Talos 1.12+ rejects `machine.network.hostname` when a HostnameConfig doc exists | Patch `HostnameConfig` with `auto: off` + `hostname` (see `talos.tf`) |
 | `talos_install_disk` (`/dev/sda`) | Wrong path → install fails | Confirm disk name in guest console if install stalls |
 | No cluster health wait | kubeconfig may appear before all nodes Ready | `kubectl get nodes` / `talosctl health` after apply |
 | `started` not explicit | VM might stay stopped depending on provider defaults | Set `started = true` on VMs |

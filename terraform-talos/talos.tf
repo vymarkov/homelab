@@ -19,11 +19,13 @@ data "talos_machine_configuration" "controlplane" {
   talos_version      = local.talos_version_tag
   kubernetes_version = var.kubernetes_version != "" ? var.kubernetes_version : null
 
+  # Talos 1.12+: hostname lives in HostnameConfig, not machine.network.hostname
+  # (setting both → "static hostname is already set in v1alpha1 config").
+  # auto: off is required when setting a static hostname (conflicts with auto: stable).
   config_patches = [
     yamlencode({
       machine = {
         network = {
-          hostname    = each.key
           nameservers = var.dns_servers
         }
         install = {
@@ -31,6 +33,12 @@ data "talos_machine_configuration" "controlplane" {
           image = local.install_image
         }
       }
+    }),
+    yamlencode({
+      apiVersion = "v1alpha1"
+      kind       = "HostnameConfig"
+      auto       = "off"
+      hostname   = each.key
     }),
   ]
 }
@@ -49,7 +57,6 @@ data "talos_machine_configuration" "worker" {
     yamlencode({
       machine = {
         network = {
-          hostname    = each.key
           nameservers = var.dns_servers
         }
         install = {
@@ -57,6 +64,12 @@ data "talos_machine_configuration" "worker" {
           image = local.install_image
         }
       }
+    }),
+    yamlencode({
+      apiVersion = "v1alpha1"
+      kind       = "HostnameConfig"
+      auto       = "off"
+      hostname   = each.key
     }),
   ]
 }
