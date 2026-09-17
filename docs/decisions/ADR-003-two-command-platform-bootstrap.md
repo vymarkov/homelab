@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted
+Accepted (implementation incomplete until Terraform owns
+sops-secrets-operator + `sops-age-key-file` — see Follow-ups)
 
 ## Date
 
@@ -25,6 +26,15 @@ Operational goal for a fresh or recovered cluster:
 Two commands total; no multi-step “enable platform chart, wait for sync, seed
 keys, then apps” dance during bootstrap.
 
+**Prerequisites** (not counted as the two commands; one-time / per machine):
+
+- Kubernetes cluster + kubeconfig reachable by Terraform providers
+  (`hetzner-k3s`, Talos/`terraform-talos`, or equivalent — **outside** the
+  main `terraform/` apply unless that root also provisions nodes)
+- `.env` with `PG_CONN_STR` (pg backend) and related credentials
+- Decrypted tfvars via `./scripts/decrypt_secrets.sh`
+- Tools via `devbox` (pinned terraform/kubectl/helm/sops)
+
 Constraints:
 
 - Argo CD itself remains a Terraform chicken-egg install (unchanged from ADR-002).
@@ -43,8 +53,8 @@ ADR-002.
 ## Decision
 
 1. **Two-command bootstrap contract**
-   - Command 1: `terraform apply` (with decrypted tfvars / env as today)
-     provisions **platform**.
+   - Command 1: `terraform apply` (with prerequisites above) provisions
+     **platform**.
    - Command 2: apply the Argo CD root Application
      (`kubectl apply -f argocd/root-app.yaml`) so ApplicationSet syncs
      **enabled apps** from Git.
@@ -56,7 +66,9 @@ ADR-002.
    - Argo CD
    - Tailscale Operator (beside `tailscale_oauth_client`)
    - Longhorn (if used as cluster storage)
-   - CloudNativePG **operator** (and shared platform cluster if still TF)
+   - CloudNativePG **operator** (always Terraform)
+   - Shared CNPG **Cluster**: stay in Terraform until an explicit migration;
+     app-owned CRs (`Database`, ScheduledBackup under `argocd/`) are Argo
    - **sops-secrets-operator** + Secret `sops-age-key-file` (age private key
      material, key name `key`)
    - Bootstrap Secrets that apps still need on day 0 until migrated to
@@ -82,10 +94,12 @@ ADR-002.
      (day-2), after the operator is already Running.
 
 5. **No dual ownership**  
-   Any platform chart managed by Terraform must stay `enabled: "false"` (or be
-   removed) in `features.yaml`. Do not enable `platform-sops-secrets-operator`,
-   `platform-longhorn`, `platform-cnpg-operator`, etc. in Argo while TF owns
-   them.
+   Platform charts owned by Terraform must **not** be enabled in
+   `features.yaml`. Prefer **removing** ApplicationSet entries for those
+   charts once TF owns them; until then keep `enabled: "false"` and treat
+   `argocd/platform/<name>/` as **values reference only**. Never enable
+   `platform-sops-secrets-operator`, `platform-longhorn`, or
+   `platform-cnpg-operator` in Argo while Terraform manages the release.
 
 6. **Root Application**  
    Still one-shot kubectl (or a thin Terraform `kubectl_manifest` /
@@ -95,22 +109,23 @@ ADR-002.
 7. **Relationship to ADR-002**  
    - **Keeps:** GitOps for apps; ApplicationSet + features toggles;
      `preserveResourcesOnDeletion`; cloud APIs in Terraform; Argo Helm in TF.
-   - **Changes:** Platform operators (SOPS, and other platform Helm called out
-     above) stay in Terraform for the two-command UX, instead of moving to Argo
-     as ADR-002 suggested.
-   - Draft comments referring to “ADR-005” for SOPS Phase B are superseded by
-     this ADR; renumber those references to ADR-003 when editing.
+   - **Changes:** Platform operators (SOPS, Longhorn Helm, CNPG operator, and
+     other platform Helm called out above) stay in Terraform for the
+     two-command UX, instead of moving to Argo as ADR-002 originally suggested.
 
 ```mermaid
 flowchart TB
+  subgraph prereq [Prerequisites]
+    cluster[Cluster + kubeconfig]
+    env[.env / PG_CONN_STR / decrypted tfvars]
+  end
   subgraph cmd1 ["Command 1: terraform apply"]
-    cluster[Cluster / kubeconfig]
     oauth[Tailscale OAuth]
     ts[Tailscale Operator]
     lh[Longhorn]
-    cnpg[CNPG operator / platform DB]
-    sops[sops-secrets-operator]
+    cnpgOp[CNPG operator]
     age[Secret sops-age-key-file]
+    sops[sops-secrets-operator]
     argo[Argo CD Helm]
     bootsec[Bootstrap Secrets]
     cloud[Cloudflare tunnel / DNS]
@@ -121,8 +136,8 @@ flowchart TB
     apps[Enabled apps from features.yaml]
     sopsCR[SopsSecret CRs in Git]
   end
-  cluster --> argo
-  sops --> age
+  prereq --> cmd1
+  age --> sops
   argo --> root
   root --> appset
   appset --> apps
@@ -177,12 +192,16 @@ flowchart TB
   owns them
 - Temporary dual source of truth remains for apps still on TF Helm until
   migrated
+- Until Follow-ups land, `terraform apply` does **not** yet install SOPS
 
 ### Follow-ups
 
-- Add `terraform/` Helm + Secret for sops-secrets-operator (`*_enabled` flag)
-- Keep `platform-sops-secrets-operator` disabled in `features.yaml` (or remove)
-- Update `docs/sops-age-key-bootstrap.md` to prefer TF seeding; keep kubectl as
-  recovery/escape hatch
-- ~~Replace draft “ADR-005” mentions with ADR-003~~ (done with this ADR)
-- ~~Amend ADR-002 status to note platform ownership is amended by ADR-003~~
+- [ ] Add `terraform/` Helm + Secret for sops-secrets-operator (`*_enabled` flag)
+      — **blocks** the two-command contract for secret decryption
+- [ ] Prefer removing (or clearly marking reference-only) ApplicationSet entries
+      for TF-owned platform charts (`platform-sops-secrets-operator`,
+      `platform-longhorn`, `platform-cnpg-operator`)
+- [x] Update `docs/sops-age-key-bootstrap.md` to prefer TF seeding; kubectl as
+      recovery/escape hatch
+- [x] Replace draft “ADR-005” mentions with ADR-003
+- [x] Amend ADR-002 status / Decision callouts for platform ownership

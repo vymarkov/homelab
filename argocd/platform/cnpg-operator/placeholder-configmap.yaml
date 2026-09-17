@@ -7,6 +7,7 @@ metadata:
     k8s-homelab.vymarkov/migration: pending
 data:
   status: |
-    CloudNativePG operator Helm still lives in Terraform (ADR-002 grey zone).
+    CloudNativePG operator Helm lives in Terraform (ADR-003). Do not enable
+    platform-cnpg-operator in features.yaml while TF owns the release.
     Move operator chart here at sync-wave -5 after app-of-apps is proven;
     Cluster CRs sync from argocd/postgresql via platform-cnpg-cluster.

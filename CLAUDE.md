@@ -77,6 +77,10 @@ There is no test/lint runner configured (`devbox run test` is a stub). Validatio
 
 ## Architecture
 
+Bootstrap is **two commands** ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
+`terraform apply` (platform) then `kubectl apply -f argocd/root-app.yaml` (apps).
+Platform operators (incl. sops-secrets-operator) stay in Terraform; Argo CD owns apps.
+
 - **`terraform/`** — the single source of infrastructure. Each component is one file
   (`longhorn.tf`, `plex.tf`, `postgresql.tf`, `argocd.tf`, `tailscale.tf`, `cloudflare-tunnel.tf`,
   etc.), each gated by a `<component>_enabled` boolean. This directory is also a reusable
@@ -90,8 +94,9 @@ There is no test/lint runner configured (`devbox run test` is a stub). Validatio
   cannot touch production or DR Neon state. See `docs/talos-dev-cluster.md`.
   Wire new module variables through `terraform-dev/main.tf` when they should be
   testable locally.
-- **`argocd/`** — ArgoCD `Application` manifests and backup CronJobs. ArgoCD itself is
-  deployed via `terraform/argocd.tf`, not by ArgoCD.
+- **`argocd/`** — ArgoCD app manifests and ApplicationSet toggles. ArgoCD itself is
+  deployed via `terraform/argocd.tf`. Keep TF-owned platform chart entries
+  `enabled: "false"` (or remove them) — see ADR-003.
 - **`hetzner/hetzner-cluster.yaml`** — `hetzner-k3s` cluster definition.
 - **`talos/cluster.yaml`** — local/dev Talos cluster definition (`scripts/talos_cluster.sh`).
 - **`nixos-config/`** — NixOS node configs. NixOS nodes are deliberately excluded from Longhorn.

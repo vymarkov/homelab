@@ -40,27 +40,38 @@ Constraints:
 
 ## Decision
 
-1. Adopt **GitOps-first**: Argo CD is the control plane for Kubernetes apps,
-   operators (after bootstrap), and CRs.
-2. Keep **Terraform** for this **minimal bootstrap** set only:
-   1. Cluster + kubeconfig (e.g. `hetzner-k3s`)
+> **Amended by [ADR-003](ADR-003-two-command-platform-bootstrap.md):** platform
+> operators (Argo CD, Tailscale Operator, Longhorn Helm, CNPG **operator**,
+> sops-secrets-operator) stay in **Terraform** for a two-command bootstrap.
+> Argo CD owns **apps** and app-owned CRs. Ignore Decision items below that
+> move those platform Helm charts to Argo.
+
+1. Adopt **GitOps-first**: Argo CD is the control plane for Kubernetes **apps**
+   and app-owned CRs. ~~operators (after bootstrap)~~ → see ADR-003 (platform
+   operators remain Terraform).
+2. Keep **Terraform** for platform bootstrap and cloud APIs (expanded vs the
+   original “minimal” list — see ADR-003):
+   1. Cluster + kubeconfig (e.g. `hetzner-k3s`) — often a separate prerequisite
    2. SOPS decrypt / providers / encrypted tfvars
    3. `tailscale_oauth_client` (Tailscale API → operator credentials)
    4. **First** Argo CD Helm install (chicken-egg)
-   5. **Root Application** — the only long-lived Application TF (or one-shot
-      kubectl) should create; it syncs the ApplicationSet only
+   5. **Root Application** — one-shot kubectl (or thin TF); syncs ApplicationSet only
    6. Cloudflare Tunnel + DNS (Cloudflare API)
-   7. Bootstrap Kubernetes Secrets **until** ESO/SOPS-in-cluster exists
+   7. Bootstrap Kubernetes Secrets **until** in-cluster SOPS replaces them
       (S3 backup creds, DB passwords, tunnel token)
-3. **Tailscale Operator Helm** may stay in Terraform beside the OAuth client
-   (conservative) or move to Argo once the OAuth Secret is seeded — OAuth
-   client creation itself stays in Terraform.
+   8. Platform Helm: Tailscale Operator, Longhorn, CNPG operator,
+      sops-secrets-operator + age key Secret (ADR-003)
+3. **Tailscale Operator Helm** stays in Terraform beside the OAuth client
+   (ADR-003). OAuth client creation itself stays in Terraform.
 4. Move to Argo CD (paths listed in `argocd/config/features.yaml`):
    - Apps: Linkding + cloudflared, Plex, Transmission, Atuin
-   - CNPG Cluster / roles / Databases / ScheduledBackup
-   - Longhorn `RecurringJob` (and later Longhorn Helm if desired)
+   - CNPG **app** CRs: Databases / roles / ScheduledBackup (shared **Cluster**
+     stays TF until explicit migration — ADR-003)
+   - Longhorn `RecurringJob` (~~and later Longhorn Helm~~ — Longhorn Helm stays
+     TF per ADR-003)
    - `argocd/argocd-backup` workloads
    - Future apps from `TODO.md` (Mattermost, Redis, Nginx Ingress, …)
+   - ~~CNPG operator / Longhorn Helm / sops-secrets-operator~~ → Terraform (ADR-003)
 5. Use **ApplicationSet + features file** for app-of-apps:
    - Bootstrap Application: `argocd/root-app.yaml` → path `argocd/bootstrap`
      (ApplicationSet CR only — so `features.yaml` is never applied as a manifest)
@@ -72,14 +83,11 @@ Constraints:
    - `syncPolicy.preserveResourcesOnDeletion: true` so `enabled: "false"`
      removes the Application CR **without** cascading delete of cluster
      resources (safe default for Longhorn)
-   - Workloads / placeholders: `argocd/<component>/`, `argocd/platform/`,
-     `argocd/apps/stubs/`
-6. Prefer **sync waves** when Argo installs platform pieces:
-   - `-10` Longhorn
-   - `-5` CNPG operator
-   - `0` Cluster / storage CRs
-   - `10` apps
-   - `20` backup jobs / optional UIs
+   - Workload paths under `argocd/`; `argocd/platform/` is **reference only**
+     for TF-owned charts (do not enable while TF owns the release)
+6. ~~Prefer sync waves when Argo installs platform pieces~~ — **superseded by
+   ADR-003** (platform Helm is Terraform). Sync waves still apply to **app**
+   ordering in ApplicationSet (e.g. Databases before apps, backups last).
 7. Migration rule: **never `terraform destroy`** a Helm release Argo should
    keep — disable the TF flag and `terraform state rm` (or abandon) after Argo
    shows Synced/Healthy. Snapshot Longhorn/CNPG backups before stateful moves.
