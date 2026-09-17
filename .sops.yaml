@@ -5,3 +5,7 @@ creation_rules:
     age: age1szps3qnv5uvgfnlcyrkj78gvrtkyfdu4qhejnpnaq03mzeulqpwsgk05rd
   - path_regex: terraform-truenas-immich/terraform.tfvars
     age: age1szps3qnv5uvgfnlcyrkj78gvrtkyfdu4qhejnpnaq03mzeulqpwsgk05rd
+  # ADR-005: encrypted SopsSecret CRs (Phase D+). Keep apiVersion/kind/metadata readable.
+  - path_regex: argocd/.+\.enc\.yaml$
+    age: age1szps3qnv5uvgfnlcyrkj78gvrtkyfdu4qhejnpnaq03mzeulqpwsgk05rd
+    unencrypted_regex: "^(apiVersion|kind|metadata|status|name)$"
