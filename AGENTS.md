@@ -165,6 +165,14 @@ Prefer flipping `enabled` in `features.yaml` over deleting Application files.
 Disabling an app preserves cluster resources (`preserveResourcesOnDeletion`);
 full uninstall (e.g. Longhorn) is a separate explicit step.
 
+### Argo CD SSO (Dex + GitHub)
+
+See [ADR-004](docs/decisions/ADR-004-argocd-dex-github-sso.md). Create a GitHub
+OAuth App (callback `https://argocd.<tailnet>.ts.net/api/dex/callback`), put
+client ID/secret in SOPS tfvars, set `argocd_dex_github_enabled = true` and
+`argocd_dex_github_admins = ["<github-username>"]`, then `terraform apply`.
+Local `admin` remains break-glass. OAuth Apps cannot be created via Terraform.
+
 ### PostgreSQL backups (always check)
 
 Before calling postgres backup work done, verify **both** paths exist in Git and

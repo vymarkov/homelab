@@ -2,6 +2,31 @@
 # GitOps continuous delivery tool for Kubernetes
 # UI accessible via Tailscale private network
 
+locals {
+  argocd_url = "https://argocd.${var.tailnet_network_name}.ts.net"
+
+  # Dex GitHub connector YAML (string for configs.cm["dex.config"]).
+  # OAuth App is a manual prereq — GitHub/Terraform cannot create OAuth Apps (ADR-004).
+  argocd_dex_config = var.argocd_dex_github_enabled ? trimspace(<<-EOT
+    connectors:
+    - type: github
+      id: github
+      name: GitHub
+      config:
+        clientID: ${var.argocd_dex_github_client_id}
+        clientSecret: $dex.github.clientSecret
+    %{if length(var.argocd_dex_github_org) > 0~}
+        orgs:
+        - name: ${var.argocd_dex_github_org}
+    %{endif~}
+  EOT
+  ) : ""
+
+  argocd_rbac_policy_csv = join("\n", [
+    for u in var.argocd_dex_github_admins : "g, ${u}, role:admin"
+  ])
+}
+
 # Namespace for Argo CD backup/restore resources (so DR can run without Helm creating it)
 resource "kubernetes_namespace_v1" "argocd_backup" {
   count = var.argocd_enabled || (var.argocd_backup_enabled && var.argocd_restore_from_backup) ? 1 : 0
@@ -84,25 +109,84 @@ resource "helm_release" "argocd" {
       replicas = 1
     }
 
-    # Configs
-    configs = {
-      # Set admin password using frozen bcrypt hash (see terraform_data above)
-      secret = {
-        # sensitive() keeps helm values redacted; hash itself is frozen in terraform_data
-        argocdServerAdminPassword = sensitive(terraform_data.argocd_admin_password_hash[0].output)
-      }
-
-      params = {
-        # Server runs behind Tailscale proxy
-        "server.insecure" = true
-      }
+    # Dex is bundled; leave enabled (chart default) for GitHub SSO when configured
+    dex = {
+      enabled = true
     }
+
+    # Configs
+    configs = merge(
+      {
+        # Set admin password using frozen bcrypt hash (see terraform_data above)
+        secret = merge(
+          {
+            # sensitive() keeps helm values redacted; hash itself is frozen in terraform_data
+            argocdServerAdminPassword = sensitive(terraform_data.argocd_admin_password_hash[0].output)
+          },
+          var.argocd_dex_github_enabled ? {
+            extra = {
+              "dex.github.clientSecret" = var.argocd_dex_github_client_secret
+            }
+          } : {}
+        )
+
+        params = {
+          # Server runs behind Tailscale proxy
+          "server.insecure" = true
+        }
+      },
+      var.argocd_dex_github_enabled ? {
+        cm = {
+          url          = local.argocd_url
+          "dex.config" = local.argocd_dex_config
+        }
+        # No policy.default: only listed GitHub usernames get role:admin
+        rbac = {
+          "policy.csv" = local.argocd_rbac_policy_csv
+        }
+      } : {}
+    )
   })]
+
+  lifecycle {
+    precondition {
+      condition = !var.argocd_dex_github_enabled || (
+        length(var.argocd_dex_github_client_id) > 0 &&
+        length(var.argocd_dex_github_client_secret) > 0 &&
+        length(var.argocd_dex_github_admins) > 0
+      )
+      error_message = "When argocd_dex_github_enabled is true, set argocd_dex_github_client_id, argocd_dex_github_client_secret, and at least one argocd_dex_github_admins username (ADR-004)."
+    }
+  }
 
   depends_on = [
     helm_release.tailscale_operator,
     terraform_data.argocd_admin_password_hash,
   ]
+}
+
+# Private GitHub clone credentials for Application/ApplicationSet sources.
+# Set argocd_github_token via sops terraform/terraform.enc.tfvars (classic repo
+# scope or fine-grained Contents: Read on the repo). Empty token skips this Secret.
+resource "kubernetes_secret_v1" "argocd_repo_homelab" {
+  count = var.argocd_enabled && length(var.argocd_github_token) > 0 ? 1 : 0
+
+  metadata {
+    name      = "repo-k8s-homelab"
+    namespace = "argocd"
+    labels = {
+      "argocd.argoproj.io/secret-type" = "repository"
+    }
+  }
+
+  data = {
+    type     = "git"
+    url      = var.argocd_github_repo_url
+    username = "x-access-token"
+    password = var.argocd_github_token
+  }
+
+  depends_on = [helm_release.argocd]
 }
 
 # Tailscale Ingress for ArgoCD UI
@@ -151,5 +235,5 @@ output "argocd_admin_password" {
 
 output "argocd_url" {
   description = "ArgoCD UI URL (via Tailscale)"
-  value       = var.argocd_enabled && var.argocd_ui_enabled ? "https://argocd.${var.tailnet_network_name}.ts.net" : null
+  value       = var.argocd_enabled && var.argocd_ui_enabled ? local.argocd_url : null
 }
