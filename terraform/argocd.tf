@@ -140,8 +140,12 @@ resource "helm_release" "argocd" {
           url          = local.argocd_url
           "dex.config" = local.argocd_dex_config
         }
-        # No policy.default: only listed GitHub usernames get role:admin
+        # No policy.default: only listed GitHub usernames get role:admin.
+        # Chart default scopes is [groups] only — then g,<user>,role:admin never
+        # matches (GitHub login is not a Dex group). Treat preferred_username and
+        # email as group-like claims so argocd_dex_github_admins entries work.
         rbac = {
+          scopes       = "[groups, email, preferred_username]"
           "policy.csv" = local.argocd_rbac_policy_csv
         }
       } : {}

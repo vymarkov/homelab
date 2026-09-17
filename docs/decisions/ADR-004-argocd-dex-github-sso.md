@@ -35,7 +35,11 @@ IaC. Creating the OAuth App must stay a **manual prerequisite**.
    - See [Creating the GitHub OAuth App](#creating-the-github-oauth-app) below.
 
 3. **RBAC**
-   - Grant `role:admin` only to GitHub usernames in `argocd_dex_github_admins`.
+   - Grant `role:admin` only to GitHub usernames in `argocd_dex_github_admins`
+     via `g, <username>, role:admin`.
+   - Set `scopes` to `[groups, email, preferred_username]` so those entries
+     match Dex claims (chart default `[groups]` alone does not — empty app
+     list while logged in as GitHub user).
    - No `policy.default` — users who authorize but are not listed get no Argo
      permissions.
    - Optional `argocd_dex_github_org` restricts the Dex connector to that org.
