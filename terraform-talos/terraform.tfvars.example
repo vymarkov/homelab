@@ -1,0 +1,75 @@
+# ---------------------------------------------------------------------------
+# Proxmox provider
+# Token format: USER@REALM!TOKENID=SECRET
+# Compose from .env: root@pam!${PMX_TOKEN_ID}=${PMX_TOKEN}
+# If pve --insecure version returns 401, regenerate the API token first.
+# ---------------------------------------------------------------------------
+proxmox_endpoint  = "https://192.168.8.101:8006"
+# Least-privilege token: talos-tf@pve!terraform (see .env PMX_TALOS_TOKEN*)
+proxmox_api_token = "talos-tf@pve!terraform=REPLACE-ME"
+proxmox_insecure  = true
+
+# ---------------------------------------------------------------------------
+# Placement — confirm with: pve -c talos-tf --insecure storage list
+# ---------------------------------------------------------------------------
+proxmox_node_name      = "pve"
+proxmox_iso_datastore  = "local"
+proxmox_disk_datastore = "local-zfs"
+proxmox_bridge         = "vmbr0"
+
+# ---------------------------------------------------------------------------
+# Network (LAN of the Proxmox host at 192.168.8.101)
+# Pick four free addresses; adjust gateway to your router.
+# ---------------------------------------------------------------------------
+network_cidr_prefix = 24
+network_gateway     = "192.168.8.1"
+dns_servers         = ["1.1.1.1", "8.8.8.8"]
+
+# ---------------------------------------------------------------------------
+# Cluster
+# ---------------------------------------------------------------------------
+cluster_name       = "homelab-talos"
+talos_version      = "1.14.0"
+# factory.talos.dev schematic with siderolabs/qemu-guest-agent
+talos_schematic_id = "ce4c980550dd2ab1b17bbf2b08801c7eb59418eafe8f279833297925d67c7515"
+talos_install_disk = "/dev/sda"
+talos_config_delay = "90s"
+
+# ---------------------------------------------------------------------------
+# Nodes — 1 control plane + 3 workers
+# CP: Talos recommended (4 GiB / 4 cores / 100 GiB)
+# Workers: >= 8 GiB RAM, 300 GiB disk (2 cores = Talos recommended CPU)
+# ---------------------------------------------------------------------------
+controlplane_nodes = {
+  "talos-cp-1" = {
+    vm_id     = 810
+    ip        = "192.168.8.110"
+    cores     = 4
+    memory_mb = 4096
+    disk_gb   = 100
+  }
+}
+
+worker_nodes = {
+  "talos-wk-1" = {
+    vm_id     = 811
+    ip        = "192.168.8.111"
+    cores     = 2
+    memory_mb = 8192
+    disk_gb   = 300
+  }
+  "talos-wk-2" = {
+    vm_id     = 812
+    ip        = "192.168.8.112"
+    cores     = 2
+    memory_mb = 8192
+    disk_gb   = 300
+  }
+  "talos-wk-3" = {
+    vm_id     = 813
+    ip        = "192.168.8.113"
+    cores     = 2
+    memory_mb = 8192
+    disk_gb   = 300
+  }
+}
