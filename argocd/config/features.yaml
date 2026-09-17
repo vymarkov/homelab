@@ -37,8 +37,8 @@
 
 # --- helm sources (values under valuesPath; secrets stay in Terraform / age) ---
 
-# ADR-005 Phase B: pin chart 0.22.0 for k8s 1.33 (not 0.28.1 / 1.36).
-# Keep enabled false until Secret sops-age-key-file exists (see docs/sops-age-key-bootstrap.md).
+# ADR-003: SOPS operator is Terraform platform — keep enabled false (no dual ownership).
+# Chart pin reference 0.22.0 for k8s 1.33 (not 0.28.1 / 1.36). See docs/sops-age-key-bootstrap.md.
 - name: platform-sops-secrets-operator
   enabled: "false"
   autoSync: "false"

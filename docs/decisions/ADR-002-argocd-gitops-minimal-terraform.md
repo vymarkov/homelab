@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Accepted — **amended by [ADR-003](ADR-003-two-command-platform-bootstrap.md)**
+(platform operators, including sops-secrets-operator, stay in Terraform for the
+two-command bootstrap UX; apps remain Argo CD).
 
 ## Date
 
