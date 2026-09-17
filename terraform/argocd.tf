@@ -19,6 +19,22 @@ resource "random_password" "argocd_admin" {
   special = false
 }
 
+# Freeze bcrypt hash: bcrypt() re-salts every plan and would churn helm values.
+# Regenerate only when random_password.argocd_admin is replaced.
+resource "terraform_data" "argocd_admin_password_hash" {
+  count = var.argocd_enabled ? 1 : 0
+
+  triggers_replace = [
+    random_password.argocd_admin[0].id,
+  ]
+
+  input = bcrypt(random_password.argocd_admin[0].result)
+
+  lifecycle {
+    ignore_changes = [input]
+  }
+}
+
 # ArgoCD Helm release
 resource "helm_release" "argocd" {
   count = var.argocd_enabled ? 1 : 0
@@ -70,10 +86,10 @@ resource "helm_release" "argocd" {
 
     # Configs
     configs = {
-      # Set admin password using bcrypt hash
+      # Set admin password using frozen bcrypt hash (see terraform_data above)
       secret = {
-        # Use htpasswd format for admin password
-        argocdServerAdminPassword = bcrypt(random_password.argocd_admin[0].result)
+        # sensitive() keeps helm values redacted; hash itself is frozen in terraform_data
+        argocdServerAdminPassword = sensitive(terraform_data.argocd_admin_password_hash[0].output)
       }
 
       params = {
@@ -84,7 +100,8 @@ resource "helm_release" "argocd" {
   })]
 
   depends_on = [
-    helm_release.tailscale_operator
+    helm_release.tailscale_operator,
+    terraform_data.argocd_admin_password_hash,
   ]
 }
 

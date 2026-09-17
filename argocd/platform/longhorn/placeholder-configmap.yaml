@@ -7,5 +7,5 @@ metadata:
     k8s-homelab.vymarkov/migration: pending
 data:
   status: |
-    Longhorn Helm still lives in Terraform. Replace this with the chart source
-    when ready; keep RecurringJob CRs in Argo (see FIXME in longhorn.tf).
+    Longhorn Helm still lives in Terraform (ADR-003). PostgreSQL Longhorn
+    RecurringJob is under argocd/postgresql/recurringjob-postgresql-daily-backup.yaml.

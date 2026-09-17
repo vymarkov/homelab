@@ -273,7 +273,6 @@ variable "argocd_backup_encryption_key" {
   default     = ""
 }
 
-# sops-secrets-operator (ADR-003 platform)
 variable "sops_secrets_operator_enabled" {
   description = "Enable sops-secrets-operator Helm release and age key Secret (in-cluster SOPS decrypt)"
   type        = bool

@@ -1,0 +1,20 @@
+# Longhorn volume backup for PostgreSQL PVCs (daily 2 AM UTC).
+# Synced by ApplicationSet platform-cnpg-cluster (path argocd/postgresql/).
+# Explicit namespace: RecurringJob lives in longhorn-system, not postgresql.
+#
+# Prerequisites (Terraform platform):
+#   longhorn_enabled + longhorn_backup_enabled → Helm + Secret longhorn-s3-backup
+# Sibling CNPG logical backup: scheduled-backup.yaml (3 AM UTC).
+apiVersion: longhorn.io/v1beta2
+kind: RecurringJob
+metadata:
+  name: postgresql-daily-backup
+  namespace: longhorn-system
+spec:
+  name: postgresql-daily-backup
+  task: backup
+  cron: "0 2 * * *"
+  retain: 7
+  concurrency: 1
+  labels:
+    backup: postgresql

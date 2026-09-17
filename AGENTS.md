@@ -165,6 +165,20 @@ Prefer flipping `enabled` in `features.yaml` over deleting Application files.
 Disabling an app preserves cluster resources (`preserveResourcesOnDeletion`);
 full uninstall (e.g. Longhorn) is a separate explicit step.
 
+### PostgreSQL backups (always check)
+
+Before calling postgres backup work done, verify **both** paths exist in Git and
+are covered by ApplicationSet (`platform-cnpg-cluster` → `argocd/postgresql/`):
+
+| Kind | Path | Notes |
+|------|------|--------|
+| CNPG `ScheduledBackup` | `argocd/postgresql/scheduled-backup.yaml` | Logical backup (~3 AM); needs TF `postgresql_backup_enabled` + S3 secret |
+| CNPG `Backup` (optional/manual) | `argocd/postgresql/backup.yaml` | On-demand style CR |
+| Longhorn `RecurringJob` | `argocd/postgresql/recurringjob-postgresql-daily-backup.yaml` | Volume backup (~2 AM) in `longhorn-system`; needs TF Longhorn + `longhorn_backup_enabled` / `longhorn-s3-backup` |
+
+Do **not** reintroduce these as Terraform `kubernetes_manifest` (CRD chicken-egg
+on first apply; ADR-003). Platform Secrets/Helm stay in Terraform.
+
 ## Cluster provisioning
 
 The homelab cluster is created with `hetzner-k3s` using `hetzner/hetzner-cluster.yaml`.
