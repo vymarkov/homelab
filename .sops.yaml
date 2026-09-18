@@ -7,7 +7,9 @@ creation_rules:
     age: age1szps3qnv5uvgfnlcyrkj78gvrtkyfdu4qhejnpnaq03mzeulqpwsgk05rd
   - path_regex: terraform-truenas-immich/terraform.tfvars
     age: age1szps3qnv5uvgfnlcyrkj78gvrtkyfdu4qhejnpnaq03mzeulqpwsgk05rd
-  # ADR-003: encrypted SopsSecret CRs (Git → Argo). Keep apiVersion/kind/metadata readable.
+  # ADR-003: encrypted SopsSecret CRs (Git → Argo).
+  # Use encrypted_regex (not unencrypted_regex): operator chart 0.16.x CRD
+  # rejects sops.unencrypted_regex under strict decoding.
   - path_regex: argocd/.+\.enc\.yaml$
     age: age1szps3qnv5uvgfnlcyrkj78gvrtkyfdu4qhejnpnaq03mzeulqpwsgk05rd
-    unencrypted_regex: "^(apiVersion|kind|metadata|status|name)$"
+    encrypted_regex: "^(data|stringData)$"
