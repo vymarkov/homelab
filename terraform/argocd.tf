@@ -22,9 +22,12 @@ locals {
   EOT
   ) : ""
 
-  argocd_rbac_policy_csv = join("\n", [
-    for u in var.argocd_dex_github_admins : "g, ${u}, role:admin"
-  ])
+  # cursor-mcp: dedicated apiKey account for Cursor MCP (docs/argocd-mcp-cursor.md).
+  # Dex GitHub admins appended when configured.
+  argocd_rbac_policy_csv = join("\n", concat(
+    ["g, cursor-mcp, role:readonly"],
+    [for u in var.argocd_dex_github_admins : "g, ${u}, role:admin"]
+  ))
 }
 
 # Namespace for Argo CD backup/restore resources (so DR can run without Helm creating it)
@@ -115,41 +118,49 @@ resource "helm_release" "argocd" {
     }
 
     # Configs
-    configs = merge(
-      {
-        # Set admin password using frozen bcrypt hash (see terraform_data above)
-        secret = merge(
-          {
-            # sensitive() keeps helm values redacted; hash itself is frozen in terraform_data
-            argocdServerAdminPassword = sensitive(terraform_data.argocd_admin_password_hash[0].output)
-          },
-          var.argocd_dex_github_enabled ? {
-            extra = {
-              "dex.github.clientSecret" = var.argocd_dex_github_client_secret
-            }
-          } : {}
-        )
+    configs = {
+      # Set admin password using frozen bcrypt hash (see terraform_data above)
+      secret = merge(
+        {
+          # sensitive() keeps helm values redacted; hash itself is frozen in terraform_data
+          argocdServerAdminPassword = sensitive(terraform_data.argocd_admin_password_hash[0].output)
+        },
+        var.argocd_dex_github_enabled ? {
+          extra = {
+            "dex.github.clientSecret" = var.argocd_dex_github_client_secret
+          }
+        } : {}
+      )
 
-        params = {
-          # Server runs behind Tailscale proxy
-          "server.insecure" = true
-        }
-      },
-      var.argocd_dex_github_enabled ? {
-        cm = {
-          url          = local.argocd_url
+      params = {
+        # Server runs behind Tailscale proxy
+        "server.insecure" = true
+      }
+
+      # Always set URL + cursor-mcp apiKey account (MCP token minted manually).
+      cm = merge(
+        {
+          url                   = local.argocd_url
+          "accounts.cursor-mcp" = "apiKey"
+        },
+        var.argocd_dex_github_enabled ? {
           "dex.config" = local.argocd_dex_config
-        }
-        # No policy.default: only listed GitHub usernames get role:admin.
-        # Chart default scopes is [groups] only — then g,<user>,role:admin never
-        # matches (GitHub login is not a Dex group). Treat preferred_username and
-        # email as group-like claims so argocd_dex_github_admins entries work.
-        rbac = {
-          scopes       = "[groups, email, preferred_username]"
+        } : {}
+      )
+
+      # cursor-mcp always in policy.csv; Dex scopes only when GitHub SSO is on.
+      rbac = merge(
+        {
           "policy.csv" = local.argocd_rbac_policy_csv
-        }
-      } : {}
-    )
+        },
+        var.argocd_dex_github_enabled ? {
+          # Chart default scopes is [groups] only — then g,<user>,role:admin never
+          # matches (GitHub login is not a Dex group). Treat preferred_username and
+          # email as group-like claims so argocd_dex_github_admins entries work.
+          scopes = "[groups, email, preferred_username]"
+        } : {}
+      )
+    }
   })]
 
   lifecycle {

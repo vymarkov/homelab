@@ -173,6 +173,12 @@ client ID/secret in SOPS tfvars, set `argocd_dex_github_enabled = true` and
 `argocd_dex_github_admins = ["<github-username>"]`, then `terraform apply`.
 Local `admin` remains break-glass. OAuth Apps cannot be created via Terraform.
 
+### Argo CD MCP (Cursor)
+
+See [docs/argocd-mcp-cursor.md](docs/argocd-mcp-cursor.md). Project
+`.cursor/mcp.json` + `.env` (`ARGOCD_BASE_URL`, `ARGOCD_API_TOKEN`). Generate
+a token for the Terraform-managed `cursor-mcp` account (UI or CLI).
+
 ### PostgreSQL backups (always check)
 
 Before calling postgres backup work done, verify **both** paths exist in Git and
