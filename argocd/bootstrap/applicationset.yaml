@@ -42,6 +42,7 @@ spec:
       syncPolicy:
         syncOptions:
           - CreateNamespace=true
+          - ServerSideApply=true
   templatePatch: |
     spec:
       {{- if eq .sourceKind "helm" }}
@@ -70,4 +71,5 @@ spec:
           selfHeal: true
         syncOptions:
           - CreateNamespace=true
+          - ServerSideApply=true
       {{- end }}
