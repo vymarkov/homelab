@@ -75,11 +75,24 @@ spec:
           {{- end }}
       {{- end }}
       {{- if eq .name "platform-cnpg-cluster-helm" }}
-      # CNPG operator defaults/fills affinity + monitoring after apply.
+      # CNPG operator fills/defaults many Cluster.spec fields after apply.
       ignoreDifferences:
         - group: postgresql.cnpg.io
           kind: Cluster
           jqPathExpressions:
             - .spec.affinity
+            - .spec.bootstrap
+            - .spec.failoverDelay
+            - .spec.managed
+            - .spec.maxSyncReplicas
+            - .spec.minSyncReplicas
             - .spec.monitoring
+            - .spec.postgresql
+            - .spec.probes
+            - .spec.replicationSlots
+            - .spec.resources
+            - .spec.smartShutdownTimeout
+            - .spec.startDelay
+            - .spec.storage
+            - .spec.switchoverDelay
       {{- end }}
