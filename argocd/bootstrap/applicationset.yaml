@@ -74,3 +74,12 @@ spec:
           - ServerSideApply=true
           {{- end }}
       {{- end }}
+      {{- if eq .name "platform-cnpg-cluster-helm" }}
+      # CNPG operator defaults/fills affinity + monitoring after apply.
+      ignoreDifferences:
+        - group: postgresql.cnpg.io
+          kind: Cluster
+          jqPathExpressions:
+            - .spec.affinity
+            - .spec.monitoring
+      {{- end }}
