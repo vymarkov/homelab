@@ -56,11 +56,6 @@
       "version": "2026.09.08-6caf4ff"
     }
   },
-
-  // DinD's docker-init.sh is the engine start path. It must run privileged;
-  // the feature sets that, but some runners ignore feature-level privileged
-  // unless runArgs also request it. postStart waits until `docker info` works.
-  "runArgs": ["--init", "--privileged"],
   "containerEnv": {
     "DIRENV_LOG_FORMAT": "",
     "DIRENV_SKIP_WORKDIR_CHECK": "1",
