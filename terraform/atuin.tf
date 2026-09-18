@@ -1,8 +1,7 @@
-# Atuin shell history sync server deployment
-# Uses PostgreSQL database from CNPG cluster
-# Accessible only via Tailscale private network
+# Legacy TF path for Atuin — prefer Argo app-atuin (features.yaml).
+# Keep atuin_enabled=false to avoid dual ownership with GitOps.
+# DB URI comes from Secret atuin-db (SopsSecret); do not inline passwords here.
 
-# Deploy Atuin using bjw-s app-template chart
 resource "helm_release" "atuin" {
   count = var.atuin_enabled ? 1 : 0
 
@@ -27,7 +26,14 @@ resource "helm_release" "atuin" {
               ATUIN_HOST              = "0.0.0.0"
               ATUIN_PORT              = "8888"
               ATUIN_OPEN_REGISTRATION = tostring(var.atuin_open_registration)
-              ATUIN_DB_URI            = "postgresql://atuin:${random_password.postgresql_atuin_user[0].result}@postgresql-cluster-rw.postgresql.svc.cluster.local:5432/atuin"
+              ATUIN_DB_URI = {
+                valueFrom = {
+                  secretKeyRef = {
+                    name = "atuin-db"
+                    key  = "ATUIN_DB_URI"
+                  }
+                }
+              }
             }
             resources = {
               requests = {
@@ -42,7 +48,6 @@ resource "helm_release" "atuin" {
           }
         }
         pod = {
-          # Schedule on Longhorn nodes
           nodeSelector = {
             "longhorn.io/node" = "true"
           }
@@ -69,8 +74,6 @@ resource "helm_release" "atuin" {
   ]
 }
 
-# Tailscale Ingress to expose Atuin on the private Tailnet
-# This creates a machine named "atuin" accessible at https://atuin.<tailnet>.ts.net
 resource "kubernetes_ingress_v1" "atuin_tailscale" {
   count = var.atuin_enabled ? 1 : 0
 
@@ -107,7 +110,6 @@ resource "kubernetes_ingress_v1" "atuin_tailscale" {
   depends_on = [helm_release.atuin]
 }
 
-# Output the Atuin sync address for client configuration
 output "atuin_sync_address" {
   description = "Atuin sync server address (via Tailscale)"
   value       = var.atuin_enabled ? "https://atuin.${var.tailnet_network_name}.ts.net" : null

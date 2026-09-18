@@ -25,7 +25,15 @@
   sourceKind: directory
   sourcePath: argocd/atuin
   namespace: postgresql
-  wave: "10"
+  wave: "5"
+
+- name: app-atuin-secrets
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/apps/atuin/secrets
+  namespace: atuin
+  wave: "5"
 
 - name: app-argocd-backup
   enabled: "true"
@@ -129,8 +137,8 @@
   wave: "10"
 
 - name: app-atuin
-  enabled: "false"
-  autoSync: "false"
+  enabled: "true"
+  autoSync: "true"
   sourceKind: helm
   chartRepo: oci://ghcr.io/bjw-s-labs/helm
   chart: app-template

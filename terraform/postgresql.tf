@@ -79,34 +79,9 @@ resource "kubernetes_secret_v1" "postgresql_s3_backup" {
   }
 }
 
-# Generate secure password for PostgreSQL app user
-resource "random_password" "postgresql_atuin_user" {
-  count = var.cloudnative_pg_enabled ? 1 : 0
-
-  length  = 24
-  special = false
-}
-
-# PostgreSQL Role for application access
-resource "kubernetes_secret_v1" "postgresql_atuin_user" {
-  count = var.cloudnative_pg_enabled ? 1 : 0
-
-  type = "kubernetes.io/basic-auth"
-
-  metadata {
-    name      = "postgresql-atuin-role"
-    namespace = kubernetes_namespace_v1.postgresql[0].metadata[0].name
-
-    labels = {
-      "cnpg.io/reload" = "true"
-    }
-  }
-
-  data = {
-    username = "atuin"
-    password = random_password.postgresql_atuin_user[0].result
-  }
-}
+# Atuin role password Secret is GitOps-managed (SopsSecret → Secret
+# postgresql-atuin-role in namespace postgresql). See argocd/atuin/*.enc.yaml.
+# Do not mint random_password here — single writer is the SopsSecret (ADR-005).
 
 # PostgreSQL Cluster using CloudNativePG cluster Helm chart
 # Note: create_namespace is not used since namespace is created separately (exception case)
@@ -164,7 +139,7 @@ resource "helm_release" "postgresql_cluster" {
         ensure = "present"
         login  = true
         passwordSecret = {
-          name = kubernetes_secret_v1.postgresql_atuin_user[0].metadata[0].name
+          name = "postgresql-atuin-role"
         }
       }
     ]

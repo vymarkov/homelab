@@ -5,7 +5,7 @@ metadata:
   namespace: postgresql
 spec:
   cluster:
-    name: postgresql-cluster # Reference to your existing CNPG cluster
+    name: postgresql
   name: atuin
   owner: atuin
   ensure: present
