@@ -88,9 +88,11 @@
   namespace: cnpg-system
   wave: "-5"
 
+# CNPG Cluster chart — Argo owns this release. Do not also enable
+# terraform helm_release.postgresql_cluster (cloudnative_pg_enabled).
 - name: platform-cnpg-cluster-helm
-  enabled: "false"
-  autoSync: "false"
+  enabled: "true"
+  autoSync: "true"
   sourceKind: helm
   chartRepo: https://cloudnative-pg.github.io/charts
   chart: cluster

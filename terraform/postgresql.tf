@@ -83,7 +83,9 @@ resource "kubernetes_secret_v1" "postgresql_s3_backup" {
 # postgresql-atuin-role in namespace postgresql). See argocd/atuin/*.enc.yaml.
 # Do not mint random_password here — single writer is the SopsSecret (ADR-005).
 
-# PostgreSQL Cluster using CloudNativePG cluster Helm chart
+# PostgreSQL Cluster using CloudNativePG cluster Helm chart.
+# When Argo owns the Cluster (features.yaml → platform-cnpg-cluster-helm,
+# values in argocd/platform/cnpg-cluster/), keep cloudnative_pg_enabled=false.
 # Note: create_namespace is not used since namespace is created separately (exception case)
 resource "helm_release" "postgresql_cluster" {
   count = var.cloudnative_pg_enabled ? 1 : 0

@@ -1,4 +1,31 @@
-# Placeholder — @Coder: port cluster chart values from terraform/postgresql.tf.
-# Superuser/app secrets must already exist (TF); do not embed passwords here.
+# CNPG cluster chart (Argo: platform-cnpg-cluster-helm).
+# Bootstrap Secrets come from SopsSecrets in argocd/postgresql/ (not Terraform).
+# Lab/Talos: local-path, no Longhorn affinity. Prod can switch storageClass later.
 name: postgresql
 instances: 1
+
+storage:
+  size: 10Gi
+  storageClass: local-path
+
+superuserSecret:
+  name: postgresql-superuser
+
+bootstrap:
+  initdb:
+    database: app
+    owner: app
+    secret:
+      name: postgresql-app
+
+# atuin Database CR lives in argocd/atuin/ (app-atuin-database) — do not duplicate here.
+roles:
+  - name: atuin
+    ensure: present
+    login: true
+    passwordSecret:
+      name: postgresql-atuin-role
+
+# Barman/S3 stays off until GitOps backup secrets exist; Git ScheduledBackup is separate.
+backups:
+  enabled: false
