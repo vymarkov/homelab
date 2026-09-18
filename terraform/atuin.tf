@@ -47,11 +47,6 @@ resource "helm_release" "atuin" {
             }
           }
         }
-        pod = {
-          nodeSelector = {
-            "longhorn.io/node" = "true"
-          }
-        }
       }
     }
 

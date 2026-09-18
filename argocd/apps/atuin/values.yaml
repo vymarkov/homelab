@@ -27,9 +27,6 @@ controllers:
           limits:
             memory: 256Mi
             cpu: 200m
-    pod:
-      nodeSelector:
-        longhorn.io/node: "true"
 
 service:
   main:
