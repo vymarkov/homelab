@@ -140,7 +140,7 @@
   enabled: "true"
   autoSync: "true"
   sourceKind: helm
-  chartRepo: oci://ghcr.io/bjw-s-labs/helm
+  chartRepo: https://bjw-s-labs.github.io/helm-charts
   chart: app-template
   chartVersion: "4.6.2"
   valuesPath: argocd/apps/atuin
