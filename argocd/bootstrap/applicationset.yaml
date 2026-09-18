@@ -43,8 +43,8 @@ spec:
         syncOptions:
           - CreateNamespace=true
   templatePatch: |
-    {{- if eq .sourceKind "helm" }}
     spec:
+      {{- if eq .sourceKind "helm" }}
       sources:
         - repoURL: {{ .chartRepo | toJson }}
           chart: {{ .chart | toJson }}
@@ -53,24 +53,21 @@ spec:
           {{- end }}
           helm:
             valueFiles:
-              - $values/{{ .valueFile }}
+              - $values/{{ .valuesPath }}/{{ .valueFile }}
         - repoURL: https://github.com/vymarkov/k8s-homelab.git
           targetRevision: HEAD
           ref: values
-          path: {{ .valuesPath | toJson }}
-    {{- else }}
-    spec:
+      {{- else }}
       source:
         repoURL: https://github.com/vymarkov/k8s-homelab.git
         targetRevision: HEAD
         path: {{ .sourcePath | toJson }}
-    {{- end }}
-    {{- if eq .autoSync "true" }}
-    spec:
+      {{- end }}
+      {{- if eq .autoSync "true" }}
       syncPolicy:
         automated:
           prune: true
           selfHeal: true
         syncOptions:
           - CreateNamespace=true
-    {{- end }}
+      {{- end }}
