@@ -7,5 +7,5 @@ metadata:
     k8s-homelab.vymarkov/migration: pending
 data:
   status: |
-    Longhorn Helm still lives in Terraform (ADR-003). PostgreSQL Longhorn
-    RecurringJob is under argocd/postgresql/recurringjob-postgresql-daily-backup.yaml.
+    Longhorn Helm still lives in Terraform (ADR-003). Keep
+    platform-longhorn enabled: "false" in features.yaml while TF owns the release.

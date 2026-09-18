@@ -211,14 +211,13 @@ a token for the Terraform-managed `cursor-mcp` account (UI or CLI).
 
 ### PostgreSQL backups (always check)
 
-Before calling postgres backup work done, verify **both** paths exist in Git and
+Before calling postgres backup work done, verify these paths exist in Git and
 are covered by ApplicationSet (`platform-cnpg-cluster` → `argocd/postgresql/`):
 
 | Kind | Path | Notes |
 |------|------|--------|
 | CNPG `ScheduledBackup` | `argocd/postgresql/scheduled-backup.yaml` | Logical backup (~3 AM); needs TF `postgresql_backup_enabled` + S3 secret |
 | CNPG `Backup` (optional/manual) | `argocd/postgresql/backup.yaml` | On-demand style CR |
-| Longhorn `RecurringJob` | `argocd/postgresql/recurringjob-postgresql-daily-backup.yaml` | Volume backup (~2 AM) in `longhorn-system`; needs TF Longhorn + `longhorn_backup_enabled` / `longhorn-s3-backup` |
 
 
 ## Cluster provisioning

@@ -126,14 +126,6 @@ resource "helm_release" "postgresql_cluster" {
     storage = {
       size         = var.postgresql_storage_size
       storageClass = "longhorn"
-      pvcTemplate = var.longhorn_backup_enabled ? {
-        metadata = {
-          labels = {
-            "recurring-job.longhorn.io/source"                  = "enabled"
-            "recurring-job.longhorn.io/postgresql-daily-backup" = "enabled"
-          }
-        }
-      } : {}
     }
 
     # Schedule PostgreSQL on nodes where Longhorn is running
