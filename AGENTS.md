@@ -89,6 +89,27 @@ Rules for agents:
 - Do not put `conn_str` in `backend.tf` — the pg backend reads `PG_CONN_STR`
   from the environment.
 
+### Day-2 app secrets (hard rule — ADR-005)
+
+When deploying apps to Kubernetes, **app secrets MUST always go through the
+SOPS Secrets Operator** (`isindir/sops-secrets-operator`):
+
+1. Commit **encrypted `SopsSecret` CRs** (isindir CRD) under Argo-synced paths —
+   not arbitrary encrypted Secret YAML (that is KSOPS, not this operator).
+2. Apps consume materialized Secrets via `secretKeyRef` / `envFrom` /
+   `existingSecret`.
+3. **Never** inline passwords into Helm values in Git or Terraform for day-2
+   apps.
+
+Exceptions (document clearly when they apply):
+
+- **Age private key** for the operator itself = permanent TF / documented
+  one-shot bootstrap (**never in Git**; bootstrap forever / DR re-seed).
+- **Until the operator is Healthy** (ADR-005 Phase B/C), temporary TF secret
+  seeding remains allowed for **migration only**.
+- **Offline SOPS + age** for `terraform/terraform.enc.tfvars` stays as today
+  (not an in-cluster path).
+
 ## Terraform conventions
 
 These rules are documented in full in `docs/best-practices/terraform-k8s.md`:
@@ -165,6 +186,13 @@ Prefer flipping `enabled` in `features.yaml` over deleting Application files.
 Disabling an app preserves cluster resources (`preserveResourcesOnDeletion`);
 full uninstall (e.g. Longhorn) is a separate explicit step.
 
+Do **not** reintroduce these as Terraform `kubernetes_manifest` (CRD chicken-egg
+on first apply; ADR-003). Platform Secrets/Helm stay in Terraform.
+Day-2 app credentials: follow ADR-005 / Secrets — encrypted `SopsSecret` CRs
+via the SOPS Secrets Operator; do not put plaintext passwords in Argo Helm
+values. `features.yaml` will gain operator (and optional secrets-path) entries
+in implement PRs; schema stays the same.
+
 ### Argo CD SSO (Dex + GitHub)
 
 See [ADR-004](docs/decisions/ADR-004-argocd-dex-github-sso.md). Create a GitHub
@@ -190,8 +218,6 @@ are covered by ApplicationSet (`platform-cnpg-cluster` → `argocd/postgresql/`)
 | CNPG `Backup` (optional/manual) | `argocd/postgresql/backup.yaml` | On-demand style CR |
 | Longhorn `RecurringJob` | `argocd/postgresql/recurringjob-postgresql-daily-backup.yaml` | Volume backup (~2 AM) in `longhorn-system`; needs TF Longhorn + `longhorn_backup_enabled` / `longhorn-s3-backup` |
 
-Do **not** reintroduce these as Terraform `kubernetes_manifest` (CRD chicken-egg
-on first apply; ADR-003). Platform Secrets/Helm stay in Terraform.
 
 ## Cluster provisioning
 
@@ -232,6 +258,19 @@ pmx --help
 pve --help
 ```
 
+Credentials live in `.env` (gitignored): `PMX_TOKEN_ID`, `PMX_TOKEN`. Contexts are
+typically under `~/.config/pmx/config.yml`. Lab TLS often needs `--insecure`.
+
+## Talos on Proxmox (`terraform-talos/`)
+
+Parallel cluster (does **not** replace Hetzner k3s). Terraform root module under
+`terraform-talos/` provisions 1 control plane + 3 worker VMs on Proxmox, bootstraps
+Talos, and writes `kubeconfig-talos` + `talosconfig` (gitignored). State uses the
+pg backend with `schema_name = "talos"`. See [`terraform-talos/README.md`](terraform-talos/README.md).
+
+```bash
+devbox run -- terraform -chdir=terraform-talos init
+devbox run -- terraform -chdir=terraform-talos plan
 ## Cursor Agent CLI
 
 The DevContainer installs the Cursor Agent CLI via
@@ -349,6 +388,11 @@ that needs authentication:
   of the "Decision" and "Consequences" sections, even if the initial scope
   excludes it — future agents need to know whether OIDC was considered and
   why it was deferred, not discover it was never evaluated.
+- **Lab IdP + deploy order (ADR-006):** Pocket ID is the default lab IdP;
+  identity Application `platform-pocket-id` is sync-wave **5** and must be
+  Healthy before enabling OIDC-required apps (wave ≥ 10). See
+  `docs/decisions/ADR-006-pocket-id-oidc-deploy-order.md` — do not stop at
+  “consider OIDC” without the order rule.
 - Explicitly check and record:
   - Whether OIDC/SSO can be configured through the **catalog `values` /
     `questions.yaml`** for a TrueNAS app, or only through the app's own
@@ -387,3 +431,7 @@ that needs authentication:
 - Do not authenticate to TrueNAS with `ws://` when using user-linked API keys.
 - Do not use kind as the default disposable cluster for Argo/GitOps tests —
   use **k3d** (see Local Kubernetes testing). Talos remains for `terraform-dev/` only.
+- Do not inline day-2 app passwords into Helm values in Git or Terraform —
+  use encrypted `SopsSecret` CRs + SOPS Secrets Operator (ADR-005). Exceptions:
+  age private key bootstrap (TF/one-shot, never Git); temporary TF seeding only
+  until operator Healthy (Phase B/C); offline `terraform.enc.tfvars` SOPS+age.

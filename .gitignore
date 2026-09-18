@@ -7,6 +7,9 @@ result
 # Environment variables
 .env
 
+# Devbox local state
+.devbox/
+
 # Terraform
 # Local .terraform directories
 **/.terraform/*
@@ -26,6 +29,11 @@ crash.*.log
 # Encrypted tfvars files
 !terraform/*.enc.tfvars
 !terraform-dr/*.enc.tfvars
+!terraform-talos/*.enc.tfvars
+
+# Talos parallel cluster credentials (written by terraform-talos)
+kubeconfig-talos
+talosconfig
 !terraform-truenas-immich/*.enc.tfvars
 
 # Local Talos cluster (also ignored via talos/.gitignore)

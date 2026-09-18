@@ -3,6 +3,8 @@ creation_rules:
     age: age1szps3qnv5uvgfnlcyrkj78gvrtkyfdu4qhejnpnaq03mzeulqpwsgk05rd
   - path_regex: terraform/terraform.tfvars
     age: age1szps3qnv5uvgfnlcyrkj78gvrtkyfdu4qhejnpnaq03mzeulqpwsgk05rd
+  - path_regex: terraform-talos/terraform.tfvars
+    age: age1szps3qnv5uvgfnlcyrkj78gvrtkyfdu4qhejnpnaq03mzeulqpwsgk05rd
   - path_regex: terraform-truenas-immich/terraform.tfvars
     age: age1szps3qnv5uvgfnlcyrkj78gvrtkyfdu4qhejnpnaq03mzeulqpwsgk05rd
   # ADR-003: encrypted SopsSecret CRs (Git → Argo). Keep apiVersion/kind/metadata readable.
