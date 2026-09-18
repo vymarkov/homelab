@@ -34,12 +34,12 @@ for i in $(seq 1 45); do
   sleep 1
 done
 
-# Last resort: the Cloud Agent helper (setsid dockerd, no systemd).
-if [[ -x "${ROOT}/.cursor/start-docker.sh" ]]; then
-  log "falling back to .cursor/start-docker.sh"
-  exec bash "${ROOT}/.cursor/start-docker.sh"
-fi
+# Do not fall back to .cursor/start-docker.sh here — that helper is for Cloud
+# Agent / host Linux (environment.json `start`), not DevContainer DinD. Calling
+# it from postStart caused permission failures (/tmp/dockerd.log) and aborted
+# container bring-up when the DinD feature failed to start.
 
 log "docker info still failing. Is the container privileged?" >&2
 log "Need runArgs: [\"--init\", \"--privileged\"] and the docker-in-docker feature." >&2
+log "For Cloud Agent / host dockerd, run: bash .cursor/start-docker.sh" >&2
 exit 1
