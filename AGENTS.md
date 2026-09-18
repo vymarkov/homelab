@@ -170,17 +170,19 @@ Verify Longhorn nodes: `kubectl get nodes -l node.longhorn.io/create-default-dis
 
 Bootstrap is **two commands** ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
 
-1. `terraform apply` — **platform** (Argo CD, Tailscale, Longhorn, CNPG operator,
+1. `terraform apply` — **platform** (Argo CD, Tailscale, Longhorn,
    sops-secrets-operator + age key Secret, bootstrap Secrets, cloud APIs)
 2. `kubectl apply -f argocd/root-app.yaml` — **apps** via ApplicationSet
+   (includes CNPG operator via `platform-cnpg-operator`)
 
 Day-2 apps are toggled in Git (ADR-002, amended by ADR-003 for platform ownership):
 
 - `argocd/root-app.yaml` → syncs `argocd/bootstrap/` (ApplicationSet only)
 - `argocd/config/features.yaml` — `enabled` / `autoSync` / `sourcePath` / `wave`
 - Workload paths under `argocd/` (and stubs under `argocd/apps/stubs/`)
-- Keep platform chart entries (`platform-sops-secrets-operator`, etc.)
-  `enabled: "false"` while Terraform owns those Helm releases
+- Keep TF-owned platform chart entries (`platform-sops-secrets-operator`,
+  `platform-longhorn`) `enabled: "false"` while Terraform owns those Helm
+  releases. CNPG operator is Argo-owned (`platform-cnpg-operator` enabled).
 
 Prefer flipping `enabled` in `features.yaml` over deleting Application files.
 Disabling an app preserves cluster resources (`preserveResourcesOnDeletion`);

@@ -67,14 +67,14 @@
   namespace: longhorn-system
   wave: "-10"
 
-# CNPG operator → terraform/ (ADR-003). Do not enable.
+# CNPG operator — Argo CD (GitOps). Do not also enable terraform helm_release.cloudnative_pg.
 - name: platform-cnpg-operator
-  enabled: "false"
-  autoSync: "false"
+  enabled: "true"
+  autoSync: "true"
   sourceKind: helm
   chartRepo: https://cloudnative-pg.github.io/charts
   chart: cloudnative-pg
-  chartVersion: ""
+  chartVersion: "0.29.0"
   valuesPath: argocd/platform/cnpg-operator
   valueFile: values.yaml
   namespace: cnpg-system

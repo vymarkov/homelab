@@ -106,7 +106,7 @@ variable "transmission_exit_node" {
 
 # PostgreSQL variables
 variable "cloudnative_pg_enabled" {
-  description = "Enable CloudNativePG operator and PostgreSQL cluster deployment"
+  description = "Enable PostgreSQL namespace, credential Secrets, and optional TF cluster Helm chart. CNPG operator is Argo-owned (platform-cnpg-operator)."
   type        = bool
   default     = false
 }

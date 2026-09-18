@@ -1,2 +1,3 @@
-# CloudNativePG operator — add chart overrides as needed.
+# CloudNativePG operator — Argo Application platform-cnpg-operator.
+# Chart defaults; add overrides as needed.
 {}

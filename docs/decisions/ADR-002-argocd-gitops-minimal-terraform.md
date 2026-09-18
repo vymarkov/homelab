@@ -59,19 +59,20 @@ Constraints:
    6. Cloudflare Tunnel + DNS (Cloudflare API)
    7. Bootstrap Kubernetes Secrets **until** in-cluster SOPS replaces them
       (S3 backup creds, DB passwords, tunnel token)
-   8. Platform Helm: Tailscale Operator, Longhorn, CNPG operator,
-      sops-secrets-operator + age key Secret (ADR-003)
+   8. Platform Helm: Tailscale Operator, Longhorn,
+      sops-secrets-operator + age key Secret (ADR-003). CNPG operator is Argo
+      (`platform-cnpg-operator`; ADR-003 amendment 2026-09-18).
 3. **Tailscale Operator Helm** stays in Terraform beside the OAuth client
    (ADR-003). OAuth client creation itself stays in Terraform.
 4. Move to Argo CD (paths listed in `argocd/config/features.yaml`):
    - Apps: Linkding + cloudflared, Plex, Transmission, Atuin
-   - CNPG **app** CRs: Databases / roles / ScheduledBackup (shared **Cluster**
-     stays TF until explicit migration — ADR-003)
+   - CNPG **operator** Helm + **app** CRs (Cluster / Databases / roles /
+     ScheduledBackup under `argocd/postgresql`)
    - Longhorn `RecurringJob` (~~and later Longhorn Helm~~ — Longhorn Helm stays
      TF per ADR-003)
    - `argocd/argocd-backup` workloads
    - Future apps from `TODO.md` (Mattermost, Redis, Nginx Ingress, …)
-   - ~~CNPG operator / Longhorn Helm / sops-secrets-operator~~ → Terraform (ADR-003)
+   - ~~Longhorn Helm / sops-secrets-operator~~ → Terraform (ADR-003)
 5. Use **ApplicationSet + features file** for app-of-apps:
    - Bootstrap Application: `argocd/root-app.yaml` → path `argocd/bootstrap`
      (ApplicationSet CR only — so `features.yaml` is never applied as a manifest)

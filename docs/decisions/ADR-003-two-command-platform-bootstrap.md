@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted (amended 2026-09-18: CNPG operator moved to Argo CD)
 
 ## Date
 
@@ -18,9 +18,10 @@ CNPG operator, **sops-secrets-operator**) as ApplicationSet candidates.
 Operational goal for a fresh or recovered cluster:
 
 1. **`terraform apply`** — cluster has all **platform** capabilities needed to
-   run workloads (networking, storage, DB operator, secret decryption, Argo CD).
+   run workloads (networking, storage, secret decryption, Argo CD).
 2. **`kubectl apply -f argocd/root-app.yaml`** (or equivalent) — Argo CD
-   converges **applications** from Git via ApplicationSet + `features.yaml`.
+   converges **applications** from Git via ApplicationSet + `features.yaml`
+   (including the CNPG operator).
 
 Two commands total; no multi-step “enable platform chart, wait for sync, seed
 keys, then apps” dance during bootstrap.
@@ -97,8 +98,15 @@ ADR-002.
    `features.yaml`. Prefer **removing** ApplicationSet entries for those
    charts once TF owns them; until then keep `enabled: "false"` and treat
    `argocd/platform/<name>/` as **values reference only**. Never enable
-   `platform-sops-secrets-operator`, `platform-longhorn`, or
-   `platform-cnpg-operator` in Argo while Terraform manages the release.
+   `platform-sops-secrets-operator` or `platform-longhorn` in Argo while
+   Terraform manages the release.
+
+   **Amendment (2026-09-18):** `platform-cnpg-operator` is **enabled in Argo**
+   (community-aligned: operator + Cluster CRs in GitOps). Terraform no longer
+   installs `helm_release.cloudnative_pg`; it may still create `postgresql`
+   namespace Secrets and an optional cluster Helm chart when
+   `cloudnative_pg_enabled` is true. Do not reintroduce the operator Helm
+   release in Terraform.
 
 6. **Root Application**  
    Still one-shot kubectl (or a thin Terraform `kubectl_manifest` /
@@ -108,9 +116,10 @@ ADR-002.
 7. **Relationship to ADR-002**  
    - **Keeps:** GitOps for apps; ApplicationSet + features toggles;
      `preserveResourcesOnDeletion`; cloud APIs in Terraform; Argo Helm in TF.
-   - **Changes:** Platform operators (SOPS, Longhorn Helm, CNPG operator, and
-     other platform Helm called out above) stay in Terraform for the
-     two-command UX, instead of moving to Argo as ADR-002 originally suggested.
+   - **Changes:** Platform operators (SOPS, Longhorn Helm, and other platform
+     Helm called out above) stay in Terraform for the two-command UX, instead
+     of moving to Argo as ADR-002 originally suggested. **Exception:** CNPG
+     operator is Argo-owned (see amendment above).
 
 ```mermaid
 flowchart TB
@@ -122,7 +131,6 @@ flowchart TB
     oauth[Tailscale OAuth]
     ts[Tailscale Operator]
     lh[Longhorn]
-    cnpgOp[CNPG operator]
     age[Secret sops-age-key-file]
     sops[sops-secrets-operator]
     argo[Argo CD Helm]
@@ -132,6 +140,7 @@ flowchart TB
   subgraph cmd2 ["Command 2: kubectl apply root-app"]
     root[root Application]
     appset[ApplicationSet]
+    cnpgOp[CNPG operator via features]
     apps[Enabled apps from features.yaml]
     sopsCR[SopsSecret CRs in Git]
   end
@@ -139,9 +148,11 @@ flowchart TB
   age --> sops
   argo --> root
   root --> appset
+  appset --> cnpgOp
   appset --> apps
   sops -.->|decrypts| sopsCR
   sopsCR -.->|materializes Secrets for| apps
+  cnpgOp -.->|CRDs for| apps
 ```
 
 ## Alternatives Considered
@@ -198,7 +209,9 @@ flowchart TB
       — **blocks** the two-command contract for secret decryption
 - [ ] Prefer removing (or clearly marking reference-only) ApplicationSet entries
       for TF-owned platform charts (`platform-sops-secrets-operator`,
-      `platform-longhorn`, `platform-cnpg-operator`)
+      `platform-longhorn`)
+- [x] Move CNPG operator to Argo (`platform-cnpg-operator` enabled; remove TF
+      `helm_release.cloudnative_pg`)
 - [x] Update `docs/sops-age-key-bootstrap.md` to prefer TF seeding; kubectl as
       recovery/escape hatch
 - [x] Replace draft “ADR-005” mentions with ADR-003

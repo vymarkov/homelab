@@ -2,17 +2,9 @@
 # Uses Longhorn storage and Tailscale for private network access
 # Backup to S3 is optional and controlled via longhorn_backup_enabled variable
 
-# CloudNativePG Operator - manages PostgreSQL clusters
-# Per terraform-k8s.mdc, let Helm create the namespace
-resource "helm_release" "cloudnative_pg" {
-  count = var.cloudnative_pg_enabled ? 1 : 0
-
-  name             = "cloudnative-pg"
-  repository       = "https://cloudnative-pg.github.io/charts"
-  chart            = "cloudnative-pg"
-  namespace        = "cnpg-system"
-  create_namespace = true
-}
+# CloudNativePG operator Helm release lives in Argo CD
+# (argocd/config/features.yaml → platform-cnpg-operator). Do not reintroduce
+# helm_release.cloudnative_pg here — dual ownership with GitOps.
 
 # PostgreSQL Namespace (Exception Case)
 # Per terraform-k8s.mdc, namespaces should normally be created by Helm.
@@ -222,8 +214,8 @@ resource "helm_release" "postgresql_cluster" {
     }
   }, {}))]
 
+  # Operator CRDs come from Argo platform-cnpg-operator (must be synced first).
   depends_on = [
-    helm_release.cloudnative_pg,
     helm_release.longhorn,
     kubernetes_secret_v1.postgresql_superuser,
     kubernetes_secret_v1.postgresql_app
