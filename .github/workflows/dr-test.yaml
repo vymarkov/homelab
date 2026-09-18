@@ -1,8 +1,8 @@
 name: DR Test - Kubernetes Cluster from Backups
 
-on:
-  push:
-    branches: [master]
+# on:
+#   push:
+#     branches: [master]
   workflow_dispatch:
     inputs:
       keep_cluster:
