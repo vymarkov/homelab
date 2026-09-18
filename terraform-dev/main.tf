@@ -55,6 +55,15 @@ module "k8s" {
   argocd_enabled    = var.argocd_enabled
   argocd_ui_enabled = var.argocd_ui_enabled
 
+  argocd_github_token    = var.argocd_github_token
+  argocd_github_repo_url = var.argocd_github_repo_url
+
+  argocd_dex_github_enabled       = var.argocd_dex_github_enabled
+  argocd_dex_github_client_id     = var.argocd_dex_github_client_id
+  argocd_dex_github_client_secret = var.argocd_dex_github_client_secret
+  argocd_dex_github_org           = var.argocd_dex_github_org
+  argocd_dex_github_admins        = var.argocd_dex_github_admins
+
   # ArgoCD backup configuration
   argocd_backup_enabled        = var.argocd_backup_enabled
   argocd_backup_encryption_key = var.argocd_backup_encryption_key
@@ -64,4 +73,8 @@ module "k8s" {
   argocd_backup_s3_secret_key  = var.argocd_backup_s3_secret_key
   argocd_backup_s3_endpoint    = var.argocd_backup_s3_endpoint
   argocd_restore_from_backup   = var.argocd_restore_from_backup
+
+  # sops-secrets-operator (ADR-003)
+  sops_secrets_operator_enabled = var.sops_secrets_operator_enabled
+  sops_age_private_key          = var.sops_age_private_key
 }

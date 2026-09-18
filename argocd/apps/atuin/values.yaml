@@ -1,0 +1,3 @@
+# Placeholder — @Coder: port yamlencode() from terraform/atuin.tf.
+# ATUIN_DB_URI password must reference an existing Secret (TF-managed), not plaintext.
+controllers: {}

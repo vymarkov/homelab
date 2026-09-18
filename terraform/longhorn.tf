@@ -103,39 +103,6 @@ resource "kubernetes_secret_v1" "longhorn_s3_backup" {
   depends_on = [helm_release.longhorn]
 }
 
-# RecurringJob for daily PostgreSQL backups (conditional)
-# Only created when longhorn_enabled and longhorn_backup_enabled = true
-
-# FIXME: deploy it as ArgoCD application instead of using Terraform 
-# RecurringJob CRD does not exist during the first terraform apply, so we need to deploy it as a separate resource
-resource "kubernetes_manifest" "postgresql_backup_job" {
-  count = var.longhorn_enabled && var.longhorn_backup_enabled ? 1 : 0
-
-  manifest = {
-    apiVersion = "longhorn.io/v1beta2"
-    kind       = "RecurringJob"
-    metadata = {
-      name      = "postgresql-daily-backup"
-      namespace = local.longhorn_system_namespace
-    }
-    spec = {
-      name        = "postgresql-daily-backup"
-      task        = "backup"
-      cron        = "0 2 * * *" # Daily at 2 AM UTC
-      retain      = 7
-      concurrency = 1
-      labels = {
-        "backup" = "postgresql"
-      }
-    }
-  }
-
-  depends_on = [
-    helm_release.longhorn,
-    kubernetes_secret_v1.longhorn_s3_backup
-  ]
-}
-
 # Tailscale Ingress for Longhorn UI
 resource "kubernetes_ingress_v1" "longhorn_tailscale" {
   count = var.longhorn_enabled && var.longhorn_ui_enabled ? 1 : 0

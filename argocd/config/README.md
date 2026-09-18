@@ -1,4 +1,6 @@
 # GitOps config
 
-- `features.yaml` — enable/disable + `sourcePath`/wave/namespace for ApplicationSet.
-  Not a Kubernetes manifest; keep it **out** of any Argo path that applies raw YAML.
+- `features.yaml` — toggles for ApplicationSet.
+  - `sourceKind: directory` → Git `sourcePath`
+  - `sourceKind: helm` → upstream `chartRepo`/`chart` + `valuesPath`/`valueFile` from this repo
+  Not a Kubernetes manifest; keep out of raw sync paths.

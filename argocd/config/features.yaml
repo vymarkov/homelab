@@ -1,68 +1,141 @@
 # GitOps enable/disable flags (ADR-002).
 # Consumed by ApplicationSet git-files generator — not applied as a K8s object.
-# Use string "true"/"false" for ApplicationSet selector matchLabels.
 #
-# Field name is sourcePath (not path): git-files generator also injects a path
-# object for the features file itself; a top-level `path` string clashes.
+# Common fields (all string for selector / templates):
+#   enabled, autoSync, namespace, wave, sourceKind (directory|helm)
+# directory: sourcePath
+# helm: chartRepo, chart, chartVersion (optional ""), valuesPath, valueFile
 #
-# enabled: "false" → Application is not generated. With ApplicationSet
-#   syncPolicy.preserveResourcesOnDeletion: true, flipping true→false removes
-#   the Application CR but does NOT cascade-delete cluster resources (safe for
-#   Longhorn volumes). Full uninstall is a separate manual/TF step.
-# autoSync: "true" → automated prune+selfHeal via ApplicationSet templatePatch.
+# Keep helm apps enabled: "false" until values.yaml exists and Coder/Archy
+# have validated argocd app diff (no prune of live TF releases).
 
-- name: platform-longhorn
-  enabled: "false"
-  autoSync: "false"
-  sourcePath: argocd/platform/longhorn
-  namespace: longhorn-system
-  wave: "-10"
-
-- name: platform-cnpg-operator
-  enabled: "false"
-  autoSync: "false"
-  sourcePath: argocd/platform/cnpg-operator
-  namespace: cnpg-system
-  wave: "-5"
+# --- directory sources (already real YAML in Git) ---
 
 - name: platform-cnpg-cluster
   enabled: "true"
   autoSync: "true"
+  sourceKind: directory
   sourcePath: argocd/postgresql
   namespace: postgresql
   wave: "0"
 
-- name: app-atuin
+- name: app-atuin-database
   enabled: "true"
   autoSync: "true"
+  sourceKind: directory
   sourcePath: argocd/atuin
   namespace: postgresql
   wave: "10"
 
+- name: app-argocd-backup
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/argocd-backup
+  namespace: argocd
+  wave: "20"
+
+# --- helm sources (values under valuesPath; secrets stay in Terraform / age) ---
+#
+# ADR-003: platform Helm below is REFERENCE ONLY while Terraform owns the
+# release. Do NOT set enabled: "true" (dual ownership). Prefer removing these
+# entries once TF charts are the sole source of truth.
+
+# SOPS operator → terraform/ (ADR-003). Chart pin ref 0.22.0 for k8s 1.33.
+- name: platform-sops-secrets-operator
+  enabled: "false"
+  autoSync: "false"
+  sourceKind: helm
+  chartRepo: https://isindir.github.io/sops-secrets-operator/
+  chart: sops-secrets-operator
+  chartVersion: "0.22.0"
+  valuesPath: argocd/platform/sops-secrets-operator
+  valueFile: values.yaml
+  namespace: sops
+  wave: "-15"
+
+# Longhorn Helm → terraform/ (ADR-003). Do not enable.
+- name: platform-longhorn
+  enabled: "false"
+  autoSync: "false"
+  sourceKind: helm
+  chartRepo: https://charts.longhorn.io
+  chart: longhorn
+  chartVersion: ""
+  valuesPath: argocd/platform/longhorn
+  valueFile: values.yaml
+  namespace: longhorn-system
+  wave: "-10"
+
+# CNPG operator → terraform/ (ADR-003). Do not enable.
+- name: platform-cnpg-operator
+  enabled: "false"
+  autoSync: "false"
+  sourceKind: helm
+  chartRepo: https://cloudnative-pg.github.io/charts
+  chart: cloudnative-pg
+  chartVersion: ""
+  valuesPath: argocd/platform/cnpg-operator
+  valueFile: values.yaml
+  namespace: cnpg-system
+  wave: "-5"
+
+- name: platform-cnpg-cluster-helm
+  enabled: "false"
+  autoSync: "false"
+  sourceKind: helm
+  chartRepo: https://cloudnative-pg.github.io/charts
+  chart: cluster
+  chartVersion: "0.5.0"
+  valuesPath: argocd/platform/cnpg-cluster
+  valueFile: values.yaml
+  namespace: postgresql
+  wave: "0"
+
 - name: app-linkding
   enabled: "false"
   autoSync: "false"
-  sourcePath: argocd/apps/stubs/linkding
+  sourceKind: helm
+  chartRepo: https://charts.pascaliske.dev
+  chart: linkding
+  chartVersion: ""
+  valuesPath: argocd/apps/linkding
+  valueFile: values.yaml
   namespace: linkding
   wave: "10"
 
 - name: app-plex
   enabled: "false"
   autoSync: "false"
-  sourcePath: argocd/apps/stubs/plex
+  sourceKind: helm
+  chartRepo: https://charts.gabe565.com
+  chart: plex
+  chartVersion: ""
+  valuesPath: argocd/apps/plex
+  valueFile: values.yaml
   namespace: plex
   wave: "10"
 
 - name: app-transmission
   enabled: "false"
   autoSync: "false"
-  sourcePath: argocd/apps/stubs/transmission
+  sourceKind: helm
+  chartRepo: https://bjw-s-labs.github.io/helm-charts
+  chart: app-template
+  chartVersion: "4.6.2"
+  valuesPath: argocd/apps/transmission
+  valueFile: values.yaml
   namespace: media
   wave: "10"
 
-- name: app-argocd-backup
-  enabled: "true"
-  autoSync: "true"
-  sourcePath: argocd/argocd-backup
-  namespace: argocd
-  wave: "20"
+- name: app-atuin
+  enabled: "false"
+  autoSync: "false"
+  sourceKind: helm
+  chartRepo: oci://ghcr.io/bjw-s-labs/helm
+  chart: app-template
+  chartVersion: "4.6.2"
+  valuesPath: argocd/apps/atuin
+  valueFile: values.yaml
+  namespace: atuin
+  wave: "10"

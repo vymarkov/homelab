@@ -168,21 +168,56 @@ Verify Longhorn nodes: `kubectl get nodes -l node.longhorn.io/create-default-dis
 
 ## ArgoCD applications
 
-Argo CD itself is still bootstrapped via Terraform (`argocd.tf`). Day-2 apps
-are toggled in Git via ApplicationSet (see ADR-002):
+Bootstrap is **two commands** ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
+
+1. `terraform apply` — **platform** (Argo CD, Tailscale, Longhorn, CNPG operator,
+   sops-secrets-operator + age key Secret, bootstrap Secrets, cloud APIs)
+2. `kubectl apply -f argocd/root-app.yaml` — **apps** via ApplicationSet
+
+Day-2 apps are toggled in Git (ADR-002, amended by ADR-003 for platform ownership):
 
 - `argocd/root-app.yaml` → syncs `argocd/bootstrap/` (ApplicationSet only)
 - `argocd/config/features.yaml` — `enabled` / `autoSync` / `sourcePath` / `wave`
 - Workload paths under `argocd/` (and stubs under `argocd/apps/stubs/`)
+- Keep platform chart entries (`platform-sops-secrets-operator`, etc.)
+  `enabled: "false"` while Terraform owns those Helm releases
 
 Prefer flipping `enabled` in `features.yaml` over deleting Application files.
 Disabling an app preserves cluster resources (`preserveResourcesOnDeletion`);
 full uninstall (e.g. Longhorn) is a separate explicit step.
 
+Do **not** reintroduce these as Terraform `kubernetes_manifest` (CRD chicken-egg
+on first apply; ADR-003). Platform Secrets/Helm stay in Terraform.
 Day-2 app credentials: follow ADR-005 / Secrets — encrypted `SopsSecret` CRs
 via the SOPS Secrets Operator; do not put plaintext passwords in Argo Helm
 values. `features.yaml` will gain operator (and optional secrets-path) entries
 in implement PRs; schema stays the same.
+
+### Argo CD SSO (Dex + GitHub)
+
+See [ADR-004](docs/decisions/ADR-004-argocd-dex-github-sso.md). Create a GitHub
+OAuth App (callback `https://argocd.<tailnet>.ts.net/api/dex/callback`), put
+client ID/secret in SOPS tfvars, set `argocd_dex_github_enabled = true` and
+`argocd_dex_github_admins = ["<github-username>"]`, then `terraform apply`.
+Local `admin` remains break-glass. OAuth Apps cannot be created via Terraform.
+
+### Argo CD MCP (Cursor)
+
+See [docs/argocd-mcp-cursor.md](docs/argocd-mcp-cursor.md). Project
+`.cursor/mcp.json` + `.env` (`ARGOCD_BASE_URL`, `ARGOCD_API_TOKEN`). Generate
+a token for the Terraform-managed `cursor-mcp` account (UI or CLI).
+
+### PostgreSQL backups (always check)
+
+Before calling postgres backup work done, verify **both** paths exist in Git and
+are covered by ApplicationSet (`platform-cnpg-cluster` → `argocd/postgresql/`):
+
+| Kind | Path | Notes |
+|------|------|--------|
+| CNPG `ScheduledBackup` | `argocd/postgresql/scheduled-backup.yaml` | Logical backup (~3 AM); needs TF `postgresql_backup_enabled` + S3 secret |
+| CNPG `Backup` (optional/manual) | `argocd/postgresql/backup.yaml` | On-demand style CR |
+| Longhorn `RecurringJob` | `argocd/postgresql/recurringjob-postgresql-daily-backup.yaml` | Volume backup (~2 AM) in `longhorn-system`; needs TF Longhorn + `longhorn_backup_enabled` / `longhorn-s3-backup` |
+
 
 ## Cluster provisioning
 

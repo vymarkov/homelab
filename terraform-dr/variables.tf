@@ -221,6 +221,51 @@ variable "argocd_ui_enabled" {
   default     = false
 }
 
+variable "argocd_github_token" {
+  description = "GitHub PAT (contents:read) for Argo CD to clone private repos. Stored in state. Empty = skip repo Secret."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "argocd_github_repo_url" {
+  description = "Git repo URL for the Argo CD repository credential Secret"
+  type        = string
+  default     = "https://github.com/vymarkov/k8s-homelab.git"
+}
+
+variable "argocd_dex_github_enabled" {
+  description = "Enable Argo CD SSO via bundled Dex + GitHub OAuth App (ADR-004)"
+  type        = bool
+  default     = false
+}
+
+variable "argocd_dex_github_client_id" {
+  description = "GitHub OAuth App client ID for Argo CD Dex (manual OAuth App prereq)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "argocd_dex_github_client_secret" {
+  description = "GitHub OAuth App client secret for Argo CD Dex. Stored in state."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "argocd_dex_github_org" {
+  description = "Optional GitHub org name for Dex connector filter; empty = no org filter"
+  type        = string
+  default     = ""
+}
+
+variable "argocd_dex_github_admins" {
+  description = "GitHub usernames granted Argo CD role:admin via Dex SSO"
+  type        = list(string)
+  default     = []
+}
+
 # Argo CD backup/recovery (S3) - used by Argo CD Operator ArgoCDExport/import
 variable "argocd_backup_enabled" {
   description = "Enable Argo CD backup/recovery resources (Secret, ArgoCDExport for S3)"
@@ -268,6 +313,20 @@ variable "argocd_backup_s3_secret_key" {
 
 variable "argocd_backup_encryption_key" {
   description = "Encryption key for Argo CD export/import (must match the key used when backup was created). Base64-encoded."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+# sops-secrets-operator (ADR-003 platform)
+variable "sops_secrets_operator_enabled" {
+  description = "Enable sops-secrets-operator Helm release and age key Secret (in-cluster SOPS decrypt)"
+  type        = bool
+  default     = false
+}
+
+variable "sops_age_private_key" {
+  description = "Age private key material for Secret sops-age-key-file (contents of keys.txt). Ends up in Terraform state. Prefer encrypted tfvars or TF_VAR_sops_age_private_key."
   type        = string
   sensitive   = true
   default     = ""

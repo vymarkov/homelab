@@ -1,0 +1,16 @@
+# sops-secrets-operator values reference (ADR-003).
+# Chart pin: 0.22.0 / app 0.16.0 — matches upstream matrix for Kubernetes 1.33.x
+# (homelab kubectl pin). Do NOT jump to 0.28.1 until the cluster is 1.36.
+#
+# Platform ownership: Terraform deploys this chart + Secret sops-age-key-file
+# (ADR-003). Keep features.yaml enabled: "false" to avoid dual Helm ownership.
+# See docs/sops-age-key-bootstrap.md.
+
+secretsAsFiles:
+  - mountPath: /etc/sops-age-key-file
+    name: sops-age-key-file
+    secretName: sops-age-key-file
+
+extraEnv:
+  - name: SOPS_AGE_KEY_FILE
+    value: /etc/sops-age-key-file/key
