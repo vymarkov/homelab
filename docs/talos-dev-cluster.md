@@ -150,6 +150,9 @@ Required dummy values (`cloudflare_*`, Tailscale OAuth, `transmission_exit_node`
 resources are off. Enable Tailscale / Cloudflare / S3 only if you put real
 credentials in `terraform-dev/terraform.tfvars` (still gitignored).
 
+`env` defaults to `sandbox` so Tailscale MagicDNS names are suffixed (e.g. Argo CD
+at `https://argocd-sandbox.<tailnet>.ts.net`) and do not collide with production.
+
 ## 3. Tear down
 
 ```bash

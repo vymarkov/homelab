@@ -25,6 +25,12 @@ variable "linkding_hostname" {
   type        = string
 }
 
+variable "env" {
+  description = "Deployment environment; suffixes Tailscale MagicDNS names when not prod (e.g. prod, sandbox)"
+  type        = string
+  default     = "prod"
+}
+
 variable "tailnet_network_name" {
   description = "Tailscale tailnet network name"
   type        = string

@@ -3,7 +3,7 @@
 # UI accessible via Tailscale private network
 
 locals {
-  argocd_url = "https://argocd.${var.tailnet_network_name}.ts.net"
+  argocd_url = "https://argocd${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
 
   # Dex GitHub connector YAML (string for configs.cm["dex.config"]).
   # OAuth App is a manual prereq — GitHub/Terraform cannot create OAuth Apps (ADR-004).
@@ -217,7 +217,7 @@ resource "kubernetes_ingress_v1" "argocd_tailscale" {
     ingress_class_name = "tailscale"
 
     tls {
-      hosts = ["argocd"]
+      hosts = ["argocd${local.ts_suffix}"]
     }
 
     rule {

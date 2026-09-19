@@ -81,7 +81,7 @@ resource "kubernetes_ingress_v1" "atuin_tailscale" {
     ingress_class_name = "tailscale"
 
     tls {
-      hosts = ["atuin"]
+      hosts = ["atuin${local.ts_suffix}"]
     }
 
     rule {
@@ -107,5 +107,5 @@ resource "kubernetes_ingress_v1" "atuin_tailscale" {
 
 output "atuin_sync_address" {
   description = "Atuin sync server address (via Tailscale)"
-  value       = var.atuin_enabled ? "https://atuin.${var.tailnet_network_name}.ts.net" : null
+  value       = var.atuin_enabled ? "https://atuin${local.ts_suffix}.${var.tailnet_network_name}.ts.net" : null
 }

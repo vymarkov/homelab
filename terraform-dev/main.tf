@@ -14,6 +14,7 @@ module "k8s" {
   linkding_hostname = var.linkding_hostname
 
   # Tailscale configuration
+  env                           = var.env
   tailscale_operator_enabled    = var.tailscale_operator_enabled
   tailnet_network_name          = var.tailnet_network_name
   tailscale_oauth_client_id     = var.tailscale_oauth_client_id
