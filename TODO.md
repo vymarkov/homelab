@@ -15,7 +15,7 @@
 - [x] Deploy Atuin via helm release by using terraform
 - [ ] Deploy Mattermost via ArgoCd with using PostgreSQL database
 - [ ] Deploy [Coder](https://coder.com/) (workspaces) via ArgoCD
-- [ ] Deploy [Pocket ID](https://pocket-id.org/) (OIDC IdP) via ArgoCD
+- [ ] Deploy [Pocket ID](https://pocket-id.org/) (OIDC IdP) via ArgoCD on shared CNPG PostgreSQL (ADR-006)
 - [ ] Deploy Nginx Ingress Controller via helm release by using terraform
 - [ ] Deploy Redis via ArgoCD with using Longhorn volumes
 - [x] Setup S3 backup for Longhorn volumes

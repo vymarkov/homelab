@@ -389,11 +389,13 @@ that needs authentication:
   of the "Decision" and "Consequences" sections, even if the initial scope
   excludes it — future agents need to know whether OIDC was considered and
   why it was deferred, not discover it was never evaluated.
-- **Lab IdP + deploy order (ADR-006):** Pocket ID is the default lab IdP;
-  identity Application `platform-pocket-id` is sync-wave **5** and must be
-  Healthy before enabling OIDC-required apps (wave ≥ 10). See
+- **Lab IdP + deploy order (ADR-006):** Pocket ID is the default lab IdP,
+  delivered as Argo CD Application `platform-pocket-id` (not Terraform Helm)
+  on **shared CNPG PostgreSQL** (`Database` CR + role, Atuin-style; no
+  SQLite). Identity wave **5** must be Healthy before enabling OIDC-required
+  apps (wave ≥ 10). See
   `docs/decisions/ADR-006-pocket-id-oidc-deploy-order.md` — do not stop at
-  “consider OIDC” without the order rule.
+  “consider OIDC” without the order / Postgres rules.
 - Explicitly check and record:
   - Whether OIDC/SSO can be configured through the **catalog `values` /
     `questions.yaml`** for a TrueNAS app, or only through the app's own
