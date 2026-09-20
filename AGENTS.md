@@ -70,7 +70,7 @@ Rules for agents:
 1. Copy `.env.example` → `.env` and fill in values (never commit `.env`).
 2. `PG_CONN_STR` must be set before any `terraform` command — it points to the
    Neon PostgreSQL backend. For Neon, include
-   `?sslmode=require&options=endpoint%3D<endpoint-id>` in the URL.
+   `?sslmode=require&options=endpoint%3D\u003cendpoint-id\u003e` in the URL.
 3. Decrypt tfvars before planning/applying:
    ```bash
    ./scripts/decrypt_secrets.sh   # produces terraform/terraform.tfvars (gitignored)
@@ -151,16 +151,16 @@ set {
 Verify Longhorn nodes: `kubectl get nodes -l node.longhorn.io/create-default-disk=true`
 
 ### Variable naming
-- Component toggle: `<component>_enabled` (bool, default `false`)
-- Namespace local: `<component>_namespace`
+- Component toggle: `\u003ccomponent\u003e_enabled` (bool, default `false`)
+- Namespace local: `\u003ccomponent\u003e_namespace`
 - Sensitive vars: mark `sensitive = true`
 
 ## Adding a new Helm release
 
-1. Create `terraform/<component>.tf`.
-2. Add `<component>_enabled` variable to `variables.tf`.
+1. Create `terraform/\u003ccomponent\u003e.tf`.
+2. Add `\u003ccomponent\u003e_enabled` variable to `variables.tf`.
 3. Declare namespace in `locals {}` block inside the new file.
-4. Gate all resources with `count = var.<component>_enabled ? 1 : 0`.
+4. Gate all resources with `count = var.\u003ccomponent\u003e_enabled ? 1 : 0`.
 5. Use `create_namespace = true` on the `helm_release`.
 6. Add node selector if the workload uses PVCs.
 7. Update `TODO.md` to mark the item done.
@@ -198,9 +198,9 @@ in implement PRs; schema stays the same.
 ### Argo CD SSO (Dex + GitHub)
 
 See [ADR-004](docs/decisions/ADR-004-argocd-dex-github-sso.md). Create a GitHub
-OAuth App (callback `https://argocd.<tailnet>.ts.net/api/dex/callback`), put
+OAuth App (callback `https://argocd.\u003ctailnet\u003e.ts.net/api/dex/callback`), put
 client ID/secret in SOPS tfvars, set `argocd_dex_github_enabled = true` and
-`argocd_dex_github_admins = ["<github-username>"]`, then `terraform apply`.
+`argocd_dex_github_admins = ["\u003cgithub-username\u003e"]`, then `terraform apply`.
 Local `admin` remains break-glass. OAuth Apps cannot be created via Terraform.
 
 ### Argo CD MCP (Cursor)
@@ -290,7 +290,7 @@ The DevContainer installs the official TrueNAS websocket client (`midclt`) via
 the `truenas-cli` feature (`ghcr.io/vymarkov/devcontainer-features/truenas-cli`).
 Credentials live in `.env` (gitignored):
 
-- `TRUENAS_API_URL` — websocket URI (`wss://<host>/api/current`)
+- `TRUENAS_API_URL` — websocket URI (`wss://\u003chost\u003e/api/current`)
 - `TRUENAS_USERNAME` — user the API key belongs to (required by the TS-26 client)
 - `TRUENAS_API_KEY` — raw key (`{id}-{secret}`) or path to a key file
 
@@ -398,6 +398,10 @@ that needs authentication:
   Consumers use wave **≥ 10**. See
   `docs/decisions/ADR-006-pocket-id-oidc-deploy-order.md` — do not stop at
   “consider OIDC” without the order / Postgres rules.
+- **Coder platform (ADR-007):** When deploying Coder (self-hosted workspaces on
+  k8s — not the teammate agent), cite
+  `docs/decisions/ADR-007-coder-platform-k8s.md`; place `platform-coder` at
+  wave **≥ 10** after Pocket ID if OIDC is in scope.
 - Explicitly check and record:
   - Whether OIDC/SSO can be configured through the **catalog `values` /
     `questions.yaml`** for a TrueNAS app, or only through the app's own
