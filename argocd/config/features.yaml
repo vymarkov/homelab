@@ -38,8 +38,8 @@
 # Pocket ID identity data (ADR-006). Enable after role SopsSecret exists;
 # keep IdP app disabled until Database Applied + secrets + HTTPS ready.
 - name: platform-pocket-id-database
-  enabled: "false"
-  autoSync: "false"
+  enabled: "true"
+  autoSync: "true"
   sourceKind: directory
   sourcePath: argocd/pocket-id
   namespace: postgresql
