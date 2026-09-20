@@ -1,1 +1,1 @@
-PLACEHOLDER
+file:///workspace/AGENTS.md.fixed
