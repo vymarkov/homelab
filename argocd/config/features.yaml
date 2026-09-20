@@ -154,8 +154,8 @@
 
 # Pocket ID secrets (ADR-006). Enable with/after database; before IdP workload.
 - name: platform-pocket-id-secrets
-  enabled: "false"
-  autoSync: "false"
+  enabled: "true"
+  autoSync: "true"
   sourceKind: directory
   sourcePath: argocd/apps/pocket-id/secrets
   namespace: pocket-id
@@ -163,8 +163,8 @@
 
 # Pocket ID IdP (ADR-006). Keep disabled until Database Applied + secrets + HTTPS.
 - name: platform-pocket-id
-  enabled: "false"
-  autoSync: "false"
+  enabled: "true"
+  autoSync: "true"
   sourceKind: helm
   chartRepo: https://bjw-s-labs.github.io/helm-charts
   chart: app-template
