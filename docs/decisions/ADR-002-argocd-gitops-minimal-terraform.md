@@ -70,7 +70,7 @@ Constraints:
      ScheduledBackup under `argocd/postgresql`)
    - Longhorn `RecurringJob` (~~and later Longhorn Helm~~ — Longhorn Helm stays
      TF per ADR-003)
-   - `argocd/argocd-backup` workloads
+   - ~~`argocd/argocd-backup` workloads~~ → Terraform (`argocd_backup_enabled`, ADR-003 amendment)
    - Future apps from `TODO.md` (Mattermost, Redis, Nginx Ingress, …)
    - ~~Longhorn Helm / sops-secrets-operator~~ → Terraform (ADR-003)
 5. Use **ApplicationSet + features file** for app-of-apps:
@@ -220,7 +220,8 @@ argocd/
   platform/
     longhorn/
     cnpg-operator/
-  postgresql/ atuin/ argocd-backup/   # existing workload paths (kept)
+  postgresql/ atuin/                # existing workload paths (kept)
+  # argocd-backup/ removed — TF owns CronJob/Secret/RBAC
 ```
 
 Example disable Longhorn in Git (does not uninstall volumes):

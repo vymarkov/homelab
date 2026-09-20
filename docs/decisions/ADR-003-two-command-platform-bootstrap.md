@@ -77,10 +77,11 @@ ADR-002.
 
 3. **Apps = Argo CD only**  
    ApplicationSet + `argocd/config/features.yaml` manage application workloads
-   and app-owned CRs (e.g. Atuin/Plex/Transmission/Linkding, app Databases,
-   argocd-backup CronJob once Secret exists, etc.). Prefer Git toggles for
-   apps; do not reintroduce those as long-lived Terraform `helm_release`s once
-   migrated.
+   and app-owned CRs (e.g. Atuin/Plex/Transmission/Linkding, app Databases). Prefer
+   Git toggles for apps; do not reintroduce those as long-lived Terraform
+   `helm_release`s once migrated. **Argo CD backup** (Secret + CronJob + RBAC) is
+   **Terraform platform** (`argocd_backup_enabled` in `terraform/argocd-backup.tf`),
+   not an ApplicationSet app.
 
 4. **SOPS operator via Terraform (not Argo)**  
    - Deploy chart with a pinned version compatible with cluster Kubernetes.

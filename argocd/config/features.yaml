@@ -35,14 +35,6 @@
   namespace: atuin
   wave: "5"
 
-- name: app-argocd-backup
-  enabled: "true"
-  autoSync: "true"
-  sourceKind: directory
-  sourcePath: argocd/argocd-backup
-  namespace: argocd
-  wave: "20"
-
 # --- helm sources (values under valuesPath; secrets stay in Terraform / age) ---
 #
 # ADR-003: platform Helm below is REFERENCE ONLY while Terraform owns the

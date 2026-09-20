@@ -116,7 +116,7 @@ The S3 bucket and credentials flow into these files:
 | [`terraform/s3.tf`](../terraform/s3.tf#L11) | `aws_s3_object.validation_test` — uploads a probe object to validate credentials during `apply`. |
 | [`terraform/longhorn.tf`](../terraform/longhorn.tf#L66) | Longhorn backup target `s3://<bucket>@<region>/` and the backup job's `AWS_*` env. |
 | [`terraform/postgresql.tf`](../terraform/postgresql.tf#L85) | CNPG backup `destinationPath = s3://<bucket>` and endpoint/credentials. |
-| [`terraform/argocd-backup.tf`](../terraform/argocd-backup.tf#L61) | `kubernetes_secret_v1.argocd_backup_s3` — bucket/region/keys for Argo CD export/restore. |
+| [`terraform/argocd-backup.tf`](../terraform/argocd-backup.tf) | When `argocd_backup_enabled`: Secret `argocd-backup-s3`, RBAC, and CronJob `argocd-backup` (nightly export → S3). Not Argo-owned. |
 
 ## 5. Verify from the CLI (optional)
 

@@ -30,7 +30,9 @@ and day-2 apps. Sync waves on **master** today:
 | `0` | data plane — `platform-cnpg-cluster` / `platform-cnpg-cluster-helm` (Argo) |
 | `5` | app Databases — e.g. `app-atuin-database` (Argo `Database` CRs) |
 | `10` | apps — Atuin, Linkding, Plex, Transmission, … |
-| `20` | backup / optional — `app-argocd-backup` |
+
+Argo CD export/backup CronJob is **not** an ApplicationSet app (wave 20 removed);
+it is Terraform platform (`argocd_backup_enabled`).
 
 There is **no identity Application** yet. Day-2 secrets for OIDC client material
 belong under **ADR-005** (`SopsSecret` / SOPS Secrets Operator), not plaintext
