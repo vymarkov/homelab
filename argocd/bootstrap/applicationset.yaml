@@ -76,6 +76,8 @@ spec:
       {{- end }}
       {{- if eq .name "platform-cnpg-cluster-helm" }}
       # CNPG operator fills/defaults many Cluster.spec fields after apply.
+      # Do NOT ignore all of .spec.managed — roles are Git-owned via Helm
+      # values (cluster.roles). Only ignore operator-defaulted role fields.
       ignoreDifferences:
         - group: postgresql.cnpg.io
           kind: Cluster
@@ -83,7 +85,8 @@ spec:
             - .spec.affinity
             - .spec.bootstrap
             - .spec.failoverDelay
-            - .spec.managed
+            - .spec.managed.roles[].inherit
+            - .spec.managed.roles[].connectionLimit
             - .spec.maxSyncReplicas
             - .spec.minSyncReplicas
             - .spec.monitoring
