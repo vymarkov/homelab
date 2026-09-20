@@ -30,10 +30,15 @@ cluster:
     secret:
       name: postgresql-app
 
-  # atuin Database CR lives in argocd/atuin/ (app-atuin-database) — do not duplicate here.
+  # atuin / pocket-id Database CRs live under argocd/*/ — do not duplicate here.
   roles:
     - name: atuin
       ensure: present
       login: true
       passwordSecret:
         name: postgresql-atuin-role
+    - name: pocketid
+      ensure: present
+      login: true
+      passwordSecret:
+        name: postgresql-pocketid-role

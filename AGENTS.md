@@ -392,8 +392,10 @@ that needs authentication:
 - **Lab IdP + deploy order (ADR-006):** Pocket ID is the default lab IdP,
   delivered as Argo CD Application `platform-pocket-id` (not Terraform Helm)
   on **shared CNPG PostgreSQL** (`Database` CR + role, Atuin-style; no
-  SQLite). Identity wave **5** must be Healthy before enabling OIDC-required
-  apps (wave ≥ 10). See
+  SQLite). Keep OIDC-required apps `enabled: "false"` until identity is
+  Healthy (`features.yaml` waves **4** = Pocket ID DB, **5** = IdP are
+  conventions only — ApplicationSet does not serialize cross-app health).
+  Consumers use wave **≥ 10**. See
   `docs/decisions/ADR-006-pocket-id-oidc-deploy-order.md` — do not stop at
   “consider OIDC” without the order / Postgres rules.
 - Explicitly check and record:

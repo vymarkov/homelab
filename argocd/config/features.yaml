@@ -35,6 +35,16 @@
   namespace: atuin
   wave: "5"
 
+# Pocket ID identity data (ADR-006). Enable after role SopsSecret exists;
+# keep IdP app disabled until Database Applied + secrets + HTTPS ready.
+- name: platform-pocket-id-database
+  enabled: "false"
+  autoSync: "false"
+  sourceKind: directory
+  sourcePath: argocd/pocket-id
+  namespace: postgresql
+  wave: "4"
+
 # --- helm sources (values under valuesPath; secrets stay in Terraform / age) ---
 #
 # ADR-003: platform Helm below is REFERENCE ONLY while Terraform owns the
@@ -141,3 +151,25 @@
   valueFile: values.yaml
   namespace: atuin
   wave: "10"
+
+# Pocket ID secrets (ADR-006). Enable with/after database; before IdP workload.
+- name: platform-pocket-id-secrets
+  enabled: "false"
+  autoSync: "false"
+  sourceKind: directory
+  sourcePath: argocd/apps/pocket-id/secrets
+  namespace: pocket-id
+  wave: "5"
+
+# Pocket ID IdP (ADR-006). Keep disabled until Database Applied + secrets + HTTPS.
+- name: platform-pocket-id
+  enabled: "false"
+  autoSync: "false"
+  sourceKind: helm
+  chartRepo: https://bjw-s-labs.github.io/helm-charts
+  chart: app-template
+  chartVersion: "4.6.2"
+  valuesPath: argocd/apps/pocket-id
+  valueFile: values.yaml
+  namespace: pocket-id
+  wave: "5"

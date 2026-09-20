@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (amended 2026-09-19: Argo ownership + PostgreSQL required)
+Accepted (amended 2026-09-20: ApplicationSet wave semantics; identity wave 4/5)
 
 ## Date
 
@@ -28,15 +28,24 @@ and day-2 apps. Sync waves on **master** today:
 | `-10` | storage — `platform-longhorn` (TF-owned; keep `enabled: "false"` in features) |
 | `-5` | operators — `platform-cnpg-operator` (Argo) |
 | `0` | data plane — `platform-cnpg-cluster` / `platform-cnpg-cluster-helm` (Argo) |
-| `5` | app Databases — e.g. `app-atuin-database` (Argo `Database` CRs) |
+| `4` | identity data — Pocket ID `Database` / role (convention) |
+| `5` | identity IdP — `platform-pocket-id` (+ secrets); also other app DBs (e.g. Atuin) |
 | `10` | apps — Atuin, Linkding, Plex, Transmission, … |
 
-Argo CD export/backup CronJob is **not** an ApplicationSet app (wave 20 removed);
-it is Terraform platform (`argocd_backup_enabled`).
+Argo CD export/backup CronJob is **not** an ApplicationSet app; it is Terraform
+platform (`argocd_backup_enabled`).
 
-There is **no identity Application** yet. Day-2 secrets for OIDC client material
-belong under **ADR-005** (`SopsSecret` / SOPS Secrets Operator), not plaintext
-Helm values.
+**Wave semantics (normative):** `features.yaml` `wave` is stamped on each
+Application as `argocd.argoproj.io/sync-wave`, but ApplicationSet children
+**autoSync independently**. Cross-Application waves are an **organizational
+convention**, not an Argo-enforced DAG. Hard order is: keep dependents
+`enabled: "false"` until prerequisites are Healthy, and use resource-level
+sync-waves / `depends-on` **inside** a single Application when needed.
+
+There is an identity Application path under `argocd/` (`platform-pocket-id*`);
+keep it `enabled: "false"` until the enable checklist is met. Day-2 secrets for
+OIDC client material belong under **ADR-005** (`SopsSecret` / SOPS Secrets
+Operator), not plaintext Helm values.
 
 Homelab ingress:
 
@@ -111,31 +120,29 @@ mandatory deploy order** — not the concrete chart pin or ingress hostname.
             for TrueNAS/Immich — requires Healthy IdP + API token after /setup
    ```
 
-5. **Sync-wave scheme:**
+5. **Sync-wave scheme (convention):**
 
    ```text
    -10  storage (Longhorn; TF-owned)
    -5   operators (CNPG)
     0   data plane (CNPG cluster)
-    5   identity data + IdP —
-        Pocket ID Database/role Application(s), then platform-pocket-id
-        (or split: Database slightly before IdP via depends-on / sub-waves;
-         both stay in the identity bucket before consumers)
+    4   identity data — Pocket ID Database/role Application(s)
+    5   identity IdP — platform-pocket-id (+ secrets)
    10   apps (including OIDC clients: Linkding, Immich consumers, …)
-   20   backup / optional jobs
    ```
 
-   Apps that **require** OIDC at startup must use wave **≥ 10** and document
-   `depends-on` / sync-wave relative to `platform-pocket-id`. Prefer keeping
-   Argo annotation `argocd.argoproj.io/sync-wave` consistent with
-   `features.yaml` `wave`.
+   Keep Application annotation `argocd.argoproj.io/sync-wave` consistent with
+   `features.yaml` `wave`. Apps that **require** OIDC at startup must use wave
+   **≥ 10**, stay `enabled: "false"` until `platform-pocket-id` is Healthy, and
+   may use **same-Application** resource `depends-on` / sync-waves — not
+   Application→Application dependencies (unsupported by this ApplicationSet).
 6. **Do not enable** `platform-pocket-id` until:
    - CNPG cluster is Healthy
    - Pocket ID `Database` CR + role secret exist and the database is ready
    - `ENCRYPTION_KEY` (and DB URI) are available via `SopsSecret` (or ADR-005
      temporary TF seed only until operator Healthy, then move to `SopsSecret`)
-   - HTTPS `APP_URL` path is decided (Tailscale Serve / Cloudflare Tunnel /
-     other — **pick in the implement PR**)
+   - HTTPS `APP_URL` from Terraform ConfigMap `pocket-id-public` (MagicDNS via
+     `env` + `tailnet_network_name`; Ingress also TF-owned)
 7. **Do not enable** an OIDC-dependent consumer until all of:
    - `platform-pocket-id` is `enabled: "true"` and **Healthy**
    - HTTPS `APP_URL` for Pocket ID is reachable
@@ -149,11 +156,13 @@ mandatory deploy order** — not the concrete chart pin or ingress hostname.
    via **native** app config / admin UI / config file, not catalog
    `questions.yaml`. Document any catalog gap in the **per-app** ADR (Immich
    / ADR-001 style).
-10. **Kubernetes packaging (non-binding for chart pin):** implement PR selects
-    **community Helm chart** (unsupported by upstream) **or** bjw-s
-    **`app-template`** / raw manifests. Do **not** treat this ADR as a
-    chart/version lock. Packaging **must** still wire PostgreSQL via
-    `DB_CONNECTION_STRING` as above.
+10. **Kubernetes packaging:** lab implement uses bjw-s **`app-template`**
+    (chart `4.6.2`, image pinned in values). Community Helm remains an allowed
+    alternative in other environments; this ADR is not a universal chart lock.
+    Packaging **must** still wire PostgreSQL via `DB_CONNECTION_STRING`.
+    DSN host pin: `postgresql-rw.postgresql.svc.cluster.local:5432`.
+    **`APP_URL` + Tailscale Ingress** are Terraform (`terraform/pocket-id.tf`),
+    gated on `argocd_enabled` — not hardcoded in Argo values.
 
 ### Authentication / OIDC (normative for consumers)
 
@@ -174,7 +183,7 @@ flowchart TB
   subgraph layer2 [Layer 2 Argo]
     w5op["-5 CNPG operator"]
     w0["0 CNPG cluster"]
-    wDb["5 pocket-id Database + role"]
+    wDb["4 pocket-id Database + role"]
     wId["5 platform-pocket-id"]
     wApps["10 OIDC consumer apps"]
   end
@@ -268,12 +277,14 @@ flowchart TB
 ### Mitigations
 
 - Keep `platform-pocket-id` `enabled: "false"` until CNPG DB + HTTPS + secrets
-  + `/setup` path are ready; document issuer URL in a short runbook
-- Gate consumer enablement on the checklist in Decision §7
-- Prefer Argo `depends-on` in addition to waves for Database → IdP and for
-  apps that hard-require OIDC at startup
-- Implement PR documents chosen packaging and pins versions there — not in
-  this ADR
+  + `/setup` path are ready; document issuer URL in `docs/oidc-pocket-id.md`
+- Gate consumer enablement on the checklist in Decision §7 — **this** is the
+  cross-app ordering mechanism (not Application sync-wave numbers alone)
+- Prefer resource-level sync-waves / `depends-on` **inside** an Application
+  (e.g. Secret before Deployment); do not assume ApplicationSet waits for
+  another Application to become Healthy
+- Implement documents packaging pins in values / features — ADR records
+  lab choice (app-template + Tailscale `pocket-id`)
 - Per-app ADRs still record TrueNAS catalog OIDC gaps and callback URL details
 
 ## Implementation notes
@@ -286,12 +297,12 @@ Suggested phases:
 | Phase | Work | Done when |
 | --- | --- | --- |
 | A | This ADR accepted | Status → Accepted |
-| B | Pocket ID role + `SopsSecret` + CNPG `Database` CR in Git; `features.yaml` entry for DB path; cluster role list updated if needed (Atuin-style) | Database ready when enabled |
-| C | Add `platform-pocket-id` path + `features.yaml` at identity wave **5**, `enabled: "false"`; packaging = community chart **or** bjw-s app-template / raw manifests; wire `DB_CONNECTION_STRING` to shared Postgres | Application exists but disabled |
-| D | HTTPS ingress for `APP_URL` + `ENCRYPTION_KEY` via `SopsSecret` (or ADR-005 temporary TF seed if needed, then move to `SopsSecret`) | Pocket ID can start with secure context + Postgres |
+| B | Pocket ID role + `SopsSecret` + CNPG `Database` CR in Git; `features.yaml` entry wave **4**; cluster role list updated | Database ready when enabled |
+| C | Add `platform-pocket-id` path + `features.yaml` at wave **5**, `enabled: "false"`; packaging = bjw-s app-template; wire `DB_CONNECTION_STRING` to shared Postgres | Application exists but disabled |
+| D | TF ConfigMap `APP_URL` + Tailscale Ingress (`terraform/pocket-id.tf`) + `ENCRYPTION_KEY` via `SopsSecret` | Pocket ID can start with secure context + Postgres |
 | E | Enable Pocket ID; complete `/setup`; document issuer URL + discovery in `docs/oidc-pocket-id.md` | IdP Healthy; runbook merged |
 | F | First consumer (e.g. Linkding or Immich) — OIDC client + `SopsSecret` + wave **≥ 10** / Layer 3 TF as applicable | Consumer Healthy with Pocket ID OIDC |
-| G | Confirm `AGENTS.md` cites **ADR-006**, identity wave **5**, Argo delivery, and **CNPG PostgreSQL** | Agents follow this ADR |
+| G | Confirm `AGENTS.md` cites **ADR-006**, identity convention waves **4/5**, Argo delivery, and **CNPG PostgreSQL** | Agents follow this ADR |
 
 Feature toggle name expected: `platform-pocket-id` (exact path under `argocd/`
 left to the implement PR). Schema of `features.yaml` stays the same; content

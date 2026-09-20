@@ -1,0 +1,45 @@
+# Pocket ID — lab OIDC IdP (ADR-006). Argo Application platform-pocket-id.
+# Chart: bjw-s app-template 4.6.2. Keep features.yaml enabled: "false" until
+# CNPG Database/role + SopsSecrets are ready (see docs/oidc-pocket-id.md).
+#
+# APP_URL comes from TF ConfigMap pocket-id-public (env + tailnet MagicDNS).
+# Tailscale Ingress is Terraform-owned — do not enable chart ingress here.
+controllers:
+  main:
+    containers:
+      main:
+        image:
+          repository: ghcr.io/pocket-id/pocket-id
+          tag: v2.15.0
+        env:
+          APP_URL:
+            valueFrom:
+              configMapKeyRef:
+                name: pocket-id-public
+                key: APP_URL
+          TRUST_PROXY: "true"
+          DB_CONNECTION_STRING:
+            valueFrom:
+              secretKeyRef:
+                name: pocket-id-db
+                key: DB_CONNECTION_STRING
+          ENCRYPTION_KEY:
+            valueFrom:
+              secretKeyRef:
+                name: pocket-id-encryption
+                key: ENCRYPTION_KEY
+        resources:
+          requests:
+            memory: 128Mi
+            cpu: 50m
+          limits:
+            memory: 512Mi
+            cpu: 500m
+
+service:
+  main:
+    controller: main
+    type: ClusterIP
+    ports:
+      http:
+        port: 1411

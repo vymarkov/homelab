@@ -1,0 +1,75 @@
+# Pocket ID public URL surface (ADR-006) — Terraform-owned ConfigMap + Tailscale Ingress.
+# Workload (Deployment/Service) stays Argo Application platform-pocket-id.
+# APP_URL is derived from env + tailnet (same MagicDNS formula as Argo CD / Atuin TF).
+
+locals {
+  pocket_id_namespace = "pocket-id"
+  pocket_id_ts_host   = "pocket-id${local.ts_suffix}"
+  pocket_id_app_url   = "https://${local.pocket_id_ts_host}.${var.tailnet_network_name}.ts.net"
+  pocket_id_service   = "platform-pocket-id"
+  pocket_id_port      = 1411
+}
+
+resource "kubernetes_namespace_v1" "pocket_id" {
+  count = var.argocd_enabled ? 1 : 0
+
+  metadata {
+    name = local.pocket_id_namespace
+  }
+}
+
+resource "kubernetes_config_map_v1" "pocket_id_public" {
+  count = var.argocd_enabled ? 1 : 0
+
+  metadata {
+    name      = "pocket-id-public"
+    namespace = kubernetes_namespace_v1.pocket_id[0].metadata[0].name
+  }
+
+  data = {
+    APP_URL      = local.pocket_id_app_url
+    INGRESS_HOST = local.pocket_id_ts_host
+  }
+}
+
+# Tailscale Serve — host must match APP_URL; chart ingress disabled in Argo values.
+resource "kubernetes_ingress_v1" "pocket_id_tailscale" {
+  count = var.argocd_enabled ? 1 : 0
+
+  metadata {
+    name      = "pocket-id"
+    namespace = kubernetes_namespace_v1.pocket_id[0].metadata[0].name
+  }
+
+  spec {
+    ingress_class_name = "tailscale"
+
+    tls {
+      hosts = [local.pocket_id_ts_host]
+    }
+
+    rule {
+      http {
+        path {
+          path      = "/"
+          path_type = "Prefix"
+          backend {
+            service {
+              name = local.pocket_id_service
+              port {
+                number = local.pocket_id_port
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  depends_on = [kubernetes_config_map_v1.pocket_id_public]
+}
+
+output "pocket_id_app_url" {
+  description = "Pocket ID APP_URL / OIDC issuer base (Tailscale MagicDNS)"
+  value       = var.argocd_enabled ? local.pocket_id_app_url : null
+}
