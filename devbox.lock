@@ -341,6 +341,118 @@
       "last_modified": "1970-01-01T00:00:00Z",
       "resolved": "github:vymarkov/nvim/175e2167ce1f16ef86fae7dcdf0cee9a148f2be2"
     },
+    "httpie@3.2.4": {
+      "last_modified": "2026-08-27T07:16:00Z",
+      "resolved": "github:NixOS/nixpkgs/c27cdad491a991b11ed731760aa2ef8db0cb0410#httpie",
+      "source": "devbox-search",
+      "version": "3.2.4",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/x3vas9wngccxk9gwfqkvfmpb0ikjnnb8-python3.14-httpie-3.2.4",
+              "default": true
+            },
+            {
+              "name": "dist",
+              "path": "/nix/store/9hm6piw3vrx4khhv26i2yjbxs75ssmr8-python3.14-httpie-3.2.4-dist"
+            }
+          ],
+          "store_path": "/nix/store/x3vas9wngccxk9gwfqkvfmpb0ikjnnb8-python3.14-httpie-3.2.4"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/hfi5v2yddafprsbx1m2zfvrd1rkpf484-python3.14-httpie-3.2.4",
+              "default": true
+            },
+            {
+              "name": "dist",
+              "path": "/nix/store/ii5946zlnvab2xaqdlhnbmlynb743kb3-python3.14-httpie-3.2.4-dist"
+            }
+          ],
+          "store_path": "/nix/store/hfi5v2yddafprsbx1m2zfvrd1rkpf484-python3.14-httpie-3.2.4"
+        },
+        "x86_64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/73jh2d157m0drc7hcnrr1qh1714h7rik-python3.13-httpie-3.2.4",
+              "default": true
+            },
+            {
+              "name": "dist",
+              "path": "/nix/store/7km5504hx0zgxgy8410g0ry9mh1chk5k-python3.13-httpie-3.2.4-dist"
+            }
+          ],
+          "store_path": "/nix/store/73jh2d157m0drc7hcnrr1qh1714h7rik-python3.13-httpie-3.2.4"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/dar0px8njq3gdz4a33ry0hh7d2955kl5-python3.14-httpie-3.2.4",
+              "default": true
+            },
+            {
+              "name": "dist",
+              "path": "/nix/store/0ahsgjifpx3hms4zpxr9hv3xnzdn3lw9-python3.14-httpie-3.2.4-dist"
+            }
+          ],
+          "store_path": "/nix/store/dar0px8njq3gdz4a33ry0hh7d2955kl5-python3.14-httpie-3.2.4"
+        }
+      }
+    },
+    "k3d@5.9.0": {
+      "last_modified": "2026-08-27T07:16:00Z",
+      "resolved": "github:NixOS/nixpkgs/c27cdad491a991b11ed731760aa2ef8db0cb0410#k3d",
+      "source": "devbox-search",
+      "version": "5.9.0",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/s7lyvs2lm3xhshdhinp4q7mq337sipl7-k3d-5.9.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/s7lyvs2lm3xhshdhinp4q7mq337sipl7-k3d-5.9.0"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/a8a9xx891l0nwccs4d6mfv9hy07mdg0d-k3d-5.9.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/a8a9xx891l0nwccs4d6mfv9hy07mdg0d-k3d-5.9.0"
+        },
+        "x86_64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/793sqkcy2h7wmxyvv9llz4vx166s3qdf-k3d-5.9.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/793sqkcy2h7wmxyvv9llz4vx166s3qdf-k3d-5.9.0"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/xp6zq6z2vr1xqm7ib06d2p9hr48klv9w-k3d-5.9.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/xp6zq6z2vr1xqm7ib06d2p9hr48klv9w-k3d-5.9.0"
+        }
+      }
+    },
     "k9s@0.50.18": {
       "last_modified": "2026-01-23T17:20:52Z",
       "resolved": "github:NixOS/nixpkgs/a1bab9e494f5f4939442a57a58d0449a109593fe#k9s",
@@ -742,51 +854,41 @@
         }
       }
     },
-    "talosctl@1.13.4": {
-      "last_modified": "2026-06-27T07:37:20Z",
-      "resolved": "github:NixOS/nixpkgs/3d46470bb3030020f7e1361f33514854f5bfa86d#talosctl",
+    "talosctl@1.14.0": {
+      "last_modified": "2026-09-10T03:47:09Z",
+      "resolved": "github:NixOS/nixpkgs/d5dfd8e6716dde34398bc14bc87c10dece9c8c68#talosctl",
       "source": "devbox-search",
-      "version": "1.13.4",
+      "version": "1.14.0",
       "systems": {
         "aarch64-darwin": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/gzyhv982vf40bl3xxh6py34ihby78a6c-talosctl-1.13.4",
+              "path": "/nix/store/kdnn4bhqnigfvx143qhwjwv2j19hwv30-talosctl-1.14.0",
               "default": true
             }
           ],
-          "store_path": "/nix/store/gzyhv982vf40bl3xxh6py34ihby78a6c-talosctl-1.13.4"
+          "store_path": "/nix/store/kdnn4bhqnigfvx143qhwjwv2j19hwv30-talosctl-1.14.0"
         },
         "aarch64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/3wnnbnkhng23mz734qviv91nmfaaiy96-talosctl-1.13.4",
+              "path": "/nix/store/kb8gxbpzmcvfm5cpzn5fdj088699vjl1-talosctl-1.14.0",
               "default": true
             }
           ],
-          "store_path": "/nix/store/3wnnbnkhng23mz734qviv91nmfaaiy96-talosctl-1.13.4"
-        },
-        "x86_64-darwin": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/8s17k7v7mxrxvg1whzamxkd0m8a6s9dq-talosctl-1.13.4",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/8s17k7v7mxrxvg1whzamxkd0m8a6s9dq-talosctl-1.13.4"
+          "store_path": "/nix/store/kb8gxbpzmcvfm5cpzn5fdj088699vjl1-talosctl-1.14.0"
         },
         "x86_64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/nrxc20hq0yxci8r38dc2qyw4kn8axiaq-talosctl-1.13.4",
+              "path": "/nix/store/c2c1pmw4fg9pgha69vc295p93jqajack-talosctl-1.14.0",
               "default": true
             }
           ],
-          "store_path": "/nix/store/nrxc20hq0yxci8r38dc2qyw4kn8axiaq-talosctl-1.13.4"
+          "store_path": "/nix/store/c2c1pmw4fg9pgha69vc295p93jqajack-talosctl-1.14.0"
         }
       }
     },
@@ -931,44 +1033,6 @@
             }
           ],
           "store_path": "/nix/store/fv3z75ssjlnl5c0jrvsrwqc1mlfpxb29-zellij-0.44.1"
-        }
-      }
-    },
-    "talosctl@1.14.0": {
-      "last_modified": "2026-09-10T03:47:09Z",
-      "resolved": "github:NixOS/nixpkgs/d5dfd8e6716dde34398bc14bc87c10dece9c8c68#talosctl",
-      "source": "devbox-search",
-      "version": "1.14.0",
-      "systems": {
-        "aarch64-darwin": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/kdnn4bhqnigfvx143qhwjwv2j19hwv30-talosctl-1.14.0",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/kdnn4bhqnigfvx143qhwjwv2j19hwv30-talosctl-1.14.0"
-        },
-        "aarch64-linux": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/kb8gxbpzmcvfm5cpzn5fdj088699vjl1-talosctl-1.14.0",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/kb8gxbpzmcvfm5cpzn5fdj088699vjl1-talosctl-1.14.0"
-        },
-        "x86_64-linux": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/c2c1pmw4fg9pgha69vc295p93jqajack-talosctl-1.14.0",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/c2c1pmw4fg9pgha69vc295p93jqajack-talosctl-1.14.0"
         }
       }
     }
