@@ -127,3 +127,12 @@ provider "registry.terraform.io/tailscale/tailscale" {
     "zh:b2604d5067f3f259ff9be9bb0c4f9ec801d27c905cbf6ceafee50fc2a23f8331",
   ]
 }
+
+provider "registry.terraform.io/irashack/pocketid" {
+  version     = "2.4.1"
+  constraints = "2.4.1"
+  hashes = [
+    "h1:12UGeADGOPcHoeWCnvkAR0hDePqQ7K3ASBKLszywGWY=",
+    "h1:PVeGkIodaIWVWozqHPvkTSyMnu3THjPAc1WlVQbzO38=",
+  ]
+}

@@ -28,6 +28,12 @@ controllers:
               secretKeyRef:
                 name: pocket-id-encryption
                 key: ENCRYPTION_KEY
+          # TF-owned Secret (terraform/pocket-id.tf) — not SopsSecret.
+          STATIC_API_KEY:
+            valueFrom:
+              secretKeyRef:
+                name: pocket-id-static-api
+                key: STATIC_API_KEY
         resources:
           requests:
             memory: 128Mi

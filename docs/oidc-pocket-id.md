@@ -8,10 +8,11 @@ workload is Argo CD (`platform-pocket-id`) on shared CNPG PostgreSQL.
 
 | Piece | Location |
 | --- | --- |
-| Namespace + ConfigMap `pocket-id-public` + Ingress | `terraform/pocket-id.tf` (when `argocd_enabled`) |
+| Namespace + ConfigMap `pocket-id-public` + Ingress + `STATIC_API_KEY` Secret | `terraform/pocket-id.tf` (when `argocd_enabled`) |
+| OIDC clients (Immich, …) via irashack/pocketid | `terraform/pocketid-oidc.tf` (when `pocketid_oidc_enabled`) |
 | Database CR + role `SopsSecret` | `argocd/pocket-id/` |
 | CNPG managed role | `argocd/platform/cnpg-cluster/values.yaml` (`pocketid`) |
-| App secrets | `argocd/apps/pocket-id/secrets/` |
+| App secrets (`DB_CONNECTION_STRING`, `ENCRYPTION_KEY`) | `argocd/apps/pocket-id/secrets/` |
 | Helm values (app-template; no chart ingress) | `argocd/apps/pocket-id/values.yaml` |
 | Toggles | `argocd/config/features.yaml` |
 
@@ -31,19 +32,90 @@ hardcode the URL in Helm values.
 ApplicationSet **does not** wait for another Application to become Healthy.
 Flip toggles in this order only after each step is ready:
 
-1. `terraform apply` with `argocd_enabled` so ConfigMap + Ingress exist; CNPG
-   Healthy; `sops-secrets-operator` can decrypt.
-2. Set `platform-pocket-id-database` → `enabled: "true"` / `autoSync: "true"`
+1. Generate a UUID for Pocket ID `STATIC_API_KEY` and put it in `.env` **before**
+   plan (devbox loads `.env`):
+
+   ```bash
+   # e.g. uuidgen   or:  python3 -c 'import uuid; print(uuid.uuid4())'
+   TF_VAR_pocketid_api_token=<uuid>
+   # optional same value for tools that read the provider env name:
+   POCKETID_API_TOKEN=<uuid>
+   ```
+
+2. `terraform apply` with `argocd_enabled` so ConfigMap + Ingress + Secret
+   `pocket-id-static-api` (`STATIC_API_KEY` from that UUID) exist; CNPG Healthy;
+   `sops-secrets-operator` can decrypt.
+3. Set `platform-pocket-id-database` → `enabled: "true"` / `autoSync: "true"`
    (wave **4**). Wait until `Database/pocketid` shows `applied: true` and role
    secret `postgresql-pocketid-role` exists.
-3. Set `platform-pocket-id-secrets` → enabled (wave **5**). Confirm Secrets
+4. Set `platform-pocket-id-secrets` → enabled (wave **5**). Confirm Secrets
    `pocket-id-db` and `pocket-id-encryption` in namespace `pocket-id`.
-4. Set `platform-pocket-id` → `enabled: "true"` / `autoSync: "true"`. Pod must
-   mount `APP_URL` from ConfigMap `pocket-id-public`.
-5. Open `{APP_URL}/setup` once; create the first admin (passkey). Store an API
-   token offline if you will use Layer 3 Terraform later.
-6. **Only then** enable OIDC consumers (wave ≥ 10) with client id/secret in
-   encrypted `SopsSecret`s.
+5. Set `platform-pocket-id` → `enabled: "true"` / `autoSync: "true"`. Pod must
+   mount `APP_URL` from ConfigMap `pocket-id-public` and `STATIC_API_KEY` from
+   Secret `pocket-id-static-api`.
+6. Open `{APP_URL}/setup` once; create the first **human** admin (passkey).
+   Layer 3 Terraform uses the same UUID (no UI API token).
+7. **Layer 3 — OIDC clients in Terraform** (see below), then wire each
+   consumer (e.g. Immich admin OAuth UI). Put day-2 app secrets in encrypted
+   `SopsSecret`s where applicable (ADR-005).
+
+## Layer 3: irashack/pocketid in `terraform/`
+
+OIDC clients are managed in the main `terraform/` root
+([`terraform/pocketid-oidc.tf`](../terraform/pocketid-oidc.tf)), gated by
+`pocketid_oidc_enabled` (default `false`). Provider `base_url` is
+`local.pocket_id_app_url` (same MagicDNS as the ConfigMap). Provider
+`api_token` and Secret `pocket-id-static-api` / `STATIC_API_KEY` both use
+`var.pocketid_api_token` (from `TF_VAR_pocketid_api_token` / `.env`) — an
+operator-generated **UUID set before plan**, not `random_password` and not a
+SopsSecret (ADR-005 exception — see ADR-006).
+
+The provider is the [irashack maintenance fork](https://github.com/irashack/terraform-provider-pocketid)
+of Trozz/pocketid (fixes client secret creation on Pocket ID ≥2.14; Trozz#96).
+It is **not** on the public Terraform Registry yet — install a filesystem
+mirror before any `terraform init` that needs it:
+
+```bash
+./scripts/install_pocketid_provider.sh
+# Persist for devbox shells (env_from: .env):
+#   TF_CLI_CONFIG_FILE=$HOME/.config/terraform/pocketid-irashack.tfrc
+eval "$(./scripts/install_pocketid_provider.sh --print-env)"
+# or: export TF_CLI_CONFIG_FILE=$HOME/.config/terraform/pocketid-irashack.tfrc
+```
+
+Without `TF_CLI_CONFIG_FILE`, `terraform init` fails with *registry.terraform.io does not have a provider named …/irashack/pocketid*.
+
+1. Confirm `TF_VAR_pocketid_api_token` is set (UUID) and IdP is Healthy with
+   Secret `pocket-id-static-api` mounted.
+2. Set `pocketid_oidc_enabled = true`. Adjust `pocketid_immich_callback_urls`
+   if Immich is not on the default LAN URLs.
+3. Decrypt + plan/apply (with `TF_CLI_CONFIG_FILE` set as above):
+
+   ```bash
+   ./scripts/decrypt_secrets.sh
+   devbox run -- terraform -chdir=terraform plan
+   # review, then apply
+   ```
+
+4. Read outputs `pocketid_immich_client_id` and `pocketid_immich_client_secret`
+   (secret only at **create**; stored in state). Paste into Immich
+   Administration → Settings → OAuth. Issuer = `pocket_id_app_url`.
+5. In Pocket ID, add users to group **immich-users** (or they cannot use the
+   restricted Immich client). Prefer signup tokens for new humans.
+
+Rotate `STATIC_API_KEY`: put a new UUID in `.env` → `terraform apply` → restart
+the Pocket ID pod.
+
+**Import note:** If an Immich client was created in the Pocket ID UI first,
+delete it (or import with `terraform import`) before apply so TF does not
+fight a duplicate `client_id = "immich"`.
+
+**Provider migration:** If state still references `registry.terraform.io/trozz/pocketid`,
+run `terraform state replace-provider` to `registry.terraform.io/irashack/pocketid`
+before apply (no secret rotation expected).
+
+Leave `pocketid_oidc_enabled = false` on DR/dev wrappers unless that
+environment has a reachable IdP.
 
 ## Issuer / discovery
 
@@ -51,8 +123,8 @@ Flip toggles in this order only after each step is ready:
   `kubectl -n pocket-id get cm pocket-id-public -o jsonpath='{.data.APP_URL}'`)
 - Discovery: `{APP_URL}/.well-known/openid-configuration`
 
-Register each consumer’s **HTTPS** redirect URI exactly in the Pocket ID admin
-UI (or via API after `/setup`).
+Callback URLs on each Pocket ID client must match the consumer’s URL exactly
+(scheme, host, port, path).
 
 ## One-off DB URI / encryption key
 
@@ -70,4 +142,5 @@ user `pocketid`. Generate a new encryption key with
 
 ## Out of scope here
 
-First consumer (Linkding / Immich) OIDC wiring — ADR-006 phase F.
+Automating Immich TrueNAS catalog OAuth fields (configure in Immich UI).
+Other consumers (Linkding, …) can follow the same `pocketid_client` pattern.

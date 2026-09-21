@@ -78,4 +78,9 @@ module "k8s" {
   # sops-secrets-operator (ADR-003)
   sops_secrets_operator_enabled = var.sops_secrets_operator_enabled
   sops_age_private_key          = var.sops_age_private_key
+
+  # Pocket ID OIDC clients (ADR-006 Layer 3)
+  pocketid_oidc_enabled         = var.pocketid_oidc_enabled
+  pocketid_api_token            = var.pocketid_api_token
+  pocketid_immich_callback_urls = var.pocketid_immich_callback_urls
 }

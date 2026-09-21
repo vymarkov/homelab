@@ -338,3 +338,28 @@ variable "sops_age_private_key" {
   default     = ""
 }
 
+# Pocket ID OIDC clients (ADR-006 Layer 3) — keep false in DR
+variable "pocketid_oidc_enabled" {
+  description = "Manage Pocket ID OIDC clients via irashack/pocketid (requires Healthy IdP with STATIC_API_KEY)"
+  type        = bool
+  default     = false
+}
+
+variable "pocketid_api_token" {
+  description = "Pocket ID STATIC_API_KEY / provider token (UUID). Set POCKETID_API_TOKEN in .env before plan. Not SOPS."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "pocketid_immich_callback_urls" {
+  description = "OIDC redirect URIs for the Immich Pocket ID client"
+  type        = list(string)
+  default = [
+    "http://192.168.8.231:30041/auth/login",
+    "http://192.168.8.231:30041/user-settings",
+    "app.immich:///oauth-callback",
+    "http://192.168.8.231:30041/api/oauth/mobile-redirect",
+  ]
+}
+
