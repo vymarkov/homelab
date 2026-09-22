@@ -277,7 +277,7 @@ devbox run -- terraform -chdir=terraform-talos plan
 The DevContainer installs the Cursor Agent CLI via
 `ghcr.io/vymarkov/devcontainer-features/cursor-agent` (also requires
 `zyedidia-eget`). The binary is reinstalled on each rebuild; `~/.cursor` is
-persisted with a named volume. Pin is currently **2026.09.08-6caf4ff`.
+persisted with a named volume. Pin is currently **2026.09.08-6caf4ff**.
 
 ```bash
 agent --version
@@ -398,7 +398,7 @@ that needs authentication:
   Consumers use wave **≥ 10**. See
   `docs/decisions/ADR-006-pocket-id-oidc-deploy-order.md` — do not stop at
   “consider OIDC” without the order / Postgres rules.
-- **Coder platform (ADR-007):** self-hosted Coder (workspaces) via Argo at sync-wave **10**, after Pocket ID identity wave **5** when OIDC is in scope. Keep `platform-coder` `enabled: "false"` until values, secrets, and HTTPS access URL are ready. See `docs/decisions/ADR-007-coder-platform-k8s.md`.
+- **Coder platform (ADR-007):** self-hosted Coder (workspaces) via Argo at sync-wave **10**, after Pocket ID identity wave **5** when OIDC is in scope. Dual UI login: **Pocket ID OIDC (primary)** and **GitHub OAuth / social login**. Private GitHub repos need separate **Coder external auth** (prefer GitHub App + user OAuth; interim PAT via SopsSecret only). Keep `platform-coder` `enabled: "false"` until values, secrets, HTTPS access URL, and auth clients are ready (phased E / E2 / F OK). See `docs/decisions/ADR-007-coder-platform-k8s.md`.
 - Explicitly check and record:
   - Whether OIDC/SSO can be configured through the **catalog `values` /
     `questions.yaml`** for a TrueNAS app, or only through the app's own
