@@ -1,1 +1,1 @@
-{{file:/workspace/adr007-fix/agents_only_content.txt}}
+@/workspace/adr007-fix/agents_only_content.txt
