@@ -159,7 +159,7 @@ Verify Longhorn nodes: `kubectl get nodes -l node.longhorn.io/create-default-dis
 
 1. Create `terraform/<component>.tf`.
 2. Add `<component>_enabled` variable to `variables.tf`.
-3. Declare namespace in `locals {}` block inside the new file.
+3. Declare namespace in a `locals {}` block inside the new file.
 4. Gate all resources with `count = var.<component>_enabled ? 1 : 0`.
 5. Use `create_namespace = true` on the `helm_release`.
 6. Add node selector if the workload uses PVCs.
@@ -325,7 +325,7 @@ Useful examples:
 midclt -u "$TRUENAS_API_URL" -U "$TRUENAS_USERNAME" -K "$TRUENAS_API_KEY" \
   --plain --insecure \
   call pool.dataset.query \
-  '[["type", "=", "FILESYSTEM"]]' \
+  '[{"type", "=", "FILESYSTEM"}]' \
   '{"select":["name","used.parsed","available.parsed","mountpoint","quota","refquota"]}'
 
 # installed apps and bind mounts
@@ -398,7 +398,7 @@ that needs authentication:
   Consumers use wave **≥ 10**. See
   `docs/decisions/ADR-006-pocket-id-oidc-deploy-order.md` — do not stop at
   “consider OIDC” without the order / Postgres rules.
-- **Coder platform (ADR-007):** self-hosted Coder (workspaces) via Argo at sync-wave **10**, after Pocket ID identity wave **5** when OIDC is in scope. Dual UI login: **Pocket ID OIDC (primary)** and **GitHub OAuth / social login**. Private GitHub repos need separate **Coder external auth** (prefer GitHub App + user OAuth; interim PAT via SopsSecret only). Keep `platform-coder` `enabled: "false"` until values, secrets, HTTPS access URL, and auth clients are ready (phased E / E2 / F OK). See `docs/decisions/ADR-007-coder-platform-k8s.md`.
+- **Coder platform (ADR-007):** self-hosted Coder (workspaces) via Argo at sync-wave **10**, after Pocket ID identity wave **5** when OIDC is in scope. UI login: **Pocket ID OIDC only** (no GitHub OAuth / social login for the Coder UI; Phase E2 rejected). Private GitHub repos need separate **Coder external auth** (prefer GitHub App + user OAuth; interim fine-grained PAT via SopsSecret only) — Phase F; login ≠ clone credentials. Keep `platform-coder` `enabled: "false"` until values, secrets, HTTPS access URL, and auth clients are ready (phased E → F OK). See `docs/decisions/ADR-007-coder-platform-k8s.md`.
 - Explicitly check and record:
   - Whether OIDC/SSO can be configured through the **catalog `values` /
     `questions.yaml`** for a TrueNAS app, or only through the app's own
