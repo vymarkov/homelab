@@ -168,12 +168,17 @@ Verify Longhorn nodes: `kubectl get nodes -l node.longhorn.io/create-default-dis
 
 ## ArgoCD applications
 
-Bootstrap is **two commands** ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
+Bootstrap ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
 
 1. `terraform apply` — **platform** (Argo CD, Tailscale, Longhorn,
-   sops-secrets-operator + age key Secret, bootstrap Secrets, cloud APIs)
-2. `kubectl apply -f argocd/root-app.yaml` — **apps** via ApplicationSet
-   (includes CNPG operator via `platform-cnpg-operator`)
+   sops-secrets-operator + age key Secret, bootstrap Secrets, cloud APIs) and,
+   when `argocd_root_app_enabled` (default `true`), the **root** Application
+   from `argocd/root-app.yaml` via `kubernetes_manifest.argocd_root`
+2. Break-glass: `kubectl apply -f argocd/root-app.yaml` if the TF flag is off
+
+Greenfield: `kubernetes_manifest` needs Application CRDs at plan time — apply
+Helm first (`-target=…helm_release.argocd` or `argocd_root_app_enabled=false`),
+then full `terraform apply`.
 
 Day-2 apps are toggled in Git (ADR-002, amended by ADR-003 for platform ownership):
 
@@ -188,8 +193,9 @@ Prefer flipping `enabled` in `features.yaml` over deleting Application files.
 Disabling an app preserves cluster resources (`preserveResourcesOnDeletion`);
 full uninstall (e.g. Longhorn) is a separate explicit step.
 
-Do **not** reintroduce these as Terraform `kubernetes_manifest` (CRD chicken-egg
-on first apply; ADR-003). Platform Secrets/Helm stay in Terraform.
+Do **not** reintroduce **day-2 apps** as Terraform `kubernetes_manifest` (CRD
+chicken-egg on first apply; ADR-003). The **root** Application is the allowed
+exception. Platform Secrets/Helm stay in Terraform.
 Day-2 app credentials: follow ADR-005 / Secrets — encrypted `SopsSecret` CRs
 via the SOPS Secrets Operator; do not put plaintext passwords in Argo Helm
 values. `features.yaml` will gain operator (and optional secrets-path) entries

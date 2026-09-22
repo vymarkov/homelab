@@ -77,8 +77,10 @@ There is no test/lint runner configured (`devbox run test` is a stub). Validatio
 
 ## Architecture
 
-Bootstrap is **two commands** ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
-`terraform apply` (platform) then `kubectl apply -f argocd/root-app.yaml` (apps).
+Bootstrap ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
+`terraform apply` installs platform and (by default) the Argo CD root Application
+(`argocd_root_app_enabled`). Break-glass: `kubectl apply -f argocd/root-app.yaml`.
+Greenfield may need Helm-first apply so Application CRDs exist at plan time.
 Platform operators (incl. sops-secrets-operator) stay in Terraform; Argo CD owns apps.
 
 - **`terraform/`** — the single source of infrastructure. Each component is one file

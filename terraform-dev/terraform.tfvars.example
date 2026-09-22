@@ -41,9 +41,13 @@ transmission_enabled      = false
 linkding_enabled          = false
 
 # First-apply smoke test: set true after the cluster is up.
-argocd_enabled        = false
-argocd_ui_enabled     = false
-argocd_backup_enabled = false
+# Greenfield: Application CRDs must exist at plan time for argocd_root_app.
+#   apply -target=module.k8s.helm_release.argocd   # then full apply
+#   or set argocd_root_app_enabled = false for the first apply, then true.
+argocd_enabled           = false
+argocd_ui_enabled        = false
+argocd_root_app_enabled  = true
+argocd_backup_enabled    = false
 # Non-empty PAT creates Argo CD repo Secret (private GitHub clone).
 argocd_github_token = ""
 # argocd_github_repo_url = "https://github.com/vymarkov/k8s-homelab.git"

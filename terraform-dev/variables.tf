@@ -227,6 +227,12 @@ variable "argocd_ui_enabled" {
   default     = false
 }
 
+variable "argocd_root_app_enabled" {
+  description = "Apply argocd/root-app.yaml via kubernetes_manifest after Argo CD Helm is ready (ADR-003). Set false for platform-only or greenfield first apply before Application CRDs exist."
+  type        = bool
+  default     = true
+}
+
 variable "argocd_github_token" {
   description = "GitHub PAT (contents:read) for Argo CD to clone private repos. Stored in state. Empty = skip repo Secret."
   type        = string
