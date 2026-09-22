@@ -116,6 +116,9 @@ template.
    with `enabled: "false"` until values + secrets + access URL are ready.
    Do not enable until OIDC clients + GitHub OAuth App + external auth are
    configured (or enable in phased login/auth order: Phase E → E2 → F).
+   Phase D may enable the server with password/spike or partial auth; full
+   Pocket ID + GitHub login + private-repo external auth is Phases E → E2 → F
+   and is **not** required to flip `enabled` for a spike.
 7. **Workspaces** are ephemeral pods. Note **resource quotas** and defer
    **default templates** / image policy to later phases (out of scope for the
    first ADR implement beyond stubs).
