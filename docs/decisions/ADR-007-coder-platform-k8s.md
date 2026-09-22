@@ -13,19 +13,12 @@ Proposed
 The lab needs self-hosted **[Coder](https://coder.com)** workspaces (server +
 ephemeral pods on Kubernetes).
 
-GitOps / secrets / IdP order are already fixed: **ADR-002** (Argo +
-`features.yaml`), **ADR-003** (TF = chicken-egg platform only), **ADR-005**
-(`SopsSecret` for day-2 secrets), **ADR-006** (Pocket ID at wave **5**; OIDC
-consumers at wave **≥ 10**; waves are convention, not a DAG — keep dependents
-`enabled: "false"` until prerequisites are Healthy).
+GitOps / secrets / IdP order: **ADR-002** / **ADR-003** / **ADR-005** /
+**ADR-006**.
 
 Coder facts (do not invent chart pins here):
 
 - Official Helm chart `coder/coder` — **pin version in the implement PR**
-- External Postgres for durable deploys; embedded SQLite = spike only
-- UI can use OIDC; this lab uses **Pocket ID only** (no GitHub UI login)
-- **External auth** (GitHub App / user OAuth) is separate from UI login and is
-  what lets workspace agents `git clone` private repos
 - Workspace templates / quotas / image pins are out of scope for first implement
 
 This ADR decides delivery ownership, wave, Postgres preference, UI login,
@@ -44,7 +37,7 @@ private-repo auth, and feature-toggle defaults — not hostnames or chart pins.
    ID OIDC client (+ groups). Store client id/secret via TF Secret /
    `SopsSecret` (ADR-005) — never plaintext Helm values. HTTPS
    `CODER_ACCESS_URL` (exact key per chart values) required for callbacks.
-   Password / built-in auth allowed as a documented Phase A spike only.
+   Password / built-in auth allowed as a documented spike only.
 5. **Private clone = Coder external auth** (prefer GitHub App + user OAuth).
    Login ≠ clone credentials. Interim fine-grained PAT via `SopsSecret` only
    (TF may seed); never bake PATs into images or Helm values. Do **not**
@@ -58,18 +51,9 @@ private-repo auth, and feature-toggle defaults — not hostnames or chart pins.
 
 ### Deploy order
 
-```text
-wave -10  storage
-wave -5   operators
-wave 0    CNPG cluster
-wave 5    Pocket ID (ADR-006)
-wave 10   platform-coder
-wave 20+  templates / optional
-```
-
-Enable path: IdP Healthy → OIDC client + secrets → HTTPS access URL → enable
-Coder (OIDC). External auth (Phase F) can land after UI login works. Phased
-spike: password-only server first is OK if documented; full auth is E → F.
+After ADR-006 waves. Enable when IdP is Healthy, OIDC client + secrets and
+HTTPS access URL exist, then flip `platform-coder` on. Password-only spike OK
+if documented; full auth is E → F (external auth after UI login).
 
 ```mermaid
 flowchart TB
@@ -93,29 +77,20 @@ default**; spike OK with migrate-before-durable note.
 
 ### Skip OIDC initially
 
-**Allowed as Phase A** with explicit deferral to Pocket ID (Phase E); still
-wave ≥ 10.
+**Allowed as a documented spike** with explicit deferral to Pocket ID
+(Phase E); still wave ≥ 10.
 
-### GitHub OAuth as Coder UI login (dual or GitHub-only)
+### GitHub UI login / PAT in Helm / login-as-clone
 
-Second OAuth client + account-linking; dilutes ADR-006 single-IdP posture;
-confuses login with clone auth. **Rejected** (do not implement as Phase E2).
-GitHub stays for external auth / private clone only. Revisit only via ADR
-amendment.
+GitHub OAuth as Coder UI login, baking PATs into templates or Helm values, or
+relying on UI login alone for private `git clone` — **Rejected.** See
+Decision §5. Revisit GitHub UI login only via ADR amendment (do not implement
+as Phase E2).
 
-### PAT baked into templates / Helm values
+### Deploy Coder as Terraform `helm_release` (or before Pocket ID when OIDC required)
 
-**Rejected.** Interim fine-grained PAT only via `SopsSecret` (+ TF seed OK).
-
-### Rely on UI login alone for private clone
-
-Login identity ≠ workspace git credentials. **Rejected** — external auth
-required for private repos.
-
-### Deploy Coder before Pocket ID / Terraform `helm_release` for Coder
-
-**Rejected** when OIDC is required (wave ≥ 10 still if password-only). Coder
-Helm stays Argo; TF only for the exceptions in Decision §6.
+**Rejected.** Coder Helm stays Argo; TF only for Decision §6. Wave ≥ 10 still
+applies for a password-only spike.
 
 ## Consequences
 
@@ -127,18 +102,14 @@ OIDC breaks if access URL ≠ redirect URIs; operators mistaking any GitHub
 wiring for UI login; GitHub App private key / PAT are high-value secrets;
 storage class readiness at implement time.
 
-**Mitigations:** `enabled: "false"` until values + secrets + access URL ready;
-CNPG over SQLite; Tailscale UI first; GitHub App + user external auth (interim
-PAT in `SopsSecret` only); document no GitHub UI login in implement notes.
-
 ## Implementation notes
 
 Docs-only. Follow-up PRs own Application path, values, Database CR, secrets,
-ingress, OIDC client, external auth, and first template.
+ingress, OIDC client, external auth, and first template. Status → Accepted
+when this ADR is accepted (no separate phase).
 
 | Phase | Work                                                                                                     | Done when                          |
 | ----- | -------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| A     | Accept this ADR                                                                                          | Status → Accepted                  |
 | B     | Argo path + values stub; `features.yaml` `platform-coder` wave **10**, `enabled: "false"`                | App exists, disabled               |
 | C     | CNPG Database/role + DB/OIDC/external-auth secrets via `SopsSecret`                                      | Secrets + DB ready                 |
 | D     | HTTPS access URL (Tailscale preferred) + enable server                                                   | UI reachable privately             |
@@ -146,5 +117,3 @@ ingress, OIDC client, external auth, and first template.
 | F     | External auth (GitHub App + user OAuth; interim PAT TF-seed OK) + optional first template / quotas notes | Private `git clone` in a workspace |
 
 Chart pin and exact `sourcePath` / `valuesPath` belong in the implement PR.
-Agents: cite **ADR-007**; do not treat login as clone credentials; do not
-enable GitHub OAuth as UI login.
