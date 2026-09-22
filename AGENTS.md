@@ -1,1 +1,1 @@
-@/workspace/adr007-fix/agents_only_content.txt
+PLACEHOLDER_WILL_REPLACE
