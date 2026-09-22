@@ -1,1 +1,1 @@
-PLACEHOLDER
+{{file:/workspace/adr007-fix/adr_only_content.txt}}
