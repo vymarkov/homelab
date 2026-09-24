@@ -24,6 +24,13 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 5.0"
     }
+    pocketid = {
+      # Maintenance fork of Trozz/pocketid — fixes /secrets on Pocket ID >=2.14
+      # (Trozz#96). Not on the public registry yet; install via
+      # scripts/install_pocketid_provider.sh and TF_CLI_CONFIG_FILE.
+      source  = "registry.terraform.io/irashack/pocketid"
+      version = "2.4.1"
+    }
   }
 }
 
@@ -58,5 +65,13 @@ provider "aws" {
   endpoints {
     s3 = var.longhorn_backup_s3_endpoint
   }
+}
+
+# ADR-006 Layer 3 — OIDC clients after Pocket IdP is Healthy. base_url matches
+# ConfigMap APP_URL (MagicDNS). api_token = POCKETID_API_TOKEN / var
+# (UUID set before plan; same value as Secret STATIC_API_KEY).
+provider "pocketid" {
+  base_url  = local.pocket_id_app_url
+  api_token = var.pocketid_api_token
 }
 

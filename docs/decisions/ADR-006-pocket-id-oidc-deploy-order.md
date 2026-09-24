@@ -115,9 +115,11 @@ mandatory deploy order** — not the concrete chart pin or ingress hostname.
             CNPG operator (-5) → CNPG cluster (0) →
             Pocket ID Database/role → platform-pocket-id (identity wave)
             then OIDC consumer apps (≥ 10)
-   Layer 3  (optional / separate ADR or Immich PR) Terraform that talks to a
-            live Pocket ID API (e.g. trozz/pocketid) to create OIDC clients
-            for TrueNAS/Immich — requires Healthy IdP + API token after /setup
+   Layer 3  (optional) Terraform that talks to a live Pocket ID API
+            (irashack/pocketid; Trozz fork) using operator-supplied UUID as
+            STATIC_API_KEY (TF_VAR_pocketid_api_token before plan) to create
+            OIDC clients — requires Healthy IdP after /setup + Secret
+            pocket-id-static-api
    ```
 
 5. **Sync-wave scheme (convention):**
@@ -271,8 +273,15 @@ flowchart TB
   recovery story outside this ADR
 - **No official Helm chart** — community chart or `app-template`/manifests
   choice carries support/ownership risk until proven
-- **Layer 3** Immich/TrueNAS OIDC wiring still needs a separate apply after
-  `/setup` (not solved by this ADR alone)
+- **Layer 3** Immich/TrueNAS OIDC wiring still needs an apply after the IdP is
+  Healthy (`pocketid_oidc_enabled`); client resources live in
+  `terraform/pocketid-oidc.tf` (irashack/pocketid via filesystem mirror —
+  see `docs/oidc-pocket-id.md`). Provider auth and Secret `STATIC_API_KEY`
+  use an operator-generated UUID (`TF_VAR_pocketid_api_token` / Secret
+  `pocket-id-static-api`) — an intentional ADR-005 exception for this
+  automation credential only (not a SopsSecret, not `random_password`).
+  Immich’s own OAuth settings remain in the Immich admin UI / config file
+  (TrueNAS catalog has no OIDC fields).
 
 ### Mitigations
 

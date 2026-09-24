@@ -234,6 +234,12 @@ variable "argocd_ui_enabled" {
   default     = false
 }
 
+variable "argocd_root_app_enabled" {
+  description = "Apply argocd/root-app.yaml via kubernetes_manifest after Argo CD Helm is ready (ADR-003). Set false for platform-only or greenfield first apply before Application CRDs exist."
+  type        = bool
+  default     = true
+}
+
 variable "argocd_github_token" {
   description = "GitHub PAT (contents:read) for Argo CD to clone private repos. Stored in state. Empty = skip repo Secret."
   type        = string
@@ -342,5 +348,35 @@ variable "sops_age_private_key" {
   type        = string
   sensitive   = true
   default     = ""
+}
+
+# Pocket ID OIDC clients (ADR-006 Layer 3) — irashack/pocketid provider
+variable "pocketid_oidc_enabled" {
+  description = "Manage Pocket ID OIDC clients via irashack/pocketid (requires Healthy IdP with STATIC_API_KEY + filesystem mirror; see docs/oidc-pocket-id.md). Default false so platform plans do not call the Pocket ID API."
+  type        = bool
+  default     = false
+}
+
+variable "pocketid_api_token" {
+  description = "Pocket ID STATIC_API_KEY / provider token (UUID). Set POCKETID_API_TOKEN in .env before plan. Not SOPS."
+  type        = string
+  sensitive   = true
+  default     = ""
+
+  validation {
+    condition     = !var.argocd_enabled || length(var.pocketid_api_token) >= 16
+    error_message = "When argocd_enabled is true, set POCKETID_API_TOKEN (or pocketid_api_token) to a UUID string of at least 16 characters before plan."
+  }
+}
+
+variable "pocketid_immich_callback_urls" {
+  description = "OIDC redirect URIs for the Immich Pocket ID client (must match how browsers open Immich)"
+  type        = list(string)
+  default = [
+    "http://192.168.8.231:30041/auth/login",
+    "http://192.168.8.231:30041/user-settings",
+    "app.immich:///oauth-callback",
+    "http://192.168.8.231:30041/api/oauth/mobile-redirect",
+  ]
 }
 

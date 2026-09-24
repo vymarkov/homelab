@@ -69,6 +69,22 @@ resource "kubernetes_ingress_v1" "pocket_id_tailscale" {
   depends_on = [kubernetes_config_map_v1.pocket_id_public]
 }
 
+# STATIC_API_KEY — operator-supplied UUID via var.pocketid_api_token /
+# POCKETID_API_TOKEN (set before plan; not SopsSecret, not random_password).
+# See https://pocket-id.org/docs/configuration/environment-variables
+resource "kubernetes_secret_v1" "pocket_id_static_api" {
+  count = var.argocd_enabled ? 1 : 0
+
+  metadata {
+    name      = "pocket-id-static-api"
+    namespace = kubernetes_namespace_v1.pocket_id[0].metadata[0].name
+  }
+
+  data = {
+    STATIC_API_KEY = var.pocketid_api_token
+  }
+}
+
 output "pocket_id_app_url" {
   description = "Pocket ID APP_URL / OIDC issuer base (Tailscale MagicDNS)"
   value       = var.argocd_enabled ? local.pocket_id_app_url : null

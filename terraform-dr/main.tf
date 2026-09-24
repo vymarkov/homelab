@@ -43,8 +43,9 @@ module "k8s" {
   atuin_enabled = var.atuin_enabled
   coder_enabled = var.coder_enabled
 
-  argocd_enabled    = var.argocd_enabled
-  argocd_ui_enabled = var.argocd_ui_enabled
+  argocd_enabled          = var.argocd_enabled
+  argocd_ui_enabled       = var.argocd_ui_enabled
+  argocd_root_app_enabled = var.argocd_root_app_enabled
 
   argocd_github_token    = var.argocd_github_token
   argocd_github_repo_url = var.argocd_github_repo_url
@@ -68,4 +69,9 @@ module "k8s" {
   # sops-secrets-operator (ADR-003)
   sops_secrets_operator_enabled = var.sops_secrets_operator_enabled
   sops_age_private_key          = var.sops_age_private_key
+
+  # Pocket ID OIDC clients (ADR-006 Layer 3)
+  pocketid_oidc_enabled         = var.pocketid_oidc_enabled
+  pocketid_api_token            = var.pocketid_api_token
+  pocketid_immich_callback_urls = var.pocketid_immich_callback_urls
 }

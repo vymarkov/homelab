@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted (amended 2026-09-18: CNPG operator moved to Argo CD)
+Accepted (amended 2026-09-18: CNPG operator moved to Argo CD;
+amended 2026-09-21: root Application applied by Terraform)
 
 ## Date
 
@@ -17,16 +18,24 @@ CNPG operator, **sops-secrets-operator**) as ApplicationSet candidates.
 
 Operational goal for a fresh or recovered cluster:
 
-1. **`terraform apply`** — cluster has all **platform** capabilities needed to
-   run workloads (networking, storage, secret decryption, Argo CD).
-2. **`kubectl apply -f argocd/root-app.yaml`** (or equivalent) — Argo CD
-   converges **applications** from Git via ApplicationSet + `features.yaml`
-   (including the CNPG operator).
+1. **`terraform apply`** — platform **and** (by default) the Argo CD **root**
+   Application (`kubernetes_manifest.argocd_root` ← `argocd/root-app.yaml`),
+   which converges **applications** from Git via ApplicationSet +
+   `features.yaml` (including the CNPG operator).
+2. **Break-glass:** `kubectl apply -f argocd/root-app.yaml` when
+   `argocd_root_app_enabled = false`, or after a greenfield Helm-only apply
+   before Application CRDs exist at plan time.
 
-Two commands total; no multi-step “enable platform chart, wait for sync, seed
-keys, then apps” dance during bootstrap.
+Default path is one primary command (`terraform apply`). Greenfield clusters
+may need a **Helm-first** step because `hashicorp/kubernetes`
+`kubernetes_manifest` requires the `Application` CRD at **plan** time:
 
-**Prerequisites** (not counted as the two commands; one-time / per machine):
+```bash
+terraform apply -target=…helm_release.argocd   # or argocd_root_app_enabled=false
+terraform apply                                 # creates root Application
+```
+
+**Prerequisites** (not counted as bootstrap commands; one-time / per machine):
 
 - Kubernetes cluster + kubeconfig reachable by Terraform providers
   (`hetzner-k3s`, Talos/`terraform-talos`, or equivalent — **outside** the
@@ -52,14 +61,15 @@ ADR-002.
 
 ## Decision
 
-1. **Two-command bootstrap contract**
-   - Command 1: `terraform apply` (with prerequisites above) provisions
-     **platform**.
-   - Command 2: apply the Argo CD root Application
-     (`kubectl apply -f argocd/root-app.yaml`) so ApplicationSet syncs
-     **enabled apps** from Git.
-   - Success criterion: after both, platform is Ready and enabled apps are
-     Synced/Healthy (or converging) without further manual Helm installs.
+1. **Bootstrap contract**
+   - Primary: `terraform apply` provisions **platform** and, when
+     `argocd_enabled && argocd_root_app_enabled` (default true for root when
+     Argo is on), applies the root Application from `argocd/root-app.yaml`.
+   - Break-glass: `kubectl apply -f argocd/root-app.yaml` if the TF flag is
+     off.
+   - Success criterion: after apply (and greenfield CRD readiness), platform
+     is Ready and enabled apps are Synced/Healthy (or converging) without
+     further manual Helm installs.
 
 2. **Platform = Terraform Helm (and related K8s objects)**  
    Owned by Terraform (enable flags), including at minimum:
@@ -110,17 +120,27 @@ ADR-002.
    release in Terraform.
 
 6. **Root Application**  
-   Still one-shot kubectl (or a thin Terraform `kubectl_manifest` /
-   `kubernetes_manifest` if we want command 2 folded later). Root syncs only
+   **Amendment (2026-09-21):** Terraform owns the root Application via
+   `kubernetes_manifest.argocd_root` (`argocd_root_app_enabled`, default
+   `true`), loading `argocd/root-app.yaml`. Root syncs only
    `argocd/bootstrap/` (ApplicationSet), never raw `features.yaml`.
+
+   - Do **not** use `alekc/kubectl` solely for this; reuse
+     `hashicorp/kubernetes`.
+   - Greenfield: plan needs Application CRDs — apply Helm first
+     (`-target` or `argocd_root_app_enabled = false`), then full apply.
+   - **No** `resources-finalizer.argocd.argoproj.io` on root: that finalizer
+     hangs TF destroy after Helm removes the Argo controller. Soft-stop apps
+     via `features.yaml` + ApplicationSet `preserveResourcesOnDeletion`.
 
 7. **Relationship to ADR-002**  
    - **Keeps:** GitOps for apps; ApplicationSet + features toggles;
      `preserveResourcesOnDeletion`; cloud APIs in Terraform; Argo Helm in TF.
    - **Changes:** Platform operators (SOPS, Longhorn Helm, and other platform
-     Helm called out above) stay in Terraform for the two-command UX, instead
+     Helm called out above) stay in Terraform for the bootstrap UX, instead
      of moving to Argo as ADR-002 originally suggested. **Exception:** CNPG
-     operator is Argo-owned (see amendment above).
+     operator is Argo-owned (see amendment above). Root Application is
+     Terraform-applied bootstrap glue, not a day-2 app.
 
 ```mermaid
 flowchart TB
@@ -128,18 +148,18 @@ flowchart TB
     cluster[Cluster + kubeconfig]
     env[.env / PG_CONN_STR / decrypted tfvars]
   end
-  subgraph cmd1 ["Command 1: terraform apply"]
+  subgraph cmd1 ["terraform apply"]
     oauth[Tailscale OAuth]
     ts[Tailscale Operator]
     lh[Longhorn]
     age[Secret sops-age-key-file]
     sops[sops-secrets-operator]
     argo[Argo CD Helm]
+    root[root Application kubernetes_manifest]
     bootsec[Bootstrap Secrets]
     cloud[Cloudflare tunnel / DNS]
   end
-  subgraph cmd2 ["Command 2: kubectl apply root-app"]
-    root[root Application]
+  subgraph gitops [Argo sync from Git]
     appset[ApplicationSet]
     cnpgOp[CNPG operator via features]
     apps[Enabled apps from features.yaml]
@@ -162,7 +182,7 @@ flowchart TB
 
 - Pros: Maximum GitOps; smaller Terraform surface; sync waves for ordering
 - Cons: Bootstrap needs extra steps (seed age key, enable feature, wait for
-  sync) before platform/secrets work; fails the two-command goal
+  sync) before platform/secrets work; fails the bootstrap goal
 - Rejected: for **platform**; still used for **apps**
 
 ### SOPS operator in Argo, age key via one-shot kubectl, rest in TF
@@ -173,10 +193,12 @@ flowchart TB
 
 ### Fold root-app into Terraform (true one-command)
 
-- Pros: One command only
-- Cons: Blurs “platform vs apps”; harder to iterate on GitOps without TF;
-  ApplicationSet still needs repo reachability / credentials timing
-- Deferred: optional later; two commands remain the contract for now
+- Pros: One primary command; harder to forget root-app
+- Cons: Blurs “platform vs apps”; `kubernetes_manifest` needs CRDs at plan
+  (greenfield may need Helm-then-full apply); ApplicationSet still needs
+  repo reachability / credentials timing
+- **Accepted (2026-09-21):** `kubernetes_manifest` + `argocd_root_app_enabled`;
+  rejected adding `alekc/kubectl` solely for one-apply greenfield
 
 ### External Secrets Operator instead of sops-secrets-operator
 
@@ -189,10 +211,11 @@ flowchart TB
 
 ### Positive
 
-- Clear operator UX: platform ready after apply; apps after root-app
-- DR path stays teachable: restore TF state/secrets → apply → apply root-app
+- Default operator UX: one `terraform apply` installs platform and roots GitOps
+- DR path: restore TF state/secrets → apply (root included when flag true)
 - SOPS decrypt path exists before apps that need `SopsSecret`
 - Avoids dual Helm ownership for platform charts
+- Destroy of root no longer stuck on Argo cascade finalizer
 
 ### Negative / risks
 
@@ -203,11 +226,12 @@ flowchart TB
   owns them
 - Temporary dual source of truth remains for apps still on TF Helm until
   migrated
+- Greenfield may still need a Helm-first apply for Application CRDs
 
 ### Follow-ups
 
 - [x] Add `terraform/` Helm + Secret for sops-secrets-operator (`*_enabled` flag)
-      — **blocks** the two-command contract for secret decryption
+      — **blocks** secret decryption before apps
 - [ ] Prefer removing (or clearly marking reference-only) ApplicationSet entries
       for TF-owned platform charts (`platform-sops-secrets-operator`,
       `platform-longhorn`)
@@ -217,3 +241,4 @@ flowchart TB
       recovery/escape hatch
 - [x] Replace draft “ADR-005” mentions with ADR-003
 - [x] Amend ADR-002 status / Decision callouts for platform ownership
+- [x] Fold root Application into Terraform (`kubernetes_manifest.argocd_root`)

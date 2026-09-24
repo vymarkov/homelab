@@ -74,6 +74,12 @@ jobs:
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
         run: sops -d terraform-dr/terraform.enc.tfvars > terraform-dr/terraform.tfvars
 
+      # irashack/pocketid is not on the public registry yet (Trozz#96 /secrets fix).
+      - name: Install pocketid provider mirror
+        run: |
+          ./scripts/install_pocketid_provider.sh linux_amd64
+          echo "TF_CLI_CONFIG_FILE=${HOME}/.config/terraform/pocketid-irashack.tfrc" >> "$GITHUB_ENV"
+
       - name: Terraform init
         working-directory: terraform-dr
         env:
@@ -107,6 +113,7 @@ jobs:
         env:
           PG_CONN_STR: ${{ secrets.TF_DR_PG_CONN_STR }}
           KUBE_CONFIG_PATH: ${{ env.CI_KUBECONFIG }}
+          # TF_CLI_CONFIG_FILE from Install pocketid provider mirror (GITHUB_ENV)
         run: |
           echo "Marking Longhorn as deleting confirmation flag"
           if kubectl -n longhorn-system get lhs deleting-confirmation-flag; then
