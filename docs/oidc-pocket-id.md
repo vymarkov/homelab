@@ -70,4 +70,5 @@ user `pocketid`. Generate a new encryption key with
 
 ## Out of scope here
 
-First consumer (Linkding / Immich) OIDC wiring — ADR-006 phase F.
+First consumer wiring beyond Coder — Linkding / Immich OIDC (ADR-006). Coder
+OIDC consumer packaging: [coder-platform.md](coder-platform.md) (ADR-007).

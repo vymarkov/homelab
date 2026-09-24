@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Accepted
 
 ## Date
 
@@ -18,7 +18,8 @@ GitOps / secrets / IdP order: **ADR-002** / **ADR-003** / **ADR-005** /
 
 Coder facts (do not invent chart pins here):
 
-- Official Helm chart `coder/coder` — **pin version in the implement PR**
+- Official Helm chart `coder` from `https://helm.coder.com/v2` — pin in
+  `features.yaml` / implement PR (not invent pins in this ADR)
 - Workspace templates / quotas / image pins are out of scope for first implement
 
 This ADR decides delivery ownership, wave, Postgres preference, UI login,
@@ -26,8 +27,8 @@ private-repo auth, and feature-toggle defaults — not hostnames or chart pins.
 
 ## Decision
 
-1. **Argo owns Coder server Helm** (`coder/coder`). Do **not** add a long-lived
-   Terraform `helm_release` for Coder.
+1. **Argo owns Coder server Helm** (`helm.coder.com/v2` chart `coder`). Do
+   **not** add a long-lived Terraform `helm_release` for Coder.
 2. **`platform-coder` at wave `10`**, after Pocket ID (wave **5**) when OIDC is
    in scope. Keep `enabled: "false"` until the chosen phase’s prerequisites are
    met (do not rely on wave numbers alone).

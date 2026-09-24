@@ -41,6 +41,7 @@ module "k8s" {
   # s3_validation_enabled  = var.s3_validation_enabled
 
   atuin_enabled = var.atuin_enabled
+  coder_enabled = var.coder_enabled
 
   argocd_enabled    = var.argocd_enabled
   argocd_ui_enabled = var.argocd_ui_enabled

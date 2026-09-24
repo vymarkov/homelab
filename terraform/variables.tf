@@ -208,6 +208,13 @@ variable "atuin_enabled" {
   default     = false
 }
 
+# Coder (ADR-007) — TF owns namespace + Tailscale Ingress + access-URL ConfigMap only.
+variable "coder_enabled" {
+  description = "Enable Coder namespace, coder-public ConfigMap, and Tailscale Ingress (Helm stays Argo)"
+  type        = bool
+  default     = false
+}
+
 variable "atuin_open_registration" {
   description = "Allow open registration on Atuin server (set to false to manage users manually)"
   type        = bool
