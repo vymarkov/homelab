@@ -30,7 +30,7 @@ cluster:
     secret:
       name: postgresql-app
 
-  # atuin / pocket-id Database CRs live under argocd/*/ — do not duplicate here.
+  # atuin / pocket-id / coder Database CRs live under argocd/*/ — do not duplicate here.
   # inherit / connectionLimit match CNPG defaults so desired ≈ live.
   roles:
     - name: atuin
@@ -47,3 +47,10 @@ cluster:
       connectionLimit: -1
       passwordSecret:
         name: postgresql-pocketid-role
+    - name: coder
+      ensure: present
+      login: true
+      inherit: true
+      connectionLimit: -1
+      passwordSecret:
+        name: postgresql-coder-role

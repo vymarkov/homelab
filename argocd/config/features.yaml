@@ -6,7 +6,7 @@
 # directory: sourcePath
 # helm: chartRepo, chart, chartVersion (optional ""), valuesPath, valueFile
 #
-# Keep helm apps enabled: "false" until values.yaml exists and Coder/Archy
+# Keep helm apps enabled: "false" until values.yaml exists and operators
 # have validated argocd app diff (no prune of live TF releases).
 
 # --- directory sources (already real YAML in Git) ---
@@ -173,3 +173,32 @@
   valueFile: values.yaml
   namespace: pocket-id
   wave: "5"
+
+# Coder platform (ADR-007). Database + secrets enabled; Helm after ACCESS_URL + OIDC.
+- name: platform-coder-database
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/coder
+  namespace: postgresql
+  wave: "4"
+
+- name: platform-coder-secrets
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/apps/coder/secrets
+  namespace: coder
+  wave: "5"
+
+- name: platform-coder
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://helm.coder.com/v2
+  chart: coder
+  chartVersion: "2.37.3"
+  valuesPath: argocd/apps/coder
+  valueFile: values.yaml
+  namespace: coder
+  wave: "10"

@@ -142,5 +142,5 @@ user `pocketid`. Generate a new encryption key with
 
 ## Out of scope here
 
-Automating Immich TrueNAS catalog OAuth fields (configure in Immich UI).
-Other consumers (Linkding, …) can follow the same `pocketid_client` pattern.
+First consumer wiring beyond Coder — Linkding / Immich OIDC (ADR-006). Coder
+OIDC consumer packaging: [coder-platform.md](coder-platform.md) (ADR-007).

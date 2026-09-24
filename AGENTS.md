@@ -159,7 +159,7 @@ Verify Longhorn nodes: `kubectl get nodes -l node.longhorn.io/create-default-dis
 
 1. Create `terraform/<component>.tf`.
 2. Add `<component>_enabled` variable to `variables.tf`.
-3. Declare namespace in `locals {}` block inside the new file.
+3. Declare namespace in a `locals {}` block inside the new file.
 4. Gate all resources with `count = var.<component>_enabled ? 1 : 0`.
 5. Use `create_namespace = true` on the `helm_release`.
 6. Add node selector if the workload uses PVCs.
@@ -168,12 +168,17 @@ Verify Longhorn nodes: `kubectl get nodes -l node.longhorn.io/create-default-dis
 
 ## ArgoCD applications
 
-Bootstrap is **two commands** ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
+Bootstrap ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
 
 1. `terraform apply` — **platform** (Argo CD, Tailscale, Longhorn,
-   sops-secrets-operator + age key Secret, bootstrap Secrets, cloud APIs)
-2. `kubectl apply -f argocd/root-app.yaml` — **apps** via ApplicationSet
-   (includes CNPG operator via `platform-cnpg-operator`)
+   sops-secrets-operator + age key Secret, bootstrap Secrets, cloud APIs) and,
+   when `argocd_root_app_enabled` (default `true`), the **root** Application
+   from `argocd/root-app.yaml` via `kubernetes_manifest.argocd_root`
+2. Break-glass: `kubectl apply -f argocd/root-app.yaml` if the TF flag is off
+
+Greenfield: `kubernetes_manifest` needs Application CRDs at plan time — apply
+Helm first (`-target=…helm_release.argocd` or `argocd_root_app_enabled=false`),
+then full `terraform apply`.
 
 Day-2 apps are toggled in Git (ADR-002, amended by ADR-003 for platform ownership):
 
@@ -188,8 +193,9 @@ Prefer flipping `enabled` in `features.yaml` over deleting Application files.
 Disabling an app preserves cluster resources (`preserveResourcesOnDeletion`);
 full uninstall (e.g. Longhorn) is a separate explicit step.
 
-Do **not** reintroduce these as Terraform `kubernetes_manifest` (CRD chicken-egg
-on first apply; ADR-003). Platform Secrets/Helm stay in Terraform.
+Do **not** reintroduce **day-2 apps** as Terraform `kubernetes_manifest` (CRD
+chicken-egg on first apply; ADR-003). The **root** Application is the allowed
+exception. Platform Secrets/Helm stay in Terraform.
 Day-2 app credentials: follow ADR-005 / Secrets — encrypted `SopsSecret` CRs
 via the SOPS Secrets Operator; do not put plaintext passwords in Argo Helm
 values. `features.yaml` will gain operator (and optional secrets-path) entries
@@ -398,6 +404,7 @@ that needs authentication:
   Consumers use wave **≥ 10**. See
   `docs/decisions/ADR-006-pocket-id-oidc-deploy-order.md` — do not stop at
   “consider OIDC” without the order / Postgres rules.
+- **Coder platform (ADR-007):** self-hosted Coder (workspaces) via Argo at sync-wave **10**, after Pocket ID identity wave **5** when OIDC is in scope. UI login: **Pocket ID OIDC only** (no GitHub OAuth / social login for the Coder UI). Private clone (still open): Coder external auth (prefer GitHub App + user OAuth; interim fine-grained PAT OK). **TF exceptions (bootstrap/seed only — not day-2 Helm):** (1) namespace + Tailscale Ingress + `coder-public` ConfigMap (`coder_enabled`); (2) optional future Pocket ID OIDC client + groups; (3) optional interim GitHub PAT seed. Coder server Helm stays Argo (ADR-002/007). Never put plaintext PAT/client secrets in Helm values — use `SopsSecret` (ADR-005). Chart: `https://helm.coder.com/v2` `coder` (pin in `features.yaml`). See `docs/decisions/ADR-007-coder-platform-k8s.md`.
 - Explicitly check and record:
   - Whether OIDC/SSO can be configured through the **catalog `values` /
     `questions.yaml`** for a TrueNAS app, or only through the app's own

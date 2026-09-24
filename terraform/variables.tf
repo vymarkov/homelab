@@ -208,6 +208,13 @@ variable "atuin_enabled" {
   default     = false
 }
 
+# Coder (ADR-007) — TF owns namespace + Tailscale Ingress + access-URL ConfigMap only.
+variable "coder_enabled" {
+  description = "Enable Coder namespace, coder-public ConfigMap, and Tailscale Ingress (Helm stays Argo)"
+  type        = bool
+  default     = false
+}
+
 variable "atuin_open_registration" {
   description = "Allow open registration on Atuin server (set to false to manage users manually)"
   type        = bool
@@ -225,6 +232,12 @@ variable "argocd_ui_enabled" {
   description = "Enable Tailscale ingress for ArgoCD UI"
   type        = bool
   default     = false
+}
+
+variable "argocd_root_app_enabled" {
+  description = "Apply argocd/root-app.yaml via kubernetes_manifest after Argo CD Helm is ready (ADR-003). Set false for platform-only or greenfield first apply before Application CRDs exist."
+  type        = bool
+  default     = true
 }
 
 variable "argocd_github_token" {

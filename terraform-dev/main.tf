@@ -52,9 +52,11 @@ module "k8s" {
 
   atuin_enabled           = var.atuin_enabled
   atuin_open_registration = var.atuin_open_registration
+  coder_enabled           = var.coder_enabled
 
-  argocd_enabled    = var.argocd_enabled
-  argocd_ui_enabled = var.argocd_ui_enabled
+  argocd_enabled          = var.argocd_enabled
+  argocd_ui_enabled       = var.argocd_ui_enabled
+  argocd_root_app_enabled = var.argocd_root_app_enabled
 
   argocd_github_token    = var.argocd_github_token
   argocd_github_repo_url = var.argocd_github_repo_url

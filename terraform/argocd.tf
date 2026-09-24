@@ -74,6 +74,10 @@ resource "helm_release" "argocd" {
   namespace        = "argocd"
   create_namespace = true
 
+  # Wait for Deployments/CRDs before dependents (e.g. kubernetes_manifest root Application).
+  wait    = true
+  timeout = 600
+
   # Use values for cleaner configuration
   values = [yamlencode({
     # Global settings
@@ -202,6 +206,20 @@ resource "kubernetes_secret_v1" "argocd_repo_homelab" {
   }
 
   depends_on = [helm_release.argocd]
+}
+
+# Root Application → ApplicationSet (argocd/bootstrap). YAML source of truth:
+# argocd/root-app.yaml. kubernetes_manifest needs Application CRDs at plan time —
+# on greenfield, apply Helm first (-target or argocd_root_app_enabled=false), then full apply.
+resource "kubernetes_manifest" "argocd_root" {
+  count = var.argocd_enabled && var.argocd_root_app_enabled ? 1 : 0
+
+  manifest = yamldecode(file("${path.module}/../argocd/root-app.yaml"))
+
+  depends_on = [
+    helm_release.argocd,
+    kubernetes_secret_v1.argocd_repo_homelab,
+  ]
 }
 
 # Tailscale Ingress for ArgoCD UI
