@@ -352,7 +352,7 @@ variable "sops_age_private_key" {
 
 # Pocket ID OIDC clients (ADR-006 Layer 3) — keep false on local Talos
 variable "pocketid_oidc_enabled" {
-  description = "Manage Pocket ID OIDC clients via irashack/pocketid (requires Healthy IdP with STATIC_API_KEY)"
+  description = "Manage Pocket ID OIDC clients via trozz/pocketid (requires Healthy IdP with STATIC_API_KEY)"
   type        = bool
   default     = false
 }

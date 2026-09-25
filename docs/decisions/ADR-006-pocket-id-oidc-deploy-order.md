@@ -116,10 +116,10 @@ mandatory deploy order** — not the concrete chart pin or ingress hostname.
             Pocket ID Database/role → platform-pocket-id (identity wave)
             then OIDC consumer apps (≥ 10)
    Layer 3  (optional) Terraform that talks to a live Pocket ID API
-            (irashack/pocketid; Trozz fork) using operator-supplied UUID as
-            STATIC_API_KEY (TF_VAR_pocketid_api_token before plan) to create
-            OIDC clients — requires Healthy IdP after /setup + Secret
-            pocket-id-static-api
+            (trozz/pocketid on the public registry, ~> 2.4.2) using
+            operator-supplied UUID as STATIC_API_KEY
+            (TF_VAR_pocketid_api_token before plan) to create OIDC clients —
+            requires Healthy IdP after /setup + Secret pocket-id-static-api
    ```
 
 5. **Sync-wave scheme (convention):**
@@ -275,8 +275,8 @@ flowchart TB
   choice carries support/ownership risk until proven
 - **Layer 3** Immich/TrueNAS OIDC wiring still needs an apply after the IdP is
   Healthy (`pocketid_oidc_enabled`); client resources live in
-  `terraform/pocketid-oidc.tf` (irashack/pocketid via filesystem mirror —
-  see `docs/oidc-pocket-id.md`). Provider auth and Secret `STATIC_API_KEY`
+  `terraform/pocketid-oidc.tf` (trozz/pocketid ~> 2.4.2 from the public
+  registry — see `docs/oidc-pocket-id.md`). Provider auth and Secret `STATIC_API_KEY`
   use an operator-generated UUID (`TF_VAR_pocketid_api_token` / Secret
   `pocket-id-static-api`) — an intentional ADR-005 exception for this
   automation credential only (not a SopsSecret, not `random_password`).

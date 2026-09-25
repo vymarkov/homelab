@@ -25,11 +25,9 @@ terraform {
       version = "~> 5.0"
     }
     pocketid = {
-      # Maintenance fork of Trozz/pocketid — fixes /secrets on Pocket ID >=2.14
-      # (Trozz#96). Not on the public registry yet; install via
-      # scripts/install_pocketid_provider.sh and TF_CLI_CONFIG_FILE.
-      source  = "registry.terraform.io/irashack/pocketid"
-      version = "2.4.1"
+      # Trozz upstream — v2.4.0+ fixes /secrets on Pocket ID >=2.14 (Trozz#96/#97).
+      source  = "trozz/pocketid"
+      version = "~> 2.4.2"
     }
   }
 }

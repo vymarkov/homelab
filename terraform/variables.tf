@@ -350,9 +350,9 @@ variable "sops_age_private_key" {
   default     = ""
 }
 
-# Pocket ID OIDC clients (ADR-006 Layer 3) — irashack/pocketid provider
+# Pocket ID OIDC clients (ADR-006 Layer 3) — trozz/pocketid provider
 variable "pocketid_oidc_enabled" {
-  description = "Manage Pocket ID OIDC clients via irashack/pocketid (requires Healthy IdP with STATIC_API_KEY + filesystem mirror; see docs/oidc-pocket-id.md). Default false so platform plans do not call the Pocket ID API."
+  description = "Manage Pocket ID OIDC clients via trozz/pocketid (requires Healthy IdP with STATIC_API_KEY; see docs/oidc-pocket-id.md). Default false so platform plans do not call the Pocket ID API."
   type        = bool
   default     = false
 }

@@ -9,7 +9,7 @@ workload is Argo CD (`platform-pocket-id`) on shared CNPG PostgreSQL.
 | Piece | Location |
 | --- | --- |
 | Namespace + ConfigMap `pocket-id-public` + Ingress + `STATIC_API_KEY` Secret | `terraform/pocket-id.tf` (when `argocd_enabled`) |
-| OIDC clients (Immich, …) via irashack/pocketid | `terraform/pocketid-oidc.tf` (when `pocketid_oidc_enabled`) |
+| OIDC clients (Immich, …) via trozz/pocketid | `terraform/pocketid-oidc.tf` (when `pocketid_oidc_enabled`) |
 | Database CR + role `SopsSecret` | `argocd/pocket-id/` |
 | CNPG managed role | `argocd/platform/cnpg-cluster/values.yaml` (`pocketid`) |
 | App secrets (`DB_CONNECTION_STRING`, `ENCRYPTION_KEY`) | `argocd/apps/pocket-id/secrets/` |
@@ -59,7 +59,7 @@ Flip toggles in this order only after each step is ready:
    consumer (e.g. Immich admin OAuth UI). Put day-2 app secrets in encrypted
    `SopsSecret`s where applicable (ADR-005).
 
-## Layer 3: irashack/pocketid in `terraform/`
+## Layer 3: trozz/pocketid in `terraform/`
 
 OIDC clients are managed in the main `terraform/` root
 ([`terraform/pocketid-oidc.tf`](../terraform/pocketid-oidc.tf)), gated by
@@ -70,26 +70,17 @@ OIDC clients are managed in the main `terraform/` root
 operator-generated **UUID set before plan**, not `random_password` and not a
 SopsSecret (ADR-005 exception — see ADR-006).
 
-The provider is the [irashack maintenance fork](https://github.com/irashack/terraform-provider-pocketid)
-of Trozz/pocketid (fixes client secret creation on Pocket ID ≥2.14; Trozz#96).
-It is **not** on the public Terraform Registry yet — install a filesystem
-mirror before any `terraform init` that needs it:
-
-```bash
-./scripts/install_pocketid_provider.sh
-# Persist for devbox shells (env_from: .env):
-#   TF_CLI_CONFIG_FILE=$HOME/.config/terraform/pocketid-irashack.tfrc
-eval "$(./scripts/install_pocketid_provider.sh --print-env)"
-# or: export TF_CLI_CONFIG_FILE=$HOME/.config/terraform/pocketid-irashack.tfrc
-```
-
-Without `TF_CLI_CONFIG_FILE`, `terraform init` fails with *registry.terraform.io does not have a provider named …/irashack/pocketid*.
+Provider: [trozz/pocketid](https://registry.terraform.io/providers/trozz/pocketid)
+`~> 2.4.2` on the public registry. Use **≥ 2.4.0** for Pocket ID ≥2.14 client
+secret creation ([Trozz#96](https://github.com/Trozz/terraform-provider-pocketid/issues/96) /
+[#97](https://github.com/Trozz/terraform-provider-pocketid/pull/97)). No
+filesystem mirror / `TF_CLI_CONFIG_FILE` required.
 
 1. Confirm `TF_VAR_pocketid_api_token` is set (UUID) and IdP is Healthy with
    Secret `pocket-id-static-api` mounted.
 2. Set `pocketid_oidc_enabled = true`. Adjust `pocketid_immich_callback_urls`
    if Immich is not on the default LAN URLs.
-3. Decrypt + plan/apply (with `TF_CLI_CONFIG_FILE` set as above):
+3. Decrypt + plan/apply:
 
    ```bash
    ./scripts/decrypt_secrets.sh
@@ -110,9 +101,16 @@ the Pocket ID pod.
 delete it (or import with `terraform import`) before apply so TF does not
 fight a duplicate `client_id = "immich"`.
 
-**Provider migration:** If state still references `registry.terraform.io/trozz/pocketid`,
-run `terraform state replace-provider` to `registry.terraform.io/irashack/pocketid`
-before apply (no secret rotation expected).
+**Provider migration:** If state still references
+`registry.terraform.io/irashack/pocketid` (temporary fork), run:
+
+```bash
+devbox run -- terraform -chdir=terraform state replace-provider \
+  registry.terraform.io/irashack/pocketid \
+  registry.terraform.io/trozz/pocketid
+```
+
+then `terraform init -upgrade` (no secret rotation expected).
 
 Leave `pocketid_oidc_enabled = false` on DR/dev wrappers unless that
 environment has a reachable IdP.

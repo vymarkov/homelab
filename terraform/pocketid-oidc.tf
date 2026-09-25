@@ -1,5 +1,6 @@
-# ADR-006 Layer 3 — Pocket ID OIDC clients via irashack/pocketid.
+# ADR-006 Layer 3 — Pocket ID OIDC clients via trozz/pocketid.
 # Enable only after IdP Healthy with STATIC_API_KEY mounted (see docs/oidc-pocket-id.md).
+# Requires provider >= 2.4.0 for Pocket ID >=2.14 client secret creation (Trozz#96/#97).
 # Client secret is only available at create time and is stored in Terraform state.
 
 resource "pocketid_group" "immich_users" {
