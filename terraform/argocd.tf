@@ -227,8 +227,9 @@ resource "kubernetes_ingress_v1" "argocd_tailscale" {
   count = var.argocd_enabled && var.argocd_ui_enabled ? 1 : 0
 
   metadata {
-    name      = "argocd"
-    namespace = "argocd"
+    name        = "argocd"
+    namespace   = "argocd"
+    annotations = local.tailscale_ingress_annotations
   }
 
   spec {

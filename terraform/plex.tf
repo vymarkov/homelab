@@ -70,8 +70,9 @@ resource "kubernetes_ingress_v1" "plex_tailscale" {
   count = var.plex_enabled ? 1 : 0
 
   metadata {
-    name      = "plex"
-    namespace = "plex"
+    name        = "plex"
+    namespace   = "plex"
+    annotations = local.tailscale_ingress_annotations
   }
 
   spec {

@@ -124,6 +124,12 @@ environment has a reachable IdP.
 Callback URLs on each Pocket ID client must match the consumer’s URL exactly
 (scheme, host, port, path).
 
+In-cluster consumers (e.g. Coder) need MagicDNS hairpin so pods can reach that
+HTTPS discovery URL — see [coder-platform.md](coder-platform.md) (DNSConfig +
+Talos CoreDNS `ts.net` stub + Ingress
+`experimental-forward-cluster-traffic-via-ingress`). Do not point OIDC issuer at
+the Pocket ID ClusterIP Service URL.
+
 ## One-off DB URI / encryption key
 
 Secrets are age-encrypted. Edit with:

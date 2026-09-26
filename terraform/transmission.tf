@@ -135,8 +135,9 @@ resource "kubernetes_ingress_v1" "transmission_tailscale" {
   count = var.transmission_enabled ? 1 : 0
 
   metadata {
-    name      = "transmission"
-    namespace = "media"
+    name        = "transmission"
+    namespace   = "media"
+    annotations = local.tailscale_ingress_annotations
   }
 
   spec {

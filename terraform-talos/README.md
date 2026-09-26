@@ -156,3 +156,21 @@ devbox run -- terraform -chdir=terraform-talos destroy
 - Schematic default includes `siderolabs/qemu-guest-agent` (required for Proxmox guest agent).
 - v1 topology is **1 CP + 3 workers** with no VIP; HA can be added later.
 - CNI is Talos default (Flannel). Cilium / Longhorn / Tailscale are out of scope for v1.
+
+### CoreDNS + Tailscale MagicDNS (`ts.net`)
+
+Talos’s bootstrap CoreDNS ConfigMap is labeled
+`config.k8s.io/owning-inventory` and **overwrites** hand edits. This module
+therefore:
+
+1. Sets `cluster.coreDNS.disabled: true` on the control plane.
+2. Ships a full CoreDNS stack via `cluster.inlineManifests` (`coredns.tf`), with
+   a `ts.net` server block that forwards to
+   `var.tailscale_nameserver_cluster_ip` (default **`10.96.0.20`**).
+3. Keeps `Service/kube-dns` at **`10.96.0.10`**.
+
+That ClusterIP **must match** `terraform/` `DNSConfig/ts-dns`
+`spec.nameserver.service.clusterIP` (`var.tailscale_nameserver_cluster_ip` in
+both roots). Apply order on a live cluster: create `DNSConfig` (platform TF)
+first, then apply this Talos machine-config change (short DNS blip expected).
+See [docs/coder-platform.md](../docs/coder-platform.md).

@@ -10,11 +10,14 @@ module "k8s" {
   linkding_hostname = var.linkding_hostname
 
   # Tailscale configuration
-  env                           = var.env
-  tailscale_operator_enabled    = var.tailscale_operator_enabled
-  tailnet_network_name          = var.tailnet_network_name
-  tailscale_oauth_client_id     = var.tailscale_oauth_client_id
-  tailscale_oauth_client_secret = var.tailscale_oauth_client_secret
+  env                             = var.env
+  tailscale_operator_enabled      = var.tailscale_operator_enabled
+  tailscale_dnsconfig_enabled     = var.tailscale_dnsconfig_enabled
+  tailscale_nameserver_cluster_ip = var.tailscale_nameserver_cluster_ip
+  tailscale_nameserver_image_tag  = var.tailscale_nameserver_image_tag
+  tailnet_network_name            = var.tailnet_network_name
+  tailscale_oauth_client_id       = var.tailscale_oauth_client_id
+  tailscale_oauth_client_secret   = var.tailscale_oauth_client_secret
 
   # Transmission configuration
   transmission_exit_node = var.transmission_exit_node

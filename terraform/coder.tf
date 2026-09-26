@@ -40,8 +40,9 @@ resource "kubernetes_ingress_v1" "coder_tailscale" {
   count = var.coder_enabled ? 1 : 0
 
   metadata {
-    name      = "coder"
-    namespace = kubernetes_namespace_v1.coder[0].metadata[0].name
+    name        = "coder"
+    namespace   = kubernetes_namespace_v1.coder[0].metadata[0].name
+    annotations = local.tailscale_ingress_annotations
   }
 
   spec {

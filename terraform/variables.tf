@@ -61,6 +61,24 @@ variable "tailscale_operator_enabled" {
   default     = false
 }
 
+variable "tailscale_dnsconfig_enabled" {
+  description = "Deploy Tailscale DNSConfig (in-cluster MagicDNS nameserver for Ingress/egress proxies). Requires tailscale_operator_enabled; CRDs must exist at plan time (Helm-first on greenfield)."
+  type        = bool
+  default     = true
+}
+
+variable "tailscale_nameserver_cluster_ip" {
+  description = "Static ClusterIP for DNSConfig nameserver Service. Must match CoreDNS ts.net forward target (terraform-talos Corefile). Reserved away from kube-dns 10.96.0.10."
+  type        = string
+  default     = "10.96.0.20"
+}
+
+variable "tailscale_nameserver_image_tag" {
+  description = "Image tag for tailscale/k8s-nameserver (DNSConfig)"
+  type        = string
+  default     = "unstable"
+}
+
 variable "longhorn_enabled" {
   description = "Enable Longhorn distributed storage deployment"
   type        = bool

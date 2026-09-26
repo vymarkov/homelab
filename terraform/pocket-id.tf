@@ -37,8 +37,9 @@ resource "kubernetes_ingress_v1" "pocket_id_tailscale" {
   count = var.argocd_enabled ? 1 : 0
 
   metadata {
-    name      = "pocket-id"
-    namespace = kubernetes_namespace_v1.pocket_id[0].metadata[0].name
+    name        = "pocket-id"
+    namespace   = kubernetes_namespace_v1.pocket_id[0].metadata[0].name
+    annotations = local.tailscale_ingress_annotations
   }
 
   spec {

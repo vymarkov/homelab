@@ -40,6 +40,8 @@ data "talos_machine_configuration" "controlplane" {
       auto       = "off"
       hostname   = each.key
     }),
+    # Own CoreDNS (ts.net → Tailscale DNSConfig nameserver). See coredns.tf.
+    yamlencode(local.coredns_cluster_patch),
   ]
 }
 

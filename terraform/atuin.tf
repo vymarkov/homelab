@@ -73,8 +73,9 @@ resource "kubernetes_ingress_v1" "atuin_tailscale" {
   count = var.atuin_enabled ? 1 : 0
 
   metadata {
-    name      = "atuin"
-    namespace = "atuin"
+    name        = "atuin"
+    namespace   = "atuin"
+    annotations = local.tailscale_ingress_annotations
   }
 
   spec {

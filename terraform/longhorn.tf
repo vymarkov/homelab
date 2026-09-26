@@ -108,8 +108,9 @@ resource "kubernetes_ingress_v1" "longhorn_tailscale" {
   count = var.longhorn_enabled && var.longhorn_ui_enabled ? 1 : 0
 
   metadata {
-    name      = "longhorn"
-    namespace = local.longhorn_system_namespace
+    name        = "longhorn"
+    namespace   = local.longhorn_system_namespace
+    annotations = local.tailscale_ingress_annotations
   }
 
   spec {
