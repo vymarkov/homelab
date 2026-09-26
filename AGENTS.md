@@ -404,7 +404,31 @@ that needs authentication:
   Consumers use wave **≥ 10**. See
   `docs/decisions/ADR-006-pocket-id-oidc-deploy-order.md` — do not stop at
   “consider OIDC” without the order / Postgres rules.
-- **Coder platform (ADR-007):** self-hosted Coder (workspaces) via Argo at sync-wave **10**, after Pocket ID identity wave **5** when OIDC is in scope. UI login: **Pocket ID OIDC only** (no GitHub OAuth / social login for the Coder UI). Private clone (still open): Coder external auth (prefer GitHub App + user OAuth; interim fine-grained PAT OK). **TF exceptions (bootstrap/seed only — not day-2 Helm):** (1) namespace + Tailscale Ingress + `coder-public` ConfigMap (`coder_enabled`); (2) optional future Pocket ID OIDC client + groups; (3) optional interim GitHub PAT seed. Coder server Helm stays Argo (ADR-002/007). Never put plaintext PAT/client secrets in Helm values — use `SopsSecret` (ADR-005). Chart: `https://helm.coder.com/v2` `coder` (pin in `features.yaml`). See `docs/decisions/ADR-007-coder-platform-k8s.md`.
+- **Per-app Pocket ID group + OIDC client (default):** When OIDC via Pocket
+  ID is in scope (or deferred but planned), the ADR must specify a
+  **dedicated user group** (e.g. `immich-users`, `coder-users`) and a
+  **dedicated OIDC client** for that app only, with the group assigned via
+  `allowed_user_groups` (or the Pocket ID UI equivalent). Prefer Terraform
+  Layer 3 (`terraform/pocketid-oidc.tf`, `pocketid_oidc_enabled`) once the
+  IdP is Healthy; otherwise document UI provisioning and store client
+  id/secret in encrypted `SopsSecret` (ADR-005). Name the planned group,
+  client id, and callback URIs in the ADR; note that users must be added to
+  the group or they cannot use the restricted client (see
+  `docs/oidc-pocket-id.md`). Do **not** reuse another app’s client or an
+  unrestricted “all users” client without an **explicit ADR exception**.
+- **Coder platform (ADR-007):** self-hosted Coder (workspaces) via Argo at
+  sync-wave **10**, after Pocket ID identity wave **5** when OIDC is in
+  scope. UI login: **Pocket ID OIDC only** (no GitHub OAuth / social login
+  for the Coder UI). Private clone (still open): Coder external auth
+  (prefer GitHub App + user OAuth; interim fine-grained PAT OK). **TF
+  exceptions (bootstrap/seed only — not day-2 Helm):** (1) namespace +
+  Tailscale Ingress + `coder-public` ConfigMap (`coder_enabled`); (2)
+  dedicated Pocket ID OIDC client + group for Coder when OIDC is in scope
+  (Layer 3 TF / `SopsSecret`); (3) optional interim GitHub PAT seed. Coder
+  server Helm stays Argo (ADR-002/007). Never put plaintext PAT/client
+  secrets in Helm values — use `SopsSecret` (ADR-005). Chart:
+  `https://helm.coder.com/v2` `coder` (pin in `features.yaml`). See
+  `docs/decisions/ADR-007-coder-platform-k8s.md`.
 - Explicitly check and record:
   - Whether OIDC/SSO can be configured through the **catalog `values` /
     `questions.yaml`** for a TrueNAS app, or only through the app's own
@@ -415,6 +439,10 @@ that needs authentication:
     HTTPS callback URLs, which has implications for reverse proxy/Tailscale
     Serve/Cloudflare Tunnel setup that must be called out even if those are
     out of scope for the current ADR.
+  - **Dedicated Pocket ID group + client** — planned group name, client id,
+    `allowed_user_groups` assignment, and how humans are added to the group
+    (same pattern as Immich in `docs/oidc-pocket-id.md` / 
+    `terraform/pocketid-oidc.tf`).
   - **Terraform implications**: if OIDC can only be set via a full
     application config file (not discrete catalog fields), note that
     Terraform can manage the file's contents but that hand-managing it
