@@ -32,7 +32,7 @@ coder:
     - name: CODER_OAUTH2_GITHUB_DEFAULT_PROVIDER_ENABLE
       value: "false"
     - name: CODER_DISABLE_PASSWORD_AUTH
-      value: "true"
+      value: "false"
 
   service:
     enable: true
