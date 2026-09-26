@@ -34,31 +34,36 @@ private-repo auth, and feature-toggle defaults — not hostnames or chart pins.
    met (do not rely on wave numbers alone).
 3. **Postgres:** CNPG `Database` CR + managed role on shared `postgresql`
    (Atuin / Pocket ID pattern). SQLite allowed only as an explicit lab spike.
-4. **UI login = Pocket ID OIDC only.** Prefer Terraform to provision the Pocket
-   ID OIDC client (+ groups). Store client id/secret via TF Secret /
-   `SopsSecret` (ADR-005) — never plaintext Helm values. HTTPS
-   `CODER_ACCESS_URL` (exact key per chart values) required for callbacks.
-   Password / built-in auth allowed as a documented spike only.
+4. **UI login = Pocket ID OIDC only.** Terraform provisions a dedicated Pocket
+   ID group **`coder-users`** and OIDC client **`coder`** (callback
+   `{CODER_ACCESS_URL}/api/v2/users/oidc/callback`). Client id/secret are
+   seeded as cluster `Secret/coder-oidc` by the same Terraform root (Layer 3
+   TF seed — not a Git `SopsSecret`; multi-cluster applies materialize the
+   Secret locally). Never plaintext Helm values. HTTPS `CODER_ACCESS_URL`
+   required for callbacks. Password / built-in auth allowed as a documented
+   spike only.
 5. **Private clone = Coder external auth** (prefer GitHub App + user OAuth).
    Login ≠ clone credentials. Interim fine-grained PAT via `SopsSecret` only
    (TF may seed); never bake PATs into images or Helm values. Do **not**
    register a GitHub OAuth App for Coder UI login.
 6. **TF exceptions (bootstrap/seed only — not day-2 Helm):**
-   1. Pocket ID OIDC client + groups for Coder
-   2. Interim fine-grained GitHub PAT seed (Secret / `SopsSecret`)
+   1. Namespace + Tailscale Ingress + `coder-public` ConfigMap
+   2. Pocket ID OIDC client + **coder-users** group + `kubernetes_secret_v1.coder_oidc`
+   3. Interim fine-grained GitHub PAT seed (Secret / `SopsSecret`)
 7. **Access:** Prefer Tailscale private ingress for admin UI first; wildcard
    workspace DNS/ingress is a later phase. Quotas before many concurrent
    workspaces; first template optional at wave **20+**.
 
 ### Deploy order
 
-After ADR-006 waves. Enable when IdP is Healthy, OIDC client + secrets and
-HTTPS access URL exist, then flip `platform-coder` on. Password-only spike OK
-if documented; full auth is E → F (external auth after UI login).
+After ADR-006 waves. Enable when IdP is Healthy, OIDC client + TF-seeded
+`Secret/coder-oidc` and HTTPS access URL exist, then flip `platform-coder`
+on. Password-only spike OK if documented; full auth is E → F (external auth
+after UI login).
 
 ```mermaid
 flowchart TB
-  wIdP["5 Pocket ID"] --> oidc[OIDC client + SopsSecret]
+  wIdP["5 Pocket ID"] --> oidc["OIDC client + TF Secret coder-oidc"]
   oidc --> wCoder["10 platform-coder"]
   url[HTTPS CODER_ACCESS_URL] --> wCoder
   extAuth[GitHub App / external auth] --> tpl["20+ templates"]
@@ -96,25 +101,35 @@ applies for a password-only spike.
 ## Consequences
 
 **Positive:** Same GitOps path as other day-2 apps; single UI IdP; clone auth
-separate from login; CNPG for durable state; clear enable gate.
+separate from login; CNPG for durable state; clear enable gate; OIDC client
+secret not committed to Git (TF-seeded per cluster).
 
 **Risks:** Wildcard workspace ingress complexity; workspace resource cost;
 OIDC breaks if access URL ≠ redirect URIs; operators mistaking any GitHub
 wiring for UI login; GitHub App private key / PAT are high-value secrets;
-storage class readiness at implement time.
+storage class readiness at implement time; users omitted from **coder-users**
+cannot log in via the restricted client.
+
+### Authentication / OIDC
+
+| Item | Value |
+| --- | --- |
+| Group | `coder-users` |
+| Client id | `coder` |
+| Callback | `{CODER_ACCESS_URL}/api/v2/users/oidc/callback` |
+| Cluster Secret | `coder-oidc` (`client_id` / `client_secret`) via TF |
 
 ## Implementation notes
 
-Docs-only. Follow-up PRs own Application path, values, Database CR, secrets,
-ingress, OIDC client, external auth, and first template. Status → Accepted
-when this ADR is accepted (no separate phase).
+Follow-up PRs own Application path, values, Database CR, secrets, ingress,
+OIDC client, external auth, and first template.
 
 | Phase | Work                                                                                                     | Done when                          |
 | ----- | -------------------------------------------------------------------------------------------------------- | ---------------------------------- |
 | B     | Argo path + values stub; `features.yaml` `platform-coder` wave **10**, `enabled: "false"`                | App exists, disabled               |
-| C     | CNPG Database/role + DB/OIDC/external-auth secrets via `SopsSecret`                                      | Secrets + DB ready                 |
+| C     | CNPG Database/role + DB URL via `SopsSecret`; OIDC Secret via TF Layer 3                                 | Secrets + DB ready                 |
 | D     | HTTPS access URL (Tailscale preferred) + enable server                                                   | UI reachable privately             |
-| E     | Pocket ID OIDC (+ groups; prefer TF) wired; callbacks match                                              | Pocket ID login works              |
+| E     | Pocket ID OIDC (`coder` / `coder-users`) wired; callbacks match; humans in group                         | Pocket ID login works              |
 | F     | External auth (GitHub App + user OAuth; interim PAT TF-seed OK) + optional first template / quotas notes | Private `git clone` in a workspace |
 
 Chart pin and exact `sourcePath` / `valuesPath` belong in the implement PR.

@@ -410,8 +410,10 @@ that needs authentication:
   **dedicated OIDC client** for that app only, with the group assigned via
   `allowed_user_groups` (or the Pocket ID UI equivalent). Prefer Terraform
   Layer 3 (`terraform/pocketid-oidc.tf`, `pocketid_oidc_enabled`) once the
-  IdP is Healthy; otherwise document UI provisioning and store client
-  id/secret in encrypted `SopsSecret` (ADR-005). Name the planned group,
+  IdP is Healthy; otherwise document UI provisioning. For in-cluster consumers
+  created by the same TF root (e.g. Coder), seed `kubernetes_secret_v1` from
+  provider outputs (not a Git SopsSecret). Other apps may still use encrypted
+  `SopsSecret` (ADR-005). Name the planned group,
   client id, and callback URIs in the ADR; note that users must be added to
   the group or they cannot use the restricted client (see
   `docs/oidc-pocket-id.md`). Do **not** reuse another app’s client or an
@@ -424,7 +426,7 @@ that needs authentication:
   exceptions (bootstrap/seed only — not day-2 Helm):** (1) namespace +
   Tailscale Ingress + `coder-public` ConfigMap (`coder_enabled`); (2)
   dedicated Pocket ID OIDC client + group for Coder when OIDC is in scope
-  (Layer 3 TF / `SopsSecret`); (3) optional interim GitHub PAT seed. Coder
+  (Layer 3 TF seeds `Secret/coder-oidc`; not a Git SopsSecret); (3) optional interim GitHub PAT seed. Coder
   server Helm stays Argo (ADR-002/007). Never put plaintext PAT/client
   secrets in Helm values — use `SopsSecret` (ADR-005). Chart:
   `https://helm.coder.com/v2` `coder` (pin in `features.yaml`). See

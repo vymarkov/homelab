@@ -74,7 +74,7 @@ resource "helm_release" "tailscale_operator" {
 
 # Hairpin Ingress proxies need privileged/sysctler containers. Default PSA
 # baseline blocks them after experimental-forward-cluster-traffic-via-ingress.
-resource "kubernetes_labels_v1" "tailscale_system_psa" {
+resource "kubernetes_labels" "tailscale_system_psa" {
   count = var.tailscale_operator_enabled ? 1 : 0
 
   api_version = "v1"

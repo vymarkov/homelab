@@ -251,4 +251,9 @@ Feature toggle: add an ApplicationSet / `features.yaml` entry (e.g.
 install lands in Git — exact name left to the implementation PR. Schema of
 `features.yaml` stays the same; content grows.
 
-OIDC / Pocket ID: not applicable to this secret-management decision.
+OIDC / Pocket ID: day-2 app passwords still prefer `SopsSecret`. **Exception
+(Layer 3):** when the same Terraform root creates a Pocket ID OIDC client
+(e.g. Coder), it may also seed the consumer cluster `Secret` from provider
+outputs (`kubernetes_secret_v1`) so multi-cluster applies do not require
+editing encrypted Git SopsSecrets for that client id/secret. The age private
+key and offline `terraform.enc.tfvars` paths are unchanged.

@@ -33,3 +33,53 @@ output "pocketid_immich_client_secret" {
   value       = var.pocketid_oidc_enabled ? pocketid_client.immich[0].client_secret : null
   sensitive   = true
 }
+
+resource "pocketid_group" "coder_users" {
+  count = var.pocketid_oidc_enabled ? 1 : 0
+
+  name          = "coder-users"
+  friendly_name = "Coder users"
+}
+
+resource "pocketid_client" "coder" {
+  count = var.pocketid_oidc_enabled ? 1 : 0
+
+  name         = "Coder"
+  client_id    = "coder"
+  is_public    = false
+  pkce_enabled = true
+
+  callback_urls = var.pocketid_coder_callback_urls
+
+  allowed_user_groups = [pocketid_group.coder_users[0].id]
+}
+
+# Seed Secret/coder-oidc on the cluster that owns Coder + Layer 3 (ADR-005
+# exception — multi-cluster scales without Git SopsSecret edits). Helm still
+# uses secretKeyRef name coder-oidc keys client_id / client_secret.
+resource "kubernetes_secret_v1" "coder_oidc" {
+  count = var.pocketid_oidc_enabled && var.coder_enabled ? 1 : 0
+
+  metadata {
+    name      = "coder-oidc"
+    namespace = kubernetes_namespace_v1.coder[0].metadata[0].name
+  }
+
+  data = {
+    client_id     = pocketid_client.coder[0].id
+    client_secret = pocketid_client.coder[0].client_secret
+  }
+
+  depends_on = [pocketid_client.coder]
+}
+
+output "pocketid_coder_client_id" {
+  description = "Pocket ID OIDC client ID for Coder (stable client_id when enabled)"
+  value       = var.pocketid_oidc_enabled ? pocketid_client.coder[0].id : null
+}
+
+output "pocketid_coder_client_secret" {
+  description = "Pocket ID OIDC client secret for Coder (only set at create; sensitive). Prefer Secret/coder-oidc over this output."
+  value       = var.pocketid_oidc_enabled ? pocketid_client.coder[0].client_secret : null
+  sensitive   = true
+}

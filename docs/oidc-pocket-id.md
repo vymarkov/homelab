@@ -9,7 +9,7 @@ workload is Argo CD (`platform-pocket-id`) on shared CNPG PostgreSQL.
 | Piece | Location |
 | --- | --- |
 | Namespace + ConfigMap `pocket-id-public` + Ingress + `STATIC_API_KEY` Secret | `terraform/pocket-id.tf` (when `argocd_enabled`) |
-| OIDC clients (Immich, …) via trozz/pocketid | `terraform/pocketid-oidc.tf` (when `pocketid_oidc_enabled`) |
+| OIDC clients (Immich, Coder, …) via trozz/pocketid | `terraform/pocketid-oidc.tf` (when `pocketid_oidc_enabled`) |
 | Database CR + role `SopsSecret` | `argocd/pocket-id/` |
 | CNPG managed role | `argocd/platform/cnpg-cluster/values.yaml` (`pocketid`) |
 | App secrets (`DB_CONNECTION_STRING`, `ENCRYPTION_KEY`) | `argocd/apps/pocket-id/secrets/` |
@@ -56,8 +56,9 @@ Flip toggles in this order only after each step is ready:
 6. Open `{APP_URL}/setup` once; create the first **human** admin (passkey).
    Layer 3 Terraform uses the same UUID (no UI API token).
 7. **Layer 3 — OIDC clients in Terraform** (see below), then wire each
-   consumer (e.g. Immich admin OAuth UI). Put day-2 app secrets in encrypted
-   `SopsSecret`s where applicable (ADR-005).
+   consumer. Immich: paste outputs into admin OAuth UI. Coder: TF seeds
+   `Secret/coder-oidc` on the cluster (no Git SopsSecret for OIDC). Other
+   day-2 secrets stay encrypted `SopsSecret`s (ADR-005) where applicable.
 
 ## Layer 3: trozz/pocketid in `terraform/`
 
@@ -79,7 +80,7 @@ filesystem mirror / `TF_CLI_CONFIG_FILE` required.
 1. Confirm `TF_VAR_pocketid_api_token` is set (UUID) and IdP is Healthy with
    Secret `pocket-id-static-api` mounted.
 2. Set `pocketid_oidc_enabled = true`. Adjust `pocketid_immich_callback_urls`
-   if Immich is not on the default LAN URLs.
+   / `pocketid_coder_callback_urls` if hosts differ from defaults.
 3. Decrypt + plan/apply:
 
    ```bash
@@ -88,18 +89,21 @@ filesystem mirror / `TF_CLI_CONFIG_FILE` required.
    # review, then apply
    ```
 
-4. Read outputs `pocketid_immich_client_id` and `pocketid_immich_client_secret`
-   (secret only at **create**; stored in state). Paste into Immich
-   Administration → Settings → OAuth. Issuer = `pocket_id_app_url`.
-5. In Pocket ID, add users to group **immich-users** (or they cannot use the
-   restricted Immich client). Prefer signup tokens for new humans.
+4. **Immich:** read outputs `pocketid_immich_client_id` and
+   `pocketid_immich_client_secret` (secret only at **create**; stored in
+   state). Paste into Immich Administration → Settings → OAuth. Issuer =
+   `pocket_id_app_url`. Add users to group **immich-users**.
+5. **Coder:** with `coder_enabled=true`, the same apply creates group
+   **coder-users**, client **coder**, and cluster `Secret/coder-oidc`
+   (TF-managed — do not commit OIDC secrets to a SopsSecret). Add users to
+   **coder-users**. Prefer signup tokens for new humans.
 
 Rotate `STATIC_API_KEY`: put a new UUID in `.env` → `terraform apply` → restart
 the Pocket ID pod.
 
-**Import note:** If an Immich client was created in the Pocket ID UI first,
-delete it (or import with `terraform import`) before apply so TF does not
-fight a duplicate `client_id = "immich"`.
+**Import note:** If an Immich or Coder client was created in the Pocket ID UI
+first, delete it (or import with `terraform import`) before apply so TF does
+not fight a duplicate `client_id` (`immich` / `coder`).
 
 **Provider migration:** If state still references
 `registry.terraform.io/irashack/pocketid` (temporary fork), run:

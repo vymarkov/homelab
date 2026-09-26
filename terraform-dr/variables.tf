@@ -393,3 +393,11 @@ variable "pocketid_immich_callback_urls" {
   ]
 }
 
+variable "pocketid_coder_callback_urls" {
+  description = "OIDC redirect URIs for the Coder Pocket ID client"
+  type        = list(string)
+  default = [
+    "https://coder.tailc64409.ts.net/api/v2/users/oidc/callback",
+  ]
+}
+
