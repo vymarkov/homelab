@@ -44,16 +44,21 @@ private-repo auth, and feature-toggle defaults — not hostnames or chart pins.
    Secret locally). Never plaintext Helm values. HTTPS `CODER_ACCESS_URL`
    required for callbacks. Password / built-in auth allowed as a documented
    spike only.
-5. **Private clone = Coder external auth** (prefer GitHub App + user OAuth).
-   Login ≠ clone credentials. Interim fine-grained PAT via `SopsSecret` only
-   (TF may seed); never bake PATs into images or Helm values. Do **not**
-   register a GitHub OAuth App for Coder UI login.
+5. **Private clone = Coder external auth** — detail in
+   **[ADR-009](ADR-009-coder-github-external-auth.md)** (GitHub App; TF-seeded
+   client Secret; CE: one provider; auto-clone + Dev Container). Login ≠ clone
+   credentials. Interim fine-grained PAT only as TF-seeded Secret break-glass
+   (SOPS tfvars → `kubernetes_secret_v1`; **not** a Git `SopsSecret`); never
+   bake PATs into images or Helm values. Do **not** register GitHub OAuth for
+   Coder UI login.
 6. **TF exceptions (bootstrap/seed only — not day-2 Helm):**
    1. Namespace + Tailscale Ingress + `coder-public` ConfigMap
    2. Pocket ID OIDC client + **coder-users** group + `kubernetes_secret_v1.coder_oidc`
-   3. Interim fine-grained GitHub PAT seed (Secret / `SopsSecret`)
+   3. GitHub App external-auth client Secret (ADR-009) and optional interim
+      PAT seed — both TF `kubernetes_secret_v1` from SOPS tfvars only
    4. **`coder-workspaces` namespace + `coder/coderd` template publish** —
-      see [ADR-008](ADR-008-coder-templates-k8s.md)
+      see [ADR-008](ADR-008-coder-templates-k8s.md) (DinD/Dev Container
+      template changes also under ADR-009)
 7. **Access:** Prefer Tailscale private ingress for admin UI first; wildcard
    workspace DNS/ingress is a later phase. Quotas before many concurrent
    workspaces. First template ownership, disk policy, and
@@ -136,6 +141,6 @@ disk policy: **ADR-008**.
 | C     | CNPG Database/role + DB URL via `SopsSecret`; OIDC Secret via TF Layer 3                                 | Secrets + DB ready                 |
 | D     | HTTPS access URL (Tailscale preferred) + enable server                                                   | UI reachable privately             |
 | E     | Pocket ID OIDC (`coder` / `coder-users`) wired; callbacks match; humans in group                         | Pocket ID login works              |
-| F     | External auth → **[ADR-009](ADR-009-coder-github-external-auth.md)** (GitHub App; interim PAT OK); templates → **ADR-008** | Private `git clone` in a workspace |
+| F     | External auth + auto-clone + Dev Container → **[ADR-009](ADR-009-coder-github-external-auth.md)**; templates → **ADR-008** (amend for DinD) | Private repo workspace ≈ Codespaces |
 
 Chart pin and exact `sourcePath` / `valuesPath` belong in the implement PR.

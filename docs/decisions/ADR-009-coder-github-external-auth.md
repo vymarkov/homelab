@@ -38,7 +38,9 @@ ADR-008’s plain Ubuntu template does not apply `.devcontainer/` — A+B+C
 
 ## Decision
 
-1. **GitHub App** for Coder **external auth** — not UI login.
+1. **GitHub App** for Coder **external auth** — not UI login. Create the App
+   **manually** in GitHub (not Terraform); TF only stores client id/secret and
+   wires env (same constraint as Argo CD OAuth Apps in ADR-004).
 2. **One CE provider:** `CODER_EXTERNAL_AUTH_0_ID=primary-github`,
    `TYPE=github`. Client id/secret via **Terraform** (like `coder-oidc`):
    SOPS **tfvars** → `kubernetes_secret_v1` → Helm `secretKeyRef`. **No**
@@ -52,10 +54,11 @@ ADR-008’s plain Ubuntu template does not apply `.devcontainer/` — A+B+C
    `git_repo` defaults to `https://github.com/vymarkov/k8s-homelab.git`
    (mutable; empty skips). Clone to `~/k8s-homelab` (or folder from URL).
 5. **Dev Container:** DinD workspace + `devcontainers-cli` +
-   `coder_devcontainer` (or discovery autostart);
-   `workspace_folder` = clone path. Prefer built-in Dev Containers CLI over
-   envbuilder. Match `.devcontainer/devcontainer.json` (incl. DinD).
-
+   **`coder_devcontainer`** with `workspace_folder` = clone path (prefer
+   this over agent discovery/autostart). Prefer built-in Dev Containers CLI
+   over envbuilder. Match `.devcontainer/devcontainer.json` (incl. DinD).
+   Expect **privileged** (or equivalent) workspace pods for DinD — amend
+   [ADR-008](ADR-008-coder-templates-k8s.md) in the implement PR.
 ## Alternatives Considered
 
 ### GitHub OAuth App instead of GitHub App
@@ -65,8 +68,9 @@ OK if App is impractical; prefer App.
 ### Fine-grained PAT / GitHub UI login / empty default `git_repo` / clone-only
 ship / in-cluster `SopsSecret` / multi-provider on CE
 
-**Rejected** (PAT break-glass stays ADR-007; UI = Pocket ID; default URL =
-homelab; A+B+C required; TF secrets like `coder-oidc`; CE = one provider).
+**Rejected** (PAT break-glass = TF seed only per ADR-007; UI = Pocket ID;
+default URL = homelab; A+B+C required; TF secrets like `coder-oidc`; CE = one
+provider).
 
 ### Envbuilder as primary
 
@@ -77,8 +81,11 @@ homelab; A+B+C required; TF secrets like `coder-oidc`; CE = one provider).
 **Positive:** Link GitHub → workspace ≈ clone + Dev Container; CE-legal; TF
 secret rotation.
 
-**Risks:** Link required; DinD/privileged cost; feature quirks vs this
-`.devcontainer`; App secret in TF state / SOPS tfvars.
+**Risks:** Link GitHub required before create. **DinD needs privileged (or
+equivalent) workspace pods** — larger blast radius than ADR-008’s plain agent;
+nested DinD vs this repo’s `docker-in-docker` feature may need template
+tweaks; cluster PSA must allow it. App secret in TF state / SOPS tfvars.
+CE cannot add a second git host without Premium.
 
 ### Authentication
 
@@ -95,9 +102,10 @@ secret rotation.
 | --- | --- | --- |
 | A | GitHub App; TF vars + `kubernetes_secret_v1` + Helm `CODER_EXTERNAL_AUTH_0_*` | Link GitHub works |
 | B | Template: external auth + default `git_repo` + `git-clone` | Auto-cloned `k8s-homelab` under home |
-| C | Template: DinD + `coder_devcontainer` (or discovery autostart) | `.devcontainer` builds/starts |
+| C | Template: DinD + `coder_devcontainer` on clone path | `.devcontainer` builds/starts |
 | D | [docs/coder-platform.md](../coder-platform.md) | Operators can follow A–C |
 
 Amends ADR-007 Phase F (TF exception: GitHub App client Secret, like
-`coder-oidc`). Extend/replace ADR-008 **kubernetes** template for DinD/Dev
-Containers in the implement PR (amend ADR-008 if disk/ownership changes).
+`coder-oidc`). **Must amend ADR-008** in the same implement PR when the
+**kubernetes** template gains DinD/privileged / Dev Container (disk, RBAC, or
+namespace assumptions).

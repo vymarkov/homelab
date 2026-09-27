@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted (amended 2026-09-27: ADR-009 extends template for DinD / Dev Containers)
 
 ## Date
 
@@ -70,3 +70,7 @@ cannot bind.
 **Done when:** `terraform apply` publishes an active template; creating a
 workspace with 64 Gi and 128 Gi home disk places pods/PVCs in
 `coder-workspaces` on `local-path`.
+
+**Follow-on (ADR-009):** private GitHub auto-clone + Dev Container requires
+extending or replacing this **kubernetes** template (DinD / privileged). Amend
+this ADR in the same implement PR if disk, namespace, or RBAC assumptions change.
