@@ -232,6 +232,19 @@ variable "coder_enabled" {
   default     = false
 }
 
+variable "coder_template_enabled" {
+  description = "Publish Coder kubernetes template via coderd (requires Healthy platform-coder + coderd_api_token)"
+  type        = bool
+  default     = false
+}
+
+variable "coderd_api_token" {
+  description = "Coder API session token for coderd provider (SOPS tfvars; create via UI or coder tokens create)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "atuin_open_registration" {
   description = "Allow open registration on Atuin server (set to false to manage users manually)"
   type        = bool

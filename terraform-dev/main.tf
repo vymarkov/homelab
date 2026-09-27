@@ -56,6 +56,8 @@ module "k8s" {
   atuin_enabled           = var.atuin_enabled
   atuin_open_registration = var.atuin_open_registration
   coder_enabled           = var.coder_enabled
+  coder_template_enabled  = var.coder_template_enabled
+  coderd_api_token        = var.coderd_api_token
 
   argocd_enabled          = var.argocd_enabled
   argocd_ui_enabled       = var.argocd_ui_enabled

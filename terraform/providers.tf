@@ -29,6 +29,10 @@ terraform {
       source  = "trozz/pocketid"
       version = "~> 2.4.2"
     }
+    coderd = {
+      source  = "coder/coderd"
+      version = "~> 0.0.27"
+    }
   }
 }
 
@@ -71,5 +75,12 @@ provider "aws" {
 provider "pocketid" {
   base_url  = local.pocket_id_app_url
   api_token = var.pocketid_api_token
+}
+
+# ADR-008 — publish templates after platform-coder is Healthy.
+# url matches CODER_ACCESS_URL; token from SOPS tfvars (coder tokens create).
+provider "coderd" {
+  url   = local.coder_access_url
+  token = var.coderd_api_token
 }
 

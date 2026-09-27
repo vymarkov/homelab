@@ -24,6 +24,28 @@ provider "registry.terraform.io/cloudflare/cloudflare" {
   ]
 }
 
+provider "registry.terraform.io/coder/coderd" {
+  version     = "0.0.27"
+  constraints = "~> 0.0.27"
+  hashes = [
+    "h1:6gVKaqMt56egixIxXtMVAbzOKtlOUot56vKHuPvZrHg=",
+    "zh:0032ed189d367c2b0914b3df88aebf6b8bde3e63dbda55543f9d7e6a8f1e303c",
+    "zh:154bcc3fe5ee4c3762464da5d4bb28d95002ed985034201d5fed7283810c1bb9",
+    "zh:19e0ca9ac8e8633d253657da19f5d5bb4e3e193017af08cda3229050a5603509",
+    "zh:1bd0cbb48c909e9d4005064d8ba96d838dbd64f829c316b4b0714fcd5ad8fc2e",
+    "zh:315bcef348ba1f16fff3d4b3712351023e5a6eada1f4f36dcc835329f364ee36",
+    "zh:49b5b12bc420fd66756e3897aec05e0c76ef26ea10ad55a361bd0c8b0e75f1ca",
+    "zh:50a42259c00c0e6714d433a6b35a6683008ed49e9d6b05f8d0abd3eb34d39b7d",
+    "zh:6daa4c7f43c483085c5bb988bba2925c97abbf051eea38e575ba67d539e07cc6",
+    "zh:890df766e9b839623b1f0437355032a3c006226a6c200cd911e15ee1a9014e9f",
+    "zh:9b89f7abdc5cda38f4d3d1d323bcfceb6441f1beeed62ddc2713c4b71df6a191",
+    "zh:b8b8c21f8af72c5f6b08d8a5901e3c593de53ef6d27f3a02a846b7746237bdb4",
+    "zh:c0ee11ae129ed96c6b92ff9ea2d5bab10b1474e5e8dfe529fe3ca8c30cab94d4",
+    "zh:d057ed456920b10762841eee5a96ecd2cea85c31a6922d699e38c5e991c33885",
+    "zh:e1746698881e53a5b5686c79b5c125c53fc48095469c03c51b3a1f96e166f734",
+  ]
+}
+
 provider "registry.terraform.io/hashicorp/aws" {
   version     = "5.100.0"
   constraints = "~> 5.0"
