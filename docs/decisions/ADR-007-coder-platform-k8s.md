@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (amended 2026-09-26: first template ownership → ADR-008)
+Accepted (amended 2026-09-26: templates → ADR-008; 2026-09-27: external auth → ADR-009)
 
 ## Date
 
@@ -136,6 +136,6 @@ disk policy: **ADR-008**.
 | C     | CNPG Database/role + DB URL via `SopsSecret`; OIDC Secret via TF Layer 3                                 | Secrets + DB ready                 |
 | D     | HTTPS access URL (Tailscale preferred) + enable server                                                   | UI reachable privately             |
 | E     | Pocket ID OIDC (`coder` / `coder-users`) wired; callbacks match; humans in group                         | Pocket ID login works              |
-| F     | External auth (GitHub App + user OAuth; interim PAT TF-seed OK); templates → **ADR-008**                 | Private `git clone` in a workspace |
+| F     | External auth → **[ADR-009](ADR-009-coder-github-external-auth.md)** (GitHub App; interim PAT OK); templates → **ADR-008** | Private `git clone` in a workspace |
 
 Chart pin and exact `sourcePath` / `valuesPath` belong in the implement PR.

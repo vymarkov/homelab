@@ -20,7 +20,8 @@ issuer, and Tailscale Ingress are Terraform-owned (`coder_enabled`).
 
 Chart: `https://helm.coder.com/v2` `coder` (pin in `features.yaml`). UI login
 is Pocket ID OIDC only (`CODER_DISABLE_PASSWORD_AUTH=true`, no GitHub UI
-login). External auth / private `git clone` is still out of scope.
+login). Private `git clone`: [ADR-009](decisions/ADR-009-coder-github-external-auth.md)
+(GitHub App external auth; CE: one provider).
 
 `CODER_ACCESS_URL` formula (same as Argo CD / Pocket ID TF):
 
@@ -142,5 +143,6 @@ kubectl -n coder-workspaces get pvc -o jsonpath='{range .items[*]}{.metadata.nam
 
 ## Out of scope here
 
-Coder external auth (GitHub App / user OAuth), interim PAT, quotas /
-wildcard workspace DNS, TrueNAS NFS successor for home disks.
+Quotas / wildcard workspace DNS / TrueNAS NFS successor for home disks.
+External auth design: [ADR-009](decisions/ADR-009-coder-github-external-auth.md)
+(implement steps A–C there).

@@ -373,7 +373,8 @@ When writing or updating an ADR for an app that needs authentication:
   Name group, client id, and callbacks in the ADR. No shared/unrestricted
   clients without an ADR exception. See [docs/oidc-pocket-id.md](docs/oidc-pocket-id.md).
 - **Coder:** Pocket ID UI login only; private clone = external auth (CE: one
-  provider). Bootstrap/seed exceptions and chart pin:
+  provider) — [ADR-009](docs/decisions/ADR-009-coder-github-external-auth.md).
+  Bootstrap/seed exceptions and chart pin:
   [ADR-007](docs/decisions/ADR-007-coder-platform-k8s.md).
 - Put auth quirks (HTTPS callbacks, catalog-vs-native OIDC gaps, connector
   setup) in the ADR Consequences — not only the PR.
