@@ -278,6 +278,8 @@ pg backend with `schema_name = "talos"`. See [`terraform-talos/README.md`](terra
 ```bash
 devbox run -- terraform -chdir=terraform-talos init
 devbox run -- terraform -chdir=terraform-talos plan
+```
+
 ## Cursor Agent CLI
 
 The DevContainer installs the Cursor Agent CLI via
@@ -300,45 +302,8 @@ Credentials live in `.env` (gitignored):
 - `TRUENAS_USERNAME` — user the API key belongs to (required by the TS-26 client)
 - `TRUENAS_API_KEY` — raw key (`{id}-{secret}`) or path to a key file
 
-> For diagnosing a stuck/failing TrueNAS app (Plex, qBittorrent, etc.) — reading
-> `app_lifecycle.log`, finding the failing job, known failure patterns — see
-> `docs/truenas-troubleshooting.md`.
-
-### Calling the server
-
-Against TrueNAS **25.10** with the current DevContainer client (**TS-26 beta**),
-authenticated calls need TLS, username, PLAIN auth, and (for self-signed certs)
-`--insecure`:
-
-```bash
-set -a && source .env && set +a
-
-# connectivity only — does not prove the API key works
-midclt -u "$TRUENAS_API_URL" ping
-
-# authenticated call (working pattern for this lab)
-midclt -u "$TRUENAS_API_URL" \
-  -U "$TRUENAS_USERNAME" \
-  -K "$TRUENAS_API_KEY" \
-  --plain --insecure \
-  call system.info
-```
-
-Useful examples:
-
-```bash
-# list filesystem datasets (compact)
-midclt -u "$TRUENAS_API_URL" -U "$TRUENAS_USERNAME" -K "$TRUENAS_API_KEY" \
-  --plain --insecure \
-  call pool.dataset.query \
-  '[["type", "=", "FILESYSTEM"]]' \
-  '{"select":["name","used.parsed","available.parsed","mountpoint","quota","refquota"]}'
-
-# installed apps and bind mounts
-midclt -u "$TRUENAS_API_URL" -U "$TRUENAS_USERNAME" -K "$TRUENAS_API_KEY" \
-  --plain --insecure \
-  call app.query '[]' '{"select":["name","state","active_workloads"]}'
-```
+Authenticated calls need `-U` / `-K` / `--plain` / `--insecure`. Recipes and
+stuck-app diagnosis: [docs/truenas-troubleshooting.md](docs/truenas-troubleshooting.md).
 
 ### Gotchas (from lab use)
 
@@ -398,74 +363,20 @@ ADRs live in `docs/decisions/`. When writing or updating an ADR:
 
 When writing or updating an ADR for an app that needs authentication:
 
-- **Consider OIDC up front** (e.g. via the lab's Pocket ID instance) as part
-  of the "Decision" and "Consequences" sections, even if the initial scope
-  excludes it — future agents need to know whether OIDC was considered and
-  why it was deferred, not discover it was never evaluated.
-- **Lab IdP + deploy order (ADR-006):** Pocket ID is the default lab IdP,
-  delivered as Argo CD Application `platform-pocket-id` (not Terraform Helm)
-  on **shared CNPG PostgreSQL** (`Database` CR + role, Atuin-style; no
-  SQLite). Keep OIDC-required apps `enabled: "false"` until identity is
-  Healthy (`features.yaml` waves **4** = Pocket ID DB, **5** = IdP are
-  conventions only — ApplicationSet does not serialize cross-app health).
-  Consumers use wave **≥ 10**. See
-  `docs/decisions/ADR-006-pocket-id-oidc-deploy-order.md` — do not stop at
-  “consider OIDC” without the order / Postgres rules.
-- **Per-app Pocket ID group + OIDC client (default):** When OIDC via Pocket
-  ID is in scope (or deferred but planned), the ADR must specify a
-  **dedicated user group** (e.g. `immich-users`, `coder-users`) and a
-  **dedicated OIDC client** for that app only, with the group assigned via
-  `allowed_user_groups` (or the Pocket ID UI equivalent). Prefer Terraform
-  Layer 3 (`terraform/pocketid-oidc.tf`, `pocketid_oidc_enabled`) once the
-  IdP is Healthy; otherwise document UI provisioning. For in-cluster consumers
-  created by the same TF root (e.g. Coder), seed `kubernetes_secret_v1` from
-  provider outputs (not a Git SopsSecret). Other apps may still use encrypted
-  `SopsSecret` (ADR-005). Name the planned group,
-  client id, and callback URIs in the ADR; note that users must be added to
-  the group or they cannot use the restricted client (see
-  `docs/oidc-pocket-id.md`). Do **not** reuse another app’s client or an
-  unrestricted “all users” client without an **explicit ADR exception**.
-- **Coder platform (ADR-007):** self-hosted Coder (workspaces) via Argo at
-  sync-wave **10**, after Pocket ID identity wave **5** when OIDC is in
-  scope. UI login: **Pocket ID OIDC only** (no GitHub OAuth / social login
-  for the Coder UI). Private clone (still open): Coder external auth
-  (prefer GitHub App + user OAuth; interim fine-grained PAT OK). **TF
-  exceptions (bootstrap/seed only — not day-2 Helm):** (1) namespace +
-  Tailscale Ingress + `coder-public` ConfigMap (`coder_enabled`); (2)
-  dedicated Pocket ID OIDC client + group for Coder when OIDC is in scope
-  (Layer 3 TF seeds `Secret/coder-oidc`; not a Git SopsSecret); (3) optional interim GitHub PAT seed. Coder
-  server Helm stays Argo (ADR-002/007). Never put plaintext PAT/client
-  secrets in Helm values — use `SopsSecret` (ADR-005). Chart:
-  `https://helm.coder.com/v2` `coder` (pin in `features.yaml`). See
-  `docs/decisions/ADR-007-coder-platform-k8s.md`.
-- Explicitly check and record:
-  - Whether OIDC/SSO can be configured through the **catalog `values` /
-    `questions.yaml`** for a TrueNAS app, or only through the app's own
-    **admin UI or native config file** (see the TrueNAS catalog-vs-native
-    guidance above — OIDC support is a common example of a gap between the
-    two).
-  - **Callback/redirect URL requirements** — most OIDC clients require
-    HTTPS callback URLs, which has implications for reverse proxy/Tailscale
-    Serve/Cloudflare Tunnel setup that must be called out even if those are
-    out of scope for the current ADR.
-  - **Dedicated Pocket ID group + client** — planned group name, client id,
-    `allowed_user_groups` assignment, and how humans are added to the group
-    (same pattern as Immich in `docs/oidc-pocket-id.md` / 
-    `terraform/pocketid-oidc.tf`).
-  - **Terraform implications**: if OIDC can only be set via a full
-    application config file (not discrete catalog fields), note that
-    Terraform can manage the file's contents but that hand-managing it
-    typically **locks the corresponding settings out of the app's admin
-    UI** — e.g. Immich has no native OIDC fields in `questions.yaml`; OIDC
-    is only reachable by supplying a full config file via
-    `IMMICH_CONFIG_FILE`, after which OAuth settings can no longer be
-    edited from the Immich admin UI.
-  - Any Pocket ID (or other OIDC provider) **connector setup quirks** —
-    e.g. client ID/secret provisioning, required scopes, redirect URI
-    format — so the next agent doesn't have to rediscover them.
-- Capture these limitations and quirks directly in the ADR's "Consequences"
-  or a dedicated "Authentication / OIDC" subsection, not just in a PR
-  description, so the constraints survive after the PR is merged.
+- **Consider OIDC up front** (Pocket ID) in Decision/Consequences even if
+  deferred — record that it was evaluated.
+- **Lab IdP + deploy order:** Pocket ID on shared CNPG; keep OIDC apps
+  disabled until IdP is Healthy; consumers wave **≥ 10**. See
+  [ADR-006](docs/decisions/ADR-006-pocket-id-oidc-deploy-order.md).
+- **Per-app Pocket ID group + OIDC client:** dedicated group + client
+  (`allowed_user_groups`); prefer TF Layer 3 (`terraform/pocketid-oidc.tf`).
+  Name group, client id, and callbacks in the ADR. No shared/unrestricted
+  clients without an ADR exception. See [docs/oidc-pocket-id.md](docs/oidc-pocket-id.md).
+- **Coder:** Pocket ID UI login only; private clone = external auth (CE: one
+  provider). Bootstrap/seed exceptions and chart pin:
+  [ADR-007](docs/decisions/ADR-007-coder-platform-k8s.md).
+- Put auth quirks (HTTPS callbacks, catalog-vs-native OIDC gaps, connector
+  setup) in the ADR Consequences — not only the PR.
 
 ## What NOT to do
 
