@@ -92,7 +92,14 @@ Keep them equal.
 5. Ensure MagicDNS hairpin (section above) works before relying on OIDC.
 6. Enable `platform-coder` (wave **10**).
 
+## Templates / workspaces
+
+Namespace `coder-workspaces`, disk 64–128 Gi, `local-path` (TrueNAS NFS
+later), and publish via Terraform `coder/coderd`: see
+[ADR-008](decisions/ADR-008-coder-templates-k8s.md).
+
 ## Out of scope here
 
-Coder external auth (GitHub App / user OAuth), interim PAT, first template /
-quotas / wildcard workspace DNS.
+Coder external auth (GitHub App / user OAuth), interim PAT, quotas /
+wildcard workspace DNS. Template packaging is decided in ADR-008; the
+implement change is not in this repo yet beyond the ADR.

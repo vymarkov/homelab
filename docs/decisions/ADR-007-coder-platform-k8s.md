@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted (amended 2026-09-26: first template ownership → ADR-008)
 
 ## Date
 
@@ -20,7 +20,9 @@ Coder facts (do not invent chart pins here):
 
 - Official Helm chart `coder` from `https://helm.coder.com/v2` — pin in
   `features.yaml` / implement PR (not invent pins in this ADR)
-- Workspace templates / quotas / image pins are out of scope for first implement
+- Workspace templates / disk / `coder-workspaces` namespace: **ADR-008**
+  (was out of scope for first server ship; quotas / image pins / wildcard
+  DNS remain later)
 
 This ADR decides delivery ownership, wave, Postgres preference, UI login,
 private-repo auth, and feature-toggle defaults — not hostnames or chart pins.
@@ -50,9 +52,12 @@ private-repo auth, and feature-toggle defaults — not hostnames or chart pins.
    1. Namespace + Tailscale Ingress + `coder-public` ConfigMap
    2. Pocket ID OIDC client + **coder-users** group + `kubernetes_secret_v1.coder_oidc`
    3. Interim fine-grained GitHub PAT seed (Secret / `SopsSecret`)
+   4. **`coder-workspaces` namespace + `coder/coderd` template publish** —
+      see [ADR-008](ADR-008-coder-templates-k8s.md)
 7. **Access:** Prefer Tailscale private ingress for admin UI first; wildcard
    workspace DNS/ingress is a later phase. Quotas before many concurrent
-   workspaces; first template optional at wave **20+**.
+   workspaces. First template ownership, disk policy, and
+   `coder-workspaces` namespace: **ADR-008** (wave **20+** convention).
 
 ### Deploy order
 
@@ -66,7 +71,7 @@ flowchart TB
   wIdP["5 Pocket ID"] --> oidc["OIDC client + TF Secret coder-oidc"]
   oidc --> wCoder["10 platform-coder"]
   url[HTTPS CODER_ACCESS_URL] --> wCoder
-  extAuth[GitHub App / external auth] --> tpl["20+ templates"]
+  extAuth[GitHub App / external auth] --> tpl["20+ templates ADR-008"]
   wCoder --> tpl
 ```
 
@@ -122,7 +127,8 @@ cannot log in via the restricted client.
 ## Implementation notes
 
 Follow-up PRs own Application path, values, Database CR, secrets, ingress,
-OIDC client, external auth, and first template.
+OIDC client, and external auth. First template / `coder-workspaces` /
+disk policy: **ADR-008**.
 
 | Phase | Work                                                                                                     | Done when                          |
 | ----- | -------------------------------------------------------------------------------------------------------- | ---------------------------------- |
@@ -130,6 +136,6 @@ OIDC client, external auth, and first template.
 | C     | CNPG Database/role + DB URL via `SopsSecret`; OIDC Secret via TF Layer 3                                 | Secrets + DB ready                 |
 | D     | HTTPS access URL (Tailscale preferred) + enable server                                                   | UI reachable privately             |
 | E     | Pocket ID OIDC (`coder` / `coder-users`) wired; callbacks match; humans in group                         | Pocket ID login works              |
-| F     | External auth (GitHub App + user OAuth; interim PAT TF-seed OK) + optional first template / quotas notes | Private `git clone` in a workspace |
+| F     | External auth (GitHub App + user OAuth; interim PAT TF-seed OK); templates → **ADR-008**                 | Private `git clone` in a workspace |
 
 Chart pin and exact `sourcePath` / `valuesPath` belong in the implement PR.
