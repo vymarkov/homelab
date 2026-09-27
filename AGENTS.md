@@ -388,8 +388,15 @@ of validating `values` against `questions.yaml` before implementation.
 
 ## Architecture Decision Records (ADRs)
 
-ADRs live in `docs/decisions/`. When writing or updating an ADR for an app
-that needs authentication:
+ADRs live in `docs/decisions/`. When writing or updating an ADR:
+
+- **License / edition gate:** Before an ADR depends on a product feature,
+  confirm it exists on the **edition this lab runs** (vendor docs/pricing).
+  Record edition + source in Context. Higher tier only → defer, or an
+  explicit upgrade exception. **Coder:** CE = one external auth provider;
+  multiple need Premium — see [external auth](https://coder.com/docs/admin/external-auth).
+
+When writing or updating an ADR for an app that needs authentication:
 
 - **Consider OIDC up front** (e.g. via the lab's Pocket ID instance) as part
   of the "Decision" and "Consequences" sections, even if the initial scope
