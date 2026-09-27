@@ -9,6 +9,8 @@ issuer, and Tailscale Ingress are Terraform-owned (`coder_enabled`).
 | Piece | Location |
 | --- | --- |
 | Namespace + ConfigMap `coder-public` + Ingress | `terraform/coder.tf` (`coder_enabled`) |
+| Workspace namespace + `coderd_template` | `terraform/coder-workspaces.tf` (`coder_enabled` / `coder_template_enabled`) |
+| Template source tree | `coder/templates/kubernetes/` |
 | Pocket ID group `coder-users` + OIDC client `coder` + `Secret/coder-oidc` | `terraform/pocketid-oidc.tf` (`pocketid_oidc_enabled` + `coder_enabled`) |
 | Database CR + role `SopsSecret` | `argocd/coder/` |
 | CNPG managed role | `argocd/platform/cnpg-cluster/values.yaml` (`coder`) |
@@ -94,12 +96,41 @@ Keep them equal.
 
 ## Templates / workspaces
 
-Namespace `coder-workspaces`, disk 64–128 Gi, `local-path` (TrueNAS NFS
-later), and publish via Terraform `coder/coderd`: see
-[ADR-008](decisions/ADR-008-coder-templates-k8s.md).
+See [ADR-008](decisions/ADR-008-coder-templates-k8s.md). Workspaces land in
+Terraform-owned namespace **`coder-workspaces`**. Helm values grant the Coder
+ServiceAccount Role/RoleBinding there
+(`coder.serviceAccount.workspaceNamespaces` in `argocd/apps/coder/values.yaml`).
+Template source: `coder/templates/kubernetes/` (home disk 64–128 Gi,
+`storage_class_name = local-path`, `use_kubeconfig = false`). Publish via
+`coderd_template` when `coder_template_enabled = true`.
+
+### Enable order (templates)
+
+1. `coder_enabled = true` and apply — creates ns `coder` and
+   `coder-workspaces`.
+2. Argo sync `platform-coder` so Role/RoleBinding exist in
+   `coder-workspaces`.
+3. Wait until `platform-coder` is **Healthy**.
+4. Create an API token (UI **Account → Tokens**, or
+   `coder tokens create` while logged in as admin). Put it in SOPS tfvars as
+   `coderd_api_token`, encrypt with `./scripts/encrypt_secrets.sh`, set
+   `coder_template_enabled = true`, then `terraform apply`.
+5. In the Coder UI, create a workspace from template **kubernetes** with home
+   disk **64** Gi and again with **128** Gi. Confirm pods/PVCs are in
+   `coder-workspaces` on StorageClass `local-path`.
+
+### Verify
+
+```bash
+kubectl get ns coder-workspaces
+kubectl -n coder-workspaces get role,rolebinding
+kubectl get sc local-path
+# after workspace create:
+kubectl -n coder-workspaces get pvc,pod
+kubectl -n coder-workspaces get pvc -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.storageClassName}{"\t"}{.spec.resources.requests.storage}{"\n"}{end}'
+```
 
 ## Out of scope here
 
 Coder external auth (GitHub App / user OAuth), interim PAT, quotas /
-wildcard workspace DNS. Template packaging is decided in ADR-008; the
-implement change is not in this repo yet beyond the ADR.
+wildcard workspace DNS, TrueNAS NFS successor for home disks.
