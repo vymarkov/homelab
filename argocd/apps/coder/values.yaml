@@ -48,3 +48,12 @@ coder:
     limits:
       cpu: "1"
       memory: 1Gi
+
+  # ADR-008: grant Coder SA workspace perms in coder-workspaces (TF-owned ns).
+  serviceAccount:
+    workspacePerms: true
+    enableDeployments: true
+    workspaceNamespaces:
+      - name: coder-workspaces
+        workspacePerms: true
+        enableDeployments: true
