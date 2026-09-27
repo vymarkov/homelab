@@ -33,6 +33,11 @@ coder:
       value: "false"
     - name: CODER_DISABLE_PASSWORD_AUTH
       value: "false"
+    # Lab policy: 1y caps (Owner tokens use MAX_ADMIN; default admin max is 168h).
+    - name: CODER_MAX_TOKEN_LIFETIME
+      value: "8760h"
+    - name: CODER_MAX_ADMIN_TOKEN_LIFETIME
+      value: "8760h"
 
   service:
     enable: true

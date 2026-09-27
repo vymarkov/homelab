@@ -111,10 +111,20 @@ Template source: `coder/templates/kubernetes/` (home disk 64–128 Gi,
 2. Argo sync `platform-coder` so Role/RoleBinding exist in
    `coder-workspaces`.
 3. Wait until `platform-coder` is **Healthy**.
-4. Create an API token (UI **Account → Tokens**, or
-   `coder tokens create` while logged in as admin). Put it in SOPS tfvars as
-   `coderd_api_token`, encrypt with `./scripts/encrypt_secrets.sh`, set
-   `coder_template_enabled = true`, then `terraform apply`.
+4. Create an API token (UI **Account → Tokens**, or CLI while logged in as
+   admin). Token lifetime caps are **1 year** via
+   `CODER_MAX_TOKEN_LIFETIME` / `CODER_MAX_ADMIN_TOKEN_LIFETIME` (`8760h` in
+   `argocd/apps/coder/values.yaml`). Align the CLI with the server chart pin
+   (e.g. `2.37.3`) to avoid version-mismatch noise. Example:
+
+   ```bash
+   coder tokens create --name terraform-coderd --lifetime 720h
+   # or: --lifetime 1y  (requires a CLI that accepts y/d units)
+   ```
+
+   Put the token in SOPS tfvars as `coderd_api_token`, encrypt with
+   `./scripts/encrypt_secrets.sh`, set `coder_template_enabled = true`, then
+   `terraform apply`.
 5. In the Coder UI, create a workspace from template **kubernetes** with home
    disk **64** Gi and again with **128** Gi. Confirm pods/PVCs are in
    `coder-workspaces` on StorageClass `local-path`.
