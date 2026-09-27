@@ -1,6 +1,7 @@
 # Coder public URL surface (ADR-007) — Terraform-owned ConfigMap + Tailscale Ingress.
 # Workload (Helm) stays Argo Application platform-coder.
 # ACCESS_URL / OIDC issuer derived from env + tailnet (same MagicDNS as Pocket ID).
+# External auth (ADR-009): GitHub App client Secret + CODER_EXTERNAL_AUTH_0_* on ConfigMap.
 
 locals {
   coder_namespace  = "coder"
@@ -9,7 +10,8 @@ locals {
   coder_service    = "coder"
   coder_port       = 80
   # Issuer is Pocket ID APP_URL (same formula as terraform/pocket-id.tf).
-  coder_oidc_issuer_url = "https://pocket-id${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+  coder_oidc_issuer_url      = "https://pocket-id${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+  coder_external_auth_active = var.coder_enabled && var.coder_external_auth_enabled
 }
 
 resource "kubernetes_namespace_v1" "coder" {
@@ -28,10 +30,45 @@ resource "kubernetes_config_map_v1" "coder_public" {
     namespace = kubernetes_namespace_v1.coder[0].metadata[0].name
   }
 
+  # ID/TYPE/APP_INSTALL_URL only when external auth is enabled so brownfield
+  # Coder (OIDC-only) does not see a half-configured provider.
+  data = merge(
+    {
+      CODER_ACCESS_URL      = local.coder_access_url
+      CODER_OIDC_ISSUER_URL = local.coder_oidc_issuer_url
+      INGRESS_HOST          = local.coder_ts_host
+    },
+    local.coder_external_auth_active ? {
+      CODER_EXTERNAL_AUTH_0_ID              = "primary-github"
+      CODER_EXTERNAL_AUTH_0_TYPE            = "github"
+      CODER_EXTERNAL_AUTH_0_APP_INSTALL_URL = var.coder_github_app_install_url
+    } : {}
+  )
+}
+
+# ADR-005 bootstrap/seed exception (same as Secret/coder-oidc) — not a Git SopsSecret.
+resource "kubernetes_secret_v1" "coder_github_external_auth" {
+  count = local.coder_external_auth_active ? 1 : 0
+
+  metadata {
+    name      = "coder-github-external-auth"
+    namespace = kubernetes_namespace_v1.coder[0].metadata[0].name
+  }
+
   data = {
-    CODER_ACCESS_URL      = local.coder_access_url
-    CODER_OIDC_ISSUER_URL = local.coder_oidc_issuer_url
-    INGRESS_HOST          = local.coder_ts_host
+    client_id     = var.coder_github_app_client_id
+    client_secret = var.coder_github_app_client_secret
+  }
+
+  lifecycle {
+    precondition {
+      condition = (
+        length(var.coder_github_app_client_id) > 0 &&
+        length(var.coder_github_app_client_secret) > 0 &&
+        length(var.coder_github_app_install_url) > 0
+      )
+      error_message = "coder_external_auth_enabled requires coder_github_app_client_id, coder_github_app_client_secret, and coder_github_app_install_url."
+    }
   }
 }
 

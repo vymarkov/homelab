@@ -247,6 +247,32 @@ variable "coderd_api_token" {
   default     = ""
 }
 
+# Coder GitHub App external auth (ADR-009) — private clone credentials, not UI login.
+variable "coder_external_auth_enabled" {
+  description = "Seed Secret/coder-github-external-auth and CODER_EXTERNAL_AUTH_0_* on coder-public (requires coder_enabled)"
+  type        = bool
+  default     = false
+}
+
+variable "coder_github_app_client_id" {
+  description = "GitHub App client ID for Coder external auth (SOPS tfvars)"
+  type        = string
+  default     = ""
+}
+
+variable "coder_github_app_client_secret" {
+  description = "GitHub App client secret for Coder external auth (SOPS tfvars)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "coder_github_app_install_url" {
+  description = "GitHub App install URL (https://github.com/apps/<slug>/installations/new) for CODER_EXTERNAL_AUTH_0_APP_INSTALL_URL"
+  type        = string
+  default     = ""
+}
+
 variable "atuin_open_registration" {
   description = "Allow open registration on Atuin server (set to false to manage users manually)"
   type        = bool

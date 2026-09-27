@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted (amended 2026-09-27: ADR-009 extends template for DinD / Dev Containers)
+Accepted (amended 2026-09-27: ADR-009 — privileged DinD sidecar + Dev Container
+on the **kubernetes** template)
 
 ## Date
 
@@ -21,6 +22,10 @@ push`)
 
 Use `coder/coder` inside the template; use `coder/coderd` to publish it.
 
+Private GitHub auto-clone + Dev Container requirements are owned by
+[ADR-009](ADR-009-coder-github-external-auth.md); this ADR records the
+namespace/disk/RBAC baseline and the privileged-pod amend for DinD.
+
 ## Decision
 
 1. **Namespace:** Workspaces land in **`coder-workspaces`** (Terraform-owned,
@@ -38,6 +43,12 @@ Use `coder/coder` inside the template; use `coder/coderd` to publish it.
    TrueNAS NFS is a later successor.
 6. **In-cluster auth:** `use_kubeconfig = false`; namespace fixed to
    `coder-workspaces`.
+7. **Privileged DinD (ADR-009):** The **kubernetes** template runs a
+   **privileged** `docker:dind` sidecar in the workspace pod (Coder’s
+   documented k8s Docker-in-workspaces pattern) so `coder_devcontainer` can
+   build this repo’s `.devcontainer` (nested DinD). Disk, namespace, and RBAC
+   above are unchanged. Do **not** label `coder-workspaces` with a PSA that
+   blocks privileged containers unless an exemption is added.
 
 ## Alternatives Considered
 
@@ -58,12 +69,18 @@ Mixes control plane and user workloads. **Rejected.**
 
 **Rejected.** `local-path` now; TrueNAS NFS later.
 
+### Sysbox / non-privileged DinD
+
+Safer host isolation. **Deferred** — not installed on this lab’s k3s nodes;
+privileged sidecar is the accepted path for ADR-009.
+
 ## Consequences
 
 **Risks:** `coderd` token in state/SOPS; apply before Coder Healthy fails;
 `local-path` pins a workspace to one node until NFS; 128 Gi × N stresses
 node disk; must set `storage_class_name` explicitly so a Longhorn default SC
-cannot bind.
+cannot bind; **privileged DinD sidecar enlarges blast radius** (workspace can
+reach host root via Docker) — keep the namespace unshared and operators few.
 
 ## Implementation notes
 
@@ -71,6 +88,5 @@ cannot bind.
 workspace with 64 Gi and 128 Gi home disk places pods/PVCs in
 `coder-workspaces` on `local-path`.
 
-**Follow-on (ADR-009):** private GitHub auto-clone + Dev Container requires
-extending or replacing this **kubernetes** template (DinD / privileged). Amend
-this ADR in the same implement PR if disk, namespace, or RBAC assumptions change.
+**ADR-009:** same template also requires Link GitHub, default auto-clone, and
+Dev Container startup — verify those with ADR-009’s done-when table.

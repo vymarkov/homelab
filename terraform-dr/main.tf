@@ -43,10 +43,14 @@ module "k8s" {
   cloudnative_pg_enabled = var.cloudnative_pg_enabled
   # s3_validation_enabled  = var.s3_validation_enabled
 
-  atuin_enabled          = var.atuin_enabled
-  coder_enabled          = var.coder_enabled
-  coder_template_enabled = var.coder_template_enabled
-  coderd_api_token       = var.coderd_api_token
+  atuin_enabled                  = var.atuin_enabled
+  coder_enabled                  = var.coder_enabled
+  coder_template_enabled         = var.coder_template_enabled
+  coderd_api_token               = var.coderd_api_token
+  coder_external_auth_enabled    = var.coder_external_auth_enabled
+  coder_github_app_client_id     = var.coder_github_app_client_id
+  coder_github_app_client_secret = var.coder_github_app_client_secret
+  coder_github_app_install_url   = var.coder_github_app_install_url
 
   argocd_enabled          = var.argocd_enabled
   argocd_ui_enabled       = var.argocd_ui_enabled

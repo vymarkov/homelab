@@ -2,8 +2,10 @@
 # Chart: coder-v2/coder (https://helm.coder.com/v2). Pin in features.yaml.
 #
 # CODER_ACCESS_URL + CODER_OIDC_ISSUER_URL from TF ConfigMap coder-public.
+# External auth (ADR-009): ID/TYPE/APP_INSTALL_URL also on coder-public when
+# coder_external_auth_enabled; client credentials from Secret/coder-github-external-auth.
 # Tailscale Ingress is Terraform-owned — chart ingress stays disabled.
-# DB URL + OIDC client secret from SopsSecrets under argocd/apps/coder/secrets/.
+# DB URL from SopsSecret; OIDC + GitHub App client secrets from TF-seeded Secrets.
 coder:
   envUseClusterAccessURL: false
 
@@ -38,6 +40,19 @@ coder:
       value: "8760h"
     - name: CODER_MAX_ADMIN_TOKEN_LIFETIME
       value: "8760h"
+    # ADR-009: optional until TF creates Secret/coder-github-external-auth.
+    - name: CODER_EXTERNAL_AUTH_0_CLIENT_ID
+      valueFrom:
+        secretKeyRef:
+          name: coder-github-external-auth
+          key: client_id
+          optional: true
+    - name: CODER_EXTERNAL_AUTH_0_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: coder-github-external-auth
+          key: client_secret
+          optional: true
 
   service:
     enable: true

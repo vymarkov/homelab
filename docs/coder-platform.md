@@ -12,6 +12,7 @@ issuer, and Tailscale Ingress are Terraform-owned (`coder_enabled`).
 | Workspace namespace + `coderd_template` | `terraform/coder-workspaces.tf` (`coder_enabled` / `coder_template_enabled`) |
 | Template source tree | `coder/templates/kubernetes/` |
 | Pocket ID group `coder-users` + OIDC client `coder` + `Secret/coder-oidc` | `terraform/pocketid-oidc.tf` (`pocketid_oidc_enabled` + `coder_enabled`) |
+| GitHub App external auth + `Secret/coder-github-external-auth` | `terraform/coder.tf` (`coder_external_auth_enabled`) |
 | Database CR + role `SopsSecret` | `argocd/coder/` |
 | CNPG managed role | `argocd/platform/cnpg-cluster/values.yaml` (`coder`) |
 | App secrets (DB URL only) | `argocd/apps/coder/secrets/` (`coder-db-url` SopsSecret) |
@@ -19,9 +20,10 @@ issuer, and Tailscale Ingress are Terraform-owned (`coder_enabled`).
 | Toggles | `argocd/config/features.yaml` |
 
 Chart: `https://helm.coder.com/v2` `coder` (pin in `features.yaml`). UI login
-is Pocket ID OIDC only (`CODER_DISABLE_PASSWORD_AUTH=true`, no GitHub UI
-login). Private `git clone`: [ADR-009](decisions/ADR-009-coder-github-external-auth.md)
-(GitHub App external auth; CE: one provider).
+is Pocket ID OIDC only (no GitHub UI login —
+`CODER_OAUTH2_GITHUB_DEFAULT_PROVIDER_ENABLE=false`). Private `git clone`:
+[ADR-009](decisions/ADR-009-coder-github-external-auth.md) (GitHub App external
+auth; CE: one provider).
 
 `CODER_ACCESS_URL` formula (same as Argo CD / Pocket ID TF):
 
@@ -95,15 +97,61 @@ Keep them equal.
 5. Ensure MagicDNS hairpin (section above) works before relying on OIDC.
 6. Enable `platform-coder` (wave **10**).
 
+## External auth (private GitHub) — ADR-009
+
+UI login stays Pocket ID. Clone credentials are a **GitHub App** wired as Coder
+external auth (`CODER_EXTERNAL_AUTH_0_*`, id `primary-github`).
+
+### Create the GitHub App
+
+Follow the runbook in
+[ADR-009](decisions/ADR-009-coder-github-external-auth.md#creating-the-github-app):
+
+- Callback: `{CODER_ACCESS_URL}/external-auth/primary-github/callback`
+- Contents Read (Write if push); Metadata Read; webhooks off
+- Install on the account/org that owns private repos; make App public if other
+  humans will Link GitHub
+- Note app slug for `https://github.com/apps/<slug>/installations/new`
+
+### Wire credentials (TF)
+
+```hcl
+coder_external_auth_enabled    = true
+coder_github_app_client_id     = "Iv...."
+coder_github_app_client_secret = "...."
+coder_github_app_install_url   = "https://github.com/apps/<slug>/installations/new"
+```
+
+Encrypt with `sops terraform/terraform.enc.tfvars`, decrypt, apply. TF seeds
+`Secret/coder-github-external-auth` and adds `CODER_EXTERNAL_AUTH_0_ID` /
+`TYPE` / `APP_INSTALL_URL` to ConfigMap `coder-public`. Helm reads client
+id/secret via `secretKeyRef` (`optional: true` until the Secret exists).
+
+### Install + Link
+
+1. Open Coder UI → account external auth (or workspace create prompt).
+2. Use **Install GitHub App** (from `APP_INSTALL_URL`) if needed, then **Link
+   GitHub**.
+3. Confirm linking succeeds before creating a workspace from template
+   **kubernetes** (`optional = false` on `coder_external_auth`).
+
+### Privileged workspaces
+
+The template runs a privileged `docker:dind` sidecar so Dev Containers can use
+Docker. Do not apply a restricted PSA to `coder-workspaces` without an
+exemption. See [ADR-008](decisions/ADR-008-coder-templates-k8s.md) Decision §7.
+
 ## Templates / workspaces
 
-See [ADR-008](decisions/ADR-008-coder-templates-k8s.md). Workspaces land in
+See [ADR-008](decisions/ADR-008-coder-templates-k8s.md) and
+[ADR-009](decisions/ADR-009-coder-github-external-auth.md). Workspaces land in
 Terraform-owned namespace **`coder-workspaces`**. Helm values grant the Coder
 ServiceAccount Role/RoleBinding there
 (`coder.serviceAccount.workspaceNamespaces` in `argocd/apps/coder/values.yaml`).
 Template source: `coder/templates/kubernetes/` (home disk 64–128 Gi,
-`storage_class_name = local-path`, `use_kubeconfig = false`). Publish via
-`coderd_template` when `coder_template_enabled = true`.
+`storage_class_name = local-path`, `use_kubeconfig = false`; GitHub external
+auth + default auto-clone + DinD Dev Container). Publish via `coderd_template`
+when `coder_template_enabled = true`.
 
 ### Enable order (templates)
 
@@ -126,9 +174,11 @@ Template source: `coder/templates/kubernetes/` (home disk 64–128 Gi,
    Put the token in SOPS tfvars as `coderd_api_token`, encrypt with
    `./scripts/encrypt_secrets.sh`, set `coder_template_enabled = true`, then
    `terraform apply`.
-5. In the Coder UI, create a workspace from template **kubernetes** with home
-   disk **64** Gi and again with **128** Gi. Confirm pods/PVCs are in
-   `coder-workspaces` on StorageClass `local-path`.
+5. Complete **External auth** (above) before relying on private clone.
+6. In the Coder UI, create a workspace from template **kubernetes** with home
+   disk **64** Gi (and optionally **128** Gi). Default `git_repo` clones
+   `k8s-homelab`; confirm pods/PVCs are in `coder-workspaces` on StorageClass
+   `local-path`, and the Dev Container builds.
 
 ### Verify
 
@@ -139,10 +189,10 @@ kubectl get sc local-path
 # after workspace create:
 kubectl -n coder-workspaces get pvc,pod
 kubectl -n coder-workspaces get pvc -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.storageClassName}{"\t"}{.spec.resources.requests.storage}{"\n"}{end}'
+# DinD sidecar present:
+kubectl -n coder-workspaces get pod -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{range .spec.containers[*]}{.name}{" "}{end}{"\n"}{end}'
 ```
 
 ## Out of scope here
 
 Quotas / wildcard workspace DNS / TrueNAS NFS successor for home disks.
-External auth design: [ADR-009](decisions/ADR-009-coder-github-external-auth.md)
-(implement steps A–C there).

@@ -1,3 +1,4 @@
+# ADR-008 namespace/disk + ADR-009 external auth, auto-clone, DinD Dev Container.
 terraform {
   required_providers {
     coder = {
@@ -102,6 +103,22 @@ data "coder_parameter" "home_disk_size" {
   }
 }
 
+# ADR-009: default private repo; empty skips clone + Dev Container.
+data "coder_parameter" "git_repo" {
+  name         = "git_repo"
+  display_name = "Git repository"
+  description  = "HTTPS URL to clone on start (empty skips). Requires Link GitHub (external auth primary-github)."
+  default      = "https://github.com/vymarkov/k8s-homelab.git"
+  type         = "string"
+  mutable      = true
+}
+
+# ADR-009: Link GitHub required before workspace create.
+data "coder_external_auth" "github" {
+  id       = "primary-github"
+  optional = false
+}
+
 provider "kubernetes" {
   # Authenticate via ~/.kube/config or a Coder-specific ServiceAccount, depending on admin preferences
   config_path = var.use_kubeconfig == true ? "~/.kube/config" : null
@@ -111,24 +128,32 @@ data "coder_workspace" "me" {}
 data "coder_workspace_owner" "me" {}
 
 resource "coder_agent" "main" {
-  os             = "linux"
-  arch           = "amd64"
+  os   = "linux"
+  arch = "amd64"
+
+  # Prefer explicit coder_devcontainer over discovery autostart (ADR-009).
+  env = {
+    CODER_AGENT_DEVCONTAINERS_PROJECT_DISCOVERY_ENABLE = "false"
+  }
+
   startup_script = <<-EOT
     set -e
 
-    # Install the latest code-server.
-    # Append "--version x.x.x" to install a specific version of code-server.
-    curl -fsSL https://code-server.dev/install.sh | sh -s -- --method=standalone --prefix=/tmp/code-server
+    # Wait for privileged DinD sidecar (DOCKER_HOST).
+    echo "Waiting for Docker daemon..."
+    for i in $(seq 1 60); do
+      if docker info >/dev/null 2>&1; then
+        break
+      fi
+      sleep 1
+    done
+    docker info >/dev/null
 
-    # Start code-server in the background.
+    # Install the latest code-server on the outer agent (Dev Container has its own tooling).
+    curl -fsSL https://code-server.dev/install.sh | sh -s -- --method=standalone --prefix=/tmp/code-server
     /tmp/code-server/bin/code-server --auth none --port 13337 >/tmp/code-server.log 2>&1 &
   EOT
 
-  # The following metadata blocks are optional. They are used to display
-  # information about your workspace in the dashboard. You can remove them
-  # if you don't want to display any information.
-  # For basic resources, you can use the `coder stat` command.
-  # If you need more control, you can write your own script.
   metadata {
     display_name = "CPU Usage"
     key          = "0_cpu_usage"
@@ -172,16 +197,14 @@ resource "coder_agent" "main" {
   metadata {
     display_name = "Load Average (Host)"
     key          = "6_load_host"
-    # get load avg scaled by number of cores
-    script   = <<EOT
+    script       = <<EOT
       echo "`cat /proc/loadavg | awk '{ print $1 }'` `nproc`" | awk '{ printf "%0.2f", $1/$2 }'
     EOT
-    interval = 60
-    timeout  = 1
+    interval     = 60
+    timeout      = 1
   }
 }
 
-# code-server
 resource "coder_app" "code-server" {
   agent_id     = coder_agent.main.id
   slug         = "code-server"
@@ -198,6 +221,33 @@ resource "coder_app" "code-server" {
   }
 }
 
+module "git-clone" {
+  count    = data.coder_workspace.me.start_count
+  source   = "registry.coder.com/coder/git-clone/coder"
+  version  = "2.0.3"
+  agent_id = coder_agent.main.id
+  url      = data.coder_parameter.git_repo.value
+  base_dir = "/home/coder"
+}
+
+module "devcontainers-cli" {
+  count    = data.coder_workspace.me.start_count
+  source   = "registry.coder.com/coder/devcontainers-cli/coder"
+  version  = "1.1.0"
+  agent_id = coder_agent.main.id
+}
+
+resource "coder_devcontainer" "repo" {
+  count = (
+    data.coder_workspace.me.start_count > 0 &&
+    length(module.git-clone) > 0 &&
+    module.git-clone[0].folder_name != ""
+  ) ? 1 : 0
+
+  agent_id         = coder_agent.main.id
+  workspace_folder = module.git-clone[0].repo_dir
+}
+
 resource "kubernetes_persistent_volume_claim_v1" "home" {
   metadata {
     name      = "coder-${data.coder_workspace.me.id}-home"
@@ -206,12 +256,11 @@ resource "kubernetes_persistent_volume_claim_v1" "home" {
       "app.kubernetes.io/name"     = "coder-pvc"
       "app.kubernetes.io/instance" = "coder-pvc-${data.coder_workspace.me.id}"
       "app.kubernetes.io/part-of"  = "coder"
-      //Coder-specific labels.
-      "com.coder.resource"       = "true"
-      "com.coder.workspace.id"   = data.coder_workspace.me.id
-      "com.coder.workspace.name" = data.coder_workspace.me.name
-      "com.coder.user.id"        = data.coder_workspace_owner.me.id
-      "com.coder.user.username"  = data.coder_workspace_owner.me.name
+      "com.coder.resource"         = "true"
+      "com.coder.workspace.id"     = data.coder_workspace.me.id
+      "com.coder.workspace.name"   = data.coder_workspace.me.name
+      "com.coder.user.id"          = data.coder_workspace_owner.me.id
+      "com.coder.user.username"    = data.coder_workspace_owner.me.name
     }
     annotations = {
       "com.coder.user.email" = data.coder_workspace_owner.me.email
@@ -285,15 +334,36 @@ resource "kubernetes_deployment_v1" "main" {
         }
       }
       spec {
+        # ADR-009: privileged DinD sidecar (Coder k8s Docker-in-workspaces pattern).
+        # Pod must allow privileged; k3s default PSA does not block unless labeled.
         security_context {
-          run_as_user     = 1000
-          fs_group        = 1000
-          run_as_non_root = true
+          fs_group = 1000
+        }
+
+        container {
+          name  = "docker-sidecar"
+          image = "docker:27-dind"
+          security_context {
+            privileged  = true
+            run_as_user = 0
+          }
+          command = ["dockerd", "-H", "tcp://127.0.0.1:2375", "--tls=false"]
+          resources {
+            requests = {
+              "cpu"    = "250m"
+              "memory" = "512Mi"
+            }
+            limits = {
+              "cpu"    = "2"
+              "memory" = "2Gi"
+            }
+          }
         }
 
         container {
           name              = "dev"
-          image             = "codercom/example-base:ubuntu"
+          # Node/npm for devcontainers-cli; Docker CLI talks to privileged dind sidecar.
+          image             = "codercom/enterprise-node:ubuntu"
           image_pull_policy = "Always"
           command           = ["sh", "-c", coder_agent.main.init_script]
           security_context {
@@ -302,6 +372,10 @@ resource "kubernetes_deployment_v1" "main" {
           env {
             name  = "CODER_AGENT_TOKEN"
             value = coder_agent.main.token
+          }
+          env {
+            name  = "DOCKER_HOST"
+            value = "tcp://127.0.0.1:2375"
           }
           resources {
             requests = {
@@ -329,8 +403,6 @@ resource "kubernetes_deployment_v1" "main" {
         }
 
         affinity {
-          // This affinity attempts to spread out all workspace pods evenly across
-          // nodes.
           pod_anti_affinity {
             preferred_during_scheduling_ignored_during_execution {
               weight = 1
