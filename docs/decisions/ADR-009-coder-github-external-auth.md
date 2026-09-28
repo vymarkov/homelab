@@ -2,7 +2,11 @@
 
 ## Status
 
-Accepted
+Accepted (amended 2026-09-28:
+[ADR-010](ADR-010-coder-envbuilder-codespaces-ux.md) **target** supersedes
+Decision §4–§5 — clone via envbuilder Git URL; Dev Container runtime is
+envbuilder, not nested DinD + `coder_devcontainer`. Until ADR-010 is
+**Accepted**, the published template may still be the nested interim.)
 
 ## Date
 
@@ -28,13 +32,14 @@ clone credentials, not Coder UI login.
 | --- | --- | --- |
 | Entry | Repo-first: **Code → Codespaces** | Template-first; default `git_repo` auto-clones |
 | Identity | GitHub = UI + git | Pocket ID = UI; GitHub App = git |
-| Private clone | Automatic with repo access | Install App + Link GitHub once, then `git-clone` on start |
-| Dev environment | Builds/runs `.devcontainer` | DinD + `coder_devcontainer` (not bare `example-base`) |
+| Private clone | Automatic with repo access | Install App + Link GitHub once, then clone on start |
+| Dev environment | Builds/runs `.devcontainer` | **[ADR-010](ADR-010-coder-envbuilder-codespaces-ux.md) (Proposed):** envbuilder single-layer attach (target); nested DinD + `coder_devcontainer` interim until Accepted |
 | Host | GitHub VM + container | `coder-workspaces` / `local-path` |
 | Multi-provider git | N/A | CE: one github.com provider |
 
 ADR-008’s plain Ubuntu template does not apply `.devcontainer/` — A+B+C
-(external auth + auto-clone + Dev Containers) are the done-when.
+(external auth + auto-clone + Dev Containers) are the done-when. Runtime for
+C is owned by ADR-010.
 
 ## Decision
 
@@ -57,19 +62,24 @@ ADR-008’s plain Ubuntu template does not apply `.devcontainer/` — A+B+C
    to `https://github.com/apps/<app-slug>/installations/new` so the Coder UI
    surfaces **Install GitHub App** before Link (users outside the owning
    account/org otherwise get a GitHub 404). No plaintext client secrets in Git.
-4. **Auto-clone:** `coder_external_auth` with `optional = false` **from first
-   template publish that includes this module** (Link GitHub is required before
-   workspace create — no soft-optional rollout). Plus
-   [`git-clone`](https://registry.coder.com/modules/coder/git-clone).
-   `git_repo` defaults to `https://github.com/vymarkov/k8s-homelab.git`
-   (mutable; empty skips). Clone to `~/k8s-homelab` (or folder from URL).
-5. **Dev Container:** DinD workspace + `devcontainers-cli` +
-   **`coder_devcontainer`** with `workspace_folder` = clone path (prefer
-   this over agent discovery/autostart). Prefer built-in Dev Containers CLI
-   over envbuilder. Match `.devcontainer/devcontainer.json` (incl. DinD).
-   Workspace pods **must** run **privileged** (or a documented equivalent that
-   satisfies this repo’s `docker-in-docker` feature) — amend
-   [ADR-008](ADR-008-coder-templates-k8s.md) in the implement PR.
+4. **Auto-clone (wiring superseded by ADR-010):** `coder_external_auth` with
+   `optional = false` **from first template publish that includes this
+   module** (Link GitHub is required before workspace create — no
+   soft-optional rollout). `git_repo` defaults to
+   `https://github.com/vymarkov/k8s-homelab.git` (mutable; empty skips).
+   **Interim (nested template):**
+   [`git-clone`](https://registry.coder.com/modules/coder/git-clone) to
+   `~/k8s-homelab` (or folder from URL). **Target ([ADR-010](ADR-010-coder-envbuilder-codespaces-ux.md)):**
+   envbuilder `ENVBUILDER_GIT_URL` / external-auth credentials into
+   `/workspaces` — drop outer-agent `git-clone` when ADR-010 is Accepted.
+5. **Dev Container (superseded by ADR-010):** Originally DinD workspace +
+   `devcontainers-cli` + **`coder_devcontainer`** on the clone path. That
+   nested path auto-starts `.devcontainer` but Open attaches to the outer
+   agent — not Codespaces UX. **Target runtime:
+   [ADR-010](ADR-010-coder-envbuilder-codespaces-ux.md) (envbuilder).** Until
+   ADR-010 is Accepted, the published tree may still be nested DinD.
+   Workspace pods remain **privileged** for in-image `docker-in-docker`
+   (see ADR-008 §7 as amended).
 
 ## Creating the GitHub App
 
@@ -171,22 +181,24 @@ directly) **before** Link GitHub succeeds for private repos.
 
 ### Envbuilder as primary
 
-- Pros: Image-build path some Coder templates use.
-- Cons: Extra moving part vs built-in Dev Containers CLI for this repo’s
-  `.devcontainer/`.
-- **Defer** unless built-in Dev Containers CLI cannot run this repo’s spec.
+- Pros: Single-layer attach (Codespaces-like); image-build path some Coder
+  templates use.
+- Cons: Extra moving part vs built-in Dev Containers CLI; envbuilder is
+  maintenance-mode upstream.
+- **Accepted via [ADR-010](ADR-010-coder-envbuilder-codespaces-ux.md)** —
+  nested CLI cannot meet Codespaces attach UX.
 
 ## Consequences
 
 **Positive:** Link GitHub → workspace ≈ clone + Dev Container; CE-legal; TF
 secret rotation; install URL makes App install discoverable in the UI.
 
-**Risks:** Install App + Link GitHub required before create. **Privileged (or
-equivalent) workspace pods** — larger blast radius than ADR-008’s plain agent;
-nested DinD vs this repo’s `docker-in-docker` feature may need template
-tweaks; cluster PSA must allow it. App secret in TF state / SOPS tfvars.
-CE cannot add a second git host without Premium. Default `git_repo` is this
-lab’s URL (mutable parameter covers forks/other repos).
+**Risks:** Install App + Link GitHub required before create. **Privileged
+workspace pods** — larger blast radius than ADR-008’s plain agent (see
+ADR-010 / ADR-008 §7); cluster PSA must allow it. App secret in TF state /
+SOPS tfvars. CE cannot add a second git host without Premium. Default
+`git_repo` is this lab’s URL (mutable parameter covers forks/other repos).
+Nested DinD + `coder_devcontainer` was an interim runtime; see ADR-010.
 
 ### Authentication
 
@@ -197,16 +209,15 @@ lab’s URL (mutable parameter covers forks/other repos).
 
 ## Implementation notes
 
-**Done when A+B+C pass** (D preferred in same change set):
+**Done when A+B pass** (C owned by ADR-010; D preferred in same change set):
 
 | Step | Work | Done when |
 | --- | --- | --- |
 | A | GitHub App (runbook above); TF → `Secret/coder-github-external-auth` + Helm `CODER_EXTERNAL_AUTH_0_*` + `APP_INSTALL_URL` | Install + Link GitHub works |
-| B | Template: `coder_external_auth` (`optional = false`) + default `git_repo` + `git-clone` | Auto-cloned `k8s-homelab` under home |
-| C | Template: DinD + privileged (or equivalent) + `coder_devcontainer` on clone path | `.devcontainer` builds/starts |
+| B | Template: `coder_external_auth` (`optional = false`) + default `git_repo` + clone on start | Auto-cloned `k8s-homelab` (interim: `~/…` via `git-clone`; target: `/workspaces` via ADR-010) |
+| C | Dev Container runtime | **[ADR-010](ADR-010-coder-envbuilder-codespaces-ux.md)** — envbuilder single-layer UX |
 | D | [docs/coder-platform.md](../coder-platform.md) | Operators can follow A–C |
 
 Amends ADR-007 Phase F (TF exception: `Secret/coder-github-external-auth`,
-like `coder-oidc`). **Must amend ADR-008** in the same implement PR when the
-**kubernetes** template gains DinD/privileged / Dev Container (disk, RBAC, or
-namespace assumptions).
+like `coder-oidc`). Privileged / envbuilder workspace shape:
+[ADR-008](ADR-008-coder-templates-k8s.md) §7 and ADR-010.

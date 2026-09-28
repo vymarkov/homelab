@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted (amended 2026-09-26: templates → ADR-008; 2026-09-27: external auth → ADR-009)
+Accepted (amended 2026-09-26: templates → ADR-008; 2026-09-27: external auth → ADR-009;
+2026-09-28: Codespaces-like Dev Container runtime → ADR-010)
 
 ## Date
 
@@ -141,6 +142,6 @@ disk policy: **ADR-008**.
 | C     | CNPG Database/role + DB URL via `SopsSecret`; OIDC Secret via TF Layer 3                                 | Secrets + DB ready                 |
 | D     | HTTPS access URL (Tailscale preferred) + enable server                                                   | UI reachable privately             |
 | E     | Pocket ID OIDC (`coder` / `coder-users`) wired; callbacks match; humans in group                         | Pocket ID login works              |
-| F     | External auth + auto-clone + Dev Container → **[ADR-009](ADR-009-coder-github-external-auth.md)**; templates → **ADR-008** (amend for DinD) | Private repo workspace ≈ Codespaces |
+| F     | External auth + auto-clone → **[ADR-009](ADR-009-coder-github-external-auth.md)**; Dev Container runtime (envbuilder, Codespaces attach) → **[ADR-010](ADR-010-coder-envbuilder-codespaces-ux.md)**; templates → **ADR-008** | Private repo workspace ≈ Codespaces |
 
 Chart pin and exact `sourcePath` / `valuesPath` belong in the implement PR.

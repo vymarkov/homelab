@@ -23,7 +23,8 @@ Chart: `https://helm.coder.com/v2` `coder` (pin in `features.yaml`). UI login
 is Pocket ID OIDC only (no GitHub UI login —
 `CODER_OAUTH2_GITHUB_DEFAULT_PROVIDER_ENABLE=false`). Private `git clone`:
 [ADR-009](decisions/ADR-009-coder-github-external-auth.md) (GitHub App external
-auth; CE: one provider).
+auth; CE: one provider). Dev Container UX (envbuilder, Codespaces-like attach):
+[ADR-010](decisions/ADR-010-coder-envbuilder-codespaces-ux.md).
 
 `CODER_ACCESS_URL` formula (same as Argo CD / Pocket ID TF):
 
@@ -137,21 +138,30 @@ id/secret via `secretKeyRef` (`optional: true` until the Secret exists).
 
 ### Privileged workspaces
 
-The template runs a privileged `docker:dind` sidecar so Dev Containers can use
-Docker. Do not apply a restricted PSA to `coder-workspaces` without an
-exemption. See [ADR-008](decisions/ADR-008-coder-templates-k8s.md) Decision §7.
+**Target ([ADR-010](decisions/ADR-010-coder-envbuilder-codespaces-ux.md)):** a
+**privileged** envbuilder-built workspace so this repo’s `.devcontainer`
+`docker-in-docker` feature can run in-image. Nested `docker:dind` sidecar +
+`coder_devcontainer` are not the primary path once ADR-010 is Accepted.
+ADR-008 disk size mounts at `/workspaces` (not a separate outer home PVC).
+Until then, the published template may still use the nested DinD interim. Do
+not apply a restricted PSA to `coder-workspaces` without an exemption. See
+[ADR-008](decisions/ADR-008-coder-templates-k8s.md) Decision §4 / §7.
 
 ## Templates / workspaces
 
-See [ADR-008](decisions/ADR-008-coder-templates-k8s.md) and
-[ADR-009](decisions/ADR-009-coder-github-external-auth.md). Workspaces land in
-Terraform-owned namespace **`coder-workspaces`**. Helm values grant the Coder
-ServiceAccount Role/RoleBinding there
+See [ADR-008](decisions/ADR-008-coder-templates-k8s.md),
+[ADR-009](decisions/ADR-009-coder-github-external-auth.md), and
+[ADR-010](decisions/ADR-010-coder-envbuilder-codespaces-ux.md). Workspaces land
+in Terraform-owned namespace **`coder-workspaces`**. Helm values grant the
+Coder ServiceAccount Role/RoleBinding there
 (`coder.serviceAccount.workspaceNamespaces` in `argocd/apps/coder/values.yaml`).
 Template source: `coder/templates/kubernetes/` (home disk 64–128 Gi,
 `storage_class_name = local-path`, `use_kubeconfig = false`; GitHub external
-auth + default auto-clone + DinD Dev Container). Publish via `coderd_template`
-when `coder_template_enabled = true`.
+auth + default auto-clone + **envbuilder** Dev Container — Open attaches inside
+the built `.devcontainer`). Publish via `coderd_template` when
+`coder_template_enabled = true`. Until ADR-010’s implement PR lands, the
+published tree may still be the nested DinD interim; treat ADR-010 as the
+target.
 
 ### Enable order (templates)
 
@@ -178,7 +188,8 @@ when `coder_template_enabled = true`.
 6. In the Coder UI, create a workspace from template **kubernetes** with home
    disk **64** Gi (and optionally **128** Gi). Default `git_repo` clones
    `k8s-homelab`; confirm pods/PVCs are in `coder-workspaces` on StorageClass
-   `local-path`, and the Dev Container builds.
+   `local-path`, and envbuilder builds `.devcontainer` (Open lands inside —
+   single agent, no nested Dev Container sub-agent required).
 
 ### Verify
 
@@ -189,7 +200,7 @@ kubectl get sc local-path
 # after workspace create:
 kubectl -n coder-workspaces get pvc,pod
 kubectl -n coder-workspaces get pvc -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.storageClassName}{"\t"}{.spec.resources.requests.storage}{"\n"}{end}'
-# DinD sidecar present:
+# envbuilder primary: one main container (no docker-sidecar)
 kubectl -n coder-workspaces get pod -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{range .spec.containers[*]}{.name}{" "}{end}{"\n"}{end}'
 ```
 
