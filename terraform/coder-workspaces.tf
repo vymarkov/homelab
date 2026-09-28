@@ -10,6 +10,12 @@ resource "kubernetes_namespace_v1" "coder_workspaces" {
 
   metadata {
     name = local.coder_workspaces_namespace
+    # ADR-009: privileged DinD sidecar requires PSA privileged (baseline blocks it).
+    labels = {
+      "pod-security.kubernetes.io/enforce" = "privileged"
+      "pod-security.kubernetes.io/audit"   = "privileged"
+      "pod-security.kubernetes.io/warn"    = "privileged"
+    }
   }
 }
 

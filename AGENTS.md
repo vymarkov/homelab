@@ -32,8 +32,8 @@ Key tools: `terraform 1.15.0`, `kubectl 1.33.3`, `helm 3.19.1`, `sops 3.11.0`,
 `docker-client` is the CLI (talks to `/var/run/docker.sock`). The engine is
 started by the documented environment, not by `devbox` itself:
 
-- **DevContainer** — Docker-in-Docker feature + `runArgs: ["--init", "--privileged"]`.
-  `postStartCommand` / `wait-for-docker.sh` block until `docker info` works.
+- **DevContainer** — docker-outside-of-docker (host / Coder sidecar `docker.sock`).
+  `wait-for-docker.sh` blocks until `docker info` works.
 - **Cloud Agent** — `install.sh` apt-installs `docker.io`; `start-docker.sh`
   (environment.json `start`) launches `dockerd` with `setsid --fork` (no
   systemd) and waits for `docker info`. Privileged Ubuntu VMs can run this;

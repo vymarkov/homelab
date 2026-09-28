@@ -113,6 +113,24 @@ data "coder_parameter" "git_repo" {
   mutable      = true
 }
 
+data "coder_parameter" "devcontainer_config" {
+  name         = "devcontainer_config"
+  display_name = "Dev Container config"
+  description  = "Path to devcontainer.json relative to the cloned repo (e.g. .devcontainer/devcontainer.json)."
+  default      = ".devcontainer/devcontainer.json"
+  type         = "string"
+  mutable      = true
+}
+
+data "coder_parameter" "git_branch" {
+  name         = "git_branch"
+  display_name = "Git branch"
+  description  = "Branch to clone (empty = repo default)."
+  default      = ""
+  type         = "string"
+  mutable      = true
+}
+
 # ADR-009: Link GitHub required before workspace create.
 data "coder_external_auth" "github" {
   id       = "primary-github"
@@ -222,12 +240,13 @@ resource "coder_app" "code-server" {
 }
 
 module "git-clone" {
-  count    = data.coder_workspace.me.start_count
-  source   = "registry.coder.com/coder/git-clone/coder"
-  version  = "2.0.3"
-  agent_id = coder_agent.main.id
-  url      = data.coder_parameter.git_repo.value
-  base_dir = "/home/coder"
+  count       = data.coder_workspace.me.start_count
+  source      = "registry.coder.com/coder/git-clone/coder"
+  version     = "2.0.3"
+  agent_id    = coder_agent.main.id
+  url         = data.coder_parameter.git_repo.value
+  branch_name = data.coder_parameter.git_branch.value
+  base_dir    = "/home/coder"
 }
 
 module "devcontainers-cli" {
@@ -246,6 +265,7 @@ resource "coder_devcontainer" "repo" {
 
   agent_id         = coder_agent.main.id
   workspace_folder = module.git-clone[0].repo_dir
+  config_path      = "${module.git-clone[0].repo_dir}/${trimprefix(trimspace(data.coder_parameter.devcontainer_config.value), "/")}"
 }
 
 resource "kubernetes_persistent_volume_claim_v1" "home" {
@@ -348,6 +368,13 @@ resource "kubernetes_deployment_v1" "main" {
             run_as_user = 0
           }
           command = ["dockerd", "-H", "tcp://127.0.0.1:2375", "--tls=false"]
+          # Same path as `dev`: bind mounts for Dev Containers are resolved by
+          # the DinD daemon (this container), not the agent filesystem.
+          volume_mount {
+            mount_path = "/home/coder"
+            name       = "home"
+            read_only  = false
+          }
           resources {
             requests = {
               "cpu"    = "250m"

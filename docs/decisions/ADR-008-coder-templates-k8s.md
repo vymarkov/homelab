@@ -51,15 +51,16 @@ namespace/disk/RBAC baseline and the privileged-pod amend.
    TrueNAS NFS is a later successor.
 6. **In-cluster auth:** `use_kubeconfig = false`; namespace fixed to
    `coder-workspaces`.
-7. **Privileged workspace (ADR-010 target):** After ADR-010 is **Accepted**,
-   the **kubernetes** template runs a **privileged** envbuilder-built
-   workspace so this repo’s `.devcontainer` `docker-in-docker` feature can
-   run **in** the agent container (Codespaces-like single layer). Nested
-   `docker:dind` sidecar + `coder_devcontainer` (ADR-009 §5 interim) are
-   **not** the primary path once Accepted. Disk, namespace, and RBAC above
-   are unchanged aside from the `/workspaces` mount in §4. Do **not** label
-   `coder-workspaces` with a PSA that blocks privileged containers unless an
-   exemption is added.
+7. **Privileged workspace (ADR-010 target / ADR-009 interim):** After
+   ADR-010 is **Accepted**, the **kubernetes** template runs a **privileged**
+   envbuilder-built workspace so this repo’s `.devcontainer` can run Docker
+   **in** the agent container (Codespaces-like single layer). Nested
+   `docker:dind` sidecar + `coder_devcontainer` (ADR-009 §5 interim, DOOD in
+   `.devcontainer`) are **not** the primary path once Accepted. Disk,
+   namespace, and RBAC above are unchanged aside from the `/workspaces` mount
+   in §4. Label `coder-workspaces` with PSA **`privileged`**
+   (`pod-security.kubernetes.io/enforce|audit|warn`) — default **baseline**
+   forbids privileged containers and pods never schedule.
 
 ## Alternatives Considered
 

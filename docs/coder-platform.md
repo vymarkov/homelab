@@ -140,11 +140,19 @@ id/secret via `secretKeyRef` (`optional: true` until the Secret exists).
 
 **Target ([ADR-010](decisions/ADR-010-coder-envbuilder-codespaces-ux.md)):** a
 **privileged** envbuilder-built workspace so this repo’s `.devcontainer`
-`docker-in-docker` feature can run in-image. Nested `docker:dind` sidecar +
-`coder_devcontainer` are not the primary path once ADR-010 is Accepted.
-ADR-008 disk size mounts at `/workspaces` (not a separate outer home PVC).
-Until then, the published template may still use the nested DinD interim. Do
-not apply a restricted PSA to `coder-workspaces` without an exemption. See
+can run Docker in-image. Nested `docker:dind` sidecar + `coder_devcontainer`
+are not the primary path once ADR-010 is Accepted. ADR-008 disk size mounts
+at `/workspaces` (not a separate outer home PVC).
+
+**Interim (published template today):** privileged `docker:dind` sidecar;
+home PVC at `/home/coder` on **both** `dev` and `docker-sidecar` (bind mounts
+are resolved by the DinD daemon); repo `.devcontainer` uses
+**docker-outside-of-docker** against the sidecar sock.
+
+Namespace `coder-workspaces` must enforce PSA **privileged** (Terraform on
+`kubernetes_namespace_v1.coder_workspaces`). Baseline blocks pod create with
+`privileged (container "…" …)`. See
+[Pod Security Admission](rsa/pod-security-admission.md) and
 [ADR-008](decisions/ADR-008-coder-templates-k8s.md) Decision §4 / §7.
 
 ## Templates / workspaces
