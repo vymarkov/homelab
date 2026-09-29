@@ -1,6 +1,10 @@
 # ADR-011: deny-by-default build context (repo root = Docker context via
-# `.devcontainer/devcontainer.json` `"context": ".."`). Public GHCR must not
-# receive private tree contents via a future COPY/ADD.
+# `.devcontainer/devcontainer.build.json` `"context": ".."`). Avoid shipping
+# private tree contents via accidental COPY/ADD.
 *
 !.devcontainer
 !.devcontainer/**
+
+# DevPod injects Feature staging under .devpod-internal during `devpod build`.
+!.devpod-internal
+!.devpod-internal/**

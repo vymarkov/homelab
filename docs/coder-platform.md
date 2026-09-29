@@ -225,6 +225,12 @@ package exists (and you can `docker login ghcr.io`), use the build config
 locally / Coder `devcontainer_config` =
 `.devcontainer/devcontainer.build.json`.
 
+**CI auth:** workflows login with repo secret **`GHCR_TOKEN`** (classic/fine-grained
+PAT with Packages **write** on `k8s-homelab` / `k8s-homelab/devcontainer`).
+Actions `GITHUB_TOKEN` alone often gets `write_package` denied when the
+package was first created by a user PAT. Rotate the secret when the PAT
+rotates.
+
 **Still TODO (ADR Accepted later):** TF `Secret/coder-devcontainer-ghcr` on
 the DinD sidecar + nested `DOCKER_HOST` mitigation.
 
