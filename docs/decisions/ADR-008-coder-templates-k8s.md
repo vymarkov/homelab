@@ -2,11 +2,10 @@
 
 ## Status
 
-Accepted (amended 2026-09-27: ADR-009 — privileged workspace for Dev Container;
-amended 2026-09-28: [ADR-010](ADR-010-coder-envbuilder-codespaces-ux.md)
-**target** — privileged **envbuilder** workspace + disk at `/workspaces`, not
-nested DinD sidecar / outer home PVC. Until ADR-010 is **Accepted**, the
-published template may still be the nested interim.)
+Accepted (amended 2026-09-27: ADR-009 — privileged workspace for Dev
+Container sidecar; amended 2026-09-29: Dev Container GHCR prebuild →
+[ADR-011](ADR-011-coder-devcontainer-ghcr-prebuild.md); nested DinD remains
+primary — no envbuilder.)
 
 ## Date
 
@@ -25,11 +24,11 @@ push`)
 
 Use `coder/coder` inside the template; use `coder/coderd` to publish it.
 
-Private GitHub auto-clone is owned by
-[ADR-009](ADR-009-coder-github-external-auth.md); Codespaces-like Dev Container
-runtime (envbuilder) by
-[ADR-010](ADR-010-coder-envbuilder-codespaces-ux.md). This ADR records the
-namespace/disk/RBAC baseline and the privileged-pod amend.
+Private GitHub auto-clone and nested Dev Container runtime are owned by
+[ADR-009](ADR-009-coder-github-external-auth.md). Faster Dev Container starts
+via CI prebuild / `cacheFrom` on GHCR:
+[ADR-011](ADR-011-coder-devcontainer-ghcr-prebuild.md). This ADR records the
+namespace/disk/RBAC baseline and the privileged-pod amend for the sidecar.
 
 ## Decision
 
@@ -43,22 +42,17 @@ namespace/disk/RBAC baseline and the privileged-pod amend.
    `CODER_ACCESS_URL`, `token` = sensitive SOPS tfvar. Enable only after
    `platform-coder` is Healthy.
 4. **Home disk (create parameter):** `coder_parameter` at create — default/min
-   **64** Gi, max **128** Gi, `mutable = false`. **Mount path:** nested interim
-   uses agent home; **[ADR-010](ADR-010-coder-envbuilder-codespaces-ux.md)
-   target** mounts the same size ceiling as the envbuilder **`/workspaces`**
-   PVC (no separate outer `/home/coder` PVC for the primary path).
+   **64** Gi, max **128** Gi, `mutable = false`. Mount at agent home
+   (`/home/coder`) for the nested DinD template (ADR-009).
 5. **Storage:** Explicit `storage_class_name = "local-path"`. No Longhorn.
    TrueNAS NFS is a later successor.
 6. **In-cluster auth:** `use_kubeconfig = false`; namespace fixed to
    `coder-workspaces`.
-7. **Privileged workspace (ADR-010 target / ADR-009 interim):** After
-   ADR-010 is **Accepted**, the **kubernetes** template runs a **privileged**
-   envbuilder-built workspace so this repo’s `.devcontainer` can run Docker
-   **in** the agent container (Codespaces-like single layer). Nested
-   `docker:dind` sidecar + `coder_devcontainer` (ADR-009 §5 interim, DOOD in
-   `.devcontainer`) are **not** the primary path once Accepted. Disk,
-   namespace, and RBAC above are unchanged aside from the `/workspaces` mount
-   in §4. Label `coder-workspaces` with PSA **`privileged`**
+7. **Privileged workspace (ADR-009):** The **kubernetes** template runs a
+   **privileged** `docker:dind` **sidecar** so
+   `devcontainers-cli` / `coder_devcontainer` can start this repo’s
+   `.devcontainer` (DOOD against the sidecar sock). Label `coder-workspaces`
+   with PSA **`privileged`**
    (`pod-security.kubernetes.io/enforce|audit|warn`) — default **baseline**
    forbids privileged containers and pods never schedule.
 
@@ -84,15 +78,15 @@ Mixes control plane and user workloads. **Rejected.**
 ### Sysbox / non-privileged DinD
 
 Safer host isolation. **Deferred** — not installed on this lab’s k3s nodes;
-privileged envbuilder workspace is the accepted path once ADR-010 is Accepted.
+privileged DinD sidecar is the accepted path for ADR-009.
 
 ## Consequences
 
 **Risks:** `coderd` token in state/SOPS; apply before Coder Healthy fails;
 `local-path` pins a workspace to one node until NFS; 128 Gi × N stresses
 node disk; must set `storage_class_name` explicitly so a Longhorn default SC
-cannot bind; **privileged workspace enlarges blast radius** (in-image Docker
-can reach host root) — keep the namespace unshared and operators few.
+cannot bind; **privileged workspace enlarges blast radius** (DinD sidecar) —
+keep the namespace unshared and operators few.
 
 ## Implementation notes
 
@@ -100,6 +94,7 @@ can reach host root) — keep the namespace unshared and operators few.
 workspace with 64 Gi and 128 Gi home disk places pods/PVCs in
 `coder-workspaces` on `local-path`.
 
-**ADR-009 / ADR-010:** same template also requires Link GitHub, default
-auto-clone, and envbuilder Dev Container startup — verify with ADR-009 A+B
-and [ADR-010](ADR-010-coder-envbuilder-codespaces-ux.md) done-when.
+**ADR-009:** same template also requires Link GitHub, default auto-clone, and
+nested Dev Container startup — verify with ADR-009 A+B+C. GHCR prebuild
+pull (optional speed-up):
+[ADR-011](ADR-011-coder-devcontainer-ghcr-prebuild.md).

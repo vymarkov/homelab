@@ -3,7 +3,7 @@
 ## Status
 
 Accepted (amended 2026-09-26: templates → ADR-008; 2026-09-27: external auth → ADR-009;
-2026-09-28: Codespaces-like Dev Container runtime → ADR-010)
+2026-09-29: Dev Container GHCR prebuild → ADR-011)
 
 ## Date
 
@@ -60,6 +60,9 @@ private-repo auth, and feature-toggle defaults — not hostnames or chart pins.
    4. **`coder-workspaces` namespace + `coder/coderd` template publish** —
       see [ADR-008](ADR-008-coder-templates-k8s.md) (DinD/Dev Container
       template changes also under ADR-009)
+   5. Optional `Secret/coder-devcontainer-ghcr` (GHCR PAT for private
+      Dev Container image pull) —
+      [ADR-011](ADR-011-coder-devcontainer-ghcr-prebuild.md)
 7. **Access:** Prefer Tailscale private ingress for admin UI first; wildcard
    workspace DNS/ingress is a later phase. Quotas before many concurrent
    workspaces. First template ownership, disk policy, and
@@ -142,6 +145,6 @@ disk policy: **ADR-008**.
 | C     | CNPG Database/role + DB URL via `SopsSecret`; OIDC Secret via TF Layer 3                                 | Secrets + DB ready                 |
 | D     | HTTPS access URL (Tailscale preferred) + enable server                                                   | UI reachable privately             |
 | E     | Pocket ID OIDC (`coder` / `coder-users`) wired; callbacks match; humans in group                         | Pocket ID login works              |
-| F     | External auth + auto-clone → **[ADR-009](ADR-009-coder-github-external-auth.md)**; Dev Container runtime (envbuilder, Codespaces attach) → **[ADR-010](ADR-010-coder-envbuilder-codespaces-ux.md)**; templates → **ADR-008** | Private repo workspace ≈ Codespaces |
+| F     | External auth + auto-clone + nested Dev Container → **[ADR-009](ADR-009-coder-github-external-auth.md)**; templates → **ADR-008**; Dev Container GHCR prebuild / `cacheFrom` → **[ADR-011](ADR-011-coder-devcontainer-ghcr-prebuild.md)** | Private repo workspace with clone + Dev Container; faster default-branch image pull |
 
 Chart pin and exact `sourcePath` / `valuesPath` belong in the implement PR.

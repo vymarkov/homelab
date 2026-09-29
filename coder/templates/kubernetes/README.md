@@ -16,3 +16,7 @@ and [ADR-009](../../../docs/decisions/ADR-009-coder-github-external-auth.md).
 Workspace pods need privileged (DinD sidecar). Terraform labels
 `coder-workspaces` with PSA `privileged`; without that, pod create fails with
 `violates PodSecurity "baseline:latest": privileged`.
+
+Faster default-branch starts (CI prebuild + GHCR `"image"` / `cacheFrom`):
+[ADR-011](../../../docs/decisions/ADR-011-coder-devcontainer-ghcr-prebuild.md).
+This template does **not** use envbuilder.

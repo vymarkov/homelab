@@ -13,6 +13,7 @@ issuer, and Tailscale Ingress are Terraform-owned (`coder_enabled`).
 | Template source tree | `coder/templates/kubernetes/` |
 | Pocket ID group `coder-users` + OIDC client `coder` + `Secret/coder-oidc` | `terraform/pocketid-oidc.tf` (`pocketid_oidc_enabled` + `coder_enabled`) |
 | GitHub App external auth + `Secret/coder-github-external-auth` | `terraform/coder.tf` (`coder_external_auth_enabled`) |
+| Dev Container GHCR pull PAT + `Secret/coder-devcontainer-ghcr` | TF (ADR-011 implement PR; `coder-workspaces`) |
 | Database CR + role `SopsSecret` | `argocd/coder/` |
 | CNPG managed role | `argocd/platform/cnpg-cluster/values.yaml` (`coder`) |
 | App secrets (DB URL only) | `argocd/apps/coder/secrets/` (`coder-db-url` SopsSecret) |
@@ -23,8 +24,9 @@ Chart: `https://helm.coder.com/v2` `coder` (pin in `features.yaml`). UI login
 is Pocket ID OIDC only (no GitHub UI login —
 `CODER_OAUTH2_GITHUB_DEFAULT_PROVIDER_ENABLE=false`). Private `git clone`:
 [ADR-009](decisions/ADR-009-coder-github-external-auth.md) (GitHub App external
-auth; CE: one provider). Dev Container UX (envbuilder, Codespaces-like attach):
-[ADR-010](decisions/ADR-010-coder-envbuilder-codespaces-ux.md).
+auth; CE: one provider; nested DinD Dev Container). Faster default-branch
+starts via CI prebuild / `cacheFrom` on GHCR:
+[ADR-011](decisions/ADR-011-coder-devcontainer-ghcr-prebuild.md).
 
 `CODER_ACCESS_URL` formula (same as Argo CD / Pocket ID TF):
 
@@ -138,16 +140,11 @@ id/secret via `secretKeyRef` (`optional: true` until the Secret exists).
 
 ### Privileged workspaces
 
-**Target ([ADR-010](decisions/ADR-010-coder-envbuilder-codespaces-ux.md)):** a
-**privileged** envbuilder-built workspace so this repo’s `.devcontainer`
-can run Docker in-image. Nested `docker:dind` sidecar + `coder_devcontainer`
-are not the primary path once ADR-010 is Accepted. ADR-008 disk size mounts
-at `/workspaces` (not a separate outer home PVC).
-
-**Interim (published template today):** privileged `docker:dind` sidecar;
-home PVC at `/home/coder` on **both** `dev` and `docker-sidecar` (bind mounts
-are resolved by the DinD daemon); repo `.devcontainer` uses
-**docker-outside-of-docker** against the sidecar sock.
+Published template (ADR-009): privileged `docker:dind` sidecar; home PVC at
+`/home/coder` on **both** `dev` and `docker-sidecar` (bind mounts are
+resolved by the DinD daemon); repo `.devcontainer` uses
+**docker-outside-of-docker** against the sidecar sock. Open attaches to the
+outer agent — use the Dev Container sub-agent for the real tools.
 
 Namespace `coder-workspaces` must enforce PSA **privileged** (Terraform on
 `kubernetes_namespace_v1.coder_workspaces`). Baseline blocks pod create with
@@ -157,19 +154,15 @@ Namespace `coder-workspaces` must enforce PSA **privileged** (Terraform on
 
 ## Templates / workspaces
 
-See [ADR-008](decisions/ADR-008-coder-templates-k8s.md),
-[ADR-009](decisions/ADR-009-coder-github-external-auth.md), and
-[ADR-010](decisions/ADR-010-coder-envbuilder-codespaces-ux.md). Workspaces land
+See [ADR-008](decisions/ADR-008-coder-templates-k8s.md) and
+[ADR-009](decisions/ADR-009-coder-github-external-auth.md). Workspaces land
 in Terraform-owned namespace **`coder-workspaces`**. Helm values grant the
 Coder ServiceAccount Role/RoleBinding there
 (`coder.serviceAccount.workspaceNamespaces` in `argocd/apps/coder/values.yaml`).
 Template source: `coder/templates/kubernetes/` (home disk 64–128 Gi,
 `storage_class_name = local-path`, `use_kubeconfig = false`; GitHub external
-auth + default auto-clone + **envbuilder** Dev Container — Open attaches inside
-the built `.devcontainer`). Publish via `coderd_template` when
-`coder_template_enabled = true`. Until ADR-010’s implement PR lands, the
-published tree may still be the nested DinD interim; treat ADR-010 as the
-target.
+auth + default auto-clone + DinD sidecar + `coder_devcontainer`). Publish via
+`coderd_template` when `coder_template_enabled = true`.
 
 ### Enable order (templates)
 
@@ -196,8 +189,8 @@ target.
 6. In the Coder UI, create a workspace from template **kubernetes** with home
    disk **64** Gi (and optionally **128** Gi). Default `git_repo` clones
    `k8s-homelab`; confirm pods/PVCs are in `coder-workspaces` on StorageClass
-   `local-path`, and envbuilder builds `.devcontainer` (Open lands inside —
-   single agent, no nested Dev Container sub-agent required).
+   `local-path`, and the DinD sidecar + `coder_devcontainer` start
+   `.devcontainer` (Open on outer agent; use Dev Container sub-agent for tools).
 
 ### Verify
 
@@ -208,9 +201,43 @@ kubectl get sc local-path
 # after workspace create:
 kubectl -n coder-workspaces get pvc,pod
 kubectl -n coder-workspaces get pvc -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.storageClassName}{"\t"}{.spec.resources.requests.storage}{"\n"}{end}'
-# envbuilder primary: one main container (no docker-sidecar)
+# nested DinD: expect docker-sidecar (or similarly named) alongside the agent
 kubectl -n coder-workspaces get pod -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{range .spec.containers[*]}{.name}{" "}{end}{"\n"}{end}'
 ```
+
+## Dev Container GHCR prebuild (ADR-011)
+
+Speeds up nested `coder_devcontainer` starts **without** envbuilder or Coder
+Premium prebuilds.
+
+**Image name (required shape):**
+`ghcr.io/<owner>/<repo>/devcontainer:<tag>`  
+This lab: `ghcr.io/vymarkov/k8s-homelab/devcontainer:<default-branch-tag>`
+(private).
+
+**Layout:** Prebuild definition under e.g. `.github/.devcontainer/`; root
+`.devcontainer/devcontainer.json` uses `"image":` pointing at that GHCR tag
+so default-branch creates **pull** the prebuilt image. Other refs build with
+`build.cacheFrom` against the same package.
+
+### Enable (operators)
+
+1. Create a fine-grained GitHub PAT with Packages **read** on the private
+   package (CI push uses `GITHUB_TOKEN`). Do **not** reuse Link GitHub /
+   external-auth tokens.
+2. Ensure CI has pushed
+   `ghcr.io/vymarkov/k8s-homelab/devcontainer:<default-branch-tag>` (retarget
+   the existing DevPod workflow if it still publishes
+   `ghcr.io/vymarkov/k8s-homelab` without `/devcontainer`).
+3. Put the PAT in SOPS tfvars (names fixed in the ADR-011 implement PR) and
+   apply so Terraform seeds `Secret/coder-devcontainer-ghcr` in
+   `coder-workspaces`, wired so DinD/agent can `docker pull`.
+4. Confirm a workspace using root `devcontainer.json` starts from the GHCR
+   `"image"` (no cold Feature rebuild).
+
+Rotate: new PAT → update tfvars → apply; revoke the old PAT on GitHub.
+
+See [ADR-011](decisions/ADR-011-coder-devcontainer-ghcr-prebuild.md).
 
 ## Out of scope here
 
