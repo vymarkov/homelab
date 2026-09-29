@@ -17,9 +17,10 @@
     "ghcr.io/devcontainers/features/terraform:1": {
       "version": "1.15.0"
     },
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {
       "version": "27.4.1",
-      "dockerComposeVersion": "v2.32.1"
+      "dockerDashComposeVersion": "v2",
+      "iptablesSwitchAtRuntime": true
     },
     "ghcr.io/devcontainers/features/sshd:1": {},
     "ghcr.io/duduribeiro/devcontainer-features/tmux:1": {
