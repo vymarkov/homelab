@@ -27,9 +27,5 @@
     "DOCKER_BUILDKIT": "1"
   },
 
-  "postCreateCommand": "bash .devcontainer/post-create.sh",
-
-  "postAttachCommand": {
-    "cursor-agent": "DEVCONTAINER_POST_ATTACH_COMMAND=yes .devcontainer/start-cursor-agent.sh"
-  }
+  "postCreateCommand": "bash .devcontainer/post-create.sh"
 }
