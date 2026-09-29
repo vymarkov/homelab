@@ -21,9 +21,11 @@ if [ ! -f ~/.config/direnv/direnv.toml ]; then
     touch ~/.config/direnv/direnv.toml
 fi
 
-if [ -f devbox.json ]; then
+if [ -f devbox.json ] && [ -n "$DEVBOX_ENABLED" ]; then
     echo "Installing devbox dependencies..."
     devbox install
+else
+    echo "DEVBOX_ENABLED is not set, skipping devbox installation."
 fi
 
 if [ -n "$SOPS_AGE_KEY" ]; then
