@@ -51,11 +51,6 @@
         "ghcr.io/devcontainers/features/common-utils"
       ]
     },
-    "ghcr.io/jpawlowski/devcontainer-features/codespaces-dotfiles:1": {
-      "version": "1.0.0",
-      "resolved": "ghcr.io/jpawlowski/devcontainer-features/codespaces-dotfiles@sha256:fd69ff3231150e016f694709425a9f55ca89c52dd8c1b25f226721754feb5e15",
-      "integrity": "sha256:fd69ff3231150e016f694709425a9f55ca89c52dd8c1b25f226721754feb5e15"
-    },
     "ghcr.io/vymarkov/devcontainer-features/cursor-agent:1": {
       "version": "1.0.0",
       "resolved": "ghcr.io/vymarkov/devcontainer-features/cursor-agent@sha256:1ceacdbe829d232f0d1a4acce45854177f92490813388e39d8551f91048ca0cd",

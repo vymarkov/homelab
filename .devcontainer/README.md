@@ -2,11 +2,34 @@
 
 This project supports [VS Code Dev Containers](https://code.visualstudio.com/docs/devcontainers/containers), providing a consistent development environment with all necessary infrastructure tools pre-installed.
 
+See [ADR-011](../docs/decisions/ADR-011-coder-devcontainer-ghcr-prebuild.md) for the GHCR prebuild / `cacheFrom` design.
+
+## Config split (thin vs build)
+
+| File | Role |
+| --- | --- |
+| [`devcontainer.json`](devcontainer.json) | **Thin** day-to-day config: `"image": "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"` plus mounts, VS Code customizations, `postCreate` / `postAttach`. Prefer runtime hooks here. |
+| [`devcontainer.build.json`](devcontainer.build.json) | **Bake** source of truth: Dockerfile + Features + `build.cacheFrom`. CI and Coder rebuilds use this file. |
+
+Until the first successful **prebuild** workflow push (and GHCR auth for the **private** package), “Reopen in Container” on the thin file will fail to pull. Use the build config instead, or wait for CI + `docker login ghcr.io`.
+
+**Coder rebuild / Feature iteration:** set template parameter `devcontainer_config` to `.devcontainer/devcontainer.build.json`.
+
+**Local build from bake config:**
+
+```bash
+devcontainer build \
+  --workspace-folder . \
+  --config .devcontainer/devcontainer.build.json \
+  --image-name ghcr.io/vymarkov/k8s-homelab/devcontainer:local-test
+```
+
 ## Prerequisites
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop) or Docker Engine
 - [Visual Studio Code](https://code.visualstudio.com/) or [Cursor](https://cursor.com/)
 - [Dev Containers extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)
+- For thin `"image":` pulls: `docker login ghcr.io` with Packages read on `ghcr.io/vymarkov/k8s-homelab/devcontainer`
 
 ## Quick Start
 
@@ -18,8 +41,9 @@ This project supports [VS Code Dev Containers](https://code.visualstudio.com/doc
 
 2. **Reopen in Container**
    - Press `F1` or `Cmd/Ctrl+Shift+P`
-   - Select "Dev Containers: Reopen in Container"
-   - Wait for the container to build and start (first time may take several minutes)
+   - Select "Dev Containers: Reopen in Container" (uses thin `devcontainer.json` after the image exists)
+   - Or open with the build config if you need a from-scratch Feature build
+   - First bake may take several minutes; later builds should hit `cacheFrom` when `:master` is on GHCR
 
 3. **Configure your environment**
    - Update `.env` file with your credentials:
@@ -37,7 +61,7 @@ This project supports [VS Code Dev Containers](https://code.visualstudio.com/doc
 
 ## What's Included
 
-The devcontainer provides these tools via the Dockerfile:
+The baked image (from `devcontainer.build.json` + Dockerfile) provides:
 
 - **Devbox** - Nix-based package manager for reproducible toolchains
 - **Just** - Command runner
@@ -57,14 +81,12 @@ And these tools via **Devbox** (from `devbox.json`):
 - **docker-client** - Docker CLI (talks to the DinD daemon below)
 - **PostgreSQL client** - For Terraform pg backend
 
-Additional devcontainer features:
+Additional Features (baked into the image):
 
 - **Git** with pinned version
 - **Docker-in-Docker** - The feature's `/usr/local/share/docker-init.sh`
-  entrypoint starts `dockerd`. `runArgs` include `--privileged` so that
-  actually happens. `postStartCommand` runs `wait-for-docker.sh` until
-  `docker info` succeeds (the feature backgrounds dockerd and can race
-  lifecycle scripts).
+  entrypoint starts `dockerd`. Privileged / sidecar wiring depends on host
+  (local VS Code vs Coder). See ADR-011 for Coder `DOCKER_HOST` mitigation.
 - **direnv** - Automatic environment loading
 - **tmux** - Terminal multiplexer
 - **sshd** - SSH server
@@ -74,7 +96,7 @@ Additional devcontainer features:
 
 ## VS Code Extensions
 
-The following extensions are automatically installed:
+Installed via the thin `devcontainer.json` customizations:
 
 - HashiCorp Terraform
 - Nix Extension Pack
@@ -103,15 +125,23 @@ scripts/encrypt_secrets.sh
 
 The Cursor Agent CLI is installed by `ghcr.io/vymarkov/devcontainer-features/cursor-agent` (requires `zyedidia-eget`). Config/auth under `~/.cursor` is persisted across rebuilds.
 
-To use Cursor Cloud Agents with this devcontainer, set `CURSOR_API_KEY` in your environment before starting the container. The agent will start automatically via `postAttachCommand`.
+To use Cursor Cloud Agents with this devcontainer, set `CURSOR_API_KEY` in your environment before starting the container. The agent will start automatically via `postAttachCommand` on the thin config.
+
+Cursor Cloud / DevPod consumers of the older image name `ghcr.io/vymarkov/k8s-homelab` are unchanged (separate workflow). Coder uses `ghcr.io/vymarkov/k8s-homelab/devcontainer:*`.
 
 ## Troubleshooting
+
+### Thin image pull fails
+
+- Run the **Build DevContainer prebuild (Coder)** workflow once, or build/push locally.
+- `docker login ghcr.io` with a token that can read the private package.
+- Until then, build with `--config .devcontainer/devcontainer.build.json`.
 
 ### Container won't start
 
 - Ensure Docker Engine is running
 - Check Docker has enough resources allocated (recommended: 8GB+ RAM)
-- Try rebuilding the container: "Dev Containers: Rebuild Container"
+- Try rebuilding: "Dev Containers: Rebuild Container" (or bake via `devcontainer.build.json`)
 
 ### Permission issues
 
@@ -125,10 +155,10 @@ To use Cursor Cloud Agents with this devcontainer, set `CURSOR_API_KEY` in your 
 
 ### `docker info` fails inside the container
 
-- Rebuild with `--privileged` (`runArgs` in `devcontainer.json`).
-- Run `bash .devcontainer/wait-for-docker.sh` (same as `postStartCommand`).
+- Local: rebuild with privileged DinD Feature behavior; run `bash .devcontainer/wait-for-docker.sh`.
 - Confirm `/usr/local/share/docker-init.sh` exists (DinD feature install).
 - Cloud Agent VMs use `.cursor/start-docker.sh` instead of DinD.
+- Coder: nested container should use sidecar via `DOCKER_HOST` (ADR-011).
 
 ### Terraform init fails
 

@@ -1,12 +1,16 @@
-# Build DevPod Workspace and push to registry to use it with Cursor Cloud Agents, GitHub Copilot Agent, DevContainers, etc.
-name: Build DevContainer
+# Build image for Cursor Cloud Agents, GitHub Copilot Agent, DevPod, etc.
+# Image: ghcr.io/vymarkov/k8s-homelab (NOT the Coder …/devcontainer path — see
+# .github/workflows/devcontainer-prebuild.yml / ADR-011).
+# Bake source: .devcontainer/devcontainer.build.json (thin default is image-only).
+name: Build DevContainer (DevPod / Cursor)
 
 on:
   schedule:
-    - cron: '0 8 * * *'
+    - cron: "0 8 * * *"
   push:
     paths:
       - ".devcontainer/**"
+      - ".github/workflows/devcontainer-build-and-push.yml"
   workflow_dispatch:
 
 env:
@@ -29,7 +33,7 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: sigstore/cosign-installer@59acb6260d9c0ba8f4a2f9d9b48431a222b68e20 #v3.5.0
         with:
-          cosign-release: 'v2.2.4'
+          cosign-release: "v2.2.4"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f95db51fddba0c2d1ec667646a06c2ce06100226 # v3.0.0
@@ -69,4 +73,8 @@ jobs:
           devpod version
           devpod provider add docker
           devpod provider list
-          devpod build . --provider docker --repository ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          # Explicit bake config — default .devcontainer/devcontainer.json is thin "image" only (ADR-011).
+          devpod build . \
+            --provider docker \
+            --devcontainer-path .devcontainer/devcontainer.build.json \
+            --repository ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}

@@ -210,45 +210,59 @@ kubectl -n coder-workspaces get pod -o jsonpath='{range .items[*]}{.metadata.nam
 Speeds up nested `coder_devcontainer` starts **without** envbuilder or Coder
 Premium prebuilds.
 
+**Status (configs + CI):** Repo layout and workflows are in Git. Thin
+`.devcontainer/devcontainer.json` pins
+`ghcr.io/vymarkov/k8s-homelab/devcontainer:master`. Bake source is
+`.devcontainer/devcontainer.build.json` (`cacheFrom` the same package).
+Workflow **Build DevContainer prebuild (Coder)**
+(`.github/workflows/devcontainer-prebuild.yml`) pushes `:master` +
+`sha-*`. DevPod/Cursor workflow still publishes `ghcr.io/vymarkov/k8s-homelab`
+from the build config.
+
+**Before thin pull works:** run that prebuild workflow once
+(`workflow_dispatch` or push under `.devcontainer/**`). Until the private
+package exists (and you can `docker login ghcr.io`), use the build config
+locally / Coder `devcontainer_config` =
+`.devcontainer/devcontainer.build.json`.
+
+**Still TODO (ADR Accepted later):** TF `Secret/coder-devcontainer-ghcr` on
+the DinD sidecar + nested `DOCKER_HOST` mitigation.
+
 **Image name (required shape):**
 `ghcr.io/<owner>/<repo>/devcontainer:<tag>`  
 This lab: `ghcr.io/vymarkov/k8s-homelab/devcontainer:master` (and
 `sha-<short>`; private). Thin config pins **`:master`**.
 
-**Layout (after implement PR):**
+**Layout:**
 
 | File | Role |
 | --- | --- |
-| `.devcontainer/devcontainer.json` | Thin `"image":` — Coder **default** after bootstrap; prefer runtime hooks here |
-| `.devcontainer/devcontainer.build.json` | Dockerfile + Features; **CI builds from this**; Coder rebuild via `devcontainer_config` + `cacheFrom` |
+| `.devcontainer/devcontainer.json` | Thin `"image":` — day-to-day; prefer runtime hooks here |
+| `.devcontainer/devcontainer.build.json` | Dockerfile + Features; CI + Coder rebuild + `cacheFrom` |
 
-**CI:** New `devcontainers/ci` workflow pushes `…/devcontainer:master` +
-`sha-*`. Existing DevPod workflow keeps publishing
-`ghcr.io/vymarkov/k8s-homelab` for Cursor Cloud / Copilot / DevPod — Coder
-does not use that name.
-
-**Bootstrap:** CI image → TF `Secret/coder-devcontainer-ghcr` (dockerconfig
-on **DinD sidecar**) → flip default to thin config. Nested container must
-use sidecar via `DOCKER_HOST` (in-image dockerd not active for Acceptance).
+**Bootstrap (remaining):** CI image (done via workflow) → TF Secret → rely on
+thin default in Coder. Nested container must use sidecar via `DOCKER_HOST`.
 Recreate/rebuild workspaces to pick up a new `:master`.
 
 ### Enable (operators)
 
-1. Fine-grained GitHub PAT with Packages **read** on the private
-   `…/devcontainer` package (CI push uses `GITHUB_TOKEN`). Do **not** reuse
-   Link GitHub / external-auth tokens.
-2. Confirm `devcontainers/ci` has pushed
-   `ghcr.io/vymarkov/k8s-homelab/devcontainer:master`.
-3. Put the PAT in SOPS tfvars (names in implement PR); apply so TF seeds
-   `Secret/coder-devcontainer-ghcr` into the DinD sidecar.
-4. After bootstrap, create a workspace with default thin
-   `devcontainer.json` — expect GHCR pull, no cold Feature rebuild.
+1. Dispatch **Build DevContainer prebuild (Coder)** (or wait for schedule /
+   `.devcontainer` push) until
+   `ghcr.io/vymarkov/k8s-homelab/devcontainer:master` exists.
+2. Fine-grained GitHub PAT with Packages **read** on that private package
+   (CI push uses `GITHUB_TOKEN`). Do **not** reuse Link GitHub /
+   external-auth tokens.
+3. Put the PAT in SOPS tfvars (names in a later implement PR); apply so TF
+   seeds `Secret/coder-devcontainer-ghcr` into the DinD sidecar.
+4. Create a workspace with thin `devcontainer.json` — expect GHCR pull, no
+   cold Feature rebuild.
 5. Rebuild / Feature iteration: set `devcontainer_config` to
    `.devcontainer/devcontainer.build.json`.
 
 Rotate: new PAT → update tfvars → apply; revoke the old PAT on GitHub.
 
-See [ADR-011](decisions/ADR-011-coder-devcontainer-ghcr-prebuild.md).
+See [ADR-011](decisions/ADR-011-coder-devcontainer-ghcr-prebuild.md) and
+[`.devcontainer/README.md`](../.devcontainer/README.md).
 
 ## Out of scope here
 
