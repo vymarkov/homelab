@@ -3,7 +3,7 @@
 ## Status
 
 Proposed (Accepted in the implement PR that lands split config + CI image
-path + workspace pull Secret)
+path + workspace pull Secret + DinD/`DOCKER_HOST` mitigation)
 
 ## Date
 
@@ -18,22 +18,23 @@ features). Cold builds inside Coder workspaces are slow. Lab runs Coder
 `coder_devcontainer` / Dev Containers CLI remains primary per
 [ADR-009](ADR-009-coder-github-external-auth.md)).
 
-Goal: Codespaces-like **image prebuild** for the default branch, plus
-**`cacheFrom`** for other refs, consumed by the **existing** kubernetes
-template (DinD sidecar + `coder_devcontainer`) — not envbuilder.
+Goal: Codespaces-like **image prebuild** for day-to-day Coder creates,
+plus a **build + `cacheFrom`** path for rebuilds, consumed by the
+**existing** kubernetes template (DinD sidecar + `coder_devcontainer`) —
+not envbuilder.
 
 | Mechanism | Fits CE? | Chosen? |
 | --- | --- | --- |
-| CI prebuild + `"image":` (default branch) and `cacheFrom` (other refs) | Yes | **Yes** |
+| CI prebuild + thin `"image":` default; rebuild config with `cacheFrom` | Yes | **Yes** |
 | Envbuilder `ENVBUILDER_CACHE_REPO` / `envbuilder_cached_image` | Yes | **No** (maintenance mode) |
 | Coder Premium `coder_workspace_preset` / `prebuilds` | No | **No** |
 
 Existing workflow
 [`.github/workflows/devcontainer-build-and-push.yml`](../../.github/workflows/devcontainer-build-and-push.yml)
-already builds via DevPod into `ghcr.io/vymarkov/k8s-homelab`. This ADR
-**renames/retargets** that package path and wires Coder pull + split
-`devcontainer.json` so default-branch workspaces use `"image":` against
-GHCR.
+builds via DevPod into `ghcr.io/vymarkov/k8s-homelab` (Cursor Cloud /
+Copilot / DevPod). That workflow **stays**. A **separate**
+`devcontainers/ci` workflow owns
+`ghcr.io/vymarkov/k8s-homelab/devcontainer:*` for Coder.
 
 Upstream:
 
@@ -42,113 +43,131 @@ Upstream:
 
 ## Decision
 
-1. **No envbuilder.** Nested DinD + `coder_devcontainer` ([ADR-009](ADR-009-coder-github-external-auth.md))
-   stays primary. Do not adopt envbuilder templates or
-   `envbuilder_cached_image` for this lab.
-2. **Speed path:** CI **prebuilds** the Dev Container image for the
-   **default branch**; other refs **build** with **`build.cacheFrom`**
-   against the same private GHCR package.
-3. **Split config** ([containers.dev prebuild guide](https://containers.dev/guide/prebuild)):
-   - Prebuild definition under e.g. `.github/.devcontainer/` (Dockerfile +
-     Features) — source of truth for what CI builds and pushes.
-   - Root `.devcontainer/devcontainer.json` for day-to-day Coder/Codespaces
-     use **must** set:
+1. **No envbuilder.** Nested DinD + `coder_devcontainer`
+   ([ADR-009](ADR-009-coder-github-external-auth.md)) stays primary.
+2. **Speed path:** CI prebuilds a private GHCR image for Coder. Day-to-day
+   creates **pull** via thin `"image":`. Rebuilds use a separate build
+   config with Dockerfile + Features + `build.cacheFrom` against the same
+   package (template `devcontainer_config` param).
+3. **Split config (file layout):**
+   - **`.devcontainer/devcontainer.build.json`** — Features + Dockerfile
+     source of truth. **CI builds from this file.** Also the Coder
+     **rebuild** target (`devcontainer_config` → this path) with
+     `cacheFrom` →
+     `ghcr.io/vymarkov/k8s-homelab/devcontainer:master` (and/or
+     `sha-*` as useful).
+   - **`.devcontainer/devcontainer.json`** — **thin image config** for
+     day-to-day Coder (template **default** `devcontainer_config` after
+     bootstrap). Must set:
      ```json
-     "image": "ghcr.io/<owner>/<repo>/devcontainer:<default-branch-tag>"
+     "image": "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
      ```
-     so `coder_devcontainer` **pulls** the prebuilt image (no Feature
-     rebuild on default-branch creates). Mounts, lifecycle hooks, and
-     customizations stay on the root config as needed.
-   - Feature-branch / rebuild path: build-based config with Dockerfile +
-     Features + `build.cacheFrom` pointing at the same GHCR package.
+     so `coder_devcontainer` **pulls** (no Feature rebuild).
+   - **Runtime hooks** (`postCreate` / `postAttach`, mounts,
+     customizations): prefer the **thin** config. Build config only needs
+     what is required to **bake** the image. Document the split so
+     editors know which file to touch.
 4. **Image naming:** Always
-   `ghcr.io/<owner>/<repo>/devcontainer:<tag>` — **owner** and **repo**
-   segments required. This lab:
-   `ghcr.io/vymarkov/k8s-homelab/devcontainer:<default-branch-tag>`
-   (`owner` = `vymarkov`, `repo` = `k8s-homelab`). Forks substitute their
-   owner/repo. Cache tags for `cacheFrom` live under the same package path.
-   Package is **private**.
-5. **Auth:** CI push with `GITHUB_TOKEN` (`packages: write`). Workspace
-   pull: fine-grained PAT (packages read on that package) → SOPS tfvars →
-   Terraform `kubernetes_secret_v1` **`Secret/coder-devcontainer-ghcr`** in
-   **`coder-workspaces`** → dockerconfig available to the DinD sidecar /
-   agent so `docker pull` of the §3 `"image"` (and `cacheFrom`) succeeds.
-   Same ADR-005 bootstrap/seed exception family as `coder-oidc` /
-   `coder-github-external-auth`. **Not** Link GitHub / external-auth tokens.
-   **Done-when requires** a workspace create using root `devcontainer.json`
-   to succeed via GHCR `"image"` without rebuilding Features from scratch.
-6. **CI:** Prefer `devcontainers/ci` (or equivalent that honors Features +
-   image metadata) on push to paths that affect the prebuild, schedule, and
-   `workflow_dispatch`. Retarget/replace the current DevPod push to
-   `ghcr.io/vymarkov/k8s-homelab` so artifacts land at
-   `.../k8s-homelab/devcontainer:<tag>`. PR policy (`cacheFrom` /
-   `push: never`) in the implement PR.
-7. **Template:** Keep
-   [`coder/templates/kubernetes/`](../../coder/templates/kubernetes/)
-   (ADR-009). Document that private GHCR pulls need
-   `Secret/coder-devcontainer-ghcr`. No Premium prebuild pools.
-8. **Supersession:** This document **replaces** the prior Proposed
-   “envbuilder GHCR image cache” ADR-011 text (same number, new filename).
-   Status stays **Proposed** until split config + CI path + Secret ship.
+   `ghcr.io/<owner>/<repo>/devcontainer:<tag>` — owner and repo segments
+   required. This lab:
+   `ghcr.io/vymarkov/k8s-homelab/devcontainer:<tag>`
+   (`owner` = `vymarkov`, `repo` = `k8s-homelab`). Forks edit the thin
+   `"image"` (no template param for image override in v1). Package is
+   **private**.
+5. **Tags:** CI pushes **`master`** (floating tip of default branch) and
+   **`sha-<short>`**. Thin config pins **`:master`**. Existing workspaces
+   do **not** auto-roll; operators **recreate** or rebuild the Dev
+   Container to pick up a new `:master`.
+6. **Auth:** CI push with `GITHUB_TOKEN` (`packages: write`). Workspace
+   pull: fine-grained PAT (packages **read**) → SOPS → Terraform
+   `kubernetes_secret_v1` **`Secret/coder-devcontainer-ghcr`** in
+   **`coder-workspaces`** → **dockerconfig mounted into the DinD
+   sidecar** so the daemon can `docker pull`. Shared one Secret for all
+   workspaces (solo-lab blast radius; rotate via tfvars). Same ADR-005
+   bootstrap/seed family as `coder-oidc` /
+   `coder-github-external-auth`. **Not** Link GitHub / external-auth
+   tokens.
+7. **Docker Feature + sidecar (mitigation required for Acceptance):**
+   Prebuild **keeps** the `docker-in-docker` Feature (same as today’s
+   Features set). Nested Dev Container **must** use the workspace
+   sidecar via **`DOCKER_HOST`** (or equivalent); in-image dockerd must
+   **not** be the active daemon for Acceptance. Implement PR owns the
+   concrete wiring (env / entrypoint); document the known overlap risk.
+8. **CI (two workflows):**
+   - **New** `devcontainers/ci` workflow: build
+     `devcontainer.build.json`, push
+     `ghcr.io/vymarkov/k8s-homelab/devcontainer:master` and
+     `sha-<short>` (schedule / path filters / `workflow_dispatch` in
+     implement PR).
+   - **Keep** existing DevPod workflow publishing
+     `ghcr.io/vymarkov/k8s-homelab` for Cursor Cloud / Copilot / DevPod
+     consumers. Coder does **not** depend on that old name.
+9. **Template:** Keep
+   [`coder/templates/kubernetes/`](../../coder/templates/kubernetes/).
+   Default `devcontainer_config` becomes the thin
+   `devcontainer.json` **after** bootstrap (Decision §10). Document
+   rebuild = point param at `devcontainer.build.json`.
+10. **Bootstrap order:** (1) CI pushes image tags, (2) TF seeds
+    `Secret/coder-devcontainer-ghcr`, (3) flip template/repo default to
+    thin image config. Until (3), default may remain the build config so
+    creates do not hard-fail.
+11. **Supersession:** Replaces the prior Proposed “envbuilder GHCR image
+    cache” ADR-011 text. Status stays **Proposed** until Decision above
+    ships.
 
 ## Alternatives Considered
 
 ### Envbuilder image cache
 
-- Pros: Native `envbuilder_cached_image`; single-layer attach if template
-  rewritten.
-- Cons: Envbuilder maintenance mode; different template shape than ADR-009.
-- **Rejected.**
+- **Rejected** — maintenance mode; different template shape than ADR-009.
 
 ### Coder Premium Prebuilt workspaces
 
-- Pros: Warm pool; claim-on-create.
-- Cons: Premium; documented friction with native Dev Containers.
 - **Rejected** on CE.
 
 ### Public GHCR (no workspace pull Secret)
 
-- Pros: Simpler DinD pull.
-- Cons: Publishes the full lab toolchain image.
-- **Rejected**; private package + TF PAT.
+- **Rejected** — private package + shared TF PAT.
 
-### Single `devcontainer.json` with template-only image override
+### Always `"image":` only (no rebuild config)
 
-- Pros: Less Git layout change.
-- Cons: Weaker separation than containers.dev prebuild guide; harder for
-  non-Coder consumers.
-- **Rejected** in favor of split config.
+- **Rejected** after grill — operators need
+  `devcontainer.build.json` + `devcontainer_config` for rebuilds /
+  Feature iteration.
 
-### `cacheFrom` only (no `"image":` on default branch)
+### Retire DevPod workflow in the same PR
 
-- Pros: Smaller root-config change.
-- Cons: Still runs a build; misses the main cold-start win.
-- **Rejected** as sole path; default branch must use `"image":`.
+- **Rejected** — keep DevPod for the old image name; separate
+  `devcontainers/ci` for `…/devcontainer:*`.
 
-### Keep DevPod push to `ghcr.io/vymarkov/k8s-homelab` (no `/devcontainer`)
+### Prebuild switches to docker-outside-of-docker only
 
-- Pros: Existing workflow unchanged.
-- Cons: Violates required `ghcr.io/<owner>/<repo>/devcontainer:<tag>` name.
-- **Rejected**; implement PR retargets the image path.
+- **Rejected** for v1 — keep DinD Feature in the image; mitigate with
+  sidecar `DOCKER_HOST` for Coder Acceptance.
+
+### Floating `:latest` or digest-only pins in Git
+
+- **Rejected** — `:master` + `sha-<short>`; thin pins `:master`.
 
 ## Consequences
 
-**Positive:** Default-branch Coder workspaces pull a prebuilt image; other
-refs rebuild faster via `cacheFrom`; CE-legal; nested template unchanged;
-forks get a clear naming rule.
+**Positive:** Default Coder creates pull a prebuilt image; rebuild path
+with `cacheFrom` remains; CE-legal; nested template kept; DevPod
+consumers of the old image name unbroken; clear owner/repo image naming.
 
-**Risks:** PAT in SOPS / TF state; private package must exist before first
-pull; DinD must be logged in or pulls fail; root `"image":` can drift from
-`.github/.devcontainer` until CI runs; migrating away from the old
-`ghcr.io/vymarkov/k8s-homelab` DevPod tags needs a cutover note; nested
-Open-still-on-outer-agent UX unchanged (ADR-009).
+**Risks:** Shared PAT blast radius; private package must exist before
+thin default flip; DinD Feature + sidecar overlap if `DOCKER_HOST`
+mitigation fails; thin vs build hook split can confuse editors; `:master`
+moves without updating running workspaces; two GHCR packages/names to
+operate.
 
 ### Authentication
 
 | Concern | Mechanism |
 | --- | --- |
-| GHCR push (CI) | `GITHUB_TOKEN` / `packages: write` |
-| GHCR pull (Coder workspace) | Fine-grained PAT → `Secret/coder-devcontainer-ghcr` via TF |
+| GHCR push (Coder prebuild CI) | `GITHUB_TOKEN` / `packages: write` |
+| GHCR pull (Coder workspace) | Fine-grained PAT → `Secret/coder-devcontainer-ghcr` → DinD sidecar dockerconfig |
+| GHCR push (DevPod / old name) | Existing DevPod workflow (unchanged ownership) |
 | Private GitHub clone | Unchanged — ADR-009 external auth |
 | Coder UI | Unchanged — ADR-007 Pocket ID |
 
@@ -160,10 +179,11 @@ Open-still-on-outer-agent UX unchanged (ADR-009).
 
 | Step | Work | Done when |
 | --- | --- | --- |
-| A | Split config: `.github/.devcontainer` prebuild + root `"image": "ghcr.io/vymarkov/k8s-homelab/devcontainer:<tag>"`; feature-branch `cacheFrom` | Root config pulls image; prebuild config builds Features |
-| B | CI pushes to `ghcr.io/<owner>/<repo>/devcontainer:<tag>` (retarget/replace DevPod workflow as needed) | Package exists on GHCR with expected tags |
-| C | SOPS + TF `Secret/coder-devcontainer-ghcr`; DinD/agent can pull | Workspace create with root `devcontainer.json` uses GHCR image (no cold Feature rebuild) |
-| D | [docs/coder-platform.md](../coder-platform.md) + template README: enable PAT, naming rule, cutover from old image name | Operators can follow A–C |
+| A | Split: thin `.devcontainer/devcontainer.json` (`"image": …:master`) + `.devcontainer/devcontainer.build.json` (Features + `cacheFrom`); document hook ownership | Both files exist; rebuild via `devcontainer_config` works |
+| B | New `devcontainers/ci` pushes `…/devcontainer:master` + `sha-*` from **build** file; DevPod workflow still publishes old name | Both pipelines green |
+| C | TF `Secret/coder-devcontainer-ghcr` mounted into DinD sidecar; pull of thin `"image"` succeeds | Workspace create with thin default uses GHCR image (no cold Feature rebuild) |
+| D | Nested container uses sidecar `DOCKER_HOST`; in-image dockerd not active for Acceptance | Verified in done-when check |
+| E | Bootstrap order followed; [coder-platform.md](../coder-platform.md) + template README updated (naming, two workflows, recreate for `:master`, rebuild param) | Operators can follow A–D |
 
-Amends [ADR-007](ADR-007-coder-platform-k8s.md) TF seed list (optional
-`Secret/coder-devcontainer-ghcr`) when the implement PR lands.
+Amends [ADR-007](ADR-007-coder-platform-k8s.md) TF seed list
+(`Secret/coder-devcontainer-ghcr`) when the implement PR lands.

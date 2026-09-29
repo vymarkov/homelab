@@ -212,28 +212,39 @@ Premium prebuilds.
 
 **Image name (required shape):**
 `ghcr.io/<owner>/<repo>/devcontainer:<tag>`  
-This lab: `ghcr.io/vymarkov/k8s-homelab/devcontainer:<default-branch-tag>`
-(private).
+This lab: `ghcr.io/vymarkov/k8s-homelab/devcontainer:master` (and
+`sha-<short>`; private). Thin config pins **`:master`**.
 
-**Layout:** Prebuild definition under e.g. `.github/.devcontainer/`; root
-`.devcontainer/devcontainer.json` uses `"image":` pointing at that GHCR tag
-so default-branch creates **pull** the prebuilt image. Other refs build with
-`build.cacheFrom` against the same package.
+**Layout (after implement PR):**
+
+| File | Role |
+| --- | --- |
+| `.devcontainer/devcontainer.json` | Thin `"image":` — Coder **default** after bootstrap; prefer runtime hooks here |
+| `.devcontainer/devcontainer.build.json` | Dockerfile + Features; **CI builds from this**; Coder rebuild via `devcontainer_config` + `cacheFrom` |
+
+**CI:** New `devcontainers/ci` workflow pushes `…/devcontainer:master` +
+`sha-*`. Existing DevPod workflow keeps publishing
+`ghcr.io/vymarkov/k8s-homelab` for Cursor Cloud / Copilot / DevPod — Coder
+does not use that name.
+
+**Bootstrap:** CI image → TF `Secret/coder-devcontainer-ghcr` (dockerconfig
+on **DinD sidecar**) → flip default to thin config. Nested container must
+use sidecar via `DOCKER_HOST` (in-image dockerd not active for Acceptance).
+Recreate/rebuild workspaces to pick up a new `:master`.
 
 ### Enable (operators)
 
-1. Create a fine-grained GitHub PAT with Packages **read** on the private
-   package (CI push uses `GITHUB_TOKEN`). Do **not** reuse Link GitHub /
-   external-auth tokens.
-2. Ensure CI has pushed
-   `ghcr.io/vymarkov/k8s-homelab/devcontainer:<default-branch-tag>` (retarget
-   the existing DevPod workflow if it still publishes
-   `ghcr.io/vymarkov/k8s-homelab` without `/devcontainer`).
-3. Put the PAT in SOPS tfvars (names fixed in the ADR-011 implement PR) and
-   apply so Terraform seeds `Secret/coder-devcontainer-ghcr` in
-   `coder-workspaces`, wired so DinD/agent can `docker pull`.
-4. Confirm a workspace using root `devcontainer.json` starts from the GHCR
-   `"image"` (no cold Feature rebuild).
+1. Fine-grained GitHub PAT with Packages **read** on the private
+   `…/devcontainer` package (CI push uses `GITHUB_TOKEN`). Do **not** reuse
+   Link GitHub / external-auth tokens.
+2. Confirm `devcontainers/ci` has pushed
+   `ghcr.io/vymarkov/k8s-homelab/devcontainer:master`.
+3. Put the PAT in SOPS tfvars (names in implement PR); apply so TF seeds
+   `Secret/coder-devcontainer-ghcr` into the DinD sidecar.
+4. After bootstrap, create a workspace with default thin
+   `devcontainer.json` — expect GHCR pull, no cold Feature rebuild.
+5. Rebuild / Feature iteration: set `devcontainer_config` to
+   `.devcontainer/devcontainer.build.json`.
 
 Rotate: new PAT → update tfvars → apply; revoke the old PAT on GitHub.
 

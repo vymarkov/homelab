@@ -17,6 +17,15 @@ Workspace pods need privileged (DinD sidecar). Terraform labels
 `coder-workspaces` with PSA `privileged`; without that, pod create fails with
 `violates PodSecurity "baseline:latest": privileged`.
 
-Faster default-branch starts (CI prebuild + GHCR `"image"` / `cacheFrom`):
-[ADR-011](../../../docs/decisions/ADR-011-coder-devcontainer-ghcr-prebuild.md).
-This template does **not** use envbuilder.
+## GHCR prebuild (ADR-011)
+
+Faster day-to-day starts via CI prebuild — **not** envbuilder.
+
+After ADR-011 implement: default `.devcontainer/devcontainer.json` is thin
+(`"image": "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"`). Rebuild /
+Feature iteration: set `devcontainer_config` to
+`.devcontainer/devcontainer.build.json` (`cacheFrom` the same package).
+Private pull needs `Secret/coder-devcontainer-ghcr` on the DinD sidecar;
+nested container must use sidecar `DOCKER_HOST`.
+
+See [ADR-011](../../../docs/decisions/ADR-011-coder-devcontainer-ghcr-prebuild.md).
