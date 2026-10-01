@@ -4,9 +4,11 @@
 
 Proposed (amended 2026-10-01: My Machines via Terraform platform; min/max
 STS; one PVC/ordinal; homelab + dotfiles bootstrap; DinD data-root /
-HOME / PVC-GC clarifications; amended again 2026-10-01: nested module
-`cursor-self-hosted-agents`, object tfvars API, wire `terraform-dr`,
-extract trigger for non-homelab consumers)
+HOME / PVC-GC clarifications; nested module `cursor-self-hosted-agents`,
+object tfvars API, wire `terraform-dr`, extract trigger; typed
+`optional()` object, module layout, gate observability; GHCR
+dockerconfig Secret in worker namespace from GitHub PAT + username;
+default namespace `cursor-agents`)
 
 ## Date
 
@@ -93,29 +95,50 @@ packaged as `terraform/modules/cursor-self-hosted-agents`.
 3. **Root API — single object** `var.cursor_self_hosted_agents` (default
    suitable for “off”, e.g. `enabled = false` and empty secrets). Hybrid
    naming: object matches the module; product mode is explicit.
-   First-class fields (defaults allowed on non-secret knobs):
+   **Typed** `object({…})` with `optional(…, default)` (Terraform 1.3+) —
+   **not** `any` / `map(any)`. First-class fields:
 
    | Field | Role |
    | --- | --- |
    | `enabled` | Hard off when `false` even if secrets are set |
-   | `mode` | Required conceptually; **only** `"my_machines"` in v1 |
+   | `mode` | Default `"my_machines"`; **only** that value in v1 (`validation`) |
    | `api_key` | Operator **personal** Cursor user API key (sensitive) |
-   | `github_pat` | HTTPS clone/fetch for **k8s-homelab + dotfiles** (sensitive) |
+   | `github_pat` | HTTPS clone/fetch for **k8s-homelab + dotfiles**, and password for GHCR pull (sensitive). Needs Contents on those repos **and** `read:packages` (GHCR) |
+   | `github_username` | GitHub username used as docker login user for `ghcr.io` (with `github_pat`) |
    | `replicas_min` / `replicas_max` | Bounds (defaults **1** / **1**) |
    | `image` | Default `:master` bake above |
    | `workspace_repo_url` / `dotfiles_repo_url` | Clone URLs (overridable) |
-   | `pvc` (size, storage class) | Default `local-path`; not Longhorn |
-   | `namespace` | Worker namespace |
-   | `ghcr_pull_secret` | Name/data as needed for private GHCR |
+   | `pvc` | Nested optional object: `size`, `storage_class` (default `local-path`) |
+   | `namespace` | Worker namespace; default **`cursor-agents`** (module creates it when deploying) |
+
+   **GHCR pull Secret (in that namespace):** when `local.deploy`, the module
+   creates a `kubernetes.io/dockerconfigjson` Secret in `namespace` from
+   `github_username` + `github_pat` (registry `ghcr.io`). StatefulSet sets
+   `imagePullSecrets` to that Secret. **Do not** put raw dockerconfig
+   JSON in tfvars — synthesize in TF from the PAT already in the object.
+   Optional later: override via an existing secret name if needed; v1 =
+   module-owned Secret only.
+
+   Sensitivity: mark the root variable `sensitive = true`, **or** split
+   `api_key` / `github_pat` into dedicated sensitive variables and keep
+   the knobs object non-sensitive — pick one in the implement PR and
+   document it. Secrets still land in Neon state via `kubernetes_secret`
+   (ADR-005 skip); TF 1.11 `write_only` does not remove K8s Secret data
+   from state.
 
    **Deploy gate (inside module):**
-   `enabled && api_key != "" && github_pat != ""`.
+   `local.deploy = enabled && api_key != "" && github_pat != "" && github_username != ""`,
+   then `count` on resources (never `count` on the root `module` block).
    - `enabled = false` → **no** worker resources (secrets may remain in
      tfvars for later).
-   - `enabled = true` but either secret empty → **no-op** (do not fail
-     plan).
+   - `enabled = true` but any of api_key / github_pat / github_username
+     empty → **no-op** (do not fail plan). Emit a **non-blocking**
+     signal: module output and/or `check` block / README so operators
+     see “enabled but incomplete” instead of a silent empty plan.
    - Offline SOPS `terraform.enc.tfvars` only. Never service-account
      Cursor key; never plaintext in Git.
+   - Replica validation `max >= min >= 1` applies **only when**
+     `local.deploy` is true; when off, defaults must not fail validate.
 
 4. **Replica bounds:** object `replicas_min` / `replicas_max`. When the
    deploy gate passes: require `max >= min >= 1`. Each replica is a
@@ -130,7 +153,8 @@ packaged as `terraform/modules/cursor-self-hosted-agents`.
    `dotfiles/`, `docker/` (DinD graph). RWO forbids one shared PVC +
    `replicas > 1`. **Image (U0):**
    `ghcr.io/vymarkov/k8s-homelab/devcontainer:master`. **No** separate
-   worker Dockerfile. GHCR pull secret if private.
+   worker Dockerfile. Pull via module-created dockerconfig Secret in the
+   worker namespace (Decision 3).
 
 6. **Nested DinD (not Coder sidecar):** privileged Pod; start `dockerd`
    in the worker (or entrypoint wrapper) with
@@ -176,9 +200,10 @@ ADR provisions.
 
 1. Cursor account with Cloud Agents + My Machines (non-Enterprise OK).
 2. Fill `cursor_self_hosted_agents` in SOPS tfvars: `mode = "my_machines"`,
-   personal `api_key`, GitHub PAT with Contents on **`k8s-homelab` and
-   `dotfiles`**, `replicas_min` / `replicas_max`, optional image/URLs/PVC/
-   namespace/pull-secret overrides.
+   personal `api_key`, `github_username`, GitHub PAT with Contents on
+   **`k8s-homelab` and `dotfiles`** plus **`read:packages`** (GHCR),
+   `replicas_min` / `replicas_max`, optional image/URLs/PVC overrides
+   (namespace defaults to **`cursor-agents`**).
 3. Set `enabled = true` when ready to deploy.
 4. Node disk for **1 × max** `local-path` PVCs (overlay for DinD; size for
    checkout + dotfiles + image layers).
@@ -191,7 +216,7 @@ ADR provisions.
 | # | Check | Pass when |
 | --- | --- | --- |
 | 1 | Smoke | ≥1 Pod as `homelab-<hostname>` → claim → `docker info` + `hello-world` (graph on PVC `docker/`) |
-| 2 | Gate | `enabled = false` or either secret empty → no resources; gate true → STS (+ HPA if max>min) |
+| 2 | Gate | `enabled = false` or api_key / github_pat / github_username empty → no resources (+ incomplete signal if enabled without them); gate true → STS (+ HPA if max>min) + dockerconfig Secret in namespace |
 | 3 | Bounds | `min == max` → that many Pods; `max > min` → HPA respects bounds |
 | 4 | Multi | If max≥2, distinct ordinals → distinct My Machines names + own PVC |
 | 5 | Workspace | PVC `workspace/` is a git checkout whose remote is the configured k8s-homelab URL |
@@ -237,12 +262,26 @@ module only.
 ### Root `count` on the module / secrets-only gate without `enabled`
 
 **Rejected** — module always instantiated; gate =
-`enabled && api_key != "" && github_pat != ""` inside the module;
+`enabled && api_key && github_pat && github_username` inside the module;
 `enabled = false` is a hard off.
 
 ### Fail plan when `enabled = true` and secrets empty
 
 **Rejected** — no-op instead (secrets remain the deploy prerequisite).
+**Amended:** keep no-op, but require a **non-blocking** output/`check`
+so the condition is visible in plan/UI.
+
+### Embed GHCR dockerconfig JSON in the object / tfvars
+
+**Rejected** — do not store raw `.dockerconfigjson` in tfvars. **Accepted
+instead:** module synthesizes a `kubernetes.io/dockerconfigjson` Secret
+**in the worker namespace** from `github_username` + `github_pat`, and
+wires STS `imagePullSecrets` to it.
+
+### Reference-only pre-existing GHCR pull Secret (`ghcr_pull_secret_name`)
+
+**Deferred** — v1 always creates the Secret in-module; name override can
+wait until a consumer already has a cluster-wide pull Secret.
 
 ### Skip `terraform-dr` wiring in v1
 
@@ -346,14 +385,29 @@ Git extract; DR/dev roots share the same object passthrough.
 - **Fat privileged image** — full Coder `:master` float; pin `sha-*` if
   needed; headless `agent worker start` + in-Pod `dockerd` must keep
   working on that bake.
-- **Private GHCR** — pull secret required; bad secret → CrashLoop.
+- **Private GHCR** — module-owned dockerconfig in worker namespace from
+  PAT; bad/insufficient PAT scopes → ImagePullBackOff / CrashLoop.
+  PAT must cover clone **and** `read:packages`.
 - **First nested module** — establishes `terraform/modules/` convention;
   keep Cursor the only occupant until another extractable platform chunk
   needs the same pattern.
 - **Extract still unpaid** — local path until a non-homelab consumer
   appears; do not pretend registry publishing is done.
 - **`enabled` vs secrets** — operators must understand both; enabled
-  alone does not deploy.
+  alone does not deploy; compensate silent no-op with output/`check`.
+- **Shared platform state blast radius** — workers live in the same Neon
+  `terraform/` state as Argo/Longhorn/etc. First enable: review a plan
+  artifact (prefer targeting
+  `module.cursor_self_hosted_agents` when practical). DR tfvars must keep
+  the object off so CI never provisions privileged DinD.
+- **Object API vs repo convention** — other components stay flat
+  `*_enabled` bools; this object is an intentional exception for an
+  extractable module.
+- **HPA churn** — flipping `min == max` ↔ `max > min` creates/destroys
+  HPA; expect plan noise, not identity loss on the StatefulSet.
+- **Future rename / Git extract** — greenfield needs no `moved` blocks;
+  renaming the module address or changing resource addresses on extract
+  requires `moved` before apply.
 - **Tradeoffs vs simpler paths** — heavier than laptop My Machines; you
   own DinD/nodes/secrets unlike managed Cloud Agents; not a Team Pool.
 
@@ -365,8 +419,10 @@ Git extract; DR/dev roots share the same object passthrough.
 | Credential | Operator **personal user** API key → object `api_key` |
 | Secret delivery | Offline SOPS tfvars → TF `kubernetes_secret` (not `SopsSecret` v1) |
 | Private git | **GitHub PAT** (HTTPS) for **k8s-homelab + dotfiles** → object `github_pat` |
-| Root variable | `cursor_self_hosted_agents` object (`mode = "my_machines"`) |
-| Gate | `enabled && api_key != "" && github_pat != ""` |
+| Root variable | Typed `cursor_self_hosted_agents` object (`optional()`, `mode = "my_machines"`) |
+| Gate | `enabled && api_key && github_pat && github_username` (+ non-blocking incomplete signal) |
+| GHCR | Module creates `dockerconfigjson` Secret **in worker namespace** from `github_username` + `github_pat`; STS `imagePullSecrets` |
+| Namespace | Default **`cursor-agents`** (overridable via object) |
 | Replicas | object `replicas_min` / `replicas_max` (default 1/1) |
 | Dotfiles user | `node` (`HOME=/home/node`) |
 | Lab OIDC / Pocket ID | **Not required** (evaluated) |
@@ -375,26 +431,69 @@ Git extract; DR/dev roots share the same object passthrough.
 | Module path | `terraform/modules/cursor-self-hosted-agents` (local `source`) |
 | Wrappers | `terraform/` + `terraform-dev/` + `terraform-dr/` |
 | Extract trigger | Non-homelab consumer needs private Git `source` |
+| Runtime floor | Terraform **1.15** (devbox); kubernetes provider from root |
 
 ## Implementation notes
 
-ADR-only until implement PR. Implement:
+ADR-only until implement PR. Runtime: **Terraform 1.15** via devbox;
+providers configured only at composition roots (`terraform/`, wrappers).
 
-1. **`terraform/modules/cursor-self-hosted-agents/`** — Secret, namespace
-   (as needed), privileged **StatefulSet**, per-ordinal `local-path` PVC
-   templates, start wrapper ConfigMap/script, HPA when `max > min`,
-   internal deploy gate on `enabled` + both secrets; validate
-   `max >= min >= 1` when gate passes; validate `mode == "my_machines"`.
-2. **Root** — `variable "cursor_self_hosted_agents"` object (fatter field
-   set above); thin `module` block always present with
+### Module layout
+
+`terraform/modules/cursor-self-hosted-agents/` must include:
+
+- `versions.tf` — `required_version`, `required_providers` for
+  **kubernetes** only (declare constraints; **do not** configure
+  `provider` blocks — inherit from root)
+- `variables.tf` / `outputs.tf` / `main.tf` (split files OK)
+- `README.md` — inputs, gate semantics, PVC GC, extract notes
+
+### Root + gate
+
+1. Root `variable "cursor_self_hosted_agents"` — typed object with
+   `optional()` defaults as in Decision 3; `validation` on `mode`;
+   sensitivity choice documented.
+2. Thin `module` block **always** present:
    `source = "./modules/cursor-self-hosted-agents"`.
-3. **Start wrapper:** (1) `dockerd --data-root` → PVC `docker/`,
+3. Inside module: `local.deploy`; `count` on Namespace, app Secret
+   (Cursor key + PAT for runtime git), **GHCR `dockerconfigjson` Secret**
+   (from username+PAT), STS (`imagePullSecrets`), ConfigMap, HPA; output
+   e.g. `deploy` / `enabled_incomplete` for observability.
+4. When `local.deploy`: validate `max >= min >= 1`; HPA only if
+   `max > min`.
+
+### Workload
+
+5. Start wrapper: (1) `dockerd --data-root` → PVC `docker/`,
    (2) clone/fetch workspace + dotfiles, (3) dotfiles setup as `node`,
    (4) `agent worker start`; `preStop` unregister;
    machine name `homelab-${HOSTNAME}`.
-4. Wire object through **`terraform-dev/main.tf`** and
-   **`terraform-dr/main.tf`**; DR tfvars leave workers disabled.
-5. Document PVC GC / retention on scale-down; `terraform fmt` /
-   `validate`.
-6. **No** new worker image; **no** Git module `source` until extract
-   trigger.
+6. Document PVC GC /
+   `persistentVolumeClaimRetentionPolicy` on scale-down (cluster ≥ 1.27).
+
+### Wiring + validation
+
+7. Pass object through **`terraform-dev/main.tf`** and
+   **`terraform-dr/main.tf`**; DR tfvars leave workers disabled (CI must
+   not create privileged DinD).
+8. Validate before merge / before prod enable:
+
+   ```bash
+   devbox run -- terraform -chdir=terraform fmt -check -recursive
+   devbox run -- terraform -chdir=terraform validate
+   # Gate matrix via plan (dev or reviewed prod plan artifact):
+   #   enabled=false → no cursor STS/Secret creates
+   #   enabled=true, empty secrets → same (+ incomplete signal)
+   #   gate true, min=max=1 → STS only
+   #   max>min → STS + HPA
+   ```
+
+   Prefer `terraform test` under the module (`command = plan`) for the
+   gate matrix. First prod enable: reviewed `plan -out=` artifact;
+   targeting `module.cursor_self_hosted_agents` is OK when isolating
+   blast radius. **Do not** apply production without that review.
+
+9. **No** new worker image; **no** Git module `source` until extract
+   trigger. Rollback after apply: set `enabled = false` (or clear
+   secrets) + apply; expect PVC retain orphans — manual GC; unregister
+   My Machines if `preStop` skipped. Keep the plan artifact.
