@@ -23,7 +23,8 @@
     "talosctl@1.14.0",
     "k3d@5.9.0",
     "httpie@3.2.4",
-    "coder@2.34.7"
+    "coder@2.34.7",
+    "opencode@1.18.21"
   ],
   "shell": {
     "init_hook": [
