@@ -27,5 +27,8 @@
     "DOCKER_BUILDKIT": "1"
   },
 
+  // Reach host services from the container (Linux Docker Engine needs this explicitly)
+  "runArgs": ["--add-host=host.docker.internal:host-gateway"],
+
   "postCreateCommand": "bash .devcontainer/post-create.sh"
 }
