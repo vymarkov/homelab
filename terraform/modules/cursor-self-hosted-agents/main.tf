@@ -1,0 +1,309 @@
+# Cursor My Machines self-hosted agents (ADR-010)
+# Nested module — first module under terraform/modules/
+
+locals {
+  sts_name      = "cursor-agent"
+  deploy        = var.config.mode == "my_machines" && var.config.enabled && var.cursor_api_key != "" && var.github_pat != "" && var.github_username != ""
+  replica_count = local.deploy ? (var.config.replicas_max > var.config.replicas_min ? var.config.replicas_min : var.config.replicas_min) : 0
+  enable_hpa    = local.deploy && var.config.replicas_max > var.config.replicas_min
+  pvc           = var.config.pvc != null ? var.config.pvc : { size = "50Gi", storage_class = "local-path" }
+  github_dockerconfigjson = base64encode(jsonencode({
+    auths = {
+      "ghcr.io" = {
+        username = var.github_username
+        password = var.github_pat
+        auth     = base64encode("${var.github_username}:${var.github_pat}")
+      }
+    }
+  }))
+}
+
+# Namespace with privileged PSA
+resource "kubernetes_namespace_v1" "cursor_agents" {
+  count = local.deploy ? 1 : 0
+
+  metadata {
+    name = var.config.namespace
+    labels = {
+      "pod-security.kubernetes.io/enforce" = "privileged"
+      "pod-security.kubernetes.io/audit"   = "privileged"
+      "pod-security.kubernetes.io/warn"    = "privileged"
+    }
+  }
+}
+
+# Secret for Cursor API key and runtime git PAT
+resource "kubernetes_secret_v1" "cursor_credentials" {
+  count = local.deploy ? 1 : 0
+
+  metadata {
+    name      = "cursor-credentials"
+    namespace = kubernetes_namespace_v1.cursor_agents[0].metadata[0].name
+  }
+
+  data = {
+    CURSOR_API_KEY = var.cursor_api_key
+    GIT_PAT        = var.github_pat
+  }
+}
+
+# GHCR pull Secret (kubernetes.io/dockerconfigjson)
+resource "kubernetes_secret_v1" "ghcr_pull_secret" {
+  count = local.deploy ? 1 : 0
+
+  metadata {
+    name      = "ghcr-pull-secret"
+    namespace = kubernetes_namespace_v1.cursor_agents[0].metadata[0].name
+  }
+
+  data = {
+    ".dockerconfigjson" = local.github_dockerconfigjson
+  }
+
+  type = "kubernetes.io/dockerconfigjson"
+}
+
+# Start script ConfigMap
+resource "kubernetes_config_map_v1" "cursor_start_script" {
+  count = local.deploy ? 1 : 0
+
+  metadata {
+    name      = "cursor-start-script"
+    namespace = kubernetes_namespace_v1.cursor_agents[0].metadata[0].name
+  }
+
+  binary_data = {
+    "start.sh" = filebase64("${path.module}/start.sh")
+  }
+}
+
+# StatefulSet with DinD
+resource "kubernetes_stateful_set_v1" "cursor_agent" {
+  count = local.deploy ? 1 : 0
+
+  metadata {
+    name      = local.sts_name
+    namespace = kubernetes_namespace_v1.cursor_agents[0].metadata[0].name
+  }
+
+  spec {
+    service_name = local.sts_name
+
+    replicas = local.enable_hpa ? null : local.replica_count
+
+    selector {
+      match_labels = {
+        app = local.sts_name
+      }
+    }
+
+    template {
+      metadata {
+        labels = {
+          app = local.sts_name
+        }
+      }
+
+      spec {
+        termination_grace_period_seconds = 60
+
+        container {
+          name  = "cursor-agent"
+          image = var.config.image
+
+          command = ["/usr/local/share/docker-init.sh"]
+
+          args = ["/workspace/start.sh"]
+
+          security_context {
+            privileged = true
+          }
+
+          env {
+            name  = "CURSOR_API_KEY"
+            value = var.cursor_api_key
+          }
+
+          env {
+            name  = "GIT_PAT"
+            value = var.github_pat
+          }
+
+          env {
+            name  = "WORKER_DIR"
+            value = "/workspace"
+          }
+
+          env {
+            name  = "HOME"
+            value = "/home/node"
+          }
+
+          env {
+            name  = "HOSTNAME"
+            value = "homelab-${kubernetes_stateful_set_v1.cursor_agent[0].metadata[0].name}-${count.index}"
+          }
+
+          port {
+            name           = "docker-api"
+            container_port = 2376
+            protocol       = "TCP"
+          }
+
+          liveness_probe {
+            exec {
+              command = [
+                "sh",
+                "-c",
+                "docker info &>/dev/null && pgrep -f 'cursor-agent worker' &>/dev/null"
+              ]
+            }
+
+            initial_delay_seconds = 30
+            period_seconds        = 30
+            timeout_seconds       = 10
+            failure_threshold     = 5
+          }
+
+          readiness_probe {
+            exec {
+              command = [
+                "sh",
+                "-c",
+                "docker info &>/dev/null && pgrep -f 'cursor-agent worker' &>/dev/null"
+              ]
+            }
+
+            initial_delay_seconds = 10
+            period_seconds        = 10
+            timeout_seconds       = 5
+            failure_threshold     = 3
+          }
+
+          startup_probe {
+            exec {
+              command = [
+                "sh",
+                "-c",
+                "docker info &>/dev/null && pgrep -f 'cursor-agent worker' &>/dev/null"
+              ]
+            }
+
+            initial_delay_seconds = 5
+            period_seconds        = 5
+            timeout_seconds       = 5
+            failure_threshold     = 30
+          }
+
+          volume_mount {
+            name       = "workspace"
+            mount_path = "/workspace"
+          }
+
+          volume_mount {
+            name       = "dotfiles"
+            mount_path = "/dotfiles"
+          }
+
+          volume_mount {
+            name       = "docker-graph"
+            mount_path = "/var/lib/docker"
+          }
+
+          volume_mount {
+            name       = "containerd-graph"
+            mount_path = "/var/lib/containerd"
+          }
+
+          volume_mount {
+            name       = "start-script"
+            mount_path = "/workspace/start.sh"
+            sub_path   = "start.sh"
+            read_only  = true
+          }
+
+          resources {
+            requests = {
+              cpu    = "500m"
+              memory = "1Gi"
+            }
+
+            limits = {
+              cpu    = "2"
+              memory = "4Gi"
+            }
+          }
+        }
+
+        volume {
+          name = "start-script"
+
+          config_map {
+            name = kubernetes_config_map_v1.cursor_start_script[0].metadata[0].name
+          }
+        }
+
+        volume {
+          name = "docker-graph"
+
+          empty_dir {
+            medium = "Memory"
+          }
+        }
+
+        volume {
+          name = "containerd-graph"
+
+          empty_dir {
+            medium = "Memory"
+          }
+        }
+
+        image_pull_secrets {
+          name = kubernetes_secret_v1.ghcr_pull_secret[0].metadata[0].name
+        }
+      }
+    }
+
+    volume_claim_template {
+      metadata {
+        name = "workspace"
+      }
+
+      spec {
+        access_modes = ["ReadWriteOnce"]
+
+        storage_class_name = local.pvc.storage_class
+
+        resources {
+          requests = {
+            storage = local.pvc.size
+          }
+        }
+      }
+    }
+  }
+}
+
+# HPA when max > min
+resource "kubernetes_horizontal_pod_autoscaler_v1" "cursor_agent" {
+  count = local.enable_hpa ? 1 : 0
+
+  metadata {
+    name      = local.sts_name
+    namespace = kubernetes_namespace_v1.cursor_agents[0].metadata[0].name
+  }
+
+  spec {
+    min_replicas = var.config.replicas_min
+    max_replicas = var.config.replicas_max
+
+    target_cpu_utilization_percentage = 80
+
+    scale_target_ref {
+      api_version = "apps/v1"
+      kind        = "StatefulSet"
+      name        = kubernetes_stateful_set_v1.cursor_agent[0].metadata[0].name
+    }
+  }
+}
