@@ -8,7 +8,10 @@ HOME / PVC-GC clarifications; nested module `cursor-self-hosted-agents`,
 object tfvars API, wire `terraform-dr`, extract trigger; typed
 `optional()` object, module layout, gate observability; GHCR
 dockerconfig Secret in worker namespace from GitHub PAT + username;
-default namespace `cursor-agents`)
+default namespace `cursor-agents`; amended 2026-10-02: start DinD via
+Feature `/usr/local/share/docker-init.sh` (no Dev Container CLI); persist
+`/var/lib/docker` (+ `/var/lib/containerd`); namespace PSA `privileged`;
+reject bare `dockerd --data-root` / `.cursor/start-docker.sh`)
 
 ## Date
 
@@ -51,6 +54,10 @@ Homelab facts:
   Acceptance. Needs writable `--worker-dir`; no `kubectl` (no pool
   controller). Coder’s usual path may use a DinD **sidecar**; this worker
   runs **nested privileged DinD in-process** on the same Pod (see Decision).
+  The bake includes the `docker-in-docker` Feature
+  (`/usr/local/share/docker-init.sh`), but My Machines does **not** use the
+  Dev Container CLI — K8s must invoke that Feature entrypoint explicitly or
+  `dockerd` never starts (overriding `command` replaces the image ENTRYPOINT).
 
 My Machines is personal, but the lab needs **always-on + DinD on cluster
 nodes** and accepts a **personal Cursor API key in SOPS tfvars**. Treat as
@@ -149,18 +156,41 @@ packaged as `terraform/modules/cursor-self-hosted-agents`.
 
 5. **Workload:** **StatefulSet** with **one** per-ordinal **`local-path`**
    PVC via `volumeClaimTemplates`. **Volumes are not shared across
-   agents.** PVC subdirs: `workspace/` (`--worker-dir` = k8s-homelab),
-   `dotfiles/`, `docker/` (DinD graph). RWO forbids one shared PVC +
+   agents.** PVC layout (v1 — one claim, subdirs or bind mounts):
+   `workspace/` (`--worker-dir` = k8s-homelab), `dotfiles/`, and DinD
+   graph persisted by mounting PVC paths at **`/var/lib/docker`** and
+   **`/var/lib/containerd`** (Feature defaults; same intent as the Feature’s
+   named volumes when the CLI runs). RWO forbids one shared PVC +
    `replicas > 1`. **Image (U0):**
    `ghcr.io/vymarkov/k8s-homelab/devcontainer:master`. **No** separate
    worker Dockerfile. Pull via module-created dockerconfig Secret in the
    worker namespace (Decision 3).
 
-6. **Nested DinD (not Coder sidecar):** privileged Pod; start `dockerd`
-   in the worker (or entrypoint wrapper) with
-   **`--data-root` (or bind) → PVC `docker/`** so layers persist. Confirm
-   `docker info` uses that graph before `agent worker start`. Prefer
-   `preStop` → `agent worker stop`. **Not Longhorn.** **No SSH.**
+6. **Nested DinD via Feature entrypoint (not Coder sidecar, not bare
+   `dockerd`):**
+   - **Namespace PSA `privileged`** on the worker namespace (same class as
+     `coder-workspaces` in [ADR-008](ADR-008-coder-templates-k8s.md)) —
+     `pod-security.kubernetes.io/enforce|audit|warn = privileged`. Default
+     baseline forbids privileged Pods.
+   - **Pod** `securityContext.privileged = true`.
+   - **Start Docker with the Feature script**, not Dev Container CLI and not
+     `.cursor/start-docker.sh` (that path is Cloud Agent / apt `dockerd`):
+     ```text
+     command: ["/usr/local/share/docker-init.sh"]
+     args:    ["/path/to/cursor-my-machine-start.sh"]  # must stay foreground
+     ```
+     `docker-init.sh` prepares securityfs/cgroup nesting, starts `dockerd`,
+     retries until `docker info`, then **`exec "$@"`**. Setting STS
+     `command` to the agent alone **replaces** the image ENTRYPOINT and
+     skips DinD.
+   - **Persist graph** by mounting the per-ordinal PVC at `/var/lib/docker`
+     and `/var/lib/containerd` (or bind PVC subdirs there). Do **not** invent
+     `dockerd --data-root → PVC docker/` — the Feature script does not take
+     `--data-root`; reinventing it drops Feature prep/retries.
+   - Start script (args): assume Docker already up (optional re-check
+     `docker info`); clone/fetch workspace + dotfiles; stow as `node`;
+     `agent worker start` in the foreground. Prefer `preStop` →
+     `agent worker stop`. **Not Longhorn.** **No SSH.**
 
 7. **Identity:** `--name "homelab-${HOSTNAME}"` (STS hostname
    `<name>-<ordinal>`). Same ordinal restart **reuses** name + PVC.
@@ -189,8 +219,10 @@ packaged as `terraform/modules/cursor-self-hosted-agents`.
     claim-queue HPA; multi-repo `--worker-dir` lists (dotfiles = bootstrap
     only); SSH; Longhorn; dedicated worker image; shared PVC across
     replicas; separate workspace vs Docker PVCs; Nix/flake-only
-    dotfiles path; Coder-style DinD sidecar for this Pod; **Git module
-    `source` from day one** (local path until extract trigger); Team
+    dotfiles path; Coder-style DinD sidecar for this Pod; **Dev Container
+    CLI** to start the worker; bare `dockerd --data-root` / reinvented DinD
+    wrappers; `.cursor/start-docker.sh` as the Pod Docker starter; **Git
+    module `source` from day one** (local path until extract trigger); Team
     Pools-shaped module API beyond `mode = "my_machines"`.
 
 Host-only `agent worker start` remains fine for local smoke; not what this
@@ -205,9 +237,12 @@ ADR provisions.
    `replicas_min` / `replicas_max`, optional image/URLs/PVC overrides
    (namespace defaults to **`cursor-agents`**).
 3. Set `enabled = true` when ready to deploy.
-4. Node disk for **1 × max** `local-path` PVCs (overlay for DinD; size for
-   checkout + dotfiles + image layers).
-5. `terraform apply` → Pod(s) Running → machine(s) in cursor.com/agents.
+4. Node disk for **1 × max** `local-path` PVCs (DinD graph under
+   `/var/lib/docker` + `/var/lib/containerd`; size for checkout + dotfiles +
+   image layers). Confirm target cluster allows **privileged** PSA on the
+   worker namespace (or TF will label it).
+5. `terraform apply` → Pod(s) Running → `docker info` works inside Pod →
+   machine(s) in cursor.com/agents.
 6. DR: keep object off in `terraform-dr` tfvars unless deliberately
    testing workers.
 
@@ -215,7 +250,8 @@ ADR provisions.
 
 | # | Check | Pass when |
 | --- | --- | --- |
-| 1 | Smoke | ≥1 Pod as `homelab-<hostname>` → claim → `docker info` + `hello-world` (graph on PVC `docker/`) |
+| 1 | Smoke | ≥1 Pod as `homelab-<hostname>` → claim → `docker info` + `hello-world`; Docker Root Dir (or equivalent) on the persisted `/var/lib/docker` volume |
+| 1b | DinD start | Container `command` is `/usr/local/share/docker-init.sh` (or image ENTRYPOINT preserved); worker script is `args`; namespace has PSA `privileged` |
 | 2 | Gate | `enabled = false` or api_key / github_pat / github_username empty → no resources (+ incomplete signal if enabled without them); gate true → STS (+ HPA if max>min) + dockerconfig Secret in namespace |
 | 3 | Bounds | `min == max` → that many Pods; `max > min` → HPA respects bounds |
 | 4 | Multi | If max≥2, distinct ordinals → distinct My Machines names + own PVC |
@@ -295,8 +331,8 @@ StatefulSet `volumeClaimTemplates` (one PVC **per ordinal**) instead.
 
 ### Two PVCs per ordinal (workspace + Docker separate)
 
-**Rejected for v1** — one PVC with `workspace/` + `dotfiles/` + `docker/`
-subdirs is enough.
+**Rejected for v1** — one PVC with `workspace/` + `dotfiles/` plus binds to
+`/var/lib/docker` and `/var/lib/containerd` is enough.
 
 ### Deployment + unique Pod names (no STS)
 
@@ -304,8 +340,21 @@ subdirs is enough.
 
 ### Coder DinD sidecar on this Pod
 
-**Rejected for v1** — single privileged container with nested `dockerd`
-and PVC `docker/` data-root; sidecars add another moving part.
+**Rejected for v1** — single privileged container with nested DinD via
+Feature `docker-init.sh` and PVC-backed `/var/lib/docker`; sidecars add
+another moving part.
+
+### Bare `dockerd --data-root` (or `.cursor/start-docker.sh`) as Pod starter
+
+**Rejected** — image already ships Feature `/usr/local/share/docker-init.sh`
+(cgroup nesting, securityfs, retries, then `exec`). Custom `--data-root`
+bypasses that; `start-docker.sh` is for Cloud Agent apt `dockerd`, not this
+bake. Persist by mounting PVC at Feature default paths instead.
+
+### Override STS `command` to agent only (skip Feature entrypoint)
+
+**Rejected** — without `docker-init.sh` as `command` (or preserved image
+ENTRYPOINT), `dockerd` never starts even though DinD is baked in.
 
 ### Cursor-managed Cloud Agents only
 
@@ -361,9 +410,10 @@ Git extract; DR/dev roots share the same object passthrough.
   min/max is **your** capacity, not a shared Team Pool. No claim queue.
 - **Personal key in platform state** — operator key; rotate via tfvars +
   apply; do not share across humans.
-- **Privileged DinD** — trusted operator surface on shared nodes;
-  nested `dockerd` must be wired to PVC `docker/` or layers reset every
-  time.
+- **Privileged DinD** — trusted operator surface on shared nodes; namespace
+  must have PSA **`privileged`** or Pods never schedule. Graph must live on
+  PVC-backed `/var/lib/docker` (+ `/var/lib/containerd`) or layers reset every
+  restart. Skipping `docker-init.sh` → no Docker despite the Feature bake.
 - **ADR-003 boundary** — do not cargo-cult day-2 apps into TF.
 - **ADR-005 skip (v1)** — offline tfvars → TF Secret, not in-cluster
   `SopsSecret`.
@@ -383,8 +433,9 @@ Git extract; DR/dev roots share the same object passthrough.
 - **Clone credentials** — PAT must cover **homelab + dotfiles**; rotate
   with apply.
 - **Fat privileged image** — full Coder `:master` float; pin `sha-*` if
-  needed; headless `agent worker start` + in-Pod `dockerd` must keep
-  working on that bake.
+  needed; headless path is Feature `docker-init.sh` → start script →
+  `agent worker start` (not Dev Container CLI). In-image DinD Feature must
+  keep working on that bake.
 - **Private GHCR** — module-owned dockerconfig in worker namespace from
   PAT; bad/insufficient PAT scopes → ImagePullBackOff / CrashLoop.
   PAT must cover clone **and** `read:packages`.
@@ -422,7 +473,8 @@ Git extract; DR/dev roots share the same object passthrough.
 | Root variable | Typed `cursor_self_hosted_agents` object (`optional()`, `mode = "my_machines"`) |
 | Gate | `enabled && api_key && github_pat && github_username` (+ non-blocking incomplete signal) |
 | GHCR | Module creates `dockerconfigjson` Secret **in worker namespace** from `github_username` + `github_pat`; STS `imagePullSecrets` |
-| Namespace | Default **`cursor-agents`** (overridable via object) |
+| Namespace | Default **`cursor-agents`** (overridable); TF labels PSA **`privileged`** |
+| DinD start | `/usr/local/share/docker-init.sh` as container `command`; worker script as `args`; PVC → `/var/lib/docker` + `/var/lib/containerd` |
 | Replicas | object `replicas_min` / `replicas_max` (default 1/1) |
 | Dotfiles user | `node` (`HOME=/home/node`) |
 | Lab OIDC / Pocket ID | **Not required** (evaluated) |
@@ -455,18 +507,22 @@ providers configured only at composition roots (`terraform/`, wrappers).
    sensitivity choice documented.
 2. Thin `module` block **always** present:
    `source = "./modules/cursor-self-hosted-agents"`.
-3. Inside module: `local.deploy`; `count` on Namespace, app Secret
-   (Cursor key + PAT for runtime git), **GHCR `dockerconfigjson` Secret**
-   (from username+PAT), STS (`imagePullSecrets`), ConfigMap, HPA; output
-   e.g. `deploy` / `enabled_incomplete` for observability.
+3. Inside module: `local.deploy`; `count` on Namespace (**PSA privileged
+   labels**), app Secret (Cursor key + PAT for runtime git), **GHCR
+   `dockerconfigjson` Secret** (from username+PAT), STS (`imagePullSecrets`,
+   privileged, DinD mounts + `command`/`args`), ConfigMap (start script),
+   HPA; output e.g. `deploy` / `enabled_incomplete` for observability.
 4. When `local.deploy`: validate `max >= min >= 1`; HPA only if
    `max > min`.
 
 ### Workload
 
-5. Start wrapper: (1) `dockerd --data-root` → PVC `docker/`,
+5. STS container: `command = ["/usr/local/share/docker-init.sh"]`,
+   `args = [<start script>]`. Volume mounts: PVC (or subPaths) at
+   `/var/lib/docker` and `/var/lib/containerd`; workspace + dotfiles mounts
+   for bootstrap. Start script: (1) optional `docker info` assert,
    (2) clone/fetch workspace + dotfiles, (3) dotfiles setup as `node`,
-   (4) `agent worker start`; `preStop` unregister;
+   (4) foreground `agent worker start`; `preStop` unregister;
    machine name `homelab-${HOSTNAME}`.
 6. Document PVC GC /
    `persistentVolumeClaimRetentionPolicy` on scale-down (cluster ≥ 1.27).
