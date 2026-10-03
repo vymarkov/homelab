@@ -7,7 +7,8 @@ locals {
   replica_count = local.deploy ? (var.config.replicas_max > var.config.replicas_min ? var.config.replicas_min : var.config.replicas_min) : 0
   enable_hpa    = local.deploy && var.config.replicas_max > var.config.replicas_min
   pvc           = var.config.pvc != null ? var.config.pvc : { size = "50Gi", storage_class = "local-path" }
-  github_dockerconfigjson = base64encode(jsonencode({
+  # Plain JSON: kubernetes_secret_v1.data base64-encodes values for the API.
+  github_dockerconfigjson = jsonencode({
     auths = {
       "ghcr.io" = {
         username = var.github_username
@@ -15,7 +16,7 @@ locals {
         auth     = base64encode("${var.github_username}:${var.github_pat}")
       }
     }
-  }))
+  })
 }
 
 # Namespace with privileged PSA
@@ -81,6 +82,9 @@ resource "kubernetes_config_map_v1" "cursor_start_script" {
 resource "kubernetes_stateful_set_v1" "cursor_agent" {
   count = local.deploy ? 1 : 0
 
+  # Large GHCR image + DinD/agent probes; do not block apply on Ready.
+  wait_for_rollout = false
+
   metadata {
     name      = local.sts_name
     namespace = kubernetes_namespace_v1.cursor_agents[0].metadata[0].name
@@ -113,7 +117,8 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
 
           command = ["/usr/local/share/docker-init.sh"]
 
-          args = ["/workspace/start.sh"]
+          # bash: ConfigMap subPath mounts are not always executable even with default_mode.
+          args = ["/bin/bash", "/workspace/start.sh"]
 
           security_context {
             privileged = true
@@ -137,11 +142,6 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
           env {
             name  = "HOME"
             value = "/home/node"
-          }
-
-          env {
-            name  = "HOSTNAME"
-            value = "homelab-${kubernetes_stateful_set_v1.cursor_agent[0].metadata[0].name}-${count.index}"
           }
 
           port {
@@ -198,21 +198,25 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
           volume_mount {
             name       = "workspace"
             mount_path = "/workspace"
+            sub_path   = "workspace"
           }
 
           volume_mount {
-            name       = "dotfiles"
+            name       = "workspace"
             mount_path = "/dotfiles"
+            sub_path   = "dotfiles"
           }
 
           volume_mount {
-            name       = "docker-graph"
+            name       = "workspace"
             mount_path = "/var/lib/docker"
+            sub_path   = "docker"
           }
 
           volume_mount {
-            name       = "containerd-graph"
+            name       = "workspace"
             mount_path = "/var/lib/containerd"
+            sub_path   = "containerd"
           }
 
           volume_mount {
@@ -239,23 +243,8 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
           name = "start-script"
 
           config_map {
-            name = kubernetes_config_map_v1.cursor_start_script[0].metadata[0].name
-          }
-        }
-
-        volume {
-          name = "docker-graph"
-
-          empty_dir {
-            medium = "Memory"
-          }
-        }
-
-        volume {
-          name = "containerd-graph"
-
-          empty_dir {
-            medium = "Memory"
+            name         = kubernetes_config_map_v1.cursor_start_script[0].metadata[0].name
+            default_mode = "0755"
           }
         }
 

@@ -21,6 +21,7 @@ variable "config" {
     namespace = optional(string, "cursor-agents")
   })
   default = {
+    enabled            = false
     mode               = "my_machines"
     replicas_min       = 1
     replicas_max       = 1
