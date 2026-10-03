@@ -13,6 +13,11 @@ See [ADR-011](../docs/decisions/ADR-011-coder-devcontainer-ghcr-prebuild.md) for
 
 Until the first successful **prebuild** workflow push (and GHCR auth for the **private** package), “Reopen in Container” on the thin file will fail to pull. Use the build config instead, or wait for CI + `docker login ghcr.io`.
 
+**Architectures:** the Coder prebuild publishes a **multi-arch** manifest
+(`linux/amd64` + `linux/arm64`). Nested DinD (ADR-010 My Machines workers,
+Coder DinD) needs a **native** image for the node arch — amd64-only pulls on
+arm64 hosts run under qemu and dockerd fails.
+
 **Coder rebuild / Feature iteration:** set template parameter `devcontainer_config` to `.devcontainer/devcontainer.build.json`.
 
 **Local build from bake config:**
