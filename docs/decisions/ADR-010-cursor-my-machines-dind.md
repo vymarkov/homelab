@@ -162,7 +162,9 @@ packaged as `terraform/modules/cursor-self-hosted-agents`.
    **`/var/lib/containerd`** (Feature defaults; same intent as the Feature’s
    named volumes when the CLI runs). RWO forbids one shared PVC +
    `replicas > 1`. **Image (U0):**
-   `ghcr.io/vymarkov/k8s-homelab/devcontainer:master`. **No** separate
+   `ghcr.io/vymarkov/k8s-homelab/devcontainer:master` (**multi-arch**
+   amd64+arm64 via ADR-011 prebuild — native image required for nested
+   DinD; amd64-on-arm64 qemu breaks dockerd). **No** separate
    worker Dockerfile. Pull via module-created dockerconfig Secret in the
    worker namespace (Decision 3).
 
