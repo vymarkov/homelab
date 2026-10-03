@@ -18,6 +18,20 @@ Until the first successful **prebuild** workflow push (and GHCR auth for the **p
 Coder DinD) needs a **native** image for the node arch — amd64-only pulls on
 arm64 hosts run under qemu and dockerd fails.
 
+**Local smoke (arm64 host):** before merging bake changes, build and check
+ELF arches (this machine may run amd64 binaries via qemu-user — `file` is
+the source of truth, not exit code 0 alone):
+
+```bash
+devcontainer build \
+  --workspace-folder . \
+  --config .devcontainer/devcontainer.build.json \
+  --image-name ghcr.io/vymarkov/k8s-homelab/devcontainer:local-arm64-test
+docker run --rm --entrypoint bash \
+  ghcr.io/vymarkov/k8s-homelab/devcontainer:local-arm64-test -lc \
+  'file $(which direnv) $(which dockerd) | tee /dev/stderr | grep -qv x86-64'
+```
+
 **Coder rebuild / Feature iteration:** set template parameter `devcontainer_config` to `.devcontainer/devcontainer.build.json`.
 
 **Local build from bake config:**
