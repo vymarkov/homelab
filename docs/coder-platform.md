@@ -215,10 +215,9 @@ Premium prebuilds.
 `ghcr.io/vymarkov/k8s-homelab/devcontainer:master`. Bake source is
 `.devcontainer/devcontainer.build.json` (`cacheFrom` the same package).
 Workflow **Build DevContainer prebuild (Coder)**
-(`.github/workflows/devcontainer-prebuild.yml`) pushes multi-arch
-(`linux/amd64` + `linux/arm64`) `:master` + `sha-*` via native runners and
-`devcontainers/ci/merge`. DevPod/Cursor workflow still publishes
-`ghcr.io/vymarkov/k8s-homelab` from the build config (amd64-oriented today).
+(`.github/workflows/devcontainer-prebuild.yml`) pushes `:master` +
+`sha-*`. DevPod/Cursor workflow still publishes `ghcr.io/vymarkov/k8s-homelab`
+from the build config.
 
 **Before thin pull works:** run that prebuild workflow once
 (`workflow_dispatch` or push under `.devcontainer/**`). Until the private

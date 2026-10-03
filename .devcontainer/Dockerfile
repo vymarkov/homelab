@@ -24,12 +24,11 @@ RUN apt-get update && apt-get install -yq \
 # Set zsh as the default shell for the node user
 RUN chsh -s /usr/bin/zsh node
 
-# Install eget at pinned version (asset: eget-VERSION-linux_{amd64,arm64}.tar.gz)
-ARG TARGETARCH=amd64
-RUN curl -sSL "https://github.com/zyedidia/eget/releases/download/v${EGET_VERSION}/eget-${EGET_VERSION}-linux_${TARGETARCH}.tar.gz" -o /tmp/eget.tar.gz && \
+# Install eget at pinned version (asset name: eget-VERSION-linux_amd64.tar.gz; extracts to subdir)
+RUN curl -sSL "https://github.com/zyedidia/eget/releases/download/v${EGET_VERSION}/eget-${EGET_VERSION}-linux_amd64.tar.gz" -o /tmp/eget.tar.gz && \
     tar -xzf /tmp/eget.tar.gz -C /tmp && \
-    mv /tmp/eget-${EGET_VERSION}-linux_${TARGETARCH}/eget /usr/local/bin/eget && \
-    rm -rf /tmp/eget.tar.gz /tmp/eget-${EGET_VERSION}-linux_${TARGETARCH}
+    mv /tmp/eget-${EGET_VERSION}-linux_amd64/eget /usr/local/bin/eget && \
+    rm -rf /tmp/eget.tar.gz /tmp/eget-${EGET_VERSION}-linux_amd64
 
 # Install just, gh via eget at pinned versions (--asset tar.gz for gh to avoid interactive choice)
 RUN mkdir -p /tmp/eget-install && cd /tmp/eget-install && \

@@ -98,11 +98,7 @@ Upstream:
      `devcontainer.build.json`, push
      `ghcr.io/vymarkov/k8s-homelab/devcontainer:master` and
      `sha-<short>` (schedule / path filters / `workflow_dispatch` in
-     implement PR). **Multi-arch:** native matrix
-     (`ubuntu-24.04` → `linux/amd64`, `ubuntu-24.04-arm` → `linux/arm64`)
-     with `useNativeRunner: true`, then `devcontainers/ci/merge` for the
-     shared tags (avoids qemu Feature installs; required for ADR-010 DinD
-     on arm64 nodes).
+     implement PR).
    - **Keep** existing DevPod workflow publishing
      `ghcr.io/vymarkov/k8s-homelab` for Cursor Cloud / Copilot / DevPod
      consumers. Coder does **not** depend on that old name.
