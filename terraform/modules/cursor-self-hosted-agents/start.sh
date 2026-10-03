@@ -14,6 +14,23 @@ WORKER_DIR_URL="${WORKER_DIR_URL:-https://github.com/vymarkov/k8s-homelab.git}"
 DOTFILES_URL="${DOTFILES_URL:-https://github.com/vymarkov/dotfiles.git}"
 
 # ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+# Clone into a dir that may already exist (PVC subPath + ConfigMap start.sh
+# mount makes /workspace non-empty, so bare `git clone <url> <dir>` fails).
+clone_into() {
+  local dest="$1"
+  local url="$2"
+  shift 2
+  local tmp
+  tmp="$(mktemp -d)"
+  # shellcheck disable=SC2068
+  git clone --depth 1 "$@" "${url}" "${tmp}/repo"
+  tar -C "${tmp}/repo" -cf - . | tar -C "${dest}" -xf -
+  rm -rf "${tmp}"
+}
+
+# ---------------------------------------------------------------------------
 # 0. Optional: assert Docker is ready (docker-init.sh should have started it)
 # ---------------------------------------------------------------------------
 if ! docker info &>/dev/null; then
@@ -27,7 +44,24 @@ fi
 echo "Docker is ready"
 
 # ---------------------------------------------------------------------------
-# 1. Clone / fast-forward workspace repo
+# 1. Configure git to use the PAT (before any clone/fetch)
+# ---------------------------------------------------------------------------
+mkdir -p "${HOME_DIR}"
+git config --global --add safe.directory "${WORKER_DIR}"
+git config --global --add safe.directory "${DOTFILES_DIR}"
+git config --global credential.helper store
+printf 'https://x-access-token:%s@github.com\n' "${GIT_PAT}" >"${HOME_DIR}/.git-credentials"
+chmod 600 "${HOME_DIR}/.git-credentials"
+# Root may be the process user; keep credentials discoverable.
+if [ "$(id -u)" -eq 0 ] && [ "${HOME_DIR}" != "${HOME:-}" ]; then
+  mkdir -p "${HOME:-/root}"
+  cp "${HOME_DIR}/.git-credentials" "${HOME:-/root}/.git-credentials"
+  chmod 600 "${HOME:-/root}/.git-credentials"
+  git config --global credential.helper store
+fi
+
+# ---------------------------------------------------------------------------
+# 2. Clone / fast-forward workspace repo
 # ---------------------------------------------------------------------------
 mkdir -p "${WORKER_DIR}"
 if [ -d "${WORKER_DIR}/.git" ]; then
@@ -37,11 +71,11 @@ if [ -d "${WORKER_DIR}/.git" ]; then
   git reset --hard "origin/$(git rev-parse --abbrev-ref HEAD)"
 else
   echo "Cloning workspace..."
-  git clone --depth 1 "${WORKER_DIR_URL}" "${WORKER_DIR}"
+  clone_into "${WORKER_DIR}" "${WORKER_DIR_URL}"
 fi
 
 # ---------------------------------------------------------------------------
-# 2. Clone / fast-forward dotfiles repo (recurse submodules)
+# 3. Clone / fast-forward dotfiles repo (recurse submodules)
 # ---------------------------------------------------------------------------
 mkdir -p "${DOTFILES_DIR}"
 if [ -d "${DOTFILES_DIR}/.git" ]; then
@@ -51,33 +85,23 @@ if [ -d "${DOTFILES_DIR}/.git" ]; then
   git pull --ff-only --recurse-submodules
 else
   echo "Cloning dotfiles..."
-  git clone --depth 1 --recurse-submodules "${DOTFILES_URL}" "${DOTFILES_DIR}"
+  clone_into "${DOTFILES_DIR}" "${DOTFILES_URL}" --recurse-submodules
 fi
 
 # ---------------------------------------------------------------------------
-# 3. Setup dotfiles as the node user (GNU Stow)
+# 4. Setup dotfiles as the node user (GNU Stow)
 # ---------------------------------------------------------------------------
 if [ -d "${DOTFILES_DIR}" ]; then
   echo "Restowing dotfiles as node..."
   cd "${DOTFILES_DIR}"
   if [ -f "setup.sh" ]; then
-    # shellcheck disable=SC2016
     HOME="${HOME_DIR}" bash setup.sh
   elif [ -f "install.sh" ]; then
-    # shellcheck disable=SC2016
     HOME="${HOME_DIR}" bash install.sh
   else
-    # Fallback: GNU Stow
-    # shellcheck disable=SC2016
     HOME="${HOME_DIR}" stow --dir=. --target="${HOME_DIR}" node
   fi
 fi
-
-# ---------------------------------------------------------------------------
-# 4. Configure git to use the PAT
-# ---------------------------------------------------------------------------
-git config --global credential.helper store
-echo "https://${GIT_PAT}@github.com" >> "${HOME}/.git-credentials" 2>/dev/null || true
 
 # ---------------------------------------------------------------------------
 # 5. Start the Cursor agent worker in the foreground
