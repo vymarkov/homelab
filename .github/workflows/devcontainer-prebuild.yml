@@ -1,5 +1,6 @@
 # ADR-011: prebuild Dev Container image for Coder (thin "image" pull).
-# Pushes multi-arch ghcr.io/vymarkov/k8s-homelab/devcontainer:{master,sha-*}.
+# Pushes multi-arch ghcr.io/vymarkov/k8s-homelab/devcontainer:{<branch>,sha-*}.
+# Branch tip: github.ref_name with '/' → '-' (Docker tags disallow '/').
 # DevPod / Cursor Cloud keep using ghcr.io/vymarkov/k8s-homelab (other workflow).
 #
 # Native matrix (amd64 + arm64 runners) + merge — avoids qemu for Feature
@@ -38,6 +39,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # Runner disk fills up during `devbox install` (Nix store) + the Dev
+      # Container image export, causing "No space left on device" on both
+      # amd64 and arm64 runners. Free space ahead of the build; keep Docker
+      # itself available (we still need it to build/push the image) but
+      # prune its preinstalled images, which we don't use.
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          docker-images: true
+          large-packages: true
+          swap-storage: true
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -51,9 +65,14 @@ jobs:
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GHCR_TOKEN }}
 
-      - name: Short SHA tag
+      - name: Image tags
         id: meta
-        run: echo "sha_short=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        run: |
+          # Tip tag = branch/tag that started this run (schedule/push → master;
+          # workflow_dispatch → selected ref). '/' is invalid in Docker tags.
+          branch_tag="${GITHUB_REF_NAME//\//-}"
+          echo "branch_tag=${branch_tag}" >> "$GITHUB_OUTPUT"
+          echo "sha_short=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Pre-build and push Dev Container image (${{ matrix.platform }})
         uses: devcontainers/ci@v0.3
@@ -61,7 +80,7 @@ jobs:
           configFile: ./.devcontainer/devcontainer.build.json
           imageName: ghcr.io/vymarkov/k8s-homelab/devcontainer
           cacheFrom: ghcr.io/vymarkov/k8s-homelab/devcontainer
-          imageTag: master,${{ steps.meta.outputs.sha_short }}
+          imageTag: ${{ steps.meta.outputs.branch_tag }},${{ steps.meta.outputs.sha_short }}
           platform: ${{ matrix.platform }}
           useNativeRunner: true
           push: always
@@ -81,13 +100,16 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Short SHA tag
+      - name: Image tags
         id: meta
-        run: echo "sha_short=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        run: |
+          branch_tag="${GITHUB_REF_NAME//\//-}"
+          echo "branch_tag=${branch_tag}" >> "$GITHUB_OUTPUT"
+          echo "sha_short=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Merge multi-arch manifests
         uses: devcontainers/ci/merge@v0.3
         with:
           imageName: ghcr.io/vymarkov/k8s-homelab/devcontainer
-          imageTag: master,${{ steps.meta.outputs.sha_short }}
+          imageTag: ${{ steps.meta.outputs.branch_tag }},${{ steps.meta.outputs.sha_short }}
           platforms: linux/amd64,linux/arm64

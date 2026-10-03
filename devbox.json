@@ -1,5 +1,5 @@
 {
-  "$schema":  "https://raw.githubusercontent.com/jetify-com/devbox/0.14.2/.schema/devbox.schema.json",
+  "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.14.2/.schema/devbox.schema.json",
   "env_from": ".env",
   "packages": [
     "terraform@1.15.0",
@@ -14,7 +14,7 @@
     "yq-go@4",
     "talosctl@1.13.4",
     "docker-client@27.4.1",
-    "github:vymarkov/nvim/175e2167ce1f16ef86fae7dcdf0cee9a148f2be2",
+    "github:vymarkov/nvim/de6eed84a03a1640f8de47ef62852235f6fe5330",
     "zellij@0.44.1",
     "github-copilot-cli@1.0.40",
     "gh@2.92.0",
@@ -27,14 +27,10 @@
     "opencode@1.18.21"
   ],
   "shell": {
-    "init_hook": [
-      "echo 'Welcome to devbox!' > /dev/null"
-    ],
+    "init_hook": ["echo 'Welcome to devbox!' > /dev/null"],
     "scripts": {
       "decrypt-dotenv-file": "sops decrypt --input-type dotenv --output-type dotenv .env.enc > .env",
-      "test": [
-        "echo \"Error: no test specified\" && exit 1"
-      ]
+      "test": ["echo \"Error: no test specified\" && exit 1"]
     }
   }
 }

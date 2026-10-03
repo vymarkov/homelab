@@ -1,5 +1,10 @@
-# FROM mcr.microsoft.com/devcontainers/base:ubuntu
-FROM mcr.microsoft.com/devcontainers/typescript-node:22-bookworm
+FROM mcr.microsoft.com/devcontainers/typescript-node:26-bookworm
+
+# Flakes (github:… packages in devbox.json) + no sandbox (single-user store in build).
+RUN mkdir -p /etc/nix && printf '%s\n' \
+  'experimental-features = nix-command flakes' \
+  'sandbox = false' \
+  > /etc/nix/nix.conf
 
 RUN curl -fsSL https://get.jetify.com/devbox >> install_devbox.sh &&\
   chmod +x ./install_devbox.sh
@@ -12,11 +17,42 @@ ENV EGET_VERSION=1.3.4 \
     GH_VERSION=2.69.0 \
     DIRENV_VERSION=2.37.1
 
+# Install Devbox CLI as root; Nix + package bake run as node (single-user store).
 RUN ./install_devbox.sh --force &&\
-  devbox install || echo "do not fail docker build" &&\
   devbox version &&\
-  sudo chown -R node:node /nix/ &&\
   sudo chown -R node:node /usr/local/bin/
+
+USER node
+ENV HOME=/home/node \
+    USER=node \
+    DEVBOX_NO_PROMPT=1
+
+# Single-user Nix (same model as .cursor/install.sh). Creates /nix owned by node.
+RUN set -eux; \
+  curl -fsSL https://nixos.org/nix/install -o /tmp/nix-install.sh; \
+  sh /tmp/nix-install.sh --no-daemon; \
+  rm -f /tmp/nix-install.sh; \
+  . "$HOME/.nix-profile/etc/profile.d/nix.sh"; \
+  nix --version
+
+ENV PATH="/home/node/.nix-profile/bin:${PATH}"
+
+# Materialize the pinned toolchain into /nix/store. Staging is throwaway; the
+# workspace mount at runtime supplies its own devbox.json/lock.
+COPY --chown=node:node devbox.json /tmp/devbox-bake/devbox.json
+COPY --chown=node:node devbox.lock /tmp/devbox-bake/devbox.lock
+COPY --chown=node:node .env.example /tmp/devbox-bake/.env.example
+
+WORKDIR /tmp/devbox-bake
+RUN set -eux; \
+  cp .env.example .env; \
+  . "$HOME/.nix-profile/etc/profile.d/nix.sh"; \
+  devbox install; \
+  cd /; \
+  rm -rf /tmp/devbox-bake
+
+USER root
+WORKDIR /
 
 RUN apt-get update && apt-get install -yq \
     stow \
@@ -25,9 +61,6 @@ RUN apt-get update && apt-get install -yq \
 # Set zsh as the default shell for the node user
 RUN chsh -s /usr/bin/zsh node
 
-# Install eget for the *build* arch. useNativeRunner builds omit --platform, so
-# BuildKit TARGETARCH often stays at the Dockerfile default (amd64) on arm64
-# runners — detect with uname instead (asset: eget-VERSION-linux_{amd64,arm64}).
 RUN set -eux; \
     case "$(uname -m)" in \
       x86_64|amd64) EGET_ARCH=amd64 ;; \

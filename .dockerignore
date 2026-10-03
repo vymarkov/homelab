@@ -5,6 +5,11 @@
 !.devcontainer
 !.devcontainer/**
 
+# Bake-time Devbox closure (Dockerfile COPY → /nix/store only; staging discarded).
+!devbox.json
+!devbox.lock
+!.env.example
+
 # DevPod injects Feature staging under .devpod-internal during `devpod build`.
 !.devpod-internal
 !.devpod-internal/**
