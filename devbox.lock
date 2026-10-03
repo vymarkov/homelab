@@ -375,10 +375,6 @@
         }
       }
     },
-    "github:vymarkov/nvim/175e2167ce1f16ef86fae7dcdf0cee9a148f2be2": {
-      "last_modified": "1970-01-01T00:00:00Z",
-      "resolved": "github:vymarkov/nvim/175e2167ce1f16ef86fae7dcdf0cee9a148f2be2"
-    },
     "httpie@3.2.4": {
       "last_modified": "2026-08-27T07:16:00Z",
       "resolved": "github:NixOS/nixpkgs/c27cdad491a991b11ed731760aa2ef8db0cb0410#httpie",
