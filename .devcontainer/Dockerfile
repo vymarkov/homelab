@@ -1,5 +1,4 @@
-# FROM mcr.microsoft.com/devcontainers/base:ubuntu
-FROM mcr.microsoft.com/devcontainers/typescript-node:22-bookworm
+FROM mcr.microsoft.com/devcontainers/typescript-node:26-bookworm
 
 # Flakes (github:… packages in devbox.json) + no sandbox (single-user store in build).
 RUN mkdir -p /etc/nix && printf '%s\n' \
@@ -62,9 +61,6 @@ RUN apt-get update && apt-get install -yq \
 # Set zsh as the default shell for the node user
 RUN chsh -s /usr/bin/zsh node
 
-# Install eget for the *build* arch. useNativeRunner builds omit --platform, so
-# BuildKit TARGETARCH often stays at the Dockerfile default (amd64) on arm64
-# runners — detect with uname instead (asset: eget-VERSION-linux_{amd64,arm64}).
 RUN set -eux; \
     case "$(uname -m)" in \
       x86_64|amd64) EGET_ARCH=amd64 ;; \
