@@ -24,12 +24,20 @@ RUN apt-get update && apt-get install -yq \
 # Set zsh as the default shell for the node user
 RUN chsh -s /usr/bin/zsh node
 
-# Install eget at pinned version (asset: eget-VERSION-linux_{amd64,arm64}.tar.gz)
-ARG TARGETARCH=amd64
-RUN curl -sSL "https://github.com/zyedidia/eget/releases/download/v${EGET_VERSION}/eget-${EGET_VERSION}-linux_${TARGETARCH}.tar.gz" -o /tmp/eget.tar.gz && \
-    tar -xzf /tmp/eget.tar.gz -C /tmp && \
-    mv /tmp/eget-${EGET_VERSION}-linux_${TARGETARCH}/eget /usr/local/bin/eget && \
-    rm -rf /tmp/eget.tar.gz /tmp/eget-${EGET_VERSION}-linux_${TARGETARCH}
+# Install eget for the *build* arch. useNativeRunner builds omit --platform, so
+# BuildKit TARGETARCH often stays at the Dockerfile default (amd64) on arm64
+# runners — detect with uname instead (asset: eget-VERSION-linux_{amd64,arm64}).
+RUN set -eux; \
+    case "$(uname -m)" in \
+      x86_64|amd64) EGET_ARCH=amd64 ;; \
+      aarch64|arm64) EGET_ARCH=arm64 ;; \
+      *) echo "unsupported arch: $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    curl -sSL "https://github.com/zyedidia/eget/releases/download/v${EGET_VERSION}/eget-${EGET_VERSION}-linux_${EGET_ARCH}.tar.gz" -o /tmp/eget.tar.gz; \
+    tar -xzf /tmp/eget.tar.gz -C /tmp; \
+    mv "/tmp/eget-${EGET_VERSION}-linux_${EGET_ARCH}/eget" /usr/local/bin/eget; \
+    rm -rf /tmp/eget.tar.gz "/tmp/eget-${EGET_VERSION}-linux_${EGET_ARCH}"; \
+    eget --version
 
 # Install just, gh via eget at pinned versions (--asset tar.gz for gh to avoid interactive choice)
 RUN mkdir -p /tmp/eget-install && cd /tmp/eget-install && \
