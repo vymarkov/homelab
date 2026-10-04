@@ -17,7 +17,7 @@ by the environment you enter:
 | Path | Engine |
 | --- | --- |
 | DevContainer | docker-outside-of-docker (host/sidecar sock) + `wait-for-docker.sh` until `docker info` |
-| Cloud Agent | `install.sh` installs `docker.io`; `start-docker.sh` starts `dockerd` via `setsid --fork` |
+| Cloud Agent | Image includes DinD `dockerd`; `start-docker.sh` starts it via `setsid --fork` |
 | Host Linux with `dockerd` | `bash .cursor/start-docker.sh` (same helper) |
 | Host Docker Desktop | Start Desktop yourself; `start-docker.sh` no-ops once `docker info` works |
 

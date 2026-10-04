@@ -1,5 +1,7 @@
 {
   "name": "k8s-homelab",
+  "image": "ghcr.io/vymarkov/k8s-homelab/devcontainer:master",
+  "user": "node",
   "install": "bash .cursor/install.sh",
   "start": "bash .cursor/start-docker.sh",
   "repositoryDependencies": [

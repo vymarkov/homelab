@@ -200,8 +200,7 @@ packaged as `terraform/modules/cursor-self-hosted-agents`.
    PVCs (default STS retain — see Risks).
 
 8. **Bootstrap (start script, idempotent):** same PAT for both clones.
-   Mirror [`.cursor/install.sh`](../../.cursor/install.sh) §9 for
-   dotfiles:
+   Mirror the dotfiles block in [`.cursor/install.sh`](../../.cursor/install.sh):
    1. Clone/fetch **`https://github.com/vymarkov/k8s-homelab.git`**
       (overridable) into PVC `workspace/` → `--worker-dir`.
    2. Clone/fetch **`https://github.com/vymarkov/dotfiles.git`**

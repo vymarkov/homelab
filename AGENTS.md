@@ -34,10 +34,13 @@ started by the documented environment, not by `devbox` itself:
 
 - **DevContainer** — docker-outside-of-docker (host / Coder sidecar `docker.sock`).
   `wait-for-docker.sh` blocks until `docker info` works.
-- **Cloud Agent** — `install.sh` apt-installs `docker.io`; `start-docker.sh`
+- **Cloud Agent** — `.cursor/environment.json` uses the thin Dev Container
+  image `ghcr.io/vymarkov/k8s-homelab/devcontainer:master` (user `node`).
+  That image already has the devbox toolchain and DinD `dockerd`.
+  `install.sh` refreshes devbox and dotfiles; `start-docker.sh`
   (environment.json `start`) launches `dockerd` with `setsid --fork` (no
-  systemd) and waits for `docker info`. Privileged Ubuntu VMs can run this;
-  if `start` is skipped, run `bash .cursor/start-docker.sh`.
+  systemd) and waits for `docker info`. If `start` is skipped, run
+  `bash .cursor/start-docker.sh`.
 - **Host macOS/Windows** — start Docker Desktop yourself. `start-docker.sh`
   cannot launch Desktop; it no-ops if `docker info` already works.
 

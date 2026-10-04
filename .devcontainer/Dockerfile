@@ -27,7 +27,7 @@ ENV HOME=/home/node \
     USER=node \
     DEVBOX_NO_PROMPT=1
 
-# Single-user Nix (same model as .cursor/install.sh). Creates /nix owned by node.
+# Single-user Nix. Creates /nix owned by node. install.sh only sources this profile.
 RUN set -eux; \
   curl -fsSL https://nixos.org/nix/install -o /tmp/nix-install.sh; \
   sh /tmp/nix-install.sh --no-daemon; \

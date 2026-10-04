@@ -23,7 +23,8 @@ from a bare shell will use unpinned versions and cause drift.
 
 `docker-client` (pinned in `devbox.json`) provides the `docker` CLI. The engine
 is started by the environment: DevContainer DOOD (`wait-for-docker.sh`), Cloud
-Agent `.cursor/start-docker.sh` (setsid dockerd, no systemd), or a host Docker
+Agent (base image `ghcr.io/vymarkov/k8s-homelab/devcontainer:master`, then
+`.cursor/start-docker.sh` with setsid dockerd, no systemd), or a host Docker
 Desktop/Engine that is already running. After entering the documented
 environment, `docker info` must talk to a daemon.
 

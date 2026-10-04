@@ -1,7 +1,8 @@
 # ADR-011: prebuild Dev Container image for Coder (thin "image" pull).
 # Pushes multi-arch ghcr.io/vymarkov/k8s-homelab/devcontainer:{<branch>,sha-*}.
 # Branch tip: github.ref_name with '/' → '-' (Docker tags disallow '/').
-# DevPod / Cursor Cloud keep using ghcr.io/vymarkov/k8s-homelab (other workflow).
+# Cursor Cloud pulls this image via .cursor/environment.json.
+# DevPod / Copilot keep using ghcr.io/vymarkov/k8s-homelab (other workflow).
 #
 # Native matrix (amd64 + arm64 runners) + merge — avoids qemu for Feature
 # installs and for nested DinD on arm64 hosts (ADR-010 workers).
