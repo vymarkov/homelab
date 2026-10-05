@@ -37,6 +37,7 @@ crash.*.log
 !terraform-talos/*.enc.tfvars
 
 # Talos parallel cluster credentials (written by terraform-talos)
+kubeconfig
 kubeconfig-talos
 talosconfig
 !terraform-truenas-immich/*.enc.tfvars
