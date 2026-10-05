@@ -64,4 +64,17 @@ variable "github_username" {
   default     = ""
 }
 
+# ---------------------------------------------------------------------------
+# env — environment identifier (prod, sandbox, etc.)
+# ---------------------------------------------------------------------------
+variable "env" {
+  description = "Environment identifier. Used in the StatefulSet and pod name (cursor-agent-<env>-<ordinal>). Must be a non-empty DNS label."
+  type        = string
+
+  validation {
+    condition     = var.env != "" && can(regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", var.env))
+    error_message = "var.env must be a non-empty DNS label: lowercase letters, digits, hyphens; start/end with a letter or digit."
+  }
+}
+
 

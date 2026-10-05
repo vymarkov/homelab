@@ -8,6 +8,7 @@ Terraform module for Cursor My Machines self-hosted workers with Docker-in-Docke
 |------|-------------|------|---------|----------|
 | `config` | Configuration knobs (mode, replicas, image, namespace, PVC) | `object` | See below | no |
 | `cursor_api_key` | Personal Cursor API key for My Machines worker authentication | `string` | `""` | yes (when enabled) |
+| `env` | Environment identifier; used in the StatefulSet and pod name | `string` | — | yes |
 | `github_pat` | GitHub PAT for private git clone and GHCR pull | `string` | `""` | yes (when enabled) |
 | `github_username` | GitHub username for GHCR docker login | `string` | `""` | yes (when enabled) |
 
@@ -25,6 +26,21 @@ Terraform module for Cursor My Machines self-hosted workers with Docker-in-Docke
 | `pvc.size` | PVC size | `"50Gi"` |
 | `pvc.storage_class` | PVC storage class | `"local-path"` |
 | `namespace` | Worker namespace | `"cursor-agents"` |
+
+## Pod naming
+
+StatefulSet name is `cursor-agent-${env}` for every `env`, including `prod`.
+Pod name is `cursor-agent-${env}-<ordinal>`. The registered machine name
+remains `homelab-${HOSTNAME}` (set by `start.sh` from the pod hostname).
+
+| `env` | StatefulSet | Pod (ordinal 0) | Cursor machine name |
+| --- | --- | --- | --- |
+| `prod` | `cursor-agent-prod` | `cursor-agent-prod-0` | `homelab-cursor-agent-prod-0` |
+| `sandbox` | `cursor-agent-sandbox` | `cursor-agent-sandbox-0` | `homelab-cursor-agent-sandbox-0` |
+
+Replacing the set (e.g. changing `env`) creates a new PVC and leaves the
+previous `workspace-cursor-agent-*` claim in the namespace. The volume claim
+template stays named `workspace`.
 
 ## Deploy gate
 

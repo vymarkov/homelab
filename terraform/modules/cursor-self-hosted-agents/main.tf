@@ -2,7 +2,7 @@
 # Nested module — first module under terraform/modules/
 
 locals {
-  sts_name      = "cursor-agent"
+  sts_name      = "cursor-agent-${var.env}"
   deploy        = var.config.mode == "my_machines" && var.config.enabled && var.cursor_api_key != "" && var.github_pat != "" && var.github_username != ""
   replica_count = local.deploy ? (var.config.replicas_max > var.config.replicas_min ? var.config.replicas_min : var.config.replicas_min) : 0
   enable_hpa    = local.deploy && var.config.replicas_max > var.config.replicas_min
@@ -84,6 +84,17 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
 
   # Large GHCR image + DinD/agent probes; do not block apply on Ready.
   wait_for_rollout = false
+
+  lifecycle {
+    precondition {
+      condition     = var.config.replicas_max >= 1
+      error_message = "var.config.replicas_max must be >= 1 so the highest ordinal is not negative."
+    }
+    precondition {
+      condition     = length("cursor-agent-${var.env}-${var.config.replicas_max - 1}") <= 63
+      error_message = "The pod name cursor-agent-${var.env}-${var.config.replicas_max - 1} must be at most 63 characters."
+    }
+  }
 
   metadata {
     name      = local.sts_name

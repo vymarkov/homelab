@@ -19,6 +19,7 @@ module "cursor_self_hosted_agents" {
   cursor_api_key  = var.cursor_self_hosted_agents_api_key
   github_pat      = var.cursor_self_hosted_agents_github_pat
   github_username = var.cursor_self_hosted_agents_github_username
+  env             = var.env
 }
 
 output "cursor_agents_deploy" {

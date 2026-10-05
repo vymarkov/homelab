@@ -195,9 +195,12 @@ packaged as `terraform/modules/cursor-self-hosted-agents`.
      `agent worker stop`. **Not Longhorn.** **No SSH.**
 
 7. **Identity:** `--name "homelab-${HOSTNAME}"` (STS hostname
-   `<name>-<ordinal>`). Same ordinal restart **reuses** name + PVC.
-   Scale-down → unregister. Scale-up reuses ordinal ids / **retained**
-   PVCs (default STS retain — see Risks).
+    `<name>-<ordinal>`). StatefulSet name is `cursor-agent-${env}` for
+    every `env`, including `prod`. Pod name is `cursor-agent-${env}-<ordinal>`.
+    Same ordinal restart **reuses** name + PVC. Scale-down → unregister.
+    Scale-up reuses ordinal ids / **retained** PVCs (default STS retain —
+    see Risks). Replacing the set (e.g. changing `env`) creates a new PVC
+    and leaves the previous `workspace-cursor-agent-*` claim in the namespace.
 
 8. **Bootstrap (start script, idempotent):** same PAT for both clones.
    Mirror the dotfiles block in [`.cursor/install.sh`](../../.cursor/install.sh):
@@ -519,12 +522,12 @@ providers configured only at composition roots (`terraform/`, wrappers).
 ### Workload
 
 5. STS container: `command = ["/usr/local/share/docker-init.sh"]`,
-   `args = [<start script>]`. Volume mounts: PVC (or subPaths) at
-   `/var/lib/docker` and `/var/lib/containerd`; workspace + dotfiles mounts
-   for bootstrap. Start script: (1) optional `docker info` assert,
-   (2) clone/fetch workspace + dotfiles, (3) dotfiles setup as `node`,
-   (4) foreground `agent worker start`; `preStop` unregister;
-   machine name `homelab-${HOSTNAME}`.
+    `args = [<start script>]`. Volume mounts: PVC (or subPaths) at
+    `/var/lib/docker` and `/var/lib/containerd`; workspace + dotfiles mounts
+    for bootstrap. Start script: (1) optional `docker info` assert,
+    (2) clone/fetch workspace + dotfiles, (3) dotfiles setup as `node`,
+    (4) foreground `agent worker start`; `preStop` unregister;
+    machine name `homelab-${HOSTNAME}` (registered name stays unchanged).
 6. Document PVC GC /
    `persistentVolumeClaimRetentionPolicy` on scale-down (cluster ≥ 1.27).
 
