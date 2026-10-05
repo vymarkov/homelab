@@ -59,11 +59,8 @@ terraform -chdir=terraform fmt && terraform -chdir=terraform validate
 # Single-target plan/apply
 terraform -chdir=terraform plan -target=helm_release.longhorn
 
-# Local Kubernetes (k3d — k3s in Docker). See docs/k3d-dev-cluster.md
-just k3d-up
-eval "$(just k3d-env)"
-kubectl get nodes
-just k3d-down
+# Local Kubernetes (k3d). See docs/k3d-dev-cluster.md
+just k3d-up → eval → just k3d-down
 
 # Local Talos cluster for Terraform only (does not touch Hetzner or the production pg backend)
 ./scripts/talos_cluster.sh up

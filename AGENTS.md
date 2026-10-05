@@ -47,8 +47,7 @@ started by the documented environment, not by `devbox` itself:
 
 `k3d` is the local Kubernetes cluster (`just k3d-up`). It runs
 k3s in Docker, same distro as the homelab. `talosctl` is only for Terraform
-iteration via `terraform-dev/` (see Cluster provisioning). Both need
-`docker-client` because the clusters run as Docker containers.
+iteration via `terraform-dev/` (see Cluster provisioning).
 
 ## Local Kubernetes testing
 
@@ -56,16 +55,13 @@ Pick the cluster by purpose:
 
 | Purpose | Tool | Notes |
 | --- | --- | --- |
-| Local Kubernetes: Argo CD / GitOps smoke tests, `kubectl`, Helm | **`k3d`** via `just k3d-up` | Short-lived: create → use → delete. [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md) |
+| Argo CD / GitOps smoke tests, `kubectl`, Helm | **`k3d`** via `just k3d-up` | Short-lived |
 | Iterate on Terraform against a live API | **Talos** via `./scripts/talos_cluster.sh` + `terraform-dev/` | [docs/talos-dev-cluster.md](docs/talos-dev-cluster.md) |
 | Production-like homelab | **k3s** (`hetzner-k3s`) | Not for disposable agent testing |
 
 Rules for agents:
 
-- Local Kubernetes clusters are **k3d**. Run `just k3d-up`, then
-  `eval "$(just k3d-env)"`. Delete with `just k3d-down` before leaving a
-  shared machine.
-- Do not use kind. Do not spin up Talos only to test Argo YAML.
+- Do not spin up Talos only to test Argo YAML.
 - GitOps under test: `argocd/root-app.yaml` → `argocd/bootstrap/` (ApplicationSet)
   → `argocd/config/features.yaml` (`enabled` / `sourcePath`). Private GitHub
   from inside the cluster may need a git mirror or repo credentials; CNPG CRs

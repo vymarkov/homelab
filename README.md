@@ -79,18 +79,8 @@ Local clusters:
 
 ## Local k3d cluster (Kubernetes development)
 
-`k3d` is the local Kubernetes cluster. It runs k3s in Docker (same distro as
-the Hetzner homelab) for short-lived `kubectl`, Helm, and Argo CD checks.
-`k3d` is pinned in `devbox.json`. The recipes live in the `justfile`.
-
-```bash
-devbox shell
-just k3d-up
-eval "$(just k3d-env)"
-kubectl get nodes
-
-just k3d-down
-```
+`k3d` runs k3s in Docker (same distro as the homelab) for short-lived
+`kubectl`, Helm, and Argo CD checks. Recipes in `justfile`.
 
 Flags and the generated `kubeconfig-k3d`: [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md).
 
