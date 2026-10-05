@@ -40,13 +40,11 @@ plex_enabled              = false
 transmission_enabled      = false
 linkding_enabled          = false
 
-# First-apply smoke test: set true after the cluster is up.
-# Greenfield: Application CRDs must exist at plan time for argocd_root_app.
-#   apply -target=module.k8s.helm_release.argocd   # then full apply
-#   or set argocd_root_app_enabled = false for the first apply, then true.
-argocd_enabled           = false
-argocd_ui_enabled        = false
-argocd_root_app_enabled  = true
+# Step 1 toggles live in step1.tfvars (no secrets). Pass -var-file=step1.tfvars.
+# Sequence: docs/terraform-dev-bootstrap.md
+argocd_enabled              = false
+argocd_ui_enabled           = false
+argocd_root_app_enabled     = false
 argocd_backup_enabled    = false
 # Non-empty PAT creates Argo CD repo Secret (private GitHub clone).
 argocd_github_token = ""
@@ -65,4 +63,5 @@ sops_secrets_operator_enabled = false
 #   AGE-SECRET-KEY-...
 # EOT
 
-tailscale_operator_enabled = false
+tailscale_operator_enabled  = false
+tailscale_dnsconfig_enabled = false

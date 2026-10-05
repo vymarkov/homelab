@@ -179,9 +179,9 @@ Bootstrap ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
    from `argocd/root-app.yaml` via `kubernetes_manifest.argocd_root`
 2. Break-glass: `kubectl apply -f argocd/root-app.yaml` if the TF flag is off
 
-Greenfield: `kubernetes_manifest` needs Application CRDs at plan time — apply
-Helm first (`-target=…helm_release.argocd` or `argocd_root_app_enabled=false`),
-then full `terraform apply`.
+Greenfield: `kubernetes_manifest` needs CRDs at plan time. On `terraform-dev/`,
+keep `argocd_root_app_enabled` and `tailscale_dnsconfig_enabled` false, apply,
+then set them true. Sequence: [docs/terraform-dev-bootstrap.md](docs/terraform-dev-bootstrap.md).
 
 Day-2 apps are toggled in Git (ADR-002, amended by ADR-003 for platform ownership):
 

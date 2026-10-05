@@ -84,4 +84,10 @@ module "k8s" {
   pocketid_api_token            = var.pocketid_api_token
   pocketid_immich_callback_urls = var.pocketid_immich_callback_urls
   pocketid_coder_callback_urls  = var.pocketid_coder_callback_urls
+
+  # Cursor My Machines self-hosted agents (ADR-010) — disabled in DR
+  cursor_self_hosted_agents_config      = var.cursor_self_hosted_agents_config
+  cursor_self_hosted_agents_api_key     = var.cursor_self_hosted_agents_api_key
+  cursor_self_hosted_agents_github_pat  = var.cursor_self_hosted_agents_github_pat
+  cursor_self_hosted_agents_github_username = var.cursor_self_hosted_agents_github_username
 }

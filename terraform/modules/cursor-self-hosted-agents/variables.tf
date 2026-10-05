@@ -1,0 +1,67 @@
+# Cursor My Machines self-hosted agents (ADR-010)
+# Nested module — first module under terraform/modules/
+
+# ---------------------------------------------------------------------------
+# Root config object (knobs) — mirrors the root variable shape
+# ---------------------------------------------------------------------------
+variable "config" {
+  description = "Cursor self-hosted agents configuration (knobs: mode, replicas, image, namespace, PVC)"
+  type = object({
+    enabled            = bool
+    mode               = string
+    replicas_min       = number
+    replicas_max       = number
+    image              = string
+    workspace_repo_url = string
+    dotfiles_repo_url  = string
+    pvc = optional(object({
+      size          = string
+      storage_class = string
+    }), null)
+    namespace = optional(string, "cursor-agents")
+  })
+  default = {
+    enabled            = false
+    mode               = "my_machines"
+    replicas_min       = 1
+    replicas_max       = 1
+    image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
+    workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
+    dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"
+    pvc = {
+      size          = "50Gi"
+      storage_class = "local-path"
+    }
+    namespace = "cursor-agents"
+  }
+
+  validation {
+    condition     = var.config.mode == "my_machines"
+    error_message = "v1 only supports mode = \"my_machines\"."
+  }
+}
+
+# ---------------------------------------------------------------------------
+# Sensitive inputs — passed separately from the knobs object
+# ---------------------------------------------------------------------------
+variable "cursor_api_key" {
+  description = "Personal Cursor API key for My Machines worker authentication"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "github_pat" {
+  description = "GitHub PAT for private git clone (k8s-homelab + dotfiles) and GHCR pull; needs Contents + read:packages"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "github_username" {
+  description = "GitHub username for GHCR docker login (with github_pat)"
+  type        = string
+  default     = ""
+}
+
+
