@@ -132,18 +132,10 @@ terraform -chdir=terraform-dev plan
 terraform -chdir=terraform-dev apply
 ```
 
-Example first apply (no storage, no Tailscale):
-
-```hcl
-argocd_enabled = true
-```
-
-Example PVC-backed apply (uses local-path + the Longhorn labels, not Longhorn):
-
-```hcl
-cloudnative_pg_enabled    = true
-postgresql_backup_enabled = false
-```
+Greenfield plans fail if `argocd_root_app_enabled` or
+`tailscale_dnsconfig_enabled` is true before those CRDs exist. Apply in
+steps by flipping those flags. Full sequence:
+[terraform-dev-bootstrap.md](terraform-dev-bootstrap.md).
 
 Required dummy values (`cloudflare_*`, Tailscale OAuth, `transmission_exit_node`,
 `linkding_hostname`) are in the example file so providers configure when those

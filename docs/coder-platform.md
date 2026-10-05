@@ -161,8 +161,10 @@ Coder ServiceAccount Role/RoleBinding there
 (`coder.serviceAccount.workspaceNamespaces` in `argocd/apps/coder/values.yaml`).
 Template source: `coder/templates/kubernetes/` (home disk 64–128 Gi,
 `storage_class_name = local-path`, `use_kubeconfig = false`; GitHub external
-auth + default auto-clone + DinD sidecar + `coder_devcontainer`). Publish via
-`coderd_template` when `coder_template_enabled = true`.
+auth + default auto-clone + DinD sidecar + `coder_devcontainer`). Publish with
+the Coder CLI (`coder templates push`) after `platform-coder` is Healthy.
+`coderd_template` in `terraform/coder-workspaces.tf` is commented out until
+an ordered apply (likely Terragrunt) can wait for that.
 
 ### Enable order (templates)
 
@@ -171,20 +173,10 @@ auth + default auto-clone + DinD sidecar + `coder_devcontainer`). Publish via
 2. Argo sync `platform-coder` so Role/RoleBinding exist in
    `coder-workspaces`.
 3. Wait until `platform-coder` is **Healthy**.
-4. Create an API token (UI **Account → Tokens**, or CLI while logged in as
-   admin). Token lifetime caps are **1 year** via
-   `CODER_MAX_TOKEN_LIFETIME` / `CODER_MAX_ADMIN_TOKEN_LIFETIME` (`8760h` in
-   `argocd/apps/coder/values.yaml`). Align the CLI with the server chart pin
-   (e.g. `2.37.3`) to avoid version-mismatch noise. Example:
-
-   ```bash
-   coder tokens create --name terraform-coderd --lifetime 720h
-   # or: --lifetime 1y  (requires a CLI that accepts y/d units)
-   ```
-
-   Put the token in SOPS tfvars as `coderd_api_token`, encrypt with
-   `./scripts/encrypt_secrets.sh`, set `coder_template_enabled = true`, then
-   `terraform apply`.
+4. Push the template with the Coder CLI (`coder templates push`) from
+   `coder/templates/kubernetes` while `platform-coder` is Healthy. Align the
+   CLI with the server chart pin (e.g. `2.37.3`). `coderd_template` stays
+   commented out in `terraform/coder-workspaces.tf`.
 5. Complete **External auth** (above) before relying on private clone.
 6. In the Coder UI, create a workspace from template **kubernetes** with home
    disk **64** Gi (and optionally **128** Gi). Default `git_repo` clones
