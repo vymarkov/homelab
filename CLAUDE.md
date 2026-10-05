@@ -59,7 +59,13 @@ terraform -chdir=terraform fmt && terraform -chdir=terraform validate
 # Single-target plan/apply
 terraform -chdir=terraform plan -target=helm_release.longhorn
 
-# Local Talos cluster (does not touch Hetzner or the production pg backend)
+# Local Kubernetes (k3d — k3s in Docker). See docs/k3d-dev-cluster.md
+just k3d-up
+eval "$(just k3d-env)"
+kubectl get nodes
+just k3d-down
+
+# Local Talos cluster for Terraform only (does not touch Hetzner or the production pg backend)
 ./scripts/talos_cluster.sh up
 eval "$(./scripts/talos_cluster.sh env)"
 terraform -chdir=terraform-dev init
@@ -104,7 +110,8 @@ Platform operators (incl. sops-secrets-operator) stay in Terraform; Argo CD owns
   deployed via `terraform/argocd.tf`. Keep TF-owned platform chart entries
   `enabled: "false"` (or remove them) — see ADR-003.
 - **`hetzner/hetzner-cluster.yaml`** — `hetzner-k3s` cluster definition.
-- **`talos/cluster.yaml`** — local/dev Talos cluster definition (`scripts/talos_cluster.sh`).
+- **`justfile`** — local Kubernetes cluster recipes (`just k3d-up`, k3s in Docker via k3d). See `docs/k3d-dev-cluster.md`.
+- **`talos/cluster.yaml`** — Talos cluster definition for Terraform iteration (`scripts/talos_cluster.sh`).
 - **`nixos-config/`** — NixOS node configs. NixOS nodes are deliberately excluded from Longhorn.
 - **`.github/workflows/dr-test.yaml`** — on push to `master`, creates an ephemeral Hetzner
   k3s cluster, applies `terraform-dr/`, validates resources, then destroys everything.

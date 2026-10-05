@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Create, inspect, or destroy the local Talos cluster used to test terraform/.
-# See docs/talos-dev-cluster.md and talos/cluster.yaml.
+# General local Kubernetes is `just k3d-up`. See docs/talos-dev-cluster.md.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

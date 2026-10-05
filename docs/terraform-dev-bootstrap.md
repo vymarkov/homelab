@@ -36,9 +36,10 @@ export KUBE_CONFIG_PATH="$KUBECONFIG"
 kubectl get nodes
 ```
 
-Talos docker: `./scripts/talos_cluster.sh up` then
-`eval "$(./scripts/talos_cluster.sh env)"`. See
-[talos-dev-cluster.md](talos-dev-cluster.md).
+This file is the Terraform path. The cluster under it is Talos docker:
+`./scripts/talos_cluster.sh up` then `eval "$(./scripts/talos_cluster.sh env)"`.
+See [talos-dev-cluster.md](talos-dev-cluster.md). Everyday Kubernetes is
+[k3d](k3d-dev-cluster.md) (`just k3d-up`).
 
 ```bash
 cp terraform-dev/terraform.tfvars.example terraform-dev/terraform.tfvars

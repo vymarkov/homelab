@@ -2,7 +2,8 @@
 
 Bring up a disposable Kubernetes cluster with `talosctl` so you can plan and
 apply `terraform/` changes without touching the Hetzner homelab or the DR
-workflow.
+workflow. General local Kubernetes (kubectl, Helm, Argo CD smoke tests) is
+[k3d](k3d-dev-cluster.md) via `just k3d-up`.
 
 The homelab itself is still **k3s via hetzner-k3s** (`hetzner/hetzner-cluster.yaml`).
 This path is Docker-only, create-and-tear-down, and keeps Terraform state in

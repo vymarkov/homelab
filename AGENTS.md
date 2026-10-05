@@ -16,6 +16,7 @@ argocd/           # ArgoCD application manifests
 hetzner/          # hetzner-k3s cluster config
 talos/            # Local/dev Talos cluster config (talosctl docker)
 nixos-config/     # NixOS node configuration
+justfile          # Local k3d recipes (k3d-up/down/status/env) and gh version check
 scripts/          # SOPS helpers and talos_cluster.sh
 devbox.json       # Pinned tool versions (terraform, kubectl, helm, sops, age, …)
 ```
@@ -26,8 +27,8 @@ All tools are pinned in `devbox.json`. Always run commands inside `devbox shell`
 or prefix with `devbox run --`.
 
 Key tools: `terraform 1.15.0`, `kubectl 1.33.3`, `helm 3.19.1`, `sops 3.11.0`,
-`age 1.3.1`, `argocd 3.1.9`, `talosctl 1.13.4`, `k9s`, `kubectx`, `yq`,
-`docker-client 27.4.1`.
+`age 1.3.1`, `argocd 3.1.9`, `k3d 5.9.0`, `talosctl 1.13.4`, `k9s`, `kubectx`,
+`yq`, `docker-client 27.4.1`.
 
 `docker-client` is the CLI (talks to `/var/run/docker.sock`). The engine is
 started by the documented environment, not by `devbox` itself:
@@ -44,25 +45,27 @@ started by the documented environment, not by `devbox` itself:
 - **Host macOS/Windows** — start Docker Desktop yourself. `start-docker.sh`
   cannot launch Desktop; it no-ops if `docker info` already works.
 
-`talosctl` drives the disposable local Talos cluster used for **Terraform
-development** via `terraform-dev/` (see Cluster provisioning). It depends on
-`docker-client` since that cluster runs as Docker containers.
+`k3d` is the local Kubernetes cluster (`just k3d-up`). It runs
+k3s in Docker, same distro as the homelab. `talosctl` is only for Terraform
+iteration via `terraform-dev/` (see Cluster provisioning). Both need
+`docker-client` because the clusters run as Docker containers.
 
 ## Local Kubernetes testing
 
-Two local cluster paths — pick by purpose:
+Pick the cluster by purpose:
 
 | Purpose | Tool | Notes |
 | --- | --- | --- |
-| Argo CD / GitOps manifest smoke tests (ApplicationSet, `features.yaml`, sync) | **`k3d` (default)** | Short-lived: create → apply/test → delete |
-| Iterate on Terraform against a live API | **Talos** via `./scripts/talos_cluster.sh` + `terraform-dev/` | See [docs/talos-dev-cluster.md](docs/talos-dev-cluster.md) |
+| Local Kubernetes: Argo CD / GitOps smoke tests, `kubectl`, Helm | **`k3d`** via `just k3d-up` | Short-lived: create → use → delete. [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md) |
+| Iterate on Terraform against a live API | **Talos** via `./scripts/talos_cluster.sh` + `terraform-dev/` | [docs/talos-dev-cluster.md](docs/talos-dev-cluster.md) |
 | Production-like homelab | **k3s** (`hetzner-k3s`) | Not for disposable agent testing |
 
 Rules for agents:
 
-- For validating `argocd/` wiring, **use k3d by default**. Do not use kind
-  unless k3d cannot run. Do not spin up Talos only to test Argo YAML.
-- Prefer short-lived k3d clusters; do not leave orphans on shared machines.
+- Local Kubernetes clusters are **k3d**. Run `just k3d-up`, then
+  `eval "$(just k3d-env)"`. Delete with `just k3d-down` before leaving a
+  shared machine.
+- Do not use kind. Do not spin up Talos only to test Argo YAML.
 - GitOps under test: `argocd/root-app.yaml` → `argocd/bootstrap/` (ApplicationSet)
   → `argocd/config/features.yaml` (`enabled` / `sourcePath`). Private GitHub
   from inside the cluster may need a git mirror or repo credentials; CNPG CRs
@@ -272,6 +275,8 @@ Worker nodes join via Tailscale (see README for the full join procedure).
 NixOS nodes are excluded from Longhorn — label only non-NixOS nodes with
 `longhorn.io/node=true` and `node.longhorn.io/create-default-disk=true`.
 
+Local Kubernetes is k3d: `just k3d-up` ([docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md)).
+
 To iterate on Terraform locally, create a disposable Talos cluster with
 `./scripts/talos_cluster.sh up` and apply `terraform-dev/` (local backend).
 See [docs/talos-dev-cluster.md](docs/talos-dev-cluster.md). Do not point
@@ -429,8 +434,8 @@ When writing or updating an ADR for an app that needs authentication:
 - Do not add Mullvad exit node IPs to `tailscale_acl` without verifying they
   are still active nodes in the tailnet.
 - Do not authenticate to TrueNAS with `ws://` when using user-linked API keys.
-- Do not use kind as the default disposable cluster for Argo/GitOps tests —
-  use **k3d** (see Local Kubernetes testing). Talos remains for `terraform-dev/` only.
+- Do not use kind for a local cluster. Use **k3d**
+  (`just k3d-up`). Talos remains for `terraform-dev/` only.
 - Do not assume HPA (or other cluster-dep-backed APIs) work from distro hints
   alone — follow **Cluster prerequisites for Kubernetes resources** (verify on
   the target kubecontext; check every new/enabled resource type, not only

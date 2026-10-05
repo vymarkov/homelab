@@ -71,16 +71,35 @@ terraform plan
 terraform apply
 ```
 
-These commands target the **homelab** (`terraform/` + Neon `pg` backend). To
-iterate on Terraform against a disposable local cluster instead, see
-[Local Talos cluster (Terraform development)](#local-talos-cluster-terraform-development).
+These commands target the **homelab** (`terraform/` + Neon `pg` backend).
+Local clusters:
+
+- Kubernetes development and Argo/GitOps checks: [Local k3d cluster](#local-k3d-cluster-kubernetes-development)
+- Terraform iteration: [Local Talos cluster](#local-talos-cluster-terraform-development)
+
+## Local k3d cluster (Kubernetes development)
+
+`k3d` is the local Kubernetes cluster. It runs k3s in Docker (same distro as
+the Hetzner homelab) for short-lived `kubectl`, Helm, and Argo CD checks.
+`k3d` is pinned in `devbox.json`. The recipes live in the `justfile`.
+
+```bash
+devbox shell
+just k3d-up
+eval "$(just k3d-env)"
+kubectl get nodes
+
+just k3d-down
+```
+
+Flags and the generated `kubeconfig-k3d`: [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md).
 
 ## Local Talos cluster (Terraform development)
 
-Use `talosctl` (Docker provisioner) to create a throwaway Kubernetes cluster,
-apply `terraform/` through the `terraform-dev/` wrapper (local state), then
-destroy everything. This does not use Hetzner, Tailscale, or the production
-Terraform backend.
+Use `talosctl` (Docker provisioner) when the work is a Terraform plan or
+apply through `terraform-dev/` (local state). Day-to-day Kubernetes is the
+[k3d cluster](#local-k3d-cluster-kubernetes-development) above. This path
+does not use Hetzner, Tailscale, or the production Terraform backend.
 
 ```bash
 devbox shell
