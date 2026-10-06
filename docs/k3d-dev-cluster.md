@@ -1,9 +1,58 @@
 # Local k3d cluster
 
-`k3d` (pinned in `devbox.json`) runs **k3s in Docker** for short-lived
-`kubectl`, Helm, and Argo CD smoke tests. Recipes in `justfile`; override
-the cluster name with `K3D_CLUSTER_NAME` or the kubeconfig path with
-`K3D_KUBECONFIG`.
+`k3d` (pinned in `devbox.json`) runs **k3s in Docker** for local `kubectl`,
+Helm, Argo CD smoke tests, and Terraform iteration through `terraform-dev/`.
+Recipes live in `justfile`. Override the cluster name with `K3D_CLUSTER_NAME`
+or the kubeconfig path with `K3D_KUBECONFIG` (default `./kubeconfig`).
 
-Terraform plans against a live API use a different cluster:
-[`talos-dev-cluster.md`](talos-dev-cluster.md).
+The homelab stays **k3s via hetzner-k3s**. This cluster is create-and-tear-down.
+`terraform-dev/` stores state in a local file and does not use the production
+or `terraform-dr/` Neon `pg` backends.
+
+Longhorn needs iSCSI, which Docker does not provide. Keep
+`longhorn_enabled = false`. k3s ships the local-path StorageClass. Charts
+that set `node.longhorn.io/create-default-disk` also need that label on a
+node before their pods schedule.
+
+## Order of operations
+
+1. **Docker is available** — `docker info` succeeds.
+2. **`just k3d-up` finishes** — it writes the kubeconfig and exits 0.
+3. **Point the shell at the cluster:** `eval "$(just k3d-env)"`, then
+   `kubectl get nodes`. Helm and Kubernetes providers read `KUBE_CONFIG_PATH`,
+   which `k3d-env` exports alongside `KUBECONFIG`.
+4. **Then** run `terraform-dev` (`init` / `plan` / `apply`). Greenfield
+   sequence: [terraform-dev-bootstrap.md](terraform-dev-bootstrap.md).
+5. **Tear down in reverse:** `terraform -chdir=terraform-dev destroy`, then
+   `just k3d-down`.
+
+`terraform/` (production Neon `pg` backend) must not target this cluster.
+Only `terraform-dev/` is safe here.
+
+## Terraform
+
+```bash
+just k3d-up
+eval "$(just k3d-env)"
+kubectl get nodes
+
+cp terraform-dev/terraform.tfvars.example terraform-dev/terraform.tfvars
+terraform -chdir=terraform-dev init
+terraform -chdir=terraform-dev plan -var-file=step1.tfvars
+```
+
+`k3d-env` prints:
+
+```bash
+export KUBECONFIG=…/kubeconfig
+export KUBE_CONFIG_PATH=…/kubeconfig
+```
+
+## Commands
+
+```bash
+just k3d-up
+just k3d-status
+just k3d-env
+just k3d-down
+```

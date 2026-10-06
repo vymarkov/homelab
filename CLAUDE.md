@@ -59,15 +59,12 @@ terraform -chdir=terraform fmt && terraform -chdir=terraform validate
 # Single-target plan/apply
 terraform -chdir=terraform plan -target=helm_release.longhorn
 
-# Local Kubernetes (k3d). See docs/k3d-dev-cluster.md
-just k3d-up → eval → just k3d-down
-
-# Local Talos cluster for Terraform only (does not touch Hetzner or the production pg backend)
-./scripts/talos_cluster.sh up
-eval "$(./scripts/talos_cluster.sh env)"
+# Local Kubernetes (k3d) and terraform-dev (local state). See docs/k3d-dev-cluster.md
+just k3d-up
+eval "$(just k3d-env)"
 terraform -chdir=terraform-dev init
 terraform -chdir=terraform-dev plan
-./scripts/talos_cluster.sh down
+just k3d-down
 
 # Edit encrypted secrets in place
 sops terraform/terraform.enc.tfvars
@@ -98,17 +95,15 @@ Platform operators (incl. sops-secrets-operator) stay in Terraform; Argo CD owns
   with its own `pg` backend and tfvars. It exists to spin up a disposable cluster from
   backups and verify disaster recovery. Changing a variable in `terraform/variables.tf`
   usually requires wiring it through `terraform-dr/main.tf` too.
-- **`terraform-dev/`** — the same module wrapper for a **local** Talos cluster
-  (`talosctl cluster create docker`). Uses a local state file so `plan`/`apply`
-  cannot touch production or DR Neon state. See `docs/talos-dev-cluster.md`.
-  Wire new module variables through `terraform-dev/main.tf` when they should be
-  testable locally.
+- **`terraform-dev/`** — the same module wrapper for the **local k3d** cluster.
+  Uses a local state file so `plan`/`apply` cannot touch production or DR Neon
+  state. See `docs/k3d-dev-cluster.md`. Wire new module variables through
+  `terraform-dev/main.tf` when they should be testable locally.
 - **`argocd/`** — ArgoCD app manifests and ApplicationSet toggles. ArgoCD itself is
   deployed via `terraform/argocd.tf`. Keep TF-owned platform chart entries
   `enabled: "false"` (or remove them) — see ADR-003.
 - **`hetzner/hetzner-cluster.yaml`** — `hetzner-k3s` cluster definition.
 - **`justfile`** — local Kubernetes cluster recipes (`just k3d-up`, k3s in Docker via k3d). See `docs/k3d-dev-cluster.md`.
-- **`talos/cluster.yaml`** — Talos cluster definition for Terraform iteration (`scripts/talos_cluster.sh`).
 - **`nixos-config/`** — NixOS node configs. NixOS nodes are deliberately excluded from Longhorn.
 - **`.github/workflows/dr-test.yaml`** — on push to `master`, creates an ephemeral Hetzner
   k3s cluster, applies `terraform-dr/`, validates resources, then destroys everything.
@@ -130,7 +125,7 @@ Platform operators (incl. sops-secrets-operator) stay in Terraform; Argo CD owns
 To add a component: create `terraform/<component>.tf`, add `<component>_enabled` to
 `variables.tf`, declare its namespace in `locals`, gate all resources on the variable,
 wire the variable through `terraform-dr/main.tf` if it should participate in DR tests,
-and through `terraform-dev/main.tf` if it should be testable on the local Talos cluster.
+and through `terraform-dev/main.tf` if it should be testable on the local k3d cluster.
 
 ## Longhorn on new nodes
 

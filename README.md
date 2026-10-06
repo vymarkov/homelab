@@ -72,41 +72,27 @@ terraform apply
 ```
 
 These commands target the **homelab** (`terraform/` + Neon `pg` backend).
-Local clusters:
+Local Kubernetes and Terraform iteration use the
+[k3d cluster](#local-k3d-cluster) below.
 
-- Kubernetes development and Argo/GitOps checks: [Local k3d cluster](#local-k3d-cluster-kubernetes-development)
-- Terraform iteration: [Local Talos cluster](#local-talos-cluster-terraform-development)
+## Local k3d cluster
 
-## Local k3d cluster (Kubernetes development)
-
-`k3d` runs k3s in Docker (same distro as the homelab) for short-lived
-`kubectl`, Helm, and Argo CD checks. Recipes in `justfile`.
-
-Flags and the generated `kubeconfig-k3d`: [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md).
-
-## Local Talos cluster (Terraform development)
-
-Use `talosctl` (Docker provisioner) when the work is a Terraform plan or
-apply through `terraform-dev/` (local state). Day-to-day Kubernetes is the
-[k3d cluster](#local-k3d-cluster-kubernetes-development) above. This path
-does not use Hetzner, Tailscale, or the production Terraform backend.
+`k3d` runs k3s in Docker (same distro as the homelab) for `kubectl`, Helm,
+Argo CD checks, and `terraform-dev/` (local state). Recipes in `justfile`.
 
 ```bash
-devbox shell
-./scripts/talos_cluster.sh up
-eval "$(./scripts/talos_cluster.sh env)"
+just k3d-up
+eval "$(just k3d-env)"
+kubectl get nodes
 
 cp terraform-dev/terraform.tfvars.example terraform-dev/terraform.tfvars
 terraform -chdir=terraform-dev init
-terraform -chdir=terraform-dev plan   # flip components in terraform.tfvars
-terraform -chdir=terraform-dev apply
-
-terraform -chdir=terraform-dev destroy
-./scripts/talos_cluster.sh down
+terraform -chdir=terraform-dev plan -var-file=step1.tfvars
 ```
 
-Full flags, limitations (no Longhorn on Docker Talos), and kubeconfig wiring:
-[docs/talos-dev-cluster.md](docs/talos-dev-cluster.md).
+`terraform/` (production Neon backend) must not target this cluster. Tear
+down with `terraform -chdir=terraform-dev destroy`, then `just k3d-down`.
+Details: [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md).
 
 ## Adding a K3s Server Node (Ubuntu 24.04) with Tailscale Enabled
 

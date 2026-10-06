@@ -406,7 +406,7 @@ variable "sops_age_private_key" {
   default     = ""
 }
 
-# Pocket ID OIDC clients (ADR-006 Layer 3) — keep false on local Talos
+# Pocket ID OIDC clients (ADR-006 Layer 3) — keep false on local k3d
 variable "pocketid_oidc_enabled" {
   description = "Manage Pocket ID OIDC clients via trozz/pocketid (requires Healthy IdP with STATIC_API_KEY)"
   type        = bool
@@ -437,7 +437,7 @@ variable "pocketid_coder_callback_urls" {
   ]
 }
 
-# Cursor My Machines self-hosted agents (ADR-010) — keep disabled on local Talos
+# Cursor My Machines self-hosted agents (ADR-010) — keep disabled on local k3d
 variable "cursor_self_hosted_agents_config" {
   description = "Cursor self-hosted agents configuration (knobs: mode, replicas, image, namespace, PVC)"
   type = object({

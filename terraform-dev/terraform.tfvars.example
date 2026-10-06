@@ -26,13 +26,13 @@ postgresql_backup_s3_secret_key  = "dev-unused-secret-key"
 argocd_backup_s3_access_key      = "dev-unused-access-key"
 argocd_backup_s3_secret_key      = "dev-unused-secret-key"
 
-# Docker Talos cannot run Longhorn (no iSCSI). Keep this false.
+# k3d cannot run Longhorn (no iSCSI). Keep this false.
 longhorn_enabled        = false
 longhorn_ui_enabled     = false
 longhorn_backup_enabled = false
 
-# PVC charts can bind via local-path after scripts/talos_cluster.sh up.
-# They still require the Longhorn node labels the script applies.
+# k3s in k3d includes local-path. Charts that set the Longhorn node selector
+# also need node.longhorn.io/create-default-disk=true on a node.
 cloudnative_pg_enabled    = false
 postgresql_backup_enabled = false
 atuin_enabled             = false

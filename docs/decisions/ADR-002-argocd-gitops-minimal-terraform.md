@@ -232,9 +232,9 @@ Example disable Longhorn in Git (does not uninstall volumes):
   ...
 ```
 
-Local validation of Argo wiring uses **k3d** (`just k3d-up`,
-[docs/k3d-dev-cluster.md](../k3d-dev-cluster.md)).
-Talos + `terraform-dev/` remains for Terraform iteration.
+Local validation of Argo wiring and Terraform iteration uses **k3d**
+(`just k3d-up`, [docs/k3d-dev-cluster.md](../k3d-dev-cluster.md)) with
+`terraform-dev/`.
 
 Follow-ups:
 

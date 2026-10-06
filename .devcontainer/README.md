@@ -97,7 +97,7 @@ And these tools via **Devbox** (from `devbox.json`):
 - **Argo CD CLI** - GitOps continuous delivery
 - **yq** - YAML processor
 - **k3d** - Local Kubernetes cluster (`just k3d-up`)
-- **talosctl** - Local Talos cluster for Terraform (`scripts/talos_cluster.sh`)
+- **talosctl** - Proxmox Talos cluster (`terraform-talos/`)
 - **docker-client** - Docker CLI (talks to the DinD daemon below)
 - **PostgreSQL client** - For Terraform pg backend
 

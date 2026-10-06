@@ -1,4 +1,4 @@
-# Thin wrapper around terraform/ for local Talos development.
+# Thin wrapper around terraform/ for local k3d development.
 # Same pattern as terraform-dr/: consume the module, gate components with
 # variables, keep state out of the production pg backend.
 module "k8s" {
@@ -33,7 +33,7 @@ module "k8s" {
   plex_claim_token        = var.plex_claim_token
   plex_media_storage_size = var.plex_media_storage_size
 
-  # Longhorn — keep disabled on Docker Talos (no iSCSI). See docs/talos-dev-cluster.md.
+  # Longhorn — keep disabled on k3d (no iSCSI). See docs/k3d-dev-cluster.md.
   longhorn_enabled              = var.longhorn_enabled
   longhorn_ui_enabled           = var.longhorn_ui_enabled
   longhorn_backup_enabled       = var.longhorn_backup_enabled
