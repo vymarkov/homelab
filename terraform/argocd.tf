@@ -157,6 +157,13 @@ resource "helm_release" "argocd" {
     helm_release.tailscale_operator,
     terraform_data.argocd_admin_password_hash,
   ]
+
+  lifecycle {
+    precondition {
+      condition     = local.argocd_oidc_config == "" || length(pocketid_client.argocd[0].client_secret) > 0
+      error_message = "Pocket ID client argocd has an empty client_secret. Delete the Pocket ID client and apply again so Terraform creates it; import leaves the secret empty and breaks Argo CD login (ADR-012)."
+    }
+  }
 }
 
 # Private GitHub clone credentials for Application/ApplicationSet sources.

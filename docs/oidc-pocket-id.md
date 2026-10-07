@@ -109,9 +109,11 @@ filesystem mirror / `TF_CLI_CONFIG_FILE` required.
 Rotate `STATIC_API_KEY`: put a new UUID in `.env` → `terraform apply` → restart
 the Pocket ID pod.
 
-**Import note:** If an Immich or Coder client was created in the Pocket ID UI
-first, delete it (or import with `terraform import`) before apply so TF does
-not fight a duplicate `client_id` (`immich` / `coder` / `argocd`).
+**Import note:** If a Pocket ID client for Immich, Coder, or Argo CD already
+exists, delete it in the Pocket ID UI before apply, or rotate the secret after
+import. The provider does not return `client_secret` again after create, so an
+empty secret breaks Argo CD login. Do not `terraform import` `argocd` or
+`coder` as the normal path.
 
 **Provider migration:** If state still references
 `registry.terraform.io/irashack/pocketid` (temporary fork), run:
