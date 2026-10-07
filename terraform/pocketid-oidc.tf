@@ -83,3 +83,27 @@ output "pocketid_coder_client_secret" {
   value       = var.pocketid_oidc_enabled ? pocketid_client.coder[0].client_secret : null
   sensitive   = true
 }
+
+resource "pocketid_group" "argocd_admins" {
+  count = var.pocketid_oidc_enabled && var.argocd_enabled ? 1 : 0
+
+  name          = "argocd-admins"
+  friendly_name = "Argo CD admins"
+}
+
+resource "pocketid_client" "argocd" {
+  count = var.pocketid_oidc_enabled && var.argocd_enabled ? 1 : 0
+
+  name         = "Argo CD"
+  client_id    = "argocd"
+  is_public    = false
+  pkce_enabled = true
+
+  callback_urls = [
+    "${local.argocd_url}/auth/callback",
+    "http://localhost:8085/auth/callback",
+  ]
+  logout_callback_urls = [local.argocd_url]
+
+  allowed_user_groups = [pocketid_group.argocd_admins[0].id]
+}
