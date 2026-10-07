@@ -9,7 +9,7 @@ workload is Argo CD (`platform-pocket-id`) on shared CNPG PostgreSQL.
 | Piece | Location |
 | --- | --- |
 | Namespace + ConfigMap `pocket-id-public` + Ingress + `STATIC_API_KEY` Secret | `terraform/pocket-id.tf` (when `argocd_enabled`) |
-| OIDC clients (Immich, Coder, …) via trozz/pocketid | `terraform/pocketid-oidc.tf` (when `pocketid_oidc_enabled`) |
+| OIDC clients (Immich, Coder, Argo CD) via trozz/pocketid | `terraform/pocketid-oidc.tf` (when `pocketid_oidc_enabled`) |
 | Database CR + role `SopsSecret` | `argocd/pocket-id/` |
 | CNPG managed role | `argocd/platform/cnpg-cluster/values.yaml` (`pocketid`) |
 | App secrets (`DB_CONNECTION_STRING`, `ENCRYPTION_KEY`) | `argocd/apps/pocket-id/secrets/` |
@@ -97,13 +97,21 @@ filesystem mirror / `TF_CLI_CONFIG_FILE` required.
    **coder-users**, client **coder**, and cluster `Secret/coder-oidc`
    (TF-managed — do not commit OIDC secrets to a SopsSecret). Add users to
    **coder-users**. Prefer signup tokens for new humans.
+6. **Argo CD:** with `argocd_enabled=true`, the same apply creates group
+   **argocd-admins** and client **argocd** (PKCE, confidential). The client
+   secret is written into the Argo CD Helm release as
+   `oidc.pocketid.clientSecret` (no output to paste, no Git SopsSecret).
+   Add the human user to **argocd-admins**. Login callback is
+   `{argocd URL}/auth/callback` (`local.argocd_url` in Terraform). CLI
+   callback is `http://localhost:8085/auth/callback`. Issuer is
+   `pocket_id_app_url`. Logout returns to the Argo CD URL.
 
 Rotate `STATIC_API_KEY`: put a new UUID in `.env` → `terraform apply` → restart
 the Pocket ID pod.
 
 **Import note:** If an Immich or Coder client was created in the Pocket ID UI
 first, delete it (or import with `terraform import`) before apply so TF does
-not fight a duplicate `client_id` (`immich` / `coder`).
+not fight a duplicate `client_id` (`immich` / `coder` / `argocd`).
 
 **Provider migration:** If state still references
 `registry.terraform.io/irashack/pocketid` (temporary fork), run:

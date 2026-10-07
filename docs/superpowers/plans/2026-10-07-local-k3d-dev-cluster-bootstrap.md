@@ -59,13 +59,10 @@ git-trackable artifact in this whole flow is this plan document itself.
   whenever `argocd_enabled = true`, even while `pocketid_oidc_enabled` stays
   `false` (`terraform/variables.tf:424-427`, enforced by a `validation`
   block — plan fails otherwise).
-- `argocd_dex_github_enabled = true` requires non-empty
-  `argocd_dex_github_client_id`, `argocd_dex_github_client_secret`, and at
-  least one `argocd_dex_github_admins` entry (`terraform/argocd.tf:170-179`,
-  a `lifecycle.precondition`, ADR-004). `step1.tfvars` sets this flag `true`
-  unconditionally, so a sandbox run with no real GitHub OAuth App must
-  override it back to `false` with `-var` (highest precedence, wins over
-  `-var-file`).
+- Argo CD UI login is Pocket ID only when `pocketid_oidc_enabled = true`
+  (ADR-012). `step1.tfvars` leaves that flag `false`, so step 1 has no
+  `oidc.config` and Dex is off. Sign in with the local `admin` password
+  until a later apply turns the flag on against a Healthy Pocket ID.
 - Never commit `terraform-dev/terraform.tfvars`, `terraform-dev/*.tfstate*`,
   `.terraform/`, or the generated `kubeconfig` — all gitignored by design
   (secrets + machine-local state).
@@ -252,35 +249,23 @@ Terraform output) and the `applications.argoproj.io` CRD, which Task 6
 depends on.
 **Consumes:** Task 3's initialized working directory and `terraform.tfvars`.
 
-- [ ] **Step 1: Plan step 1, with the Dex GitHub SSO flag forced off**
+- [ ] **Step 1: Plan step 1**
 
 ```bash
 devbox run -- terraform -chdir=terraform-dev plan \
-  -var-file=step1.tfvars \
-  -var="argocd_dex_github_enabled=false"
+  -var-file=step1.tfvars
 ```
 
 Expected: exits `0` and ends with a plan summary (`Plan: N to add, 0 to
-change, 0 to destroy`). The `-var` override is required here: `step1.tfvars`
-sets `argocd_dex_github_enabled = true` (`terraform-dev/step1.tfvars:13`),
-but `terraform.tfvars.example` leaves `argocd_dex_github_client_id` /
-`_client_secret` / `_admins` empty, which trips the `lifecycle.precondition`
-in `terraform/argocd.tf:170-179` ("When argocd_dex_github_enabled is true,
-set argocd_dex_github_client_id, ... (ADR-004)."). `-var` has the highest
-precedence, so it wins over the `true` set by `-var-file=step1.tfvars`. If
-you *do* want to exercise GitHub SSO locally, skip this override and instead
-create a real GitHub OAuth App (callback
-`https://argocd-sandbox.<tailnet>.ts.net/api/dex/callback`) and put its
-client ID/secret plus your GitHub username into `terraform-dev/terraform.tfvars`
-(`argocd_dex_github_client_id`, `argocd_dex_github_client_secret`,
-`argocd_dex_github_admins = ["<your-github-username>"]`) before planning.
+change, 0 to destroy`). `pocketid_oidc_enabled` stays `false` in
+`step1.tfvars`, so this plan does not call the Pocket ID API and does not
+set `oidc.config`.
 
 - [ ] **Step 2: Apply step 1**
 
 ```bash
 devbox run -- terraform -chdir=terraform-dev apply \
-  -var-file=step1.tfvars \
-  -var="argocd_dex_github_enabled=false"
+  -var-file=step1.tfvars
 ```
 
 Expected: exits `0`, ending with `Apply complete! Resources: N added, 0
@@ -392,8 +377,7 @@ operator (for the `dnsconfigs.tailscale.com` CRD).
 
 ```bash
 devbox run -- terraform -chdir=terraform-dev plan \
-  -var-file=step1.tfvars -var-file=step2.tfvars \
-  -var="argocd_dex_github_enabled=false"
+  -var-file=step1.tfvars -var-file=step2.tfvars
 ```
 
 Expected: exits `0` with a plan summary. If this instead fails with `no
@@ -406,8 +390,7 @@ commands and wait for `Running` pods before retrying.
 
 ```bash
 devbox run -- terraform -chdir=terraform-dev apply \
-  -var-file=step1.tfvars -var-file=step2.tfvars \
-  -var="argocd_dex_github_enabled=false"
+  -var-file=step1.tfvars -var-file=step2.tfvars
 ```
 
 Expected: exits `0`, `Apply complete!` with resources added for the
@@ -472,8 +455,7 @@ or the command errors (Application not found yet), wait and retry — Step 3's
 
 ```bash
 devbox run -- terraform -chdir=terraform-dev plan \
-  -var-file=step1.tfvars -var-file=step2.tfvars -var-file=step3.tfvars \
-  -var="argocd_dex_github_enabled=false"
+  -var-file=step1.tfvars -var-file=step2.tfvars -var-file=step3.tfvars
 ```
 
 Expected: exits `0` with a plan summary. `step3.tfvars` turns on
@@ -487,8 +469,7 @@ Coder CLI separately, not through this plan.
 
 ```bash
 devbox run -- terraform -chdir=terraform-dev apply \
-  -var-file=step1.tfvars -var-file=step2.tfvars -var-file=step3.tfvars \
-  -var="argocd_dex_github_enabled=false"
+  -var-file=step1.tfvars -var-file=step2.tfvars -var-file=step3.tfvars
 ```
 
 Expected: exits `0`, `Apply complete!`.
@@ -553,8 +534,7 @@ bootstrap; proceed to Task 9 only when you're ready to tear the cluster down.
 
 ```bash
 devbox run -- terraform -chdir=terraform-dev destroy \
-  -var-file=step1.tfvars -var-file=step2.tfvars -var-file=step3.tfvars \
-  -var="argocd_dex_github_enabled=false"
+  -var-file=step1.tfvars -var-file=step2.tfvars -var-file=step3.tfvars
 ```
 
 Expected: exits `0`, ending with `Destroy complete! Resources: N
@@ -601,19 +581,17 @@ a task — "Before any plan" → Tasks 1–3, "Step 1" → Task 4–5, "Step 2" 
 4/6/7, 9 in that same order. The two documented CRD gotchas
 (`argocd_root_app_enabled`, `tailscale_dnsconfig_enabled`) are called out in
 Global Constraints and enforced by the staged `-var-file`s. The
-`argocd_dex_github_enabled` precondition and the `pocketid_api_token` length
-validation — both real `terraform plan`-time failures a first-time operator
-will hit by following the docs literally — are called out explicitly with
-their exact source locations and a concrete workaround.
+`pocketid_api_token` length validation — a real `terraform plan`-time failure
+a first-time operator will hit by following the docs literally — is called out
+explicitly with its exact source location and a concrete workaround.
 
 **Placeholder scan:** every step has a runnable, copy-pasteable command and a
 concrete expected output/exit code; no "add appropriate error handling" or
 "similar to Task N" placeholders.
 
 **Consistency:** cluster name (`homelab-sandbox`), kubeconfig path
-(`./kubeconfig`), namespaces (`argocd`, `tailscale`, `sops`), tfvars file
-names (`step1.tfvars`/`step2.tfvars`/`step3.tfvars`), and the
-`-var="argocd_dex_github_enabled=false"` override are used identically across
+(`./kubeconfig`), namespaces (`argocd`, `tailscale`, `sops`), and tfvars file
+names (`step1.tfvars`/`step2.tfvars`/`step3.tfvars`) are used identically across
 every task that references them.
 
 ## Execution Handoff

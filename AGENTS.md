@@ -201,13 +201,14 @@ via the SOPS Secrets Operator; do not put plaintext passwords in Argo Helm
 values. `features.yaml` will gain operator (and optional secrets-path) entries
 in implement PRs; schema stays the same.
 
-### Argo CD SSO (Dex + GitHub)
+### Argo CD SSO (Pocket ID)
 
-See [ADR-004](docs/decisions/ADR-004-argocd-dex-github-sso.md). Create a GitHub
-OAuth App (callback `https://argocd.<tailnet>.ts.net/api/dex/callback`), put
-client ID/secret in SOPS tfvars, set `argocd_dex_github_enabled = true` and
-`argocd_dex_github_admins = ["<github-username>"]`, then `terraform apply`.
-Local `admin` remains break-glass. OAuth Apps cannot be created via Terraform.
+See [ADR-012](docs/decisions/ADR-012-argocd-pocket-id-oidc.md). Argo CD talks
+to Pocket ID directly (`oidc.config`). Dex is off. Group `argocd-admins` and
+client `argocd` are created when `pocketid_oidc_enabled` is true after the
+IdP is Healthy. Callback is `https://argocd.<tailnet>.ts.net/auth/callback`.
+Add the human user to `argocd-admins` in the Pocket ID UI. Local `admin`
+remains break-glass. `argocd_github_token` only clones the repo.
 
 ### Argo CD MCP (Cursor)
 
