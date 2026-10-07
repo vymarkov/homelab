@@ -4,6 +4,9 @@
 
 Accepted
 
+2026-10-07: replacement is [ADR-012](ADR-012-argocd-pocket-id-oidc.md) (Proposed).
+This ADR stays the implemented login path until ADR-012 is Accepted.
+
 ## Date
 
 2026-09-17
