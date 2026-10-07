@@ -3,3 +3,8 @@ output "argocd_admin_password" {
   value       = module.k8s.argocd_admin_password
   sensitive   = true
 }
+
+output "argocd_url" {
+  description = "Argo CD UI URL"
+  value       = module.k8s.argocd_url
+}
