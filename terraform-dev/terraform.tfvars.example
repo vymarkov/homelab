@@ -50,12 +50,8 @@ argocd_backup_enabled    = false
 argocd_github_token = ""
 # argocd_github_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
 
-# ADR-004: Dex + GitHub SSO (OAuth App created manually; callback /api/dex/callback).
-argocd_dex_github_enabled = false
-# argocd_dex_github_client_id     = ""
-# argocd_dex_github_client_secret = ""
-# argocd_dex_github_org           = ""
-# argocd_dex_github_admins        = ["your-github-username"]
+# Argo CD UI login is Pocket ID when pocketid_oidc_enabled = true (ADR-012).
+# Leave that flag false until the IdP is Healthy.
 
 # ADR-003: set true and supply sops_age_private_key (tfvars or TF_VAR_) to test operator.
 sops_secrets_operator_enabled = false

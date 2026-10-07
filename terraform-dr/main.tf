@@ -59,12 +59,6 @@ module "k8s" {
   argocd_github_token    = var.argocd_github_token
   argocd_github_repo_url = var.argocd_github_repo_url
 
-  argocd_dex_github_enabled       = var.argocd_dex_github_enabled
-  argocd_dex_github_client_id     = var.argocd_dex_github_client_id
-  argocd_dex_github_client_secret = var.argocd_dex_github_client_secret
-  argocd_dex_github_org           = var.argocd_dex_github_org
-  argocd_dex_github_admins        = var.argocd_dex_github_admins
-
   # ArgoCD backup configuration
   argocd_backup_enabled        = var.argocd_backup_enabled
   argocd_backup_encryption_key = var.argocd_backup_encryption_key
@@ -86,8 +80,8 @@ module "k8s" {
   pocketid_coder_callback_urls  = var.pocketid_coder_callback_urls
 
   # Cursor My Machines self-hosted agents (ADR-010) — disabled in DR
-  cursor_self_hosted_agents_config      = var.cursor_self_hosted_agents_config
-  cursor_self_hosted_agents_api_key     = var.cursor_self_hosted_agents_api_key
-  cursor_self_hosted_agents_github_pat  = var.cursor_self_hosted_agents_github_pat
+  cursor_self_hosted_agents_config          = var.cursor_self_hosted_agents_config
+  cursor_self_hosted_agents_api_key         = var.cursor_self_hosted_agents_api_key
+  cursor_self_hosted_agents_github_pat      = var.cursor_self_hosted_agents_github_pat
   cursor_self_hosted_agents_github_username = var.cursor_self_hosted_agents_github_username
 }

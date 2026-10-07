@@ -5,29 +5,26 @@
 locals {
   argocd_url = "https://argocd${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
 
-  # Dex GitHub connector YAML (string for configs.cm["dex.config"]).
-  # OAuth App is a manual prereq — GitHub/Terraform cannot create OAuth Apps (ADR-004).
-  argocd_dex_config = var.argocd_dex_github_enabled ? trimspace(<<-EOT
-    connectors:
-    - type: github
-      id: github
-      name: GitHub
-      config:
-        clientID: ${var.argocd_dex_github_client_id}
-        clientSecret: $dex.github.clientSecret
-    %{if length(var.argocd_dex_github_org) > 0~}
-        orgs:
-        - name: ${var.argocd_dex_github_org}
-    %{endif~}
+  # Direct Pocket ID OIDC (ADR-012). Empty unless Layer 3 is on.
+  argocd_oidc_config = var.pocketid_oidc_enabled && var.argocd_enabled ? trimspace(<<-EOT
+    name: Pocket ID
+    issuer: ${local.pocket_id_app_url}
+    clientID: argocd
+    clientSecret: $oidc.pocketid.clientSecret
+    enablePKCEAuthentication: true
+    requestedScopes: ["openid", "profile", "email", "groups"]
+    requestedIDTokenClaims: {"groups": {"essential": true}}
+    refreshTokenThreshold: 10m
+    logoutURL: "${local.pocket_id_app_url}/api/oidc/end-session?id_token_hint={{token}}&post_logout_redirect_uri={{logoutRedirectURL}}"
   EOT
   ) : ""
 
-  # cursor-mcp: dedicated apiKey account for Cursor MCP (docs/argocd-mcp-cursor.md).
-  # Dex GitHub admins appended when configured.
-  argocd_rbac_policy_csv = join("\n", concat(
-    ["g, cursor-mcp, role:readonly"],
-    [for u in var.argocd_dex_github_admins : "g, ${u}, role:admin"]
-  ))
+  # cursor-mcp: dedicated apiKey account (docs/argocd-mcp-cursor.md).
+  # argocd-admins is the Pocket ID group name (ADR-012).
+  argocd_rbac_policy_csv = join("\n", [
+    "g, cursor-mcp, role:readonly",
+    "g, argocd-admins, role:admin",
+  ])
 }
 
 # Namespace for Argo CD backup/restore resources (so DR can run without Helm creating it)
@@ -116,9 +113,8 @@ resource "helm_release" "argocd" {
       replicas = 1
     }
 
-    # Dex is bundled; leave enabled (chart default) for GitHub SSO when configured
     dex = {
-      enabled = true
+      enabled = false
     }
 
     # Configs
@@ -126,12 +122,11 @@ resource "helm_release" "argocd" {
       # Set admin password using frozen bcrypt hash (see terraform_data above)
       secret = merge(
         {
-          # sensitive() keeps helm values redacted; hash itself is frozen in terraform_data
           argocdServerAdminPassword = sensitive(terraform_data.argocd_admin_password_hash[0].output)
         },
-        var.argocd_dex_github_enabled ? {
+        local.argocd_oidc_config != "" ? {
           extra = {
-            "dex.github.clientSecret" = var.argocd_dex_github_client_secret
+            "oidc.pocketid.clientSecret" = pocketid_client.argocd[0].client_secret
           }
         } : {}
       )
@@ -147,36 +142,16 @@ resource "helm_release" "argocd" {
           url                   = local.argocd_url
           "accounts.cursor-mcp" = "apiKey"
         },
-        var.argocd_dex_github_enabled ? {
-          "dex.config" = local.argocd_dex_config
+        local.argocd_oidc_config != "" ? {
+          "oidc.config" = local.argocd_oidc_config
         } : {}
       )
 
-      # cursor-mcp always in policy.csv; Dex scopes only when GitHub SSO is on.
-      rbac = merge(
-        {
-          "policy.csv" = local.argocd_rbac_policy_csv
-        },
-        var.argocd_dex_github_enabled ? {
-          # Chart default scopes is [groups] only — then g,<user>,role:admin never
-          # matches (GitHub login is not a Dex group). Treat preferred_username and
-          # email as group-like claims so argocd_dex_github_admins entries work.
-          scopes = "[groups, email, preferred_username]"
-        } : {}
-      )
+      rbac = {
+        "policy.csv" = local.argocd_rbac_policy_csv
+      }
     }
   })]
-
-  lifecycle {
-    precondition {
-      condition = !var.argocd_dex_github_enabled || (
-        length(var.argocd_dex_github_client_id) > 0 &&
-        length(var.argocd_dex_github_client_secret) > 0 &&
-        length(var.argocd_dex_github_admins) > 0
-      )
-      error_message = "When argocd_dex_github_enabled is true, set argocd_dex_github_client_id, argocd_dex_github_client_secret, and at least one argocd_dex_github_admins username (ADR-004)."
-    }
-  }
 
   depends_on = [
     helm_release.tailscale_operator,

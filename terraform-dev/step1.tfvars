@@ -10,7 +10,6 @@
 tailscale_operator_enabled    = true
 argocd_enabled                = true
 argocd_ui_enabled             = true
-argocd_dex_github_enabled     = true
 sops_secrets_operator_enabled = true
 coder_enabled                 = false
 
