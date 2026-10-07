@@ -74,4 +74,53 @@ k3d-env:
     printf 'export KUBECONFIG=%q\n' {{quote(kubeconfig)}}
     printf 'export KUBE_CONFIG_PATH=%q\n' {{quote(kubeconfig)}}
 
+# Apply terraform-dev through step 2, wait until platform-pocket-id is Healthy,
+# then apply step 3 (Pocket ID OIDC clients). Requires just k3d-up first.
+[group('k3d')]
+provision:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd {{quote(justfile_directory())}}
+    [[ -f terraform-dev/terraform.tfvars ]] || { echo "Missing terraform-dev/terraform.tfvars" >&2; exit 1; }
+    [[ -f {{quote(kubeconfig)}} ]] || { echo "Run just k3d-up first" >&2; exit 1; }
+    eval "$(just k3d-env)"
+    terraform -chdir=terraform-dev init -input=false
+    terraform -chdir=terraform-dev apply -auto-approve -var-file=step1.tfvars
+    terraform -chdir=terraform-dev apply -auto-approve \
+      -var-file=step1.tfvars -var-file=step2.tfvars
+    pass="$(terraform -chdir=terraform-dev output -raw argocd_admin_password)"
+    url="$(terraform -chdir=terraform-dev output -raw argocd_url)"
+    host="${url#https://}"
+    argocd login "$host" --grpc-web --insecure --username admin --password "$pass"
+    echo "Waiting for platform-pocket-id"
+    found=0
+    for _ in $(seq 1 60); do
+      if argocd app get platform-pocket-id >/dev/null 2>&1; then
+        found=1
+        break
+      fi
+      sleep 10
+    done
+    [[ "$found" == "1" ]] || { echo "platform-pocket-id was not created" >&2; exit 1; }
+    argocd app wait platform-pocket-id --health --timeout 900
+    terraform -chdir=terraform-dev apply -auto-approve \
+      -var-file=step1.tfvars -var-file=step2.tfvars -var-file=step3.tfvars
+
+# Delete Pocket ID clients while the API is up, destroy terraform-dev, then delete k3d.
+[group('k3d')]
+destroy:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd {{quote(justfile_directory())}}
+    [[ -f terraform-dev/terraform.tfvars ]] || { echo "Missing terraform-dev/terraform.tfvars" >&2; exit 1; }
+    eval "$(just k3d-env)"
+    terraform -chdir=terraform-dev init -input=false
+    terraform -chdir=terraform-dev apply -auto-approve \
+      -var-file=step1.tfvars -var-file=step2.tfvars -var-file=step3.tfvars \
+      -var=pocketid_oidc_enabled=false
+    terraform -chdir=terraform-dev destroy -auto-approve \
+      -var-file=step1.tfvars -var-file=step2.tfvars -var-file=step3.tfvars \
+      -var=pocketid_oidc_enabled=false
+    just k3d-down
+
 
