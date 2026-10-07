@@ -23,8 +23,9 @@ node before their pods schedule.
    which `k3d-env` exports alongside `KUBECONFIG`.
 4. **Then** run `terraform-dev` (`init` / `plan` / `apply`). Greenfield
    sequence: [terraform-dev-bootstrap.md](terraform-dev-bootstrap.md).
-5. **Tear down in reverse:** `terraform -chdir=terraform-dev destroy`, then
-   `just k3d-down`.
+5. **Tear down in reverse:** `just destroy`. That applies
+   `pocketid_oidc_enabled=false` first so Pocket ID clients are deleted
+   while the IdP is still up, then `terraform destroy`, then `just k3d-down`.
 
 `terraform/` (production Neon `pg` backend) must not target this cluster.
 Only `terraform-dev/` is safe here.
@@ -52,7 +53,13 @@ export KUBE_CONFIG_PATH=…/kubeconfig
 
 ```bash
 just k3d-up
+just provision
 just k3d-status
 just k3d-env
+just destroy
 just k3d-down
 ```
+
+`just k3d-up` creates the cluster. `just provision` does not. It applies
+`terraform-dev` step 1, step 2, waits until `platform-pocket-id` is Healthy,
+then applies step 3. `terraform-dev/terraform.tfvars` must already exist.
