@@ -114,8 +114,9 @@ Pocket ID is the existing lab IdP (image `v2.15.0`). No paid IdP feature.
    ([docs/oidc-pocket-id.md](../oidc-pocket-id.md)). The issuer string is
    `local.pocket_id_app_url`. Do not point it at the Pocket ID ClusterIP.
 
-8. **On acceptance, this ADR supersedes ADR-004.** Until this ADR is
-   Accepted, ADR-004 remains the implemented login path.
+8. **On acceptance, this ADR supersedes ADR-004.** Dex and GitHub SSO are
+   already removed in code; acceptance waits on a confirmed homelab passkey
+   login via Pocket ID, not on keeping ADR-004 as the live login path.
 
 ### Enable order
 

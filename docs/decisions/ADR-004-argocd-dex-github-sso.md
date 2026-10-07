@@ -5,7 +5,9 @@
 Accepted
 
 2026-10-07: replacement is [ADR-012](ADR-012-argocd-pocket-id-oidc.md) (Proposed).
-This ADR stays the implemented login path until ADR-012 is Accepted.
+Terraform already removed Dex and the GitHub SSO variables; the cluster no longer
+uses this login path. ADR-012 stays Proposed until a homelab passkey login via
+Pocket ID is confirmed end-to-end.
 
 ## Date
 

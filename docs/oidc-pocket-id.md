@@ -110,10 +110,10 @@ Rotate `STATIC_API_KEY`: put a new UUID in `.env` → `terraform apply` → rest
 the Pocket ID pod.
 
 **Import note:** If a Pocket ID client for Immich, Coder, or Argo CD already
-exists, delete it in the Pocket ID UI before apply, or rotate the secret after
-import. The provider does not return `client_secret` again after create, so an
-empty secret breaks Argo CD login. Do not `terraform import` `argocd` or
-`coder` as the normal path.
+exists, delete it in the Pocket ID UI, then apply so Terraform creates it and
+receives a `client_secret`. Import does not return `client_secret`, and the
+Helm release rejects an empty client secret (Argo CD login breaks). Do not
+`terraform import` `argocd` or `coder`.
 
 **Provider migration:** If state still references
 `registry.terraform.io/irashack/pocketid` (temporary fork), run:
