@@ -70,10 +70,6 @@ resource "helm_release" "transmission" {
         pod = {
           # Share network namespace so Transmission uses Tailscale's network
           shareProcessNamespace = true
-          # Schedule on Longhorn nodes for PVC access
-          nodeSelector = {
-            "node.longhorn.io/create-default-disk" = "true"
-          }
         }
       }
     }

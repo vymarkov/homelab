@@ -22,15 +22,6 @@ module "k8s" {
   # Transmission configuration
   transmission_exit_node = var.transmission_exit_node
 
-  # Longhorn backup configuratio
-  # FIXME: deploy it as ArgoCD application instead of using Terraform
-  longhorn_backup_enabled       = false
-  longhorn_backup_s3_region     = var.longhorn_backup_s3_region
-  longhorn_backup_s3_bucket     = var.longhorn_backup_s3_bucket
-  longhorn_backup_s3_access_key = var.longhorn_backup_s3_access_key
-  longhorn_backup_s3_secret_key = var.longhorn_backup_s3_secret_key
-  longhorn_backup_s3_endpoint   = var.longhorn_backup_s3_endpoint
-
   # PostgreSQL backup configuration
   postgresql_backup_enabled       = var.postgresql_backup_enabled
   postgresql_backup_s3_endpoint   = var.postgresql_backup_s3_endpoint
@@ -39,7 +30,6 @@ module "k8s" {
   postgresql_backup_s3_secret_key = var.postgresql_backup_s3_secret_key
 
   # Component enable/disable flags
-  longhorn_enabled       = var.longhorn_enabled
   cloudnative_pg_enabled = var.cloudnative_pg_enabled
   # s3_validation_enabled  = var.s3_validation_enabled
 

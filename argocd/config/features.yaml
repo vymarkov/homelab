@@ -64,19 +64,6 @@
   namespace: sops
   wave: "-15"
 
-# Longhorn Helm → terraform/ (ADR-003). Do not enable.
-- name: platform-longhorn
-  enabled: "false"
-  autoSync: "false"
-  sourceKind: helm
-  chartRepo: https://charts.longhorn.io
-  chart: longhorn
-  chartVersion: ""
-  valuesPath: argocd/platform/longhorn
-  valueFile: values.yaml
-  namespace: longhorn-system
-  wave: "-10"
-
 # CNPG operator — Argo CD (GitOps). Do not also enable terraform helm_release.cloudnative_pg.
 - name: platform-cnpg-operator
   enabled: "true"

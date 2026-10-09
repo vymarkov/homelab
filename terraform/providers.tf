@@ -55,9 +55,9 @@ provider "tailscale" {
 }
 
 provider "aws" {
-  region     = var.longhorn_backup_s3_region
-  access_key = var.longhorn_backup_s3_access_key
-  secret_key = var.longhorn_backup_s3_secret_key
+  region     = var.argocd_backup_s3_region
+  access_key = var.argocd_backup_s3_access_key
+  secret_key = var.argocd_backup_s3_secret_key
 
   # Support S3-compatible endpoints (MinIO, Backblaze, etc.)
   skip_credentials_validation = true
@@ -65,7 +65,7 @@ provider "aws" {
   skip_requesting_account_id  = true
 
   endpoints {
-    s3 = var.longhorn_backup_s3_endpoint
+    s3 = var.argocd_backup_s3_endpoint
   }
 }
 

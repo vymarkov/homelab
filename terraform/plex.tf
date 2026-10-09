@@ -47,11 +47,6 @@ resource "helm_release" "plex" {
     {
       name  = "service.main.ports.http.port"
       value = "32400"
-    },
-    # Schedule on Longhorn nodes for PVC access
-    {
-      name  = "nodeSelector.node\\.longhorn\\.io/create-default-disk"
-      value = "true"
     }
   ]
 

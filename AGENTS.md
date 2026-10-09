@@ -140,16 +140,6 @@ resource "helm_release" "my_app" {
 All dependent resources (ingresses, secrets, PVCs) must use the same variable.
 Use `[0]` index or splat when referencing counted resources.
 
-### PVC workload scheduling
-Workloads that use PVCs must be scheduled on Longhorn nodes:
-```hcl
-set {
-  name  = "nodeSelector.node\\.longhorn\\.io/create-default-disk"
-  value = "true"
-}
-```
-Verify Longhorn nodes: `kubectl get nodes -l node.longhorn.io/create-default-disk=true`
-
 ### Variable naming
 - Component toggle: `<component>_enabled` (bool, default `false`)
 - Namespace local: `<component>_namespace`
@@ -162,15 +152,14 @@ Verify Longhorn nodes: `kubectl get nodes -l node.longhorn.io/create-default-dis
 3. Declare namespace in a `locals {}` block inside the new file.
 4. Gate all resources with `count = var.<component>_enabled ? 1 : 0`.
 5. Use `create_namespace = true` on the `helm_release`.
-6. Add node selector if the workload uses PVCs.
-7. Update `TODO.md` to mark the item done.
-8. Wire the variable through `terraform-dr/main.tf` if it should participate in DR tests, and through `terraform-dev/main.tf` if it should be testable on the local k3d cluster.
+6. Update `TODO.md` to mark the item done.
+7. Wire the variable through `terraform-dr/main.tf` if it should participate in DR tests, and through `terraform-dev/main.tf` if it should be testable on the local k3d cluster.
 
 ## ArgoCD applications
 
 Bootstrap ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
 
-1. `terraform apply` — **platform** (Argo CD, Tailscale, Longhorn,
+1. `terraform apply` — **platform** (Argo CD, Tailscale,
    sops-secrets-operator + age key Secret, bootstrap Secrets, cloud APIs) and,
    when `argocd_root_app_enabled` (default `true`), the **root** Application
    from `argocd/root-app.yaml` via `kubernetes_manifest.argocd_root`
@@ -185,13 +174,13 @@ Day-2 apps are toggled in Git (ADR-002, amended by ADR-003 for platform ownershi
 - `argocd/root-app.yaml` → syncs `argocd/bootstrap/` (ApplicationSet only)
 - `argocd/config/features.yaml` — `enabled` / `autoSync` / `sourcePath` / `wave`
 - Workload paths under `argocd/` (and stubs under `argocd/apps/stubs/`)
-- Keep TF-owned platform chart entries (`platform-sops-secrets-operator`,
-  `platform-longhorn`) `enabled: "false"` while Terraform owns those Helm
-  releases. CNPG operator is Argo-owned (`platform-cnpg-operator` enabled).
+- Keep TF-owned platform chart entries (`platform-sops-secrets-operator`)
+  `enabled: "false"` while Terraform owns those Helm releases. CNPG operator
+  is Argo-owned (`platform-cnpg-operator` enabled).
 
 Prefer flipping `enabled` in `features.yaml` over deleting Application files.
 Disabling an app preserves cluster resources (`preserveResourcesOnDeletion`);
-full uninstall (e.g. Longhorn) is a separate explicit step.
+full uninstall is a separate explicit step.
 
 Do **not** reintroduce **day-2 apps** as Terraform `kubernetes_manifest` (CRD
 chicken-egg on first apply; ADR-003). The **root** Application is the allowed
@@ -267,8 +256,6 @@ Agent rules:
 
 The homelab cluster is created with `hetzner-k3s` using `hetzner/hetzner-cluster.yaml`.
 Worker nodes join via Tailscale (see README for the full join procedure).
-NixOS nodes are excluded from Longhorn — label only non-NixOS nodes with
-`longhorn.io/node=true` and `node.longhorn.io/create-default-disk=true`.
 
 Local Kubernetes is k3d: `just k3d-up` ([docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md)).
 Apply Terraform against it through `terraform-dev/` (local backend). Do not

@@ -192,7 +192,7 @@ packaged as `terraform/modules/cursor-self-hosted-agents`.
    - Start script (args): assume Docker already up (optional re-check
      `docker info`); clone/fetch workspace + dotfiles; stow as `node`;
      `agent worker start` in the foreground. Prefer `preStop` →
-     `agent worker stop`. **Not Longhorn.** **No SSH.**
+     `agent worker stop`. **No SSH.**
 
 7. **Identity:** `--name "homelab-${HOSTNAME}"` (STS hostname
     `<name>-<ordinal>`). StatefulSet name is `cursor-agent-${env}` for
@@ -221,7 +221,7 @@ packaged as `terraform/modules/cursor-self-hosted-agents`.
 
 10. **Out of scope:** Argo worker app; Team Pools; Coder Relay;
     claim-queue HPA; multi-repo `--worker-dir` lists (dotfiles = bootstrap
-    only); SSH; Longhorn; dedicated worker image; shared PVC across
+    only); SSH; dedicated worker image; shared PVC across
     replicas; separate workspace vs Docker PVCs; Nix/flake-only
     dotfiles path; Coder-style DinD sidecar for this Pod; **Dev Container
     CLI** to start the worker; bare `dockerd --data-root` / reinvented DinD
@@ -368,10 +368,6 @@ ENTRYPOINT), `dockerd` never starts even though DinD is baked in.
 
 **Rejected** — My Machines is the product choice.
 
-### Longhorn PVCs
-
-**Rejected** — explicit `local-path` (ADR-008 style).
-
 ### SSH deploy key for clone
 
 **Rejected for v1** — always HTTPS + PAT.
@@ -433,7 +429,6 @@ Git extract; DR/dev roots share the same object passthrough.
 - **Disk cost scales with max** — **1 × max** volumes (checkout +
   dotfiles + Docker layers).
 - **CPU HPA is a blunt instrument** — not “agent waiting for a machine.”
-- **Not Longhorn** — do not apply AGENTS.md Longhorn PVC pin here.
 - **Clone credentials** — PAT must cover **homelab + dotfiles**; rotate
   with apply.
 - **Fat privileged image** — full Coder `:master` float; pin `sha-*` if
@@ -451,7 +446,7 @@ Git extract; DR/dev roots share the same object passthrough.
 - **`enabled` vs secrets** — operators must understand both; enabled
   alone does not deploy; compensate silent no-op with output/`check`.
 - **Shared platform state blast radius** — workers live in the same Neon
-  `terraform/` state as Argo/Longhorn/etc. First enable: review a plan
+  `terraform/` state as Argo and the other platform releases. First enable: review a plan
   artifact (prefer targeting
   `module.cursor_self_hosted_agents` when practical). DR tfvars must keep
   the object off so CI never provisions privileged DinD.

@@ -20,6 +20,3 @@ service:
     ports:
       http:
         port: 32400
-
-nodeSelector:
-  node.longhorn.io/create-default-disk: "true"

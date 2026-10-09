@@ -33,16 +33,6 @@ module "k8s" {
   plex_claim_token        = var.plex_claim_token
   plex_media_storage_size = var.plex_media_storage_size
 
-  # Longhorn — keep disabled on k3d (no iSCSI). See docs/k3d-dev-cluster.md.
-  longhorn_enabled              = var.longhorn_enabled
-  longhorn_ui_enabled           = var.longhorn_ui_enabled
-  longhorn_backup_enabled       = var.longhorn_backup_enabled
-  longhorn_backup_s3_region     = var.longhorn_backup_s3_region
-  longhorn_backup_s3_bucket     = var.longhorn_backup_s3_bucket
-  longhorn_backup_s3_access_key = var.longhorn_backup_s3_access_key
-  longhorn_backup_s3_secret_key = var.longhorn_backup_s3_secret_key
-  longhorn_backup_s3_endpoint   = var.longhorn_backup_s3_endpoint
-
   # PostgreSQL
   cloudnative_pg_enabled          = var.cloudnative_pg_enabled
   postgresql_storage_size         = var.postgresql_storage_size

@@ -15,24 +15,16 @@ tailscale_oauth_client_id     = "dev-unused"
 tailscale_oauth_client_secret = "dev-unused"
 transmission_exit_node        = "unused"
 
-# The aws provider (used for Longhorn/PostgreSQL/ArgoCD S3 backups) is
-# configured unconditionally even when the *_backup_enabled flags below are
-# false, so it always needs non-empty static credentials to plan without
+# The aws provider (used for the S3 credential check) reads Argo CD backup
+# credentials. It is configured unconditionally even when argocd_backup_enabled
+# is false, so it always needs non-empty static credentials to plan without
 # falling back to the EC2 IMDS/environment credential chain.
-longhorn_backup_s3_access_key    = "dev-unused-access-key"
-longhorn_backup_s3_secret_key    = "dev-unused-secret-key"
 postgresql_backup_s3_access_key  = "dev-unused-access-key"
 postgresql_backup_s3_secret_key  = "dev-unused-secret-key"
 argocd_backup_s3_access_key      = "dev-unused-access-key"
 argocd_backup_s3_secret_key      = "dev-unused-secret-key"
 
-# k3d cannot run Longhorn (no iSCSI). Keep this false.
-longhorn_enabled        = false
-longhorn_ui_enabled     = false
-longhorn_backup_enabled = false
-
-# k3s in k3d includes local-path. Charts that set the Longhorn node selector
-# also need node.longhorn.io/create-default-disk=true on a node.
+# k3s in k3d includes local-path.
 cloudnative_pg_enabled    = false
 postgresql_backup_enabled = false
 atuin_enabled             = false

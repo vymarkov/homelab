@@ -79,18 +79,6 @@ variable "tailscale_nameserver_image_tag" {
   default     = "unstable"
 }
 
-variable "longhorn_enabled" {
-  description = "Enable Longhorn distributed storage deployment"
-  type        = bool
-  default     = false
-}
-
-variable "longhorn_ui_enabled" {
-  description = "Enable Tailscale ingress for Longhorn UI"
-  type        = bool
-  default     = false
-}
-
 # Application Workloads
 variable "plex_enabled" {
   description = "Enable Plex Media Server deployment"
@@ -145,45 +133,6 @@ variable "postgresql_database_name" {
   description = "Name of the default database to create"
   type        = string
   default     = "app"
-}
-
-# Longhorn S3 backup variables
-variable "longhorn_backup_enabled" {
-  description = "Enable S3 backup for Longhorn volumes"
-  type        = bool
-  default     = false
-}
-
-variable "longhorn_backup_s3_endpoint" {
-  description = "S3 endpoint URL for Longhorn backups (e.g., https://s3.us-east-1.amazonaws.com)"
-  type        = string
-  default     = ""
-}
-
-variable "longhorn_backup_s3_bucket" {
-  description = "S3 bucket name for Longhorn backups"
-  type        = string
-  default     = ""
-}
-
-variable "longhorn_backup_s3_region" {
-  description = "S3 region for Longhorn backups"
-  type        = string
-  default     = "us-east-1"
-}
-
-variable "longhorn_backup_s3_access_key" {
-  description = "S3 access key for Longhorn backups"
-  type        = string
-  sensitive   = true
-  default     = ""
-}
-
-variable "longhorn_backup_s3_secret_key" {
-  description = "S3 secret key for Longhorn backups"
-  type        = string
-  sensitive   = true
-  default     = ""
 }
 
 # PostgreSQL CNPG backup variables

@@ -8,5 +8,5 @@ globs: ["*.tf"]
 The full, authoritative conventions live in [`docs/best-practices/terraform-k8s.md`](../../../docs/best-practices/terraform-k8s.md).
 
 This file is a stub so Cursor still auto-applies the rule to `*.tf`. Read the doc above for
-the complete rules: namespace creation via Helm, PVC scheduling on Longhorn nodes, the
+the complete rules: namespace creation via Helm, the
 `<component>_enabled` count pattern, and namespace naming in `locals`.

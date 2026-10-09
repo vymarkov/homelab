@@ -13,11 +13,10 @@ two-command bootstrap UX; apps remain Argo CD).
 ## Context
 
 `k8s-homelab` today installs most platform and app workloads with **Terraform
-`helm_release`** (Tailscale Operator, Longhorn, CloudNativePG, Argo CD, Plex,
+`helm_release`** (Tailscale Operator, CloudNativePG, Argo CD, Plex,
 Transmission, Atuin, Linkding, …). A few manifests already live under `argocd/`
-(postgresql backups, atuin Database CR, argocd-backup CronJob, guestbook demo),
-and `longhorn.tf` already has a FIXME to move the Longhorn `RecurringJob` to
-Argo CD because of CRD ordering on first apply.
+(postgresql backups, atuin Database CR, argocd-backup CronJob, guestbook demo).
+CRD ordering on first apply is why platform operators stay in Terraform.
 
 Desired end state:
 
@@ -35,13 +34,13 @@ Constraints:
   public app (Linkding) uses a Cloudflare Tunnel.
 - Secrets today are SOPS/age on tfvars plus Terraform `random_password` →
   Kubernetes Secrets. There is no in-cluster SOPS/ESO yet.
-- Live volumes (Longhorn PVCs, CNPG) must not be destroyed during migration.
+- Live volumes (PVCs, CNPG) must not be destroyed during migration.
 - Disabling an app in Git must not blindly wipe PersistentVolumes.
 
 ## Decision
 
 > **Amended by [ADR-003](ADR-003-two-command-platform-bootstrap.md):** platform
-> operators (Argo CD, Tailscale Operator, Longhorn Helm, CNPG **operator**,
+> operators (Argo CD, Tailscale Operator, CNPG **operator**,
 > sops-secrets-operator) stay in **Terraform** for a two-command bootstrap.
 > Argo CD owns **apps** and app-owned CRs. Ignore Decision items below that
 > move those platform Helm charts to Argo.
@@ -59,7 +58,7 @@ Constraints:
    6. Cloudflare Tunnel + DNS (Cloudflare API)
    7. Bootstrap Kubernetes Secrets **until** in-cluster SOPS replaces them
       (S3 backup creds, DB passwords, tunnel token)
-   8. Platform Helm: Tailscale Operator, Longhorn,
+   8. Platform Helm: Tailscale Operator,
       sops-secrets-operator + age key Secret (ADR-003). CNPG operator is Argo
       (`platform-cnpg-operator`; ADR-003 amendment 2026-09-18).
 3. **Tailscale Operator Helm** stays in Terraform beside the OAuth client
@@ -68,11 +67,9 @@ Constraints:
    - Apps: Linkding + cloudflared, Plex, Transmission, Atuin
    - CNPG **operator** Helm + **app** CRs (Cluster / Databases / roles /
      ScheduledBackup under `argocd/postgresql`)
-   - Longhorn `RecurringJob` (~~and later Longhorn Helm~~ — Longhorn Helm stays
-     TF per ADR-003)
    - ~~`argocd/argocd-backup` workloads~~ → Terraform (`argocd_backup_enabled`, ADR-003 amendment)
    - Future apps from `TODO.md` (Mattermost, Redis, Nginx Ingress, …)
-   - ~~Longhorn Helm / sops-secrets-operator~~ → Terraform (ADR-003)
+   - ~~sops-secrets-operator~~ → Terraform (ADR-003)
 5. Use **ApplicationSet + features file** for app-of-apps:
    - Bootstrap Application: `argocd/root-app.yaml` → path `argocd/bootstrap`
      (ApplicationSet CR only — so `features.yaml` is never applied as a manifest)
@@ -83,7 +80,7 @@ Constraints:
      `templatePatch` (not inline go-template inside `template.spec`)
    - `syncPolicy.preserveResourcesOnDeletion: true` so `enabled: "false"`
      removes the Application CR **without** cascading delete of cluster
-     resources (safe default for Longhorn)
+     resources (safe default for volumes)
    - Workload paths under `argocd/`; `argocd/platform/` is **reference only**
      for TF-owned charts (do not enable while TF owns the release)
 6. ~~Prefer sync waves when Argo installs platform pieces~~ — **superseded by
@@ -91,8 +88,8 @@ Constraints:
    ordering in ApplicationSet (e.g. Databases before apps, backups last).
 7. Migration rule: **never `terraform destroy`** a Helm release Argo should
    keep — disable the TF flag and `terraform state rm` (or abandon) after Argo
-   shows Synced/Healthy. Snapshot Longhorn/CNPG backups before stateful moves.
-8. **Full uninstall** (e.g. remove Longhorn from the cluster) is a separate
+   shows Synced/Healthy. Snapshot CNPG backups before stateful moves.
+8. **Full uninstall** (remove a stateful app from the cluster) is a separate
    explicit operation from GitOps disable — migrate PVCs / change StorageClass,
    then Helm uninstall or TF disable with care.
 
@@ -149,14 +146,14 @@ flowchart TB
 ### Delete Application files / prune on disable without preserveResourcesOnDeletion
 
 - Pros: Cluster matches Git aggressively
-- Cons: Disabling Longhorn would cascade into volume destruction risk
+- Cons: Disabling a storage app would cascade into volume destruction risk
 - Rejected: `preserveResourcesOnDeletion: true` on the ApplicationSet; full
   uninstall stays an explicit step
 
-### Umbrella Helm chart with `longhorn.enabled: false`
+### Umbrella Helm chart with per-app `enabled: false`
 
 - Pros: Familiar Helm conditions
-- Cons: Different layout from per-app paths; Longhorn chart is a poor full no-op
+- Cons: Different layout from per-app paths; a storage chart is a poor full no-op
 - Rejected for now: ApplicationSet toggles fit the existing path layout better
 
 ### Put Application CRs next to each workload (current guestbook / backup style)
@@ -182,7 +179,7 @@ flowchart TB
 - Clear split: cloud/bootstrap in Terraform, cluster desired state in Git via Argo
 - Same enable/disable UX as Terraform flags, without deleting app source trees
 - Disabling storage apps does not cascade-delete PVCs by default
-- Fixes known pain (Longhorn RecurringJob CRD race) by design, not one-off FIXMEs
+- Fixes known pain (CRD race on first apply) by design, not one-off FIXMEs
 - DR story stays: Terraform brings up Argo + root app; ApplicationSet converges
   enabled apps
 
@@ -190,14 +187,14 @@ flowchart TB
 
 - Temporary **dual source of truth** while apps move from TF Helm to Argo
 - Without ESO/SOPS-in-cluster, Secrets still depend on Terraform seeding
-- Mis-ordered sync waves can break CNPG/Longhorn on an empty cluster
-- Operators may think `enabled: "false"` fully uninstalls Longhorn — it does not
+- Mis-ordered sync waves can break CNPG on an empty cluster
+- Operators may think `enabled: "false"` fully uninstalls volumes — it does not
 - ApplicationSet adds a small abstraction layer to learn
 
 ### Mitigations
 
 - Phase migration: mirror values → root app → CRs/FIXMEs → stateless apps →
-  media → CNPG split → optional Longhorn Helm; disable TF flags only after Healthy
+  media → CNPG split; disable TF flags only after Healthy
 - Stubs under `argocd/apps/stubs/` so unmigrated apps can stay `enabled: "false"`
   until ready
 - Document uninstall separately from GitOps disable in `argocd/apps/README.md`
@@ -218,16 +215,15 @@ argocd/
     README.md
     stubs/                      # placeholders for not-yet-migrated apps
   platform/
-    longhorn/
     cnpg-operator/
   postgresql/ atuin/                # existing workload paths (kept)
   # argocd-backup/ removed — TF owns CronJob/Secret/RBAC
 ```
 
-Example disable Longhorn in Git (does not uninstall volumes):
+Example disable an app in Git (does not uninstall volumes):
 
 ```yaml
-- name: platform-longhorn
+- name: app-plex
   enabled: "false"
   ...
 ```

@@ -25,36 +25,9 @@ GitHub Actions CI (ephemeral `ubuntu-latest` without this start hook) still
 has no daemon unless a workflow installs one. That is not this repo's
 documented interactive environment.
 
-### Longhorn Storage
-
-Longhorn has PATH compatibility issues with NixOS nodes. To exclude NixOS nodes from Longhorn:
-
-1. **Label non-NixOS nodes** that should participate in Longhorn storage:
-   ```bash
-   kubectl label node <non-nixos-node-name> longhorn.io/node=true
-   kubectl label node <non-nixos-node-name> node.longhorn.io/create-default-disk=true
-   
-   ```
-
-2. **Verify labeled nodes:**
-   ```bash
-   kubectl get nodes -l longhorn.io/node=true
-   ```
-
-3. **Ensure open-iscsi is installed** on labeled nodes:
-   ```bash
-   # Debian/Ubuntu
-   sudo apt install open-iscsi
-   sudo systemctl enable --now iscsid
-
-   # RHEL/CentOS
-   sudo yum install iscsi-initiator-utils
-   sudo systemctl enable --now iscsid
-   ```
-
 ### Backups (S3 / Hetzner Object Storage)
 
-Longhorn, PostgreSQL (CNPG), and Argo CD back up to an S3-compatible bucket. See
+PostgreSQL (CNPG) and Argo CD back up to an S3-compatible bucket. See
 [docs/hetzner-object-storage.md](docs/hetzner-object-storage.md) for creating the bucket,
 generating S3 credentials, and wiring them into the encrypted tfvars.
 
@@ -189,19 +162,6 @@ kubectl get nodes
 
 The new worker should appear in the node list within a few seconds.
 
-### 5. Label Node for Longhorn (Optional)
-
-If this node should participate in Longhorn storage:
-
-```bash
-# Install open-iscsi
-sudo apt install -y open-iscsi
-sudo systemctl enable --now iscsid
-
-# Label the node for Longhorn
-kubectl label node <node-name> longhorn.io/node=true
-```
-
 ### Troubleshooting
 
 **Node not joining:**
@@ -330,4 +290,4 @@ Replace the `age1...` public key with your actual age public key.
 ## Components
 
 - **Tailscale** - Private network access via Tailscale operator
-- **Longhorn** - Distributed block storage (non-NixOS nodes only)
+- **local-path** - k3s default StorageClass for persistent volumes

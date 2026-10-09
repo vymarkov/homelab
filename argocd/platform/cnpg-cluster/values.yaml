@@ -1,6 +1,6 @@
 # CNPG cluster chart (Argo: platform-cnpg-cluster-helm).
 # Bootstrap Secrets come from SopsSecrets in argocd/postgresql/ (not Terraform).
-# Lab/Talos: local-path, no Longhorn affinity. Prod can switch storageClass later.
+# Lab/Talos: local-path. Prod can switch storageClass later.
 #
 # Chart 0.8.1+ omits empty externalClusters in standalone mode (0.5.0 emitted null
 # and failed CRD validation). Cluster metadata name = fullnameOverride.
@@ -18,7 +18,7 @@ cluster:
     size: 10Gi
     storageClass: local-path
 
-  # Single-instance lab: do not require zone topology / Longhorn nodes.
+  # Single-instance lab: do not require zone topology.
   affinity: {}
 
   enableSuperuserAccess: true

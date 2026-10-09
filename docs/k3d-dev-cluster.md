@@ -9,10 +9,7 @@ The homelab stays **k3s via hetzner-k3s**. This cluster is create-and-tear-down.
 `terraform-dev/` stores state in a local file and does not use the production
 or `terraform-dr/` Neon `pg` backends.
 
-Longhorn needs iSCSI, which Docker does not provide. Keep
-`longhorn_enabled = false`. k3s ships the local-path StorageClass. Charts
-that set `node.longhorn.io/create-default-disk` also need that label on a
-node before their pods schedule.
+k3s ships the local-path StorageClass. Persistent volumes use that class.
 
 ## Order of operations
 

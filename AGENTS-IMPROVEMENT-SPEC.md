@@ -41,7 +41,7 @@ it, what fields are sensitive, or how cluster reprovisioning interacts with
 Terraform state.
 
 ### 4. Terraform rule file has no guidance on provider aliasing
-The AWS provider is used for S3 validation but is configured with Longhorn
+The AWS provider is used for S3 validation but is configured with Argo CD backup
 credentials. If PostgreSQL S3 credentials diverge, a second provider alias is
 needed. The rule file mentions this only in a plan document, not in the
 authoritative rule.
@@ -157,7 +157,7 @@ block.
 | Namespace via `create_namespace = true` | ✅ | ✅ |
 | Namespace names in `locals` | ✅ | ✅ |
 | Enable/disable via variable | ✅ | ✅ |
-| PVC → Longhorn node selector | ✅ | ✅ |
+| PVC StorageClass | ✅ | ✅ |
 | AWS provider aliasing for multiple S3 targets | ❌ | ❌ |
 | ArgoCD Application structure | ❌ | ❌ |
 | hetzner-k3s cluster config changes | ❌ | ❌ |

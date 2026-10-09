@@ -35,13 +35,13 @@ High-level architecture (big picture)
 
 - Purpose: Terraform configurations and tooling to provision a k3s "homelab" cluster and deploy apps/backup/DR resources.
 - Terraform layout:
-  - terraform/: primary infrastructure and application provisioning (Argocd, Longhorn, Tailscale, Postgres, Plex, Transmission, etc.)
+  - terraform/: primary infrastructure and application provisioning (Argocd, Tailscale, Postgres, Plex, Transmission, etc.)
   - terraform-dr/: disposable DR/test infrastructure used by the DR Test GitHub Action to validate restores from backups
   - terraform-dev/: local wrapper around terraform/ for the k3d cluster (local state, no Neon)
   - justfile: local Kubernetes via `just k3d-up` / `k3d-down` / `k3d-status` / `k3d-env` (see docs/k3d-dev-cluster.md)
 - Networking & access:
   - Tailscale used for private networking between nodes and to set node IPs for k3s
-  - Longhorn for distributed block storage; Longhorn is intentionally excluded from NixOS nodes (see README)
+  - Persistent volumes use the cluster StorageClass (local-path on k3s)
 - Secrets: SOPS + age encrypt terraform.tfvars files (terraform/terraform.enc.tfvars and terraform-dr/terraform.enc.tfvars)
 - GitOps: argocd/ contains ArgoCD application manifests and scheduled backup manifests
 - Dev environment: devbox.json and .devcontainer describe reproducible developer environments and the devcontainer image build
@@ -53,8 +53,6 @@ Key conventions and repository-specific notes
   - Store public age key in .sops.yaml
   - Store private age key in GitHub Secrets (SOPS_AGE_KEY) for CI
   - Use provided helper scripts in scripts/ to encrypt/decrypt
-- Longhorn:
-  - Only label non-NixOS nodes for Longhorn and ensure open-iscsi is installed on those nodes
 - Cursor / AI artifacts:
   - .cursor/ holds environment and MCP config
 - Agents and checks:

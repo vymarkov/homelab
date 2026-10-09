@@ -6,8 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Terraform + ArgoCD configuration for a self-hosted k3s homelab cluster. Nodes run on
 Hetzner Cloud (provisioned by `hetzner-k3s`) and join over Tailscale. Terraform deploys
-Helm releases and Kubernetes resources; ArgoCD manages GitOps applications; Longhorn
-provides distributed storage; secrets are SOPS + age encrypted.
+Helm releases and Kubernetes resources; ArgoCD manages GitOps applications; persistent
+volumes use the cluster StorageClass (local-path on k3s); secrets are SOPS + age encrypted.
 
 `AGENTS.md` and `docs/best-practices/terraform-k8s.md` contain the full, authoritative
 Terraform conventions. This file is the fast-start summary; the imports below pull the full
@@ -57,7 +57,7 @@ terraform -chdir=terraform apply
 terraform -chdir=terraform fmt && terraform -chdir=terraform validate
 
 # Single-target plan/apply
-terraform -chdir=terraform plan -target=helm_release.longhorn
+terraform -chdir=terraform plan -target=helm_release.plex
 
 # Local Kubernetes (k3d) and terraform-dev (local state). See docs/k3d-dev-cluster.md
 just k3d-up
@@ -86,7 +86,7 @@ false until those Helm releases exist. Sequence: `docs/terraform-dev-bootstrap.m
 Platform operators (incl. sops-secrets-operator) stay in Terraform; Argo CD owns apps.
 
 - **`terraform/`** — the single source of infrastructure. Each component is one file
-  (`longhorn.tf`, `plex.tf`, `postgresql.tf`, `argocd.tf`, `tailscale.tf`, `cloudflare-tunnel.tf`,
+  (`plex.tf`, `postgresql.tf`, `argocd.tf`, `tailscale.tf`, `cloudflare-tunnel.tf`,
   etc.), each gated by a `<component>_enabled` boolean. This directory is also a reusable
   **module**.
 - **`terraform-talos/`** — parallel Talos Kubernetes cluster on Proxmox VE (1 CP + 3 workers).
@@ -104,7 +104,7 @@ Platform operators (incl. sops-secrets-operator) stay in Terraform; Argo CD owns
   `enabled: "false"` (or remove them) — see ADR-003.
 - **`hetzner/hetzner-cluster.yaml`** — `hetzner-k3s` cluster definition.
 - **`justfile`** — local Kubernetes cluster recipes (`just k3d-up`, k3s in Docker via k3d). See `docs/k3d-dev-cluster.md`.
-- **`nixos-config/`** — NixOS node configs. NixOS nodes are deliberately excluded from Longhorn.
+- **`nixos-config/`** — NixOS node configs.
 - **`.github/workflows/dr-test.yaml`** — on push to `master`, creates an ephemeral Hetzner
   k3s cluster, applies `terraform-dr/`, validates resources, then destroys everything.
   Requires `HETZNER_TOKEN`, `SOPS_AGE_KEY`, `TF_DR_PG_CONN_STR` repo secrets.
@@ -118,20 +118,12 @@ Platform operators (incl. sops-secrets-operator) stay in Terraform; Argo CD owns
   `kubernetes_namespace` resource unless the namespace is shared or needs special labels.
   Declare namespace names in a `locals {}` block as `<component>_namespace` and reference
   `local.*` everywhere — never hardcode the string twice.
-- **PVC scheduling**: workloads using PVCs must pin to Longhorn nodes via
-  `nodeSelector."node.longhorn.io/create-default-disk" = "true"`.
 - Mark sensitive variables `sensitive = true`.
 
 To add a component: create `terraform/<component>.tf`, add `<component>_enabled` to
 `variables.tf`, declare its namespace in `locals`, gate all resources on the variable,
 wire the variable through `terraform-dr/main.tf` if it should participate in DR tests,
 and through `terraform-dev/main.tf` if it should be testable on the local k3d cluster.
-
-## Longhorn on new nodes
-
-Longhorn has PATH issues on NixOS, so only non-NixOS nodes participate. On such a node:
-install `open-iscsi` (`systemctl enable --now iscsid`) and label it
-`longhorn.io/node=true` and `node.longhorn.io/create-default-disk=true`.
 
 ## Never
 

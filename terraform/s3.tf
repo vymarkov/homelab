@@ -9,9 +9,9 @@ variable "s3_validation_enabled" {
 }
 
 resource "aws_s3_object" "validation_test" {
-  count = var.longhorn_backup_enabled && var.s3_validation_enabled ? 1 : 0
+  count = var.argocd_backup_enabled && var.s3_validation_enabled ? 1 : 0
 
-  bucket       = var.longhorn_backup_s3_bucket
+  bucket       = var.argocd_backup_s3_bucket
   key          = "terraform-validation/test.json"
   content_type = "application/json"
   content = jsonencode({

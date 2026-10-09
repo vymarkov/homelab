@@ -57,72 +57,6 @@ Creating a namespace separately is acceptable when:
 
 ---
 
-## PVC Workload Scheduling
-
-**Helm releases that require PVCs must be scheduled on nodes where Longhorn is running.**
-
-When a Helm chart creates or uses Persistent Volume Claims (PVCs), the pods must be scheduled on nodes that have Longhorn storage available. This ensures the PVCs can be provisioned and mounted correctly.
-
-### Why this matters
-
-1. **Storage availability**: Longhorn replicas are only available on nodes running the Longhorn engine. Pods scheduled elsewhere cannot access their volumes.
-2. **Data locality**: Scheduling workloads on Longhorn nodes improves I/O performance by keeping data close to the compute.
-3. **Failure prevention**: Pods will enter `Pending` state indefinitely if scheduled on nodes without access to the storage backend.
-
-### Implementation
-
-Use node selectors or affinity rules to ensure PVC-dependent workloads run on Longhorn nodes:
-
-```hcl
-resource "helm_release" "my_stateful_app" {
-  name             = "my-stateful-app"
-  namespace        = "my-stateful-app"
-  create_namespace = true
-  repository       = "https://charts.example.com"
-  chart            = "my-stateful-app"
-
-  # Schedule on Longhorn nodes
-  set {
-    name  = "nodeSelector.node\\.longhorn\\.io/create-default-disk"
-    value = "true"
-  }
-}
-```
-
-### Alternative: Using Affinity
-
-For more complex scheduling requirements, use pod affinity:
-
-```hcl
-values = [yamlencode({
-  affinity = {
-    nodeAffinity = {
-      requiredDuringSchedulingIgnoredDuringExecution = {
-        nodeSelectorTerms = [{
-          matchExpressions = [{
-            key      = "node.longhorn.io/create-default-disk"
-            operator = "In"
-            values   = ["true"]
-          }]
-        }]
-      }
-    }
-  }
-})]
-```
-
-### How to identify Longhorn nodes
-
-Longhorn nodes are typically labeled with:
-- `node.longhorn.io/create-default-disk=true`
-
-Verify available nodes with:
-```bash
-kubectl get nodes -l node.longhorn.io/create-default-disk=true
-```
-
----
-
 ## Helm Release Enable/Disable Variables
 
 **Every `helm_release` resource must be controllable via a Terraform variable.**
@@ -141,8 +75,8 @@ Helm releases should be enabled or disabled using a boolean variable with the `c
 Use the pattern `<component>_enabled` for the variable name:
 
 ```hcl
-variable "longhorn_enabled" {
-  description = "Enable Longhorn distributed storage deployment"
+variable "plex_enabled" {
+  description = "Enable Plex Media Server deployment"
   type        = bool
   default     = false
 }
@@ -321,7 +255,6 @@ locals {
   transmission_namespace = "media"
   plex_namespace         = "media"
   postgresql_namespace   = "database"
-  longhorn_namespace     = "longhorn-system"
 }
 ```
 
