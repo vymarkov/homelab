@@ -56,7 +56,7 @@ Key conventions and repository-specific notes
 - Longhorn:
   - Only label non-NixOS nodes for Longhorn and ensure open-iscsi is installed on those nodes
 - Cursor / AI artifacts:
-  - .cursor/ contains Cursor plan artifacts and rules; do not edit unless intentionally working with Cursor plans
+  - .cursor/ holds environment and MCP config
 - Agents and checks:
   - .github/agents/ contains a justfile-compat-checker agent. Copilot sessions can consult these agent definitions when relevant.
 - Sensitive local files:
@@ -66,7 +66,7 @@ Key conventions and repository-specific notes
 
 AI assistant integration notes
 
-- Recognize and respect existing AI configs: .cursor/ (Cursor plans) and .github/agents/
+- Recognize and respect existing AI configs: .cursor/ and .github/agents/
 - Use devbox.json to determine exact tool versions when running commands in sessions (devbox run -- ...)
 
 Summary

@@ -140,7 +140,6 @@ Create a cloud-init file for automated Tailscale + k3s installation:
 package_update: true
 packages:
  - curl
- - open-iscsi  # Required for Longhorn storage
 
 runcmd:
   # Install Tailscale

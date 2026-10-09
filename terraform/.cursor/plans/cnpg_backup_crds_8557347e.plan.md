@@ -51,11 +51,6 @@ flowchart TB
             s3_secret[S3 Credentials Secret]
         end
         
-        subgraph lh_ns [longhorn-system]
-            longhorn[Longhorn]
-            recurring[RecurringJob]
-        end
-        
         argocd[ArgoCD]
     end
     

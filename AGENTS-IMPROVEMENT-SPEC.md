@@ -63,10 +63,6 @@ are required, what the workflow validates, or how to debug failures.
 Agents cannot determine which directory to modify for a given task without
 understanding the disaster-recovery topology.
 
-### 9. Cursor plan files are not linked from any index
-`.cursor/plans/` contains completed plan documents. Agents discovering these
-files have no way to know they are historical artifacts vs active plans.
-
 ---
 
 ## What's wrong
@@ -151,7 +147,6 @@ block.
 |---|----------------|---------|
 | 9 | `terraform-dr/` | Explain what disaster-recovery Terraform is, when to use it, and how it relates to `terraform/` |
 | 10 | CI/CD | List required GitHub Actions secrets, what the workflow validates, and how to debug failures |
-| 11 | Cursor plans | Note that `.cursor/plans/` files are historical artifacts, not active work items |
 
 ---
 

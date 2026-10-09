@@ -17,7 +17,7 @@ todos:
 
 ## Problem
 
-Backup configurations for Longhorn and PostgreSQL rely on S3 credentials that are only validated when backup jobs run. If credentials are misconfigured, backups silently fail. This creates a "fail fast" mechanism by validating S3 access during `terraform apply`.
+Backup configurations for PostgreSQL and Argo CD rely on S3 credentials that are only validated when backup jobs run. If credentials are misconfigured, backups silently fail. This creates a "fail fast" mechanism by validating S3 access during `terraform apply`.
 
 ## Approach
 
