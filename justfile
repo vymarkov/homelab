@@ -74,8 +74,9 @@ k3d-env:
     printf 'export KUBECONFIG=%q\n' {{quote(kubeconfig)}}
     printf 'export KUBE_CONFIG_PATH=%q\n' {{quote(kubeconfig)}}
 
-# Apply terraform-dev through step 2, wait until platform-pocket-id is Healthy,
-# then apply step 3 (Pocket ID OIDC clients). Requires just k3d-up first.
+# Apply terraform-dev. A re-run does not apply step 1 alone: that file turns
+# the root app and Pocket ID clients off. Once the Argo CD client is in state,
+# the only apply is all three var files. Requires just k3d-up first.
 [group('k3d')]
 provision:
     #!/usr/bin/env bash
@@ -84,13 +85,54 @@ provision:
     [[ -f terraform-dev/terraform.tfvars ]] || { echo "Missing terraform-dev/terraform.tfvars" >&2; exit 1; }
     [[ -f {{quote(kubeconfig)}} ]] || { echo "Run just k3d-up first" >&2; exit 1; }
     eval "$(just k3d-env)"
+
     terraform -chdir=terraform-dev init -input=false
-    terraform -chdir=terraform-dev apply -auto-approve -var-file=step1.tfvars
-    terraform -chdir=terraform-dev apply -auto-approve \
-      -var-file=step1.tfvars -var-file=step2.tfvars
-    pass="$(terraform -chdir=terraform-dev output -raw argocd_admin_password)"
-    url="$(terraform -chdir=terraform-dev output -raw argocd_url)"
+    # state list rejects -var, which TF_CLI_ARGS would otherwise inject.
+    state="$(TF_CLI_ARGS= terraform -chdir=terraform-dev state list 2>/dev/null || true)"
+    export TF_CLI_ARGS='-var=env=dev'
+    in_state() { grep -qxF "$1" <<<"$state"; }
+    apply_all() {
+      terraform -chdir=terraform-dev apply -auto-approve \
+        -var-file=step1.tfvars -var-file=step2.tfvars -var-file=step3.tfvars
+    }
+    if in_state "module.k8s.pocketid_client.argocd[0]"; then
+      echo "Argo CD Pocket ID client is already in state; applying the full configuration"
+      apply_all
+      exit 0
+    fi
+    if ! in_state "module.k8s.helm_release.argocd[0]"; then
+      terraform -chdir=terraform-dev apply -auto-approve -var-file=step1.tfvars
+    fi
+    if ! in_state "module.k8s.kubernetes_manifest.argocd_root[0]"; then
+      terraform -chdir=terraform-dev apply -auto-approve \
+        -var-file=step1.tfvars -var-file=step2.tfvars
+    fi
+    pocket_id_healthy() {
+      [[ "$(kubectl get application platform-pocket-id -n argocd -o jsonpath='{.status.health.status}' 2>/dev/null || true)" == "Healthy" ]]
+    }
+    if pocket_id_healthy; then
+      echo "platform-pocket-id is already Healthy"
+      apply_all
+      exit 0
+    fi
+    pass="$(TF_CLI_ARGS= terraform -chdir=terraform-dev output -raw argocd_admin_password)"
+    url="$(TF_CLI_ARGS= terraform -chdir=terraform-dev output -raw argocd_url)"
     host="${url#https://}"
+    echo "Waiting for $url/healthz"
+    healthy=0
+    for _ in $(seq 1 60); do
+      if curl -fsS -k --max-time 10 "$url/healthz" >/dev/null; then
+        healthy=1
+        break
+      fi
+      if pocket_id_healthy; then
+        echo "platform-pocket-id is already Healthy"
+        apply_all
+        exit 0
+      fi
+      sleep 10
+    done
+    [[ "$healthy" == "1" ]] || { echo "Argo CD did not become healthy; re-run just provision" >&2; exit 1; }
     argocd login "$host" --grpc-web --insecure --username admin --password "$pass"
     echo "Waiting for platform-pocket-id"
     found=0
@@ -103,8 +145,7 @@ provision:
     done
     [[ "$found" == "1" ]] || { echo "platform-pocket-id was not created" >&2; exit 1; }
     argocd app wait platform-pocket-id --health --timeout 900
-    terraform -chdir=terraform-dev apply -auto-approve \
-      -var-file=step1.tfvars -var-file=step2.tfvars -var-file=step3.tfvars
+    apply_all
 
 # Delete Pocket ID clients while the API is up, destroy terraform-dev, then delete k3d.
 [group('k3d')]
@@ -115,9 +156,6 @@ destroy:
     [[ -f terraform-dev/terraform.tfvars ]] || { echo "Missing terraform-dev/terraform.tfvars" >&2; exit 1; }
     eval "$(just k3d-env)"
     terraform -chdir=terraform-dev init -input=false
-    terraform -chdir=terraform-dev apply -auto-approve \
-      -var-file=step1.tfvars -var-file=step2.tfvars -var-file=step3.tfvars \
-      -var=pocketid_oidc_enabled=false
     terraform -chdir=terraform-dev destroy -auto-approve \
       -var-file=step1.tfvars -var-file=step2.tfvars -var-file=step3.tfvars \
       -var=pocketid_oidc_enabled=false

@@ -60,6 +60,10 @@ just destroy
 just k3d-down
 ```
 
-`just k3d-up` creates the cluster. `just provision` does not. It applies
-`terraform-dev` step 1, step 2, waits until `platform-pocket-id` is Healthy,
-then applies step 3. `terraform-dev/terraform.tfvars` must already exist.
+`just k3d-up` creates the cluster. `just provision` does not. The first run
+applies step 1, then step 2, waits until the Argo CD URL `/healthz` succeeds,
+waits until `platform-pocket-id` is Healthy, then applies step 3. A later run
+does not apply step 1 by itself, because that turns the root app and Pocket ID
+clients off. If that client is already in state, or `platform-pocket-id` is
+already Healthy, it applies all three var files and stops.
+`terraform-dev/terraform.tfvars` must already exist.
