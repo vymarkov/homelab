@@ -12,6 +12,14 @@ gh_version := shell("gh version | awk 'NR==1 {print $3}'")
 
 kubeconfig := env_var_or_default("K3D_KUBECONFIG", justfile_directory() + "/kubeconfig")
 
+default_env_name := "dev"
+devpod_workspace_id := if env("DEVPOD", "false") == "true" {
+  env("DEVPOD_WORKSPACE_ID", default_env_name)
+} else {
+  default_env_name
+}
+environment := env("ENV", devpod_workspace_id)
+
 [private]
 default:
     @just --list
@@ -78,7 +86,7 @@ k3d-env:
 # the root app and Pocket ID clients off. Once the Argo CD client is in state,
 # the only apply is all three var files. Requires just k3d-up first.
 [group('k3d')]
-provision:
+provision env=(environment):
     #!/usr/bin/env bash
     set -euo pipefail
     cd {{quote(justfile_directory())}}
@@ -89,7 +97,7 @@ provision:
     terraform -chdir=terraform-dev init -input=false
     # state list rejects -var, which TF_CLI_ARGS would otherwise inject.
     state="$(TF_CLI_ARGS= terraform -chdir=terraform-dev state list 2>/dev/null || true)"
-    export TF_CLI_ARGS='-var=env=dev'
+    export TF_CLI_ARGS='-var=env={{env}}'
     in_state() { grep -qxF "$1" <<<"$state"; }
     apply_all() {
       terraform -chdir=terraform-dev apply -auto-approve \
@@ -159,6 +167,4 @@ destroy:
     terraform -chdir=terraform-dev destroy -auto-approve \
       -var-file=step1.tfvars -var-file=step2.tfvars -var-file=step3.tfvars \
       -var=pocketid_oidc_enabled=false
-    just k3d-down
-
 
