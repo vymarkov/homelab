@@ -49,8 +49,7 @@ resource "pocketid_client" "coder" {
   is_public    = false
   pkce_enabled = true
 
-  callback_urls = var.pocketid_coder_callback_urls
-
+  callback_urls       = ["${local.coder_access_url}/api/v2/users/oidc/callback"]
   allowed_user_groups = [pocketid_group.coder_users[0].id]
 }
 
