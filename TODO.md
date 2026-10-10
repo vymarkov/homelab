@@ -17,3 +17,6 @@
 - [x] Setup Kubernetes cluster via [hetzner-k3s](https://github.com/vitobotta/hetzner-k3s) cli with 1 master and 3 worker nodes (for new accounts 5 VM can be created due to limits)
 - [x] Setup GitHub Actions Workflow to create Kubernetes cluster for testing terraform configuration, we want to make sure that it will be possible to setup Kubernetes cluster from scratch on every push to main branch
 - [x] Provision parallel Talos Kubernetes cluster on Proxmox via `terraform-talos/` (1 CP + 3 workers); regenerate Proxmox API token if `pve --insecure version` returns 401, then apply and verify `kubectl --kubeconfig=kubeconfig-talos get nodes`
+- [ ] Deploy [OneTimeSecret](https://onetimesecret.com/)
+- [ ] Deploy [BitWarden](https://bitwarden.com/)
+- [ ] Deploy [Hermes Agents](https://hermes-agent.nousresearch.com/)
