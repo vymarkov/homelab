@@ -79,26 +79,6 @@ variable "tailscale_nameserver_image_tag" {
   default     = "unstable"
 }
 
-# Application Workloads
-variable "plex_enabled" {
-  description = "Enable Plex Media Server deployment"
-  type        = bool
-  default     = false
-}
-
-variable "plex_claim_token" {
-  description = "Plex claim token from https://plex.tv/claim (valid for 4 minutes)"
-  type        = string
-  sensitive   = true
-  default     = ""
-}
-
-variable "plex_media_storage_size" {
-  description = "Size of the media PVC"
-  type        = string
-  default     = "100Gi"
-}
-
 # PostgreSQL variables
 variable "cloudnative_pg_enabled" {
   description = "Enable CloudNativePG operator and PostgreSQL cluster deployment"

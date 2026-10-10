@@ -13,7 +13,7 @@ two-command bootstrap UX; apps remain Argo CD).
 ## Context
 
 `k8s-homelab` today installs most platform and app workloads with **Terraform
-`helm_release`** (Tailscale Operator, CloudNativePG, Argo CD, Plex,
+`helm_release`** (Tailscale Operator, CloudNativePG, Argo CD,
 Atuin, Linkding, …). A few manifests already live under `argocd/`
 (postgresql backups, atuin Database CR, argocd-backup CronJob, guestbook demo).
 CRD ordering on first apply is why platform operators stay in Terraform.
@@ -64,7 +64,7 @@ Constraints:
 3. **Tailscale Operator Helm** stays in Terraform beside the OAuth client
    (ADR-003). OAuth client creation itself stays in Terraform.
 4. Move to Argo CD (paths listed in `argocd/config/features.yaml`):
-   - Apps: Linkding + cloudflared, Plex, Atuin
+   - Apps: Linkding + cloudflared, Atuin
    - CNPG **operator** Helm + **app** CRs (Cluster / Databases / roles /
      ScheduledBackup under `argocd/postgresql`)
    - ~~`argocd/argocd-backup` workloads~~ → Terraform (`argocd_backup_enabled`, ADR-003 amendment)
@@ -223,7 +223,7 @@ argocd/
 Example disable an app in Git (does not uninstall volumes):
 
 ```yaml
-- name: app-plex
+- name: app-linkding
   enabled: "false"
   ...
 ```

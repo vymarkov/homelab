@@ -26,8 +26,7 @@ argocd_backup_s3_secret_key      = "dev-unused-secret-key"
 # k3s in k3d includes local-path.
 cloudnative_pg_enabled    = false
 postgresql_backup_enabled = false
-atuin_enabled             = false
-plex_enabled     = false
+atuin_enabled    = false
 linkding_enabled = false
 
 # Step 1 toggles live in step1.tfvars (no secrets). Pass -var-file=step1.tfvars.

@@ -35,7 +35,7 @@ High-level architecture (big picture)
 
 - Purpose: Terraform configurations and tooling to provision a k3s "homelab" cluster and deploy apps/backup/DR resources.
 - Terraform layout:
-  - terraform/: primary infrastructure and application provisioning (Argocd, Tailscale, Postgres, Plex, etc.)
+  - terraform/: primary infrastructure and application provisioning (Argocd, Tailscale, Postgres, etc.)
   - terraform-dr/: disposable DR/test infrastructure used by the DR Test GitHub Action to validate restores from backups
   - terraform-dev/: local wrapper around terraform/ for the k3d cluster (local state, no Neon)
   - justfile: local Kubernetes via `just k3d-up` / `k3d-down` / `k3d-status` / `k3d-env` (see docs/k3d-dev-cluster.md)

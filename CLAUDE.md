@@ -57,7 +57,7 @@ terraform -chdir=terraform apply
 terraform -chdir=terraform fmt && terraform -chdir=terraform validate
 
 # Single-target plan/apply
-terraform -chdir=terraform plan -target=helm_release.plex
+terraform -chdir=terraform plan -target=helm_release.linkding
 
 # Local Kubernetes (k3d) and terraform-dev (local state). See docs/k3d-dev-cluster.md
 just k3d-up
@@ -86,7 +86,7 @@ false until those Helm releases exist. Sequence: `docs/terraform-dev-bootstrap.m
 Platform operators (incl. sops-secrets-operator) stay in Terraform; Argo CD owns apps.
 
 - **`terraform/`** — the single source of infrastructure. Each component is one file
-  (`plex.tf`, `postgresql.tf`, `argocd.tf`, `tailscale.tf`, `cloudflare-tunnel.tf`,
+  (`postgresql.tf`, `argocd.tf`, `tailscale.tf`, `cloudflare-tunnel.tf`,
   etc.), each gated by a `<component>_enabled` boolean. This directory is also a reusable
   **module**.
 - **`terraform-talos/`** — parallel Talos Kubernetes cluster on Proxmox VE (1 CP + 3 workers).

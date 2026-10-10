@@ -103,18 +103,6 @@
   namespace: linkding
   wave: "10"
 
-- name: app-plex
-  enabled: "false"
-  autoSync: "false"
-  sourceKind: helm
-  chartRepo: https://charts.gabe565.com
-  chart: plex
-  chartVersion: ""
-  valuesPath: argocd/apps/plex
-  valueFile: values.yaml
-  namespace: plex
-  wave: "10"
-
 - name: app-atuin
   enabled: "true"
   autoSync: "true"

@@ -23,11 +23,6 @@ module "k8s" {
   tailscale_oauth_client_id       = var.tailscale_oauth_client_id
   tailscale_oauth_client_secret   = var.tailscale_oauth_client_secret
 
-  # Plex
-  plex_enabled            = var.plex_enabled
-  plex_claim_token        = var.plex_claim_token
-  plex_media_storage_size = var.plex_media_storage_size
-
   # PostgreSQL
   cloudnative_pg_enabled          = var.cloudnative_pg_enabled
   postgresql_storage_size         = var.postgresql_storage_size

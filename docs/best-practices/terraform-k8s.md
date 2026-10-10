@@ -75,8 +75,8 @@ Helm releases should be enabled or disabled using a boolean variable with the `c
 Use the pattern `<component>_enabled` for the variable name:
 
 ```hcl
-variable "plex_enabled" {
-  description = "Enable Plex Media Server deployment"
+variable "linkding_enabled" {
+  description = "Enable Linkding deployment"
   type        = bool
   default     = false
 }
@@ -87,12 +87,12 @@ variable "plex_enabled" {
 Hardcoding `count = 0` or `count = 1` directly in the resource:
 
 ```hcl
-resource "helm_release" "plex" {
+resource "helm_release" "linkding" {
   count = 0  # Disabled - bad practice!
 
-  name       = "plex"
-  repository = "https://charts.gabe565.com"
-  chart      = "plex"
+  name       = "linkding"
+  repository = "https://charts.pascaliske.dev"
+  chart      = "linkding"
   # ...
 }
 ```
@@ -102,12 +102,12 @@ resource "helm_release" "plex" {
 Use a variable with the ternary operator:
 
 ```hcl
-resource "helm_release" "plex" {
-  count = var.plex_enabled ? 1 : 0
+resource "helm_release" "linkding" {
+  count = var.linkding_enabled ? 1 : 0
 
-  name       = "plex"
-  repository = "https://charts.gabe565.com"
-  chart      = "plex"
+  name       = "linkding"
+  repository = "https://charts.pascaliske.dev"
+  chart      = "linkding"
   # ...
 }
 ```
@@ -117,26 +117,26 @@ resource "helm_release" "plex" {
 When a Helm release has dependent resources (ingresses, secrets, PVCs), they must use the same enable variable:
 
 ```hcl
-resource "helm_release" "plex" {
-  count = var.plex_enabled ? 1 : 0
+resource "helm_release" "linkding" {
+  count = var.linkding_enabled ? 1 : 0
 
-  name       = "plex"
-  repository = "https://charts.gabe565.com"
-  chart      = "plex"
-  namespace  = "plex"
+  name       = "linkding"
+  repository = "https://charts.pascaliske.dev"
+  chart      = "linkding"
+  namespace  = "linkding"
   # ...
 }
 
-resource "kubernetes_ingress_v1" "plex_tailscale" {
-  count = var.plex_enabled ? 1 : 0
+resource "kubernetes_ingress_v1" "linkding" {
+  count = var.linkding_enabled ? 1 : 0
 
   metadata {
-    name      = "plex"
-    namespace = "plex"
+    name      = "linkding"
+    namespace = "linkding"
   }
   # ...
 
-  depends_on = [helm_release.plex]
+  depends_on = [helm_release.linkding]
 }
 ```
 
@@ -236,7 +236,7 @@ Use the pattern `<component>_namespace` for the local value name:
 
 ```hcl
 locals {
-  plex_namespace         = "media"
+  linkding_namespace     = "linkding"
   postgresql_namespace   = "database"
 }
 ```
@@ -251,7 +251,7 @@ locals {
   database_namespace = "database"
 }
 
-resource "helm_release" "plex" {
+resource "helm_release" "linkding" {
   namespace = local.media_namespace
   # ...
 }
