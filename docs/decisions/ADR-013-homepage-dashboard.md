@@ -36,14 +36,17 @@ The ApplicationSet (`argocd/bootstrap/applicationset.yaml`) today passes only `h
     group: Tools
     icon: atuin.png
     description: Shell history sync
-    href: https://atuin.<tailnet>.ts.net             # required
-    podSelector: app.kubernetes.io/instance=app-atuin  # required; verify label on live pods
+    href: https://atuin.<tailnet>.ts.net
+    podSelector: app.kubernetes.io/instance=app-atuin  # verify label on live pods
 ```
 
-The ApplicationSet adds a `templatePatch` (Argo CD goTemplate + Sprig). Guard uses `hasKey` so `missingkey=error` never trips on entries without the block; values go to `sources[0].helm` because apps use `spec.sources`:
+The ApplicationSet already has a single `templatePatch` that writes `spec.sources` (chart + `valueFiles` + `ref: values`). **Decision: no second patch.** The `valuesObject` lines are inserted into that existing patch, inside the Helm source branch, directly after `valueFiles`. Guard uses `hasKey` so `missingkey=error` never trips; because it sits inside the Helm branch, a `homepage` block on a directory app renders nothing instead of a broken Application.
 
 ```yaml
-templatePatch: |
+# inside the existing templatePatch, Helm source item
+          helm:
+            valueFiles:
+              - ...                      # unchanged
   {{- if hasKey . "homepage" }}
   {{- $h := .homepage }}
   {{- $v := dict
@@ -55,14 +58,11 @@ templatePatch: |
         "gethomepage.dev/href" $h.href
         "gethomepage.dev/pod-selector" $h.podSelector }}
   {{- range $k := reverse $h.annotationsPath }}{{ $v = dict $k $v }}{{ end }}
-  spec:
-    sources:
-      - helm:
-          valuesObject: {{ toJson $v }}
+            valuesObject: {{ toJson $v }}
   {{- end }}
 ```
 
-`annotationsPath` is a list, folded right-to-left into a nested map (`[ingress, main, annotations]` → `{ingress: {main: {annotations: {...}}}}`). The patch must merge into the existing `sources[0]` (repoURL, chart, `valueFiles` preserved); implementation verifies with `argocd appset generate` that an entry without `homepage` renders byte-identical to today and that `app-atuin` gets only the extra `valuesObject`. If list-merge of `sources[0]` proves lossy, the patch repeats the full `sources[0]` from the template.
+`annotationsPath` is a list folded right-to-left into a nested map (`[ingress, main, annotations]` → `{ingress: {main: {annotations: {...}}}}`); verified with Go + Sprig under `missingkey=error` (keys containing `/` are quoted by `toJson`). All `homepage.*` fields (`annotationsPath`, `name`, `group`, `icon`, `description`, `href`, `podSelector`) are **required** when the block is present. Implementation verifies with `argocd appset generate` that entries without `homepage` render byte-identical to today and `app-atuin` gains only `valuesObject`.
 
 Reach: Helm apps only. Directory (plain YAML) apps and charts without an ingress-annotations value are not covered; they annotate in their own manifests or use static `services.yaml`. Today this reaches only `app-atuin`.
 
