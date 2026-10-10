@@ -1,9 +1,20 @@
 FROM mcr.microsoft.com/devcontainers/typescript-node:26-bookworm
 
 # Flakes (github:… packages in devbox.json) + no sandbox (single-user store in build).
+# `build-users-group = ` (empty) is required for single-user Nix: without it Nix
+# still defaults to "nixbld" and refuses to build whenever the *caller* is uid 0
+# (e.g. a container process that runs as root even though this store was
+# installed single-user as `node` below) because root is not allowed to build
+# directly without a configured build-users-group. That group is never created
+# in this single-user install, so every build fails with "the group 'nixbld'
+# specified in 'build-users-group' does not exist". Blanking the setting tells
+# Nix to build directly as whichever uid invokes it — correct for a true
+# single-user store and avoids provisioning a nixbld group/users for a daemon
+# we deliberately do not run.
 RUN mkdir -p /etc/nix && printf '%s\n' \
   'experimental-features = nix-command flakes' \
   'sandbox = false' \
+  'build-users-group =' \
   > /etc/nix/nix.conf
 
 RUN curl -fsSL https://get.jetify.com/devbox >> install_devbox.sh &&\
