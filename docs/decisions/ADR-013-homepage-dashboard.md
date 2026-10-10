@@ -36,6 +36,7 @@ The ApplicationSet (`argocd/bootstrap/applicationset.yaml`) today passes only `h
     icon: atuin.png
     description: Shell history sync
     href: https://atuin.<tailnet>.ts.net
+    podSelector: app.kubernetes.io/instance=app-atuin
 ```
 
 The ApplicationSet already has a single `templatePatch` that writes `spec.sources` (chart + `valueFiles` + `ref: values`). **Decision: no second patch.** The `valuesObject` lines are inserted into that existing patch, inside the Helm source branch, directly after `valueFiles`. Guard uses `hasKey` so `missingkey=error` never trips; because it sits inside the Helm branch, a `homepage` block on a directory app renders nothing instead of a broken Application.
@@ -51,15 +52,16 @@ The ApplicationSet already has a single `templatePatch` that writes `spec.source
                 main:
                   annotations:
                     gethomepage.dev/enabled: "true"
-                    gethomepage.dev/name: {{ .homepage.name }}
-                    gethomepage.dev/group: {{ .homepage.group }}
-                    gethomepage.dev/icon: {{ .homepage.icon }}
-                    gethomepage.dev/description: {{ .homepage.description }}
-                    gethomepage.dev/href: {{ .homepage.href }}
+                    gethomepage.dev/name: {{ .homepage.name | toJson }}
+                    gethomepage.dev/group: {{ .homepage.group | toJson }}
+                    gethomepage.dev/icon: {{ .homepage.icon | toJson }}
+                    gethomepage.dev/description: {{ .homepage.description | toJson }}
+                    gethomepage.dev/href: {{ .homepage.href | toJson }}
+                    gethomepage.dev/pod-selector: {{ .homepage.podSelector | toJson }}
   {{- end }}
 ```
 
-The application path is hardcoded for the app-template chart (`ingress.main.annotations`). All `homepage.*` fields (`name`, `group`, `icon`, `description`, `href`) are **required** when the block is present. Implementation verifies with `argocd appset generate` that entries without `homepage` render byte-identical to today and `app-atuin` gains only `valuesObject`.
+The application path is hardcoded for the app-template chart (`ingress.main.annotations`). All `homepage.*` fields (`name`, `group`, `icon`, `description`, `href`, `podSelector`) are **required** when the block is present. Implementation verifies with `argocd appset generate` that entries without `homepage` render byte-identical to today and `app-atuin` gains only `valuesObject`.
 
 Reach: Helm apps only. Directory (plain YAML) apps and charts without an ingress-annotations value are not covered; they annotate in their own manifests or use static `services.yaml`. Today this reaches only `app-atuin`. The path is hardcoded for app-template; add a second chart when a second Helm app needs it.
 
@@ -71,7 +73,7 @@ Reach: Helm apps only. Directory (plain YAML) apps and charts without an ingress
 annotations = merge(local.tailscale_ingress_annotations, local.homepage_annotations["pocket-id"])
 ```
 
-`local.homepage_annotations` defined once, with explicit `href` and `pod-selector` (TF Ingress names don't match release labels). No `ignore_changes`.
+`local.homepage_annotations` defined once in `locals.tf`, with explicit `href` and `pod-selector` (TF Ingress names don't match release labels). No `ignore_changes`.
 
 ### 3. Discovery rules
 
