@@ -64,8 +64,8 @@ non-blocking `enabled_incomplete` output so operators see the condition.
 
 ## User / ownership
 
-The Pod runs as `node` (uid/gid 1000, `fs_group = 1000`), not root. Single-user
-Nix (`/nix`) and the Devbox project profile (`.devbox/`) in the
+The Pod runs as `node` (uid/gid 1000), not root. Single-user Nix (`/nix`) and
+the Devbox project profile (`.devbox/`) in the
 `ghcr.io/vymarkov/k8s-homelab/devcontainer` image are owned by `node`; running
 the whole Pod as root would create root-owned paths there that `node` (e.g. a
 Coder workspace using the same image) could never write to again (EACCES).
@@ -79,15 +79,22 @@ passwordless root sudo and is in the `docker` group, so both the bootstrap and
 ongoing `docker` CLI use work without further changes. `privileged = true`
 grants the container's capabilities regardless of UID.
 
-**Migration note:** PVCs created by StatefulSet Pods from before this change
-have root-owned content under `workspace/`, `dotfiles/`, `docker/`, and
-`containerd/` (the earlier Pod ran as root with no `run_as_user` set).
-`fs_group = 1000` makes the volume group-writable on (re)mount for storage
-classes that support it (`local-path` does), which is normally enough — but
-if a Pod still hits `EACCES` after upgrading, delete and let the StatefulSet
-recreate the PVC (safe: per PVC GC notes below, these are disposable — the
-workspace/dotfiles are re-cloned by `start.sh` and the Docker graph rebuilds
-from scratch) rather than trying to hand-chown a live `/var/lib/docker`.
+**No `fs_group`:** `local-path` provisions hostPath-backed PVs, and kubelet's
+fsGroup volume-ownership pass does not apply to hostPath volumes at all — it
+would be a no-op, not just ineffective, so it's deliberately not set (avoids
+implying a guarantee that doesn't hold for this StorageClass).
+
+**Ownership fix — `fix-workspace-ownership` init container:** PVCs from Pods
+that ran under the old root-default (or any content a root process writes to
+`workspace/`/`dotfiles/` going forward) stay root-owned on `local-path`. The
+main container's `node` user hitting `EACCES` on `git`/`stow` in `start.sh`
+would crash-loop the Pod (`set -e`). A root init container (`run_as_user = 0`,
+overriding the Pod default for just that container) runs
+`chown -R 1000:1000` on only the `workspace/` and `dotfiles/` subPaths before
+the main container starts — never `docker/`/`containerd/`, which dockerd
+manages and must keep owning as root. It reuses the already-pulled worker
+image, so there's no extra image pull, and it's idempotent (a no-op chown on
+an already-`node`-owned tree).
 
 ## PVC Garbage Collection
 

@@ -110,24 +110,23 @@ RUN set -eux; \
     chown node:node /home/node/.bashrc /home/node/.zshrc
 
 # Put this repo's pinned Devbox toolchain (k3d, kubectl, yq, gh, etc.) on PATH
-# for plain commands too, not only `devbox run -- …` — the justfile's
-# top-level require()s need k3d/kubectl/yq to resolve for bare `just`. The
-# project profile at .devbox/nix/profile/default/bin only exists once `devbox
+# for *every* process in the container, not only interactive shells and not
+# only `devbox run -- …`. This must be an image-level `ENV`, not a
+# .bashrc/.zshrc append: the Cloud Agent and the ADR-010 worker both drive
+# this container with non-interactive shells (e.g. `bash -c "…"`), which
+# never source .bashrc/.zshrc (those only run for interactive shells). `ENV`
+# is set on the container's own environment table, so it applies regardless
+# of shell type or invocation (`su node -c "…"`, `bash -c "…"`, a plain
+# exec'd process, …). The justfile's top-level require()s need
+# k3d/kubectl/yq to resolve for bare `just`.
+#
+# /workspace/.devbox/nix/profile/default/bin only exists once `devbox
 # install`/`devbox run` has built it at least once for a given checkout
 # (Cloud Agent: .cursor/install.sh; ADR-010 worker: start.sh pre-builds it);
-# until then this is a harmless no-op, and `devbox run -- just` always works
-# regardless. DEVBOX_PROJECT_DIR defaults to /workspace, the checkout path
-# used by both the Cloud Agent and the ADR-010 My Machines worker.
-RUN for rcfile in /home/node/.bashrc /home/node/.zshrc; do \
-      { \
-        echo ''; \
-        echo '# Devbox project profile (k3d/kubectl/yq/gh/etc.) on PATH for bare commands.'; \
-        echo 'if [ -d "${DEVBOX_PROJECT_DIR:-/workspace}/.devbox/nix/profile/default/bin" ]; then'; \
-        echo '  export PATH="${DEVBOX_PROJECT_DIR:-/workspace}/.devbox/nix/profile/default/bin:$PATH"'; \
-        echo 'fi'; \
-      } >> "$rcfile"; \
-    done; \
-    chown node:node /home/node/.bashrc /home/node/.zshrc
+# until then this PATH entry simply doesn't resolve anything (no error), and
+# `devbox run -- just` always works regardless. /workspace is the checkout
+# path used by both the Cloud Agent and the ADR-010 My Machines worker.
+ENV PATH="/workspace/.devbox/nix/profile/default/bin:${PATH}"
 
 # Default to the non-root worker/dev user. Single-user Nix + the Devbox
 # project profile above are owned by `node`; running as root (the implicit

@@ -143,15 +143,49 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
         # the container's Linux capabilities regardless of UID, so DinD
         # itself is unaffected by not running as uid 0.
         #
-        # fs_group makes the per-ordinal PVC (workspace/dotfiles/docker
-        # graph) group-writable by `node` on both fresh and
-        # already-root-populated volumes (kubelet chowns/relabels volumes to
-        # this GID on mount for volume types that support it, e.g. the
-        # `local-path` StorageClass used here).
+        # No fs_group here: the `local-path` StorageClass provisions
+        # hostPath-backed PVs, and kubelet's fsGroup volume-ownership pass
+        # does not apply to hostPath volumes at all (it's a no-op, not just
+        # ineffective) — setting it would be misleading. Pre-existing
+        # root-owned content on the two git-managed subPaths (`workspace/`,
+        # `dotfiles/`) is instead fixed by the `fix-workspace-ownership`
+        # init container below, which runs once per Pod start.
         security_context {
           run_as_user  = 1000
           run_as_group = 1000
-          fs_group     = 1000
+        }
+
+        # local-path (hostPath) PVCs are not touched by fsGroup (see above),
+        # so `workspace/` and `dotfiles/` subPaths from Pods that ran under
+        # the old root-default stay root-owned. Without this, `node`'s
+        # `git`/`stow` calls in start.sh would hit EACCES and `set -e` would
+        # crash-loop the Pod. Chown only those two subPaths as root, before
+        # the main container (which runs as `node`) starts — never
+        # `docker/`/`containerd/`, which dockerd manages and must keep
+        # owning as root. Reuses the already-pulled worker image rather than
+        # adding a second image to fetch.
+        init_container {
+          name  = "fix-workspace-ownership"
+          image = var.config.image
+
+          command = ["/bin/sh", "-c", "chown -R 1000:1000 /workspace-init /dotfiles-init"]
+
+          security_context {
+            run_as_user  = 0
+            run_as_group = 0
+          }
+
+          volume_mount {
+            name       = "workspace"
+            mount_path = "/workspace-init"
+            sub_path   = "workspace"
+          }
+
+          volume_mount {
+            name       = "workspace"
+            mount_path = "/dotfiles-init"
+            sub_path   = "dotfiles"
+          }
         }
 
         container {
