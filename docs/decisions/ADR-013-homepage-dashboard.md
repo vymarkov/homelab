@@ -13,7 +13,7 @@ Discovery is **read-only**: Homepage lists Ingress / HTTPRoute (ClusterRole get/
 
 Inventory on `master` (2026-10-10): Atuin (Ingress from chart via Argo), Pocket ID and Coder (Tailscale Ingress in Terraform). Linkding, Plex, Transmission disabled in `features.yaml`. `argocd.tf`, `atuin.tf`, `linkding.tf` to be audited for further Ingresses during implementation.
 
-The ApplicationSet (`argocd/bootstrap/applicationset.yaml`) today passes only `helm.valueFiles`: no `valuesObject`, no Kustomize; directory apps are plain YAML. Ingress annotation paths differ per chart (app-template `ingress.main.annotations`, Coder `coder.ingress.annotations`).
+The ApplicationSet (`argocd/bootstrap/applicationset.yaml`) today passes only `helm.valueFiles`: no `valuesObject`, no Kustomize; directory apps are plain YAML.
 
 ## Options
 
@@ -31,13 +31,11 @@ The ApplicationSet (`argocd/bootstrap/applicationset.yaml`) today passes only `h
 - name: app-atuin
   enabled: "true"
   homepage:
-    annotationsPath: [ingress, main, annotations]   # chart-specific, list of keys
     name: Atuin
     group: Tools
     icon: atuin.png
     description: Shell history sync
     href: https://atuin.<tailnet>.ts.net
-    podSelector: app.kubernetes.io/instance=app-atuin  # verify label on live pods
 ```
 
 The ApplicationSet already has a single `templatePatch` that writes `spec.sources` (chart + `valueFiles` + `ref: values`). **Decision: no second patch.** The `valuesObject` lines are inserted into that existing patch, inside the Helm source branch, directly after `valueFiles`. Guard uses `hasKey` so `missingkey=error` never trips; because it sits inside the Helm branch, a `homepage` block on a directory app renders nothing instead of a broken Application.
@@ -48,23 +46,22 @@ The ApplicationSet already has a single `templatePatch` that writes `spec.source
             valueFiles:
               - ...                      # unchanged
   {{- if hasKey . "homepage" }}
-  {{- $h := .homepage }}
-  {{- $v := dict
-        "gethomepage.dev/enabled" "true"
-        "gethomepage.dev/name" $h.name
-        "gethomepage.dev/group" $h.group
-        "gethomepage.dev/icon" $h.icon
-        "gethomepage.dev/description" $h.description
-        "gethomepage.dev/href" $h.href
-        "gethomepage.dev/pod-selector" $h.podSelector }}
-  {{- range $k := reverse $h.annotationsPath }}{{ $v = dict $k $v }}{{ end }}
-            valuesObject: {{ toJson $v }}
+            valuesObject:
+              ingress:
+                main:
+                  annotations:
+                    gethomepage.dev/enabled: "true"
+                    gethomepage.dev/name: {{ .homepage.name }}
+                    gethomepage.dev/group: {{ .homepage.group }}
+                    gethomepage.dev/icon: {{ .homepage.icon }}
+                    gethomepage.dev/description: {{ .homepage.description }}
+                    gethomepage.dev/href: {{ .homepage.href }}
   {{- end }}
 ```
 
-`annotationsPath` is a list folded right-to-left into a nested map (`[ingress, main, annotations]` → `{ingress: {main: {annotations: {...}}}}`); verified with Go + Sprig under `missingkey=error` (keys containing `/` are quoted by `toJson`). All `homepage.*` fields (`annotationsPath`, `name`, `group`, `icon`, `description`, `href`, `podSelector`) are **required** when the block is present. Implementation verifies with `argocd appset generate` that entries without `homepage` render byte-identical to today and `app-atuin` gains only `valuesObject`.
+The application path is hardcoded for the app-template chart (`ingress.main.annotations`). All `homepage.*` fields (`name`, `group`, `icon`, `description`, `href`) are **required** when the block is present. Implementation verifies with `argocd appset generate` that entries without `homepage` render byte-identical to today and `app-atuin` gains only `valuesObject`.
 
-Reach: Helm apps only. Directory (plain YAML) apps and charts without an ingress-annotations value are not covered; they annotate in their own manifests or use static `services.yaml`. Today this reaches only `app-atuin`.
+Reach: Helm apps only. Directory (plain YAML) apps and charts without an ingress-annotations value are not covered; they annotate in their own manifests or use static `services.yaml`. Today this reaches only `app-atuin`. The path is hardcoded for app-template; add a second chart when a second Helm app needs it.
 
 ### 2. Terraform-managed Ingresses
 
@@ -98,12 +95,12 @@ annotations = merge(local.tailscale_ingress_annotations, local.homepage_annotati
 ## Consequences
 
 - + No new platform component; every link and annotation visible in Git; no drift suppression.
-- − Helm-only reach for automatic injection; per-app `annotationsPath`; Terraform Ingresses edited by hand.
+- − Helm-only reach for automatic injection; Terraform Ingresses edited by hand.
 - Kyverno remains the deferred alternative.
 
 ## Acceptance
 
-1. `kubectl get ingress -A -o json | jq '.items[] | select(.metadata.annotations["gethomepage.dev/enabled"]=="true") | .metadata.name'` returns exactly the Atuin, Pocket ID and Coder Ingresses (names as on master, e.g. `app-atuin`); each has `href` and `pod-selector`.
+1. `kubectl get ingress -A -o jsonpath='{range .items[*]}{.metadata.annotations["gethomepage.dev/enabled"]}:{.metadata.name}{"\n"}{end}' | grep true` returns exactly the Atuin, Pocket ID and Coder Ingresses; each has `href` and `pod-selector`.
 2. Each tile's link opens the correct service; each tile shows pod status.
 3. User in `homepage-users` logs in via Pocket ID; a Pocket ID user outside the group is denied.
 4. `kubectl get deploy homepage -o yaml` contains no secret literals in `env` (only `secretKeyRef` / `envFrom`).
