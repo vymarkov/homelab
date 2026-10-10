@@ -16,17 +16,19 @@
 - `homepage_enabled` defaults to `false` in `terraform/`, `terraform-dev/`, and `terraform-dr/`.
 - No second `templatePatch`. Insert `valuesObject` only inside the existing Helm branch, immediately after `valueFiles`.
 - Annotation path is hardcoded `ingress.main.annotations` (bjw-s app-template 4.6.2). Do not add `annotationsPath`. Also require `eq .chart "app-template"` so `platform-cnpg-operator`, `platform-cnpg-cluster-helm`, `app-linkding`, and `platform-coder` ignore a `homepage` block. `platform-pocket-id` is app-template too; do not give it a `homepage` block. Its chart ingress is off and the live Ingress is Terraform.
-- ADR §1's sample omits `pod-selector`. ADR §3 and acceptance criterion 1 require `gethomepage.dev/href` and `gethomepage.dev/pod-selector` on every annotated Ingress. The `homepage` block's required fields are `name`, `group`, `icon`, `description`, `href`, and `podSelector`. Pipe every template value through `toJson`. Never set `pod-selector` to `""` (Homepage treats a blank selector as every pod in the namespace).
+- ADR §1 already requires `podSelector` on the `homepage` block, and §3 requires `gethomepage.dev/href` and `gethomepage.dev/pod-selector` on every annotated Ingress. Required fields when the block is present: `name`, `group`, `icon`, `description`, `href`, `podSelector`. Pipe every template value through `toJson`. Never set `pod-selector` to `""` (Homepage treats a blank selector as every pod in the namespace). The ADR sample's `if` is only `hasKey`. This plan adds `eq .chart "app-template"` and updates that sample so the two stay the same.
 - Ingress audit (do not re-open it): `kubernetes_ingress_v1` exists in `terraform/argocd.tf` (`argocd_tailscale`), `terraform/pocket-id.tf` (`pocket_id_tailscale`), `terraform/coder.tf` (`coder_tailscale`), and `terraform/atuin.tf` (`atuin_tailscale`, `count = var.atuin_enabled`, default `false`). `terraform/linkding.tf` has no Ingress. The live Atuin Ingress is the app-template chart (`argocd/apps/atuin/values.yaml`, host `atuin`). Annotate only `pocket_id_tailscale`, `coder_tailscale`, and the Atuin chart. Do not put `gethomepage.dev/*` on the Homepage Ingress (acceptance allows exactly three Ingresses).
 - No `ignore_changes` on those Ingresses.
 - Homepage image is `ghcr.io/gethomepage/homepage:v2.4.0` (latest stable release, 2026-09-17; includes `HOMEPAGE_OIDC_*` and callback id `homepage-oidc`), `imagePullPolicy: IfNotPresent`, `replicas: 1`. Namespace `homepage`. Application wave `"10"`.
 - `kubernetes.yaml` is `mode: cluster` and `ingress: true`. Do not set `traefik` or `gateway`. v2.4.0 defaults ingress discovery on; set `ingress: true` anyway so the file matches ADR §3.
 - ClusterRole verbs are `get` and `list` on core `namespaces`, `pods`, `nodes`; `extensions` and `networking.k8s.io` `ingresses`; `metrics.k8s.io` `nodes` and `pods`. No `traefik.io` rules. No `gateway.networking.k8s.io` rules. No static `kubernetes.io/service-account-token` Secret. The upstream k8s sample still has that Secret; this cluster is Kubernetes 1.33, and `automountServiceAccountToken: true` is the token Homepage reads. Drop the sample's `ServiceAccount.secrets` list as well.
 - ApplicationSet directory sources do not set `directory.recurse`. A file under `argocd/apps/homepage/secrets/` is not synced. The SopsSecret is `argocd/apps/homepage/sopssecret-homepage-auth.enc.yaml`, next to the Deployment. `.sops.yaml` already matches `argocd/.+\.enc\.yaml$`.
-- `services.yaml` is `[]`. Discovered tiles come from Ingress annotations. Bookmarks use the v2.4.0 list form and contain TrueNAS only. This repo has no router URL; do not invent one.
+- `services.yaml`, `bookmarks.yaml`, and `widgets.yaml` are `[]`. Discovered tiles come from Ingress annotations. Do not invent a TrueNAS or router href. `terraform-truenas-immich/terraform.tfvars.example` uses `https://truenas.example.com`, and `.env` has no `TRUENAS_API_URL`. A real static link is a later one-line edit to `bookmarks.yaml`.
 - No widget is configured. `widgets.yaml` is `[]`. The SopsSecret `stringData` key is `HOMEPAGE_AUTH_SECRET` only. Do not set `HOMEPAGE_OIDC_SCOPE` (v2.4.0 defaults to `openid email profile`). Do not set `HOMEPAGE_AUTH_PASSWORD`.
-- OIDC callback is `{homepage_url}/api/auth/callback/homepage-oidc`. Group `homepage-users`. Client id `homepage`. `pkce_enabled = true` and `is_public = false`, same as `pocketid_client.coder`. Homepage does no claim filtering; `allowed_user_groups` is the only access check.
+- OIDC callback is `{homepage_url}/api/auth/callback/homepage-oidc`. Group `homepage-users`. Client id `homepage`. `pkce_enabled = true` and `is_public = false`, same as `pocketid_client.coder`. Homepage v2.4.0's NextAuth provider sends PKCE (`checks` include `pkce`) and token auth `client_secret_basic`. Homepage does no claim filtering; `allowed_user_groups` is the only access check.
 - `HOMEPAGE_ALLOWED_HOSTS` is a Deployment env `value`, not a ConfigMap value. Kubelet expands `$(MY_POD_IP)` only in container env. Set it to `$(HOMEPAGE_ALLOWED_HOST),$(MY_POD_IP):3000` with both source env vars declared earlier in the same container.
+- Do not set `PUID` or `PGID`. The v2.4.0 image's files are owned by `1000:1000` and the entrypoint defaults `PUID=0`, then `su-exec`s only when the process started as root. `securityContext.runAsUser: 1000` and `runAsNonRoot: true` start node as that user and skip the chown.
+- ApplicationSet `revision: HEAD` is the repo default branch. This feature branch does not sync. Pre-merge acceptance is `kubectl apply -f argocd/apps/homepage/` after Terraform has created the namespace, ConfigMap `homepage-public`, and Secret `homepage-oidc`. Do not merge the `enabled: "true"` commit until that apply has succeeded.
 - Git href for Atuin is the prod MagicDNS name `https://atuin.tailc64409.ts.net` (`env=prod` has an empty `ts_suffix`; the chart host is already `atuin`). `features.yaml` is not per-env. Terraform hrefs use `local.ts_suffix` and `var.tailnet_network_name`, not a hardcoded tailnet.
 - Pod selectors are the Helm release names, which are the Application names: `app.kubernetes.io/instance=app-atuin`, `app.kubernetes.io/instance=platform-pocket-id`, `app.kubernetes.io/instance=platform-coder`. Coder chart `coder.selectorLabels` and bjw-s app-template both set `app.kubernetes.io/instance` to `.Release.Name`. Argo CD's Helm release name defaults to the Application name.
 - Day-2 secret: `HOMEPAGE_AUTH_SECRET` is a SopsSecret. The Pocket ID client secret is the ADR-005 / ADR-012 Terraform seed (`kubernetes_secret_v1.homepage_oidc`), not a value in Git.
@@ -201,6 +203,58 @@ EOF
 yq -e '.spec.sources[0].helm.valueFiles[0] == "$values/argocd/apps/demo/values.yaml"' "$tmpdir/plain.yaml" >/dev/null
 yq -e '.spec.sources[0].helm | has("valuesObject") | not' "$tmpdir/plain.yaml" >/dev/null
 
+# ADR: an entry without homepage is byte-identical to the patch with the if-block removed.
+stripped=$(python3 -c '
+import sys
+p = sys.stdin.read()
+start = p.find("{{- if and (eq .chart \"app-template\") (hasKey . \"homepage\") }}")
+if start < 0:
+    sys.stderr.write("homepage if-block missing\n")
+    sys.exit(1)
+end = p.find("{{- end }}", start)
+if end < 0:
+    sys.stderr.write("homepage if-block has no end\n")
+    sys.exit(1)
+end += len("{{- end }}\n")
+sys.stdout.write(p[:start] + p[end:])
+' <<<"$patch")
+saved_patch=$patch
+patch=$stripped
+render plain-base "$(cat << 'EOF'
+name: app-plain
+autoSync: "false"
+sourceKind: helm
+chartRepo: https://example.com
+chart: demo
+chartVersion: "1.0.0"
+valuesPath: argocd/apps/demo
+valueFile: values.yaml
+EOF
+)"
+render home-base "$(cat << 'EOF'
+name: app-home
+autoSync: "false"
+sourceKind: helm
+chartRepo: https://example.com
+chart: app-template
+chartVersion: "4.6.2"
+valuesPath: argocd/apps/home
+valueFile: values.yaml
+homepage:
+  name: Home
+  group: Tools
+  icon: home.png
+  description: Demo
+  href: https://home.example.ts.net
+  podSelector: app.kubernetes.io/instance=app-home
+EOF
+)"
+patch=$saved_patch
+diff -u "$tmpdir/plain-base.yaml" "$tmpdir/plain.yaml"
+cp "$tmpdir/home.yaml" "$tmpdir/home-without.yaml"
+yq -i 'del(.spec.sources[0].helm.valuesObject)' "$tmpdir/home-without.yaml"
+diff -u "$tmpdir/home-base.yaml" "$tmpdir/home-without.yaml"
+
 href=$(yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/href"]' "$tmpdir/home.yaml")
 selector=$(yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/pod-selector"]' "$tmpdir/home.yaml")
 enabled=$(yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/enabled"]' "$tmpdir/home.yaml")
@@ -327,7 +381,7 @@ The application path is hardcoded for the app-template chart (`ingress.main.anno
 Replace the static-link sentence in §4 with:
 
 ```markdown
-- Static bookmark for TrueNAS in `bookmarks.yaml`. This repo has no router URL; do not invent one.
+- `services.yaml`, `bookmarks.yaml`, and `widgets.yaml` are empty lists. This repo has no committed TrueNAS UI URL or router URL; do not invent one. A later edit can add a bookmark when a real href exists.
 ```
 
 Replace the auth-secret sentence in §5 with:
@@ -558,18 +612,10 @@ services=$(yq -r '.data["services.yaml"]' "$dir/configmap.yaml")
 printf '%s\n' "$services" | grep -qx '[]'
 widgets=$(yq -r '.data["widgets.yaml"]' "$dir/configmap.yaml")
 printf '%s\n' "$widgets" | grep -qx '[]'
-
 bookmarks=$(yq -r '.data["bookmarks.yaml"]' "$dir/configmap.yaml")
-printf '%s\n' "$bookmarks" | grep -q -- '- Lab:'
-printf '%s\n' "$bookmarks" | grep -q -- '- TrueNAS:'
-printf '%s\n' "$bookmarks" | grep -q -- '- abbr: NAS'
-printf '%s\n' "$bookmarks" | grep -q 'href: https://'
-if printf '%s\n' "$bookmarks" | grep -qi 'router'; then
-  echo "bookmarks invented a router URL" >&2
-  exit 1
-fi
-if printf '%s\n' "$bookmarks" | grep -q '/api/'; then
-  echo "TrueNAS bookmark still has the API path" >&2
+printf '%s\n' "$bookmarks" | grep -qx '[]'
+if printf '%s\n' "$bookmarks" | grep -qi 'router\|truenas.example.com\|href:'; then
+  echo "bookmarks invented a static URL" >&2
   exit 1
 fi
 
@@ -660,16 +706,9 @@ subjects:
     namespace: homepage
 ```
 
-Write `argocd/apps/homepage/configmap.yaml` from `.env`. Do not `source` the file. `TRUENAS_API_URL` looks like `wss://<host>/api/current`; the bookmark is `https://<host>` with the path removed.
+`argocd/apps/homepage/configmap.yaml`:
 
-```bash
-raw=$(awk -F= '/^TRUENAS_API_URL=/{sub(/^[^=]*=/,""); print; exit}' .env | tr -d "\"'")
-host=$(printf '%s' "$raw" | sed -E 's#^[a-zA-Z][a-zA-Z0-9+.-]*://##' | cut -d/ -f1 | cut -d: -f1)
-if [ -z "$host" ]; then
-  echo "TRUENAS_API_URL is unset or has no host; set it in .env before writing bookmarks" >&2
-  exit 1
-fi
-cat > argocd/apps/homepage/configmap.yaml << EOF
+```yaml
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -684,10 +723,7 @@ data:
   services.yaml: |
     []
   bookmarks.yaml: |
-    - Lab:
-        - TrueNAS:
-            - abbr: NAS
-              href: https://${host}
+    []
   widgets.yaml: |
     []
   settings.yaml: |
@@ -695,7 +731,6 @@ data:
   docker.yaml: ""
   custom.css: ""
   custom.js: ""
-EOF
 ```
 
 `argocd/apps/homepage/service.yaml`:
@@ -1199,7 +1234,14 @@ Expected: each script prints `ok`.
 
 - [ ] **Step 5: Homelab acceptance**
 
-Run `kubectl config current-context`. Continue only when that context is the homelab, not the k3d context. Do not apply `terraform/` against k3d. In the decrypted tfvars (not committed), set `homepage_enabled = true` and keep `pocketid_oidc_enabled = true`. Apply with `terraform -chdir=terraform apply` before Argo syncs `app-homepage`. The Deployment crash-loops until ConfigMap `homepage-public` and Secret `homepage-oidc` exist. Add your Pocket ID user to group `homepage-users` in the Pocket ID UI.
+Run `kubectl config current-context`. Continue only when that context is the homelab, not the k3d context. Do not apply `terraform/` against k3d. In the decrypted tfvars (not committed), set `homepage_enabled = true` and keep `pocketid_oidc_enabled = true`. Apply Terraform before the workload:
+
+```bash
+terraform -chdir=terraform apply
+kubectl apply -f argocd/apps/homepage/serviceaccount.yaml -f argocd/apps/homepage/rbac.yaml -f argocd/apps/homepage/configmap.yaml -f argocd/apps/homepage/sopssecret-homepage-auth.enc.yaml -f argocd/apps/homepage/deployment.yaml -f argocd/apps/homepage/service.yaml
+```
+
+`kubectl apply` is the pre-merge check. ApplicationSet `revision: HEAD` does not sync this feature branch. The Deployment stays unready until ConfigMap `homepage-public` and Secret `homepage-oidc` exist, and until the SOPS operator has materialized Secret `homepage-auth`. Add your Pocket ID user to group `homepage-users` in the Pocket ID UI. Do not merge until this apply has succeeded. After merge, Argo CD adopts the same objects.
 
 ```bash
 kubectl get apiservice v1beta1.metrics.k8s.io
@@ -1218,7 +1260,7 @@ Expected:
 - Each `kubectl get pods -l` prints at least one pod. An empty list means the `pod-selector` does not match the release name; fix that annotation before calling the tile done.
 - APIService `v1beta1.metrics.k8s.io` is `Available`. The tile's up/down state comes from the pod list. CPU and memory numbers on the tile need this API. If it is not `Available`, do not install another metrics-server in this change. Record that resource numbers are blank and still treat a matching pod phase as the status check.
 - The deploy JSON check prints `true` (three `secretKeyRef` env entries: auth secret, client id, client secret).
-- A browser session as a `homepage-users` member lands on the dashboard via Pocket ID. Each of the three tiles opens the service and shows pod status. The TrueNAS bookmark opens `https://<nas-host>`. A Pocket ID user who is not in `homepage-users` is denied. Break-glass for a broken redirect is `https://homepage.<tailnet>.ts.net/auth/signin?autologin=0`.
+- A browser session as a `homepage-users` member lands on the dashboard via Pocket ID. Each of the three tiles opens the service and shows pod status. There is no TrueNAS or router bookmark. A Pocket ID user who is not in `homepage-users` is denied. Break-glass for a broken redirect is `https://homepage.<tailnet>.ts.net/auth/signin?autologin=0`.
 
 - [ ] **Step 6: Commit**
 
