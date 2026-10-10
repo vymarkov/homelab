@@ -122,6 +122,38 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
       spec {
         termination_grace_period_seconds = 60
 
+        # Run as `node` (uid/gid 1000 in the devcontainer image), not root.
+        # Single-user Nix (/nix) and the Devbox project profile (.devbox/) in
+        # this image are owned by `node`; if this Pod ran as root instead,
+        # root would create root-owned paths there that `node` (e.g. a Coder
+        # workspace using the same image) could never write to again
+        # (EACCES) — reproduced on a devcontainer pod during PR review.
+        #
+        # This does NOT break dockerd: docker-init.sh (the command below,
+        # from the docker-in-docker Feature) already supports being invoked
+        # as a non-root user — see its `sudo_if`/`id -u -ne 0` branches in
+        # /usr/local/share/docker-init.sh. It `sudo`s just the dockerd/
+        # containerd startup itself, then `exec`s the given args (start.sh,
+        # and ultimately `cursor-agent worker start`) as the uid it was
+        # invoked with. `node` already has passwordless root sudo
+        # (`node ALL=(root) NOPASSWD:ALL`, from the upstream devcontainer
+        # base image) and is in the `docker` group (the socket is
+        # root:docker 0660), so it can both bootstrap and then talk to
+        # dockerd without further changes. `privileged = true` below grants
+        # the container's Linux capabilities regardless of UID, so DinD
+        # itself is unaffected by not running as uid 0.
+        #
+        # fs_group makes the per-ordinal PVC (workspace/dotfiles/docker
+        # graph) group-writable by `node` on both fresh and
+        # already-root-populated volumes (kubelet chowns/relabels volumes to
+        # this GID on mount for volume types that support it, e.g. the
+        # `local-path` StorageClass used here).
+        security_context {
+          run_as_user  = 1000
+          run_as_group = 1000
+          fs_group     = 1000
+        }
+
         container {
           name  = "cursor-agent"
           image = var.config.image

@@ -23,9 +23,12 @@ RUN curl -fsSL https://get.jetify.com/devbox >> install_devbox.sh &&\
 # trigger rebuild when devbox version is changed
 ENV DEVBOX_USE_VERSION=0.13.6
 
+# GH_VERSION must satisfy the justfile's `check-gh-version` assert
+# (gh_min_version = "^2.90.0") and should track devbox.json's `gh@` pin so the
+# eget-installed /usr/local/bin/gh and the devbox-profile gh never disagree.
 ENV EGET_VERSION=1.3.4 \
     JUST_VERSION=1.40.0 \
-    GH_VERSION=2.69.0 \
+    GH_VERSION=2.92.0 \
     DIRENV_VERSION=2.37.1
 
 # Install Devbox CLI as root; Nix + package bake run as node (single-user store).
@@ -105,3 +108,36 @@ RUN set -eux; \
     su -s /bin/bash node -c 'direnv hook bash' >> /home/node/.bashrc; \
     su -s /bin/bash node -c 'direnv hook zsh' >> /home/node/.zshrc; \
     chown node:node /home/node/.bashrc /home/node/.zshrc
+
+# Put this repo's pinned Devbox toolchain (k3d, kubectl, yq, gh, etc.) on PATH
+# for plain commands too, not only `devbox run -- …` — the justfile's
+# top-level require()s need k3d/kubectl/yq to resolve for bare `just`. The
+# project profile at .devbox/nix/profile/default/bin only exists once `devbox
+# install`/`devbox run` has built it at least once for a given checkout
+# (Cloud Agent: .cursor/install.sh; ADR-010 worker: start.sh pre-builds it);
+# until then this is a harmless no-op, and `devbox run -- just` always works
+# regardless. DEVBOX_PROJECT_DIR defaults to /workspace, the checkout path
+# used by both the Cloud Agent and the ADR-010 My Machines worker.
+RUN for rcfile in /home/node/.bashrc /home/node/.zshrc; do \
+      { \
+        echo ''; \
+        echo '# Devbox project profile (k3d/kubectl/yq/gh/etc.) on PATH for bare commands.'; \
+        echo 'if [ -d "${DEVBOX_PROJECT_DIR:-/workspace}/.devbox/nix/profile/default/bin" ]; then'; \
+        echo '  export PATH="${DEVBOX_PROJECT_DIR:-/workspace}/.devbox/nix/profile/default/bin:$PATH"'; \
+        echo 'fi'; \
+      } >> "$rcfile"; \
+    done; \
+    chown node:node /home/node/.bashrc /home/node/.zshrc
+
+# Default to the non-root worker/dev user. Single-user Nix + the Devbox
+# project profile above are owned by `node`; running as root (the implicit
+# default from the base image / the apt-get-root steps above) creates
+# root-owned paths under /nix and .devbox that `node` later can't write to
+# (EACCES). Callers that need root (dockerd via the docker-in-docker Feature
+# entrypoint, `.cursor/install.sh` system-wide edits) use passwordless sudo
+# (`node ALL=(root) NOPASSWD:ALL`, set by the upstream base image), or in the
+# ADR-010 worker's case the Feature's own docker-init.sh, which already knows
+# how to `sudo` dockerd up when invoked as a non-root user and then `exec`
+# the given command — see terraform/modules/cursor-self-hosted-agents/main.tf.
+USER node
+WORKDIR /home/node
