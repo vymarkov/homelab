@@ -3,73 +3,85 @@
 - Status: Proposed
 - Date: 2026-10-10
 - Deciders: Vitaly Markov
-- Related: ADR-002 (Argo CD ApplicationSet + features.yaml), ADR-005 (SOPS operator), ADR-006 (Pocket ID as lab IdP)
+- Related: ADR-002 (ApplicationSet + `features.yaml`), ADR-005 (SOPS operator), ADR-006 (Pocket ID as lab IdP), ADR-012
 
 ## Context
 
-We want one start page that links every lab service (Argo CD, Pocket ID, Coder, Atuin, and later Linkding, Plex, Transmission) with status and basic widgets.
+One start page linking every lab service with status. Homepage fits: YAML config, groups/bookmarks/widgets, Kubernetes widgets, native OIDC since v2.0, Kubernetes discovery.
 
-Homepage (https://gethomepage.dev) fits: YAML config, groups/bookmarks/widgets, Kubernetes widgets, native OIDC since v2.0, and Kubernetes service discovery.
+Discovery is **read-only**: Homepage lists Ingress / HTTPRoute (ClusterRole get/list) and shows only objects annotated `gethomepage.dev/enabled: "true"`. It never mutates Ingresses, has no "pick up everything" mode and no namespace allowlist; scope can only be narrowed via RBAC or `gethomepage.dev/instance`.
 
-Homepage discovery is **read-only**: it lists Ingress / IngressRoute / HTTPRoute (ClusterRole get/list) and shows only objects annotated `gethomepage.dev/enabled: "true"`. It never mutates Ingresses, and there is no "pick up every Ingress" mode or namespace allowlist/denylist in config; scope can only be narrowed with RBAC (Role per namespace instead of ClusterRole) or the `gethomepage.dev/instance` annotation.
+Inventory on `master` (2026-10-10): Atuin (Ingress from chart via Argo), Pocket ID and Coder (Tailscale Ingress in Terraform). Linkding, Plex, Transmission disabled in `features.yaml`. `argocd.tf`, `atuin.tf`, `linkding.tf` to be audited for further Ingresses during implementation.
 
-Goal: avoid hand-annotating every new app.
-
-Current inventory on `master` (per Coder, 2026-10-10): three enabled UI services.
-- Atuin: Ingress from Argo (`values.yaml`).
-- Pocket ID, Coder: Tailscale Ingress created by Terraform.
-- Linkding, Plex, Transmission: disabled in `features.yaml`.
-So 3 Ingresses today, 6 if those apps are enabled. Other Terraform Ingresses not yet audited.
+The ApplicationSet (`argocd/bootstrap/applicationset.yaml`) today passes only `helm.valueFiles`: no `valuesObject`, no Kustomize; directory apps are plain YAML. Ingress annotation paths differ per chart (app-template `ingress.main.annotations`, Coder `coder.ingress.annotations`).
 
 ## Options
 
-1. **Kyverno mutate policy** adds `gethomepage.dev/*` to every Ingress (namespace allowlist or label), add-if-absent so Git values win.
-   - + Fully automatic, also covers Terraform-created Ingresses (admission webhook sees every create).
-   - − New platform component (Kyverno not in repo); Terraform will see drift on mutated annotations and needs `lifecycle { ignore_changes }`; another admission webhook in the critical path.
-   - Argo: live-only annotations are normally not reported as drift (fields absent from desired state are ignored) — to verify in implementation; add `ignoreDifferences` only if needed.
-2. **Explicit annotations, templated by ApplicationSet** (chosen).
-3. **No discovery**: generate `services.yaml` from `features.yaml` into a ConfigMap.
-   - + No RBAC; − no auto pod status, duplicate source of truth.
+1. **Kyverno mutate policy** (add-if-absent `gethomepage.dev/*` on every Ingress). Fully automatic incl. Terraform Ingresses, but new admission component and Terraform drift. **Deferred**: revisit at 10+ UI services or when Kyverno is adopted for other policies.
+2. **Explicit annotations: opt-in block in `features.yaml` rendered by ApplicationSet for Helm apps, `merge()` in Terraform for TF Ingresses.** Chosen.
+3. **No discovery**, static `services.yaml`. Simplest, no pod status, duplicate source of truth.
 
 ## Decision
 
-Option 2, Kyverno (option 1) recorded as the deferred alternative.
+### 1. Argo-managed Helm apps: opt-in `homepage` block
 
-- Deploy Homepage as an Argo CD app (wave 10, after Pocket ID at wave 5) from the official manifests (or the unofficial Helm chart pinned by version), `kubernetes.yaml: mode: cluster`, `ingress: true`.
-- Argo apps: the ApplicationSet template injects `gethomepage.dev/enabled|name|group|icon|description` per app from `features.yaml` (Kustomize `commonAnnotations` / Helm ingress annotation values). Adding a new app to `features.yaml` = it appears on the dashboard; per-app overrides stay in its values.
-- Atuin: annotations in its `values.yaml` (or via the template above).
-- Pocket ID, Coder: annotations added to the Terraform Tailscale Ingress resources.
-- Static links that have no Ingress (e.g. TrueNAS, router) go in `services.yaml` / `bookmarks.yaml` in the Homepage ConfigMap.
+`features.yaml` entry gets an optional block:
 
-### Auth
+```yaml
+- name: atuin
+  enabled: true
+  homepage:
+    annotationsPath: ingress.main.annotations   # chart-specific
+    name: Atuin
+    group: Tools
+    icon: atuin.png
+    href: https://atuin.<tailnet>.ts.net         # required
+    podSelector: app.kubernetes.io/instance=atuin  # required
+```
 
-Native OIDC with Pocket ID as IdP:
-- `HOMEPAGE_AUTH_ENABLED=true`, `HOMEPAGE_EXTERNAL_URL=https://<homepage-host>`, `HOMEPAGE_OIDC_ISSUER=https://<pocket-id-host>`, `HOMEPAGE_OIDC_CLIENT_ID`, optional `HOMEPAGE_OIDC_AUTO_LOGIN=true`.
-- Pocket ID client callback: `https://<homepage-host>/api/auth/callback/homepage-oidc`.
-- Homepage does no claim/group authorization; restrict access with Pocket ID allowed user groups on the client.
-- Issuer URL must be reachable from the pod (Pocket ID `INTERNAL_APP_URL` if needed).
+The ApplicationSet uses `templatePatch` to add `spec.source.helm.valuesObject` **only** when `homepage` is present (`{{- if .homepage }}` guard, compatible with `goTemplateOptions: ["missingkey=error"]`). The patch builds the nested map from `annotationsPath` with `gethomepage.dev/enabled|name|group|icon|description|href|pod-selector`. Apps without the block render exactly as today.
 
-### Secrets (ADR-005)
+Reach: Helm apps only. Directory (plain YAML) apps and charts without an ingress-annotations value are not covered; they annotate in their own manifests or use static `services.yaml`. Today this reaches only Atuin.
 
-`HOMEPAGE_AUTH_SECRET` (≥32 chars), `HOMEPAGE_OIDC_CLIENT_SECRET` and any widget API keys come from a **SopsSecret**, mounted via `envFrom`. No secrets in annotations (`widget.headers.*`) or ConfigMaps.
+### 2. Terraform-managed Ingresses
 
-### Gotchas
+`pocket-id.tf`, `coder.tf` (and any Ingress found in the audit):
 
-- `HOMEPAGE_ALLOWED_HOSTS` must include the public host and `$(MY_POD_IP):3000` (probe); never `*`.
-- Pin the image tag (docs default to `:latest` + `Always`).
-- Discovered services render above `services.yaml` entries, no fixed order; use `weight`.
-- Traefik IngressRoute discovery needs `gethomepage.dev/href`.
-- Multiple replicas need sticky sessions; run 1 replica.
-- ClusterRole grants cluster-wide list on ingresses/pods/nodes; acceptable for the lab.
+```hcl
+annotations = merge(local.tailscale_ingress_annotations, local.homepage_annotations["pocket-id"])
+```
+
+`local.homepage_annotations` defined once, with explicit `href` and `pod-selector` (TF Ingress names don't match release labels). No `ignore_changes`.
+
+### 3. Discovery rules
+
+- `gethomepage.dev/href` and `gethomepage.dev/pod-selector` are **required** on every annotated Ingress (short host names like `atuin` don't produce correct links).
+- `kubernetes.yaml`: `mode: cluster`, `ingress: true`; no Traefik/Gateway.
+- ServiceAccount + ClusterRole (get/list namespaces, pods, nodes, ingresses, metrics) + binding ship with the Homepage app in Git, owned by Argo.
+
+### 4. Homepage deployment and ingress
+
+- Argo CD app at wave 10 (after Pocket ID at 5), deployed from official manifests under `apps/homepage/` (no unofficial chart), image tag pinned, 1 replica.
+- Host: Tailscale Ingress `homepage` created in Terraform (`homepage.tf`), same pattern as Pocket ID / Coder, so Ingress, OIDC client and URL live together. `HOMEPAGE_EXTERNAL_URL=https://homepage.<tailnet>.ts.net`, `HOMEPAGE_ALLOWED_HOSTS=homepage.<tailnet>.ts.net,$(MY_POD_IP):3000`.
+- Static links without Ingress (TrueNAS, router) in `services.yaml` / `bookmarks.yaml` ConfigMap.
+
+### 5. Auth and secrets
+
+- Terraform creates `pocketid_client.homepage` (callback `https://homepage.<tailnet>.ts.net/api/auth/callback/homepage-oidc`) and group `homepage-users` restricted on the client; the client secret is seeded into a Kubernetes Secret by Terraform at create time (as ADR-012/ADR-005 do for Pocket ID clients).
+- `HOMEPAGE_AUTH_SECRET` (≥32 chars) and widget API keys in a SopsSecret.
+- Env: `HOMEPAGE_AUTH_ENABLED=true`, `HOMEPAGE_OIDC_ISSUER`, `HOMEPAGE_OIDC_CLIENT_ID`, `HOMEPAGE_OIDC_CLIENT_SECRET` (from Secret), `HOMEPAGE_OIDC_AUTO_LOGIN=true`; scope stays default `openid email profile`.
+- Homepage does no claim filtering; access control is the Pocket ID group only.
 
 ## Consequences
 
-- + No new platform component; everything visible in Git; works today for 3–6 services.
-- − Terraform-managed Ingresses need manual annotation edits; anything outside the template must be annotated by hand.
-- Revisit Kyverno when there are 10+ UI services or Kyverno is adopted for other policies.
+- + No new platform component; every link and annotation visible in Git; no drift suppression.
+- − Helm-only reach for automatic injection; per-app `annotationsPath`; Terraform Ingresses edited by hand.
+- Kyverno remains the deferred alternative.
 
 ## Acceptance
 
-- Homepage synced by Argo, login via Pocket ID works, unauthorized Pocket ID user blocked.
-- Atuin, Pocket ID, Coder appear via discovery; enabling an app in `features.yaml` makes it appear without extra edits.
-- Secrets only from SopsSecret.
+1. `kubectl get ingress -A -o json | jq '.items[] | select(.metadata.annotations["gethomepage.dev/enabled"]=="true") | .metadata.name'` returns exactly atuin, pocket-id, coder; each has `href` and `pod-selector`.
+2. Each tile's link opens the correct service; each tile shows pod status.
+3. User in `homepage-users` logs in via Pocket ID; a Pocket ID user outside the group is denied.
+4. `kubectl get deploy homepage -o yaml` contains no secret literals in `env` (only `secretKeyRef` / `envFrom`).
+5. Adding a test Helm app with a `homepage` block to `features.yaml` makes it appear without other edits; an app without the block renders an unchanged Application.
