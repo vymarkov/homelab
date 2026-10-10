@@ -23,11 +23,6 @@ module "k8s" {
   tailscale_oauth_client_id       = var.tailscale_oauth_client_id
   tailscale_oauth_client_secret   = var.tailscale_oauth_client_secret
 
-  # Transmission configuration
-  transmission_enabled      = var.transmission_enabled
-  transmission_download_dir = var.transmission_download_dir
-  transmission_exit_node    = var.transmission_exit_node
-
   # Plex
   plex_enabled            = var.plex_enabled
   plex_claim_token        = var.plex_claim_token

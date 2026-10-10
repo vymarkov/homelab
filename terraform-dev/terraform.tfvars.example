@@ -13,7 +13,6 @@ linkding_hostname     = "linkding.localhost"
 
 tailscale_oauth_client_id     = "dev-unused"
 tailscale_oauth_client_secret = "dev-unused"
-transmission_exit_node        = "unused"
 
 # The aws provider (used for the S3 credential check) reads Argo CD backup
 # credentials. It is configured unconditionally even when argocd_backup_enabled
@@ -28,9 +27,8 @@ argocd_backup_s3_secret_key      = "dev-unused-secret-key"
 cloudnative_pg_enabled    = false
 postgresql_backup_enabled = false
 atuin_enabled             = false
-plex_enabled              = false
-transmission_enabled      = false
-linkding_enabled          = false
+plex_enabled     = false
+linkding_enabled = false
 
 # Step 1 toggles live in step1.tfvars (no secrets). Pass -var-file=step1.tfvars.
 # Sequence: docs/terraform-dev-bootstrap.md

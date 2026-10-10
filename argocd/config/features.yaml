@@ -115,18 +115,6 @@
   namespace: plex
   wave: "10"
 
-- name: app-transmission
-  enabled: "false"
-  autoSync: "false"
-  sourceKind: helm
-  chartRepo: https://bjw-s-labs.github.io/helm-charts
-  chart: app-template
-  chartVersion: "4.6.2"
-  valuesPath: argocd/apps/transmission
-  valueFile: values.yaml
-  namespace: media
-  wave: "10"
-
 - name: app-atuin
   enabled: "true"
   autoSync: "true"

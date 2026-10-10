@@ -19,9 +19,6 @@ module "k8s" {
   tailscale_oauth_client_id       = var.tailscale_oauth_client_id
   tailscale_oauth_client_secret   = var.tailscale_oauth_client_secret
 
-  # Transmission configuration
-  transmission_exit_node = var.transmission_exit_node
-
   # PostgreSQL backup configuration
   postgresql_backup_enabled       = var.postgresql_backup_enabled
   postgresql_backup_s3_endpoint   = var.postgresql_backup_s3_endpoint

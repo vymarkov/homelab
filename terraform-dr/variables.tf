@@ -99,23 +99,6 @@ variable "plex_media_storage_size" {
   default     = "100Gi"
 }
 
-variable "transmission_enabled" {
-  description = "Enable Transmission torrent client deployment"
-  type        = bool
-  default     = false
-}
-
-variable "transmission_download_dir" {
-  description = "Download directory within media mount for Transmission"
-  type        = string
-  default     = "/media/downloads"
-}
-
-variable "transmission_exit_node" {
-  description = "Tailscale exit node hostname or IP for Transmission traffic"
-  type        = string
-}
-
 # PostgreSQL variables
 variable "cloudnative_pg_enabled" {
   description = "Enable CloudNativePG operator and PostgreSQL cluster deployment"

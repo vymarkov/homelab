@@ -29,7 +29,7 @@ and day-2 apps. Sync waves on **master** today:
 | `0` | data plane — `platform-cnpg-cluster` / `platform-cnpg-cluster-helm` (Argo) |
 | `4` | identity data — Pocket ID `Database` / role (convention) |
 | `5` | identity IdP — `platform-pocket-id` (+ secrets); also other app DBs (e.g. Atuin) |
-| `10` | apps — Atuin, Linkding, Plex, Transmission, … |
+| `10` | apps — Atuin, Linkding, Plex, … |
 
 Argo CD export/backup CronJob is **not** an ApplicationSet app; it is Terraform
 platform (`argocd_backup_enabled`).

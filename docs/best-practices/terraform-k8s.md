@@ -80,12 +80,6 @@ variable "plex_enabled" {
   type        = bool
   default     = false
 }
-
-variable "transmission_enabled" {
-  description = "Enable Transmission torrent client deployment"
-  type        = bool
-  default     = false
-}
 ```
 
 ### Bad Practice
@@ -93,12 +87,12 @@ variable "transmission_enabled" {
 Hardcoding `count = 0` or `count = 1` directly in the resource:
 
 ```hcl
-resource "helm_release" "transmission" {
+resource "helm_release" "plex" {
   count = 0  # Disabled - bad practice!
 
-  name       = "transmission"
-  repository = "https://bjw-s-labs.github.io/helm-charts"
-  chart      = "app-template"
+  name       = "plex"
+  repository = "https://charts.gabe565.com"
+  chart      = "plex"
   # ...
 }
 ```
@@ -108,12 +102,12 @@ resource "helm_release" "transmission" {
 Use a variable with the ternary operator:
 
 ```hcl
-resource "helm_release" "transmission" {
-  count = var.transmission_enabled ? 1 : 0
+resource "helm_release" "plex" {
+  count = var.plex_enabled ? 1 : 0
 
-  name       = "transmission"
-  repository = "https://bjw-s-labs.github.io/helm-charts"
-  chart      = "app-template"
+  name       = "plex"
+  repository = "https://charts.gabe565.com"
+  chart      = "plex"
   # ...
 }
 ```
@@ -123,36 +117,26 @@ resource "helm_release" "transmission" {
 When a Helm release has dependent resources (ingresses, secrets, PVCs), they must use the same enable variable:
 
 ```hcl
-resource "helm_release" "transmission" {
-  count = var.transmission_enabled ? 1 : 0
+resource "helm_release" "plex" {
+  count = var.plex_enabled ? 1 : 0
 
-  name       = "transmission"
-  repository = "https://bjw-s-labs.github.io/helm-charts"
-  chart      = "app-template"
-  namespace  = "media"
+  name       = "plex"
+  repository = "https://charts.gabe565.com"
+  chart      = "plex"
+  namespace  = "plex"
   # ...
 }
 
-resource "kubernetes_ingress_v1" "transmission_tailscale" {
-  count = var.transmission_enabled ? 1 : 0
+resource "kubernetes_ingress_v1" "plex_tailscale" {
+  count = var.plex_enabled ? 1 : 0
 
   metadata {
-    name      = "transmission"
-    namespace = "media"
+    name      = "plex"
+    namespace = "plex"
   }
   # ...
 
-  depends_on = [helm_release.transmission]
-}
-
-resource "kubernetes_persistent_volume_claim_v1" "transmission_config" {
-  count = var.transmission_enabled ? 1 : 0
-
-  metadata {
-    name      = "transmission-config"
-    namespace = "media"
-  }
-  # ...
+  depends_on = [helm_release.plex]
 }
 ```
 
@@ -252,7 +236,6 @@ Use the pattern `<component>_namespace` for the local value name:
 
 ```hcl
 locals {
-  transmission_namespace = "media"
   plex_namespace         = "media"
   postgresql_namespace   = "database"
 }
@@ -266,11 +249,6 @@ When multiple components share a namespace, define it once with a descriptive na
 locals {
   media_namespace    = "media"
   database_namespace = "database"
-}
-
-resource "helm_release" "transmission" {
-  namespace = local.media_namespace
-  # ...
 }
 
 resource "helm_release" "plex" {

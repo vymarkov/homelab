@@ -1,3 +1,0 @@
-# Placeholder — @Coder: port yamlencode() from terraform/transmission.tf.
-# Do NOT put Tailscale auth keys here; keep sidecar secret via TF/ESO.
-controllers: {}

@@ -6,7 +6,6 @@
 - [x] Deploy PostgeSQL via helm release by using terraform
 - [ ] Deploy PostgeSQL via ArgoCD
 - [x] Deploy Plex Server as a helm release by using terraform (plex server must not be exposed to public internet, we should use Tailscale to have access to Plex Server from within private network)
-- [x] Deploy torrent client as a helm release by using terraform (the directory for download must be attached to PVC with media for Plex server)
 - [ ] Deploy ArgoCD via helm release by using terraform
 - [ ] Deploy [onetimesecret](https://github.com/onetimesecret/helm-chart) helm release
 - [ ] Deploy Minio as S3 storage via helm release by using terraform
