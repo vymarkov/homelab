@@ -69,7 +69,16 @@ if [ -d "${WORKER_DIR}/.git" ]; then
   echo "Fetching workspace (fast-forward)..."
   cd "${WORKER_DIR}"
   git fetch origin
-  git reset --hard "origin/$(git rev-parse --abbrev-ref HEAD)"
+  branch="$(git rev-parse --abbrev-ref HEAD)"
+  if git rev-parse --verify --quiet "refs/remotes/origin/${branch}" >/dev/null; then
+    git reset --hard "origin/${branch}"
+  else
+    echo "origin/${branch} is gone; checking out the default branch..."
+    git remote set-head origin --auto >/dev/null
+    default="$(git symbolic-ref --short refs/remotes/origin/HEAD)"
+    default="${default#origin/}"
+    git checkout -B "${default}" "origin/${default}"
+  fi
 else
   echo "Cloning workspace..."
   clone_into "${WORKER_DIR}" "${WORKER_DIR_URL}"
