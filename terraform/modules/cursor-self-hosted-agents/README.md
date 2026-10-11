@@ -42,6 +42,23 @@ Replacing the set (e.g. changing `env`) creates a new PVC and leaves the
 previous `workspace-cursor-agent-*` claim in the namespace. The volume claim
 template stays named `workspace`.
 
+PVC `workspace` subPaths:
+
+| subPath | Mount | Owner after init |
+| --- | --- | --- |
+| `workspace/` | `/workspace` | `1000:1000` (`node`) |
+| `dotfiles/` | `/dotfiles` | `1000:1000` (`node`) |
+| `cursor/` | `/home/node/.cursor` | `1000:1000` (`node`) |
+| `docker/` | `/var/lib/docker` | DinD (root) |
+| `containerd/` | `/var/lib/containerd` | DinD (root) |
+
+`/home/node/.cursor` is **not** the image rootfs. The cursor-agent feature
+leaves that directory `root:root` in the image, so `cursor-agent` running as
+`node` hits `EACCES` on `projects/`, `.gitignore`, and `statsig-cache.json`.
+The init container `mkdir -p`s the PVC subPath and `chown`s it to `1000:1000`
+(kubelet also creates missing subPaths as root). Dev Container named-volume
+persistence of `~/.cursor` does not apply in this pod.
+
 ## Deploy gate
 
 Resources are created only when **all** of these are true:

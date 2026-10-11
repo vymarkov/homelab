@@ -122,19 +122,21 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
       spec {
         termination_grace_period_seconds = 60
 
-        # Run as uid 1000. hostPath ignores fsGroup; the init container
-        # below chowns workspace/ and dotfiles/.
+        # Run as uid 1000. PVC subPaths are created as root; the init
+        # container chowns workspace/, dotfiles/, and cursor/ (~/.cursor).
         security_context {
           run_as_user  = 1000
           run_as_group = 1000
         }
 
-        # Chown workspace/ and dotfiles/ only.
+        # Chown PVC subPaths used by uid 1000. /home/node/.cursor is not
+        # writable on the image rootfs (cursor-agent feature leaves it
+        # root:root); it must be a PVC subPath so this chown applies.
         init_container {
           name  = "fix-workspace-ownership"
           image = var.config.image
 
-          command = ["/bin/sh", "-c", "chown -R 1000:1000 /workspace-init /dotfiles-init"]
+          command = ["/bin/sh", "-c", "mkdir -p /workspace-init /dotfiles-init /cursor-init && chown -R 1000:1000 /workspace-init /dotfiles-init /cursor-init"]
 
           security_context {
             run_as_user  = 0
@@ -151,6 +153,12 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
             name       = "workspace"
             mount_path = "/dotfiles-init"
             sub_path   = "dotfiles"
+          }
+
+          volume_mount {
+            name       = "workspace"
+            mount_path = "/cursor-init"
+            sub_path   = "cursor"
           }
         }
 
@@ -248,6 +256,12 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
             name       = "workspace"
             mount_path = "/dotfiles"
             sub_path   = "dotfiles"
+          }
+
+          volume_mount {
+            name       = "workspace"
+            mount_path = "/home/node/.cursor"
+            sub_path   = "cursor"
           }
 
           volume_mount {
