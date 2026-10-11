@@ -1,16 +1,7 @@
 FROM mcr.microsoft.com/devcontainers/typescript-node:26-bookworm
 
 # Flakes (github:… packages in devbox.json) + no sandbox (single-user store in build).
-# `build-users-group = ` (empty) is required for single-user Nix: without it Nix
-# still defaults to "nixbld" and refuses to build whenever the *caller* is uid 0
-# (e.g. a container process that runs as root even though this store was
-# installed single-user as `node` below) because root is not allowed to build
-# directly without a configured build-users-group. That group is never created
-# in this single-user install, so every build fails with "the group 'nixbld'
-# specified in 'build-users-group' does not exist". Blanking the setting tells
-# Nix to build directly as whichever uid invokes it — correct for a true
-# single-user store and avoids provisioning a nixbld group/users for a daemon
-# we deliberately do not run.
+# Empty build-users-group so uid 0 can build; this image has no nixbld group.
 RUN mkdir -p /etc/nix && printf '%s\n' \
   'experimental-features = nix-command flakes' \
   'sandbox = false' \
@@ -23,9 +14,6 @@ RUN curl -fsSL https://get.jetify.com/devbox >> install_devbox.sh &&\
 # trigger rebuild when devbox version is changed
 ENV DEVBOX_USE_VERSION=0.13.6
 
-# GH_VERSION must satisfy the justfile's `check-gh-version` assert
-# (gh_min_version = "^2.90.0") and should track devbox.json's `gh@` pin so the
-# eget-installed /usr/local/bin/gh and the devbox-profile gh never disagree.
 ENV EGET_VERSION=1.3.4 \
     JUST_VERSION=1.40.0 \
     GH_VERSION=2.92.0 \
@@ -109,34 +97,9 @@ RUN set -eux; \
     su -s /bin/bash node -c 'direnv hook zsh' >> /home/node/.zshrc; \
     chown node:node /home/node/.bashrc /home/node/.zshrc
 
-# Put this repo's pinned Devbox toolchain (k3d, kubectl, yq, gh, etc.) on PATH
-# for *every* process in the container, not only interactive shells and not
-# only `devbox run -- …`. This must be an image-level `ENV`, not a
-# .bashrc/.zshrc append: the Cloud Agent and the ADR-010 worker both drive
-# this container with non-interactive shells (e.g. `bash -c "…"`), which
-# never source .bashrc/.zshrc (those only run for interactive shells). `ENV`
-# is set on the container's own environment table, so it applies regardless
-# of shell type or invocation (`su node -c "…"`, `bash -c "…"`, a plain
-# exec'd process, …). The justfile's top-level require()s need
-# k3d/kubectl/yq to resolve for bare `just`.
-#
-# /workspace/.devbox/nix/profile/default/bin only exists once `devbox
-# install`/`devbox run` has built it at least once for a given checkout
-# (Cloud Agent: .cursor/install.sh; ADR-010 worker: start.sh pre-builds it);
-# until then this PATH entry simply doesn't resolve anything (no error), and
-# `devbox run -- just` always works regardless. /workspace is the checkout
-# path used by both the Cloud Agent and the ADR-010 My Machines worker.
+# Non-interactive shells never source .bashrc; ENV puts the Devbox profile on PATH.
+# The profile dir may be missing until devbox install; a missing PATH entry is harmless.
 ENV PATH="/workspace/.devbox/nix/profile/default/bin:${PATH}"
 
-# Default to the non-root worker/dev user. Single-user Nix + the Devbox
-# project profile above are owned by `node`; running as root (the implicit
-# default from the base image / the apt-get-root steps above) creates
-# root-owned paths under /nix and .devbox that `node` later can't write to
-# (EACCES). Callers that need root (dockerd via the docker-in-docker Feature
-# entrypoint, `.cursor/install.sh` system-wide edits) use passwordless sudo
-# (`node ALL=(root) NOPASSWD:ALL`, set by the upstream base image), or in the
-# ADR-010 worker's case the Feature's own docker-init.sh, which already knows
-# how to `sudo` dockerd up when invoked as a non-root user and then `exec`
-# the given command — see terraform/modules/cursor-self-hosted-agents/main.tf.
 USER node
 WORKDIR /home/node

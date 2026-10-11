@@ -3,16 +3,6 @@
 # Idempotent: clones or fast-forwards workspace + dotfiles, restows dotfiles,
 # pre-builds the Devbox project profile, then exec's the agent worker in the
 # foreground.
-#
-# Runs as `node` (uid 1000), not root: the StatefulSet's pod securityContext
-# sets run_as_user/run_as_group = 1000 (see main.tf). dockerd itself still
-# starts as root — docker-init.sh (this container's `command`, from the
-# docker-in-docker Feature) sudo-escalates just the dockerd/containerd
-# startup when invoked as a non-root user, then `exec`s this script (its
-# `args`) as `node`. That keeps the single-user Nix store under /home/node
-# and the Devbox project profile under this checkout's .devbox/ consistently
-# owned by `node`, matching the devcontainer image (see
-# .devcontainer/Dockerfile).
 
 set -euo pipefail
 
@@ -63,10 +53,7 @@ git config --global --add safe.directory "${DOTFILES_DIR}"
 git config --global credential.helper store
 printf 'https://x-access-token:%s@github.com\n' "${GIT_PAT}" >"${HOME_DIR}/.git-credentials"
 chmod 600 "${HOME_DIR}/.git-credentials"
-# Defensive fallback only: this script normally runs as `node` (HOME_DIR ==
-# $HOME already), per main.tf's pod securityContext. Keeps credentials
-# discoverable if this script is ever invoked as root directly instead
-# (bypassing docker-init.sh's privilege drop).
+# Root may be the process user; keep credentials discoverable.
 if [ "$(id -u)" -eq 0 ] && [ "${HOME_DIR}" != "${HOME:-}" ]; then
   mkdir -p "${HOME:-/root}"
   cp "${HOME_DIR}/.git-credentials" "${HOME:-/root}/.git-credentials"
@@ -88,13 +75,7 @@ else
   clone_into "${WORKER_DIR}" "${WORKER_DIR_URL}"
 fi
 
-# ---------------------------------------------------------------------------
-# 2b. Pre-build the Devbox project profile so plain shells (not only
-#     `devbox run -- …`) get k3d/kubectl/yq/gh on PATH via the .bashrc/.zshrc
-#     snippet baked into the devcontainer image (see .devcontainer/Dockerfile).
-#     Packages are already in /nix/store from the image build (ADR-011), so
-#     this just materializes the project's profile symlink — no network.
-# ---------------------------------------------------------------------------
+# Materialize .devbox profile (packages already in /nix/store).
 if [ -f "${WORKER_DIR}/devbox.json" ] && command -v devbox >/dev/null 2>&1; then
   echo "Pre-building the Devbox project profile..."
   (

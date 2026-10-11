@@ -122,48 +122,14 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
       spec {
         termination_grace_period_seconds = 60
 
-        # Run as `node` (uid/gid 1000 in the devcontainer image), not root.
-        # Single-user Nix (/nix) and the Devbox project profile (.devbox/) in
-        # this image are owned by `node`; if this Pod ran as root instead,
-        # root would create root-owned paths there that `node` (e.g. a Coder
-        # workspace using the same image) could never write to again
-        # (EACCES) — reproduced on a devcontainer pod during PR review.
-        #
-        # This does NOT break dockerd: docker-init.sh (the command below,
-        # from the docker-in-docker Feature) already supports being invoked
-        # as a non-root user — see its `sudo_if`/`id -u -ne 0` branches in
-        # /usr/local/share/docker-init.sh. It `sudo`s just the dockerd/
-        # containerd startup itself, then `exec`s the given args (start.sh,
-        # and ultimately `cursor-agent worker start`) as the uid it was
-        # invoked with. `node` already has passwordless root sudo
-        # (`node ALL=(root) NOPASSWD:ALL`, from the upstream devcontainer
-        # base image) and is in the `docker` group (the socket is
-        # root:docker 0660), so it can both bootstrap and then talk to
-        # dockerd without further changes. `privileged = true` below grants
-        # the container's Linux capabilities regardless of UID, so DinD
-        # itself is unaffected by not running as uid 0.
-        #
-        # No fs_group here: the `local-path` StorageClass provisions
-        # hostPath-backed PVs, and kubelet's fsGroup volume-ownership pass
-        # does not apply to hostPath volumes at all (it's a no-op, not just
-        # ineffective) — setting it would be misleading. Pre-existing
-        # root-owned content on the two git-managed subPaths (`workspace/`,
-        # `dotfiles/`) is instead fixed by the `fix-workspace-ownership`
-        # init container below, which runs once per Pod start.
+        # Run as uid 1000. hostPath ignores fsGroup; the init container
+        # below chowns workspace/ and dotfiles/.
         security_context {
           run_as_user  = 1000
           run_as_group = 1000
         }
 
-        # local-path (hostPath) PVCs are not touched by fsGroup (see above),
-        # so `workspace/` and `dotfiles/` subPaths from Pods that ran under
-        # the old root-default stay root-owned. Without this, `node`'s
-        # `git`/`stow` calls in start.sh would hit EACCES and `set -e` would
-        # crash-loop the Pod. Chown only those two subPaths as root, before
-        # the main container (which runs as `node`) starts — never
-        # `docker/`/`containerd/`, which dockerd manages and must keep
-        # owning as root. Reuses the already-pulled worker image rather than
-        # adding a second image to fetch.
+        # Chown workspace/ and dotfiles/ only.
         init_container {
           name  = "fix-workspace-ownership"
           image = var.config.image
