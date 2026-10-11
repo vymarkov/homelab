@@ -122,6 +122,38 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
       spec {
         termination_grace_period_seconds = 60
 
+        # Run as uid 1000. hostPath ignores fsGroup; the init container
+        # below chowns workspace/ and dotfiles/.
+        security_context {
+          run_as_user  = 1000
+          run_as_group = 1000
+        }
+
+        # Chown workspace/ and dotfiles/ only.
+        init_container {
+          name  = "fix-workspace-ownership"
+          image = var.config.image
+
+          command = ["/bin/sh", "-c", "chown -R 1000:1000 /workspace-init /dotfiles-init"]
+
+          security_context {
+            run_as_user  = 0
+            run_as_group = 0
+          }
+
+          volume_mount {
+            name       = "workspace"
+            mount_path = "/workspace-init"
+            sub_path   = "workspace"
+          }
+
+          volume_mount {
+            name       = "workspace"
+            mount_path = "/dotfiles-init"
+            sub_path   = "dotfiles"
+          }
+        }
+
         container {
           name  = "cursor-agent"
           image = var.config.image
