@@ -43,6 +43,12 @@ spec:
         syncOptions:
           - CreateNamespace=true
   templatePatch: |
+    {{- $createNamespace := "true" }}
+    {{- if hasKey . "createNamespace" }}
+    {{- if eq .createNamespace "false" }}
+    {{- $createNamespace = "false" }}
+    {{- end }}
+    {{- end }}
     spec:
       {{- if eq .sourceKind "helm" }}
       sources:
@@ -69,7 +75,7 @@ spec:
           prune: true
           selfHeal: true
         syncOptions:
-          - CreateNamespace=true
+          - CreateNamespace={{ $createNamespace }}
           {{- if eq .sourceKind "helm" }}
           - ServerSideApply=true
           {{- end }}

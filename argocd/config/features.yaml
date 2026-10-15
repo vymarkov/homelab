@@ -5,6 +5,7 @@
 #   enabled, autoSync, namespace, wave, sourceKind (directory|helm)
 # directory: sourcePath
 # helm: chartRepo, chart, chartVersion (optional ""), valuesPath, valueFile
+# optional createNamespace: "false" when Terraform owns the namespace (default: create)
 #
 # Keep helm apps enabled: "false" until values.yaml exists and operators
 # have validated argocd app diff (no prune of live TF releases).
@@ -152,6 +153,7 @@
   sourceKind: directory
   sourcePath: argocd/apps/coder/secrets
   namespace: coder
+  createNamespace: "false"
   wave: "5"
 
 - name: platform-coder
@@ -164,4 +166,5 @@
   valuesPath: argocd/apps/coder
   valueFile: values.yaml
   namespace: coder
+  createNamespace: "false"
   wave: "10"
