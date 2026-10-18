@@ -26,6 +26,24 @@ Terraform module for Cursor My Machines self-hosted workers with Docker-in-Docke
 | `pvc.size` | PVC size | `"50Gi"` |
 | `pvc.storage_class` | PVC storage class | `"local-path"` |
 | `namespace` | Worker namespace | `"cursor-agents"` |
+| `extra_env` | Map of extra secret env vars injected via Secret `cursor-extra-env` + `envFrom` | `{}` |
+| `extra_env_restart_on_change` | When true and `extra_env` non-empty, set pod annotation `cursor.homelab/extra-env-hash` so map edits roll the StatefulSet | `true` |
+
+## Extra env
+
+When `extra_env` is non-empty and the deploy gate passes, the module creates
+Secret `cursor-extra-env` and mounts it on the worker via `envFrom`. An empty
+map creates no Secret and no `envFrom`.
+
+Because secret values live inside `config`, Terraform treats the whole `config`
+object as sensitive in plans and state.
+
+Do not set keys that collide with built-in worker env: `CURSOR_API_KEY`,
+`GIT_PAT`, `HOME`, `WORKER_DIR`. Kubernetes last-wins semantics apply; the
+module does not validate overrides.
+
+With `extra_env_restart_on_change = false`, Secret updates apply in place
+without changing the pod template hash annotation, so pods are not rolled.
 
 ## Pod naming
 

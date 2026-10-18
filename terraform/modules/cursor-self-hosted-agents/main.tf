@@ -2,11 +2,13 @@
 # Nested module — first module under terraform/modules/
 
 locals {
-  sts_name      = "cursor-agent-${var.env}"
-  deploy        = var.config.mode == "my_machines" && var.config.enabled && var.cursor_api_key != "" && var.github_pat != "" && var.github_username != ""
-  replica_count = local.deploy ? (var.config.replicas_max > var.config.replicas_min ? var.config.replicas_min : var.config.replicas_min) : 0
-  enable_hpa    = local.deploy && var.config.replicas_max > var.config.replicas_min
-  pvc           = var.config.pvc != null ? var.config.pvc : { size = "50Gi", storage_class = "local-path" }
+  sts_name          = "cursor-agent-${var.env}"
+  deploy            = var.config.mode == "my_machines" && var.config.enabled && var.cursor_api_key != "" && var.github_pat != "" && var.github_username != ""
+  extra_env_enabled = local.deploy && length(var.config.extra_env) > 0
+  extra_env_hash    = local.extra_env_enabled && var.config.extra_env_restart_on_change ? sha256(jsonencode(var.config.extra_env)) : null
+  replica_count     = local.deploy ? (var.config.replicas_max > var.config.replicas_min ? var.config.replicas_min : var.config.replicas_min) : 0
+  enable_hpa        = local.deploy && var.config.replicas_max > var.config.replicas_min
+  pvc               = var.config.pvc != null ? var.config.pvc : { size = "50Gi", storage_class = "local-path" }
   # Plain JSON: kubernetes_secret_v1.data base64-encodes values for the API.
   github_dockerconfigjson = jsonencode({
     auths = {
@@ -46,6 +48,17 @@ resource "kubernetes_secret_v1" "cursor_credentials" {
     CURSOR_API_KEY = var.cursor_api_key
     GIT_PAT        = var.github_pat
   }
+}
+
+resource "kubernetes_secret_v1" "cursor_extra_env" {
+  count = local.extra_env_enabled ? 1 : 0
+
+  metadata {
+    name      = "cursor-extra-env"
+    namespace = kubernetes_namespace_v1.cursor_agents[0].metadata[0].name
+  }
+
+  data = var.config.extra_env
 }
 
 # GHCR pull Secret (kubernetes.io/dockerconfigjson)
@@ -117,6 +130,10 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
         labels = {
           app = local.sts_name
         }
+
+        annotations = local.extra_env_hash != null ? {
+          "cursor.homelab/extra-env-hash" = local.extra_env_hash
+        } : null
       }
 
       spec {
@@ -193,6 +210,15 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
           env {
             name  = "HOME"
             value = "/home/node"
+          }
+
+          dynamic "env_from" {
+            for_each = local.extra_env_enabled ? [1] : []
+            content {
+              secret_ref {
+                name = kubernetes_secret_v1.cursor_extra_env[0].metadata[0].name
+              }
+            }
           }
 
           port {
