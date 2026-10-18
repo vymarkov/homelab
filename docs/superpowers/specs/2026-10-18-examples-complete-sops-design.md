@@ -19,6 +19,7 @@ Move the local k3d Terraform wrapper from `terraform-dev/` to `examples/complete
 | Bootstrap stages | Drop `step*.tfvars`; document and use `-var` (as `just provision` already does) |
 | Age key | Lab recipient already in `.sops.yaml` |
 | Layout approach | Direct move + `data.sops_file` in the example root (no shim, no extra secrets module file) |
+| Just recipes | Move k3d cluster + provision/destroy recipes into `examples/complete/justfile`; root `justfile` **`import`s** that file so `just k3d-up` / `provision` / `destroy` still work from the repo root |
 
 ## Architecture
 
@@ -31,10 +32,19 @@ examples/complete/          # was terraform-dev/
   outputs.tf                # re-exports (argocd_url, argocd_admin_password, …)
   secrets.enc.yaml          # committed; age-encrypted; lab recipient
   README.md                 # was docs/terraform-dev-bootstrap.md; bootstrap + SOPS usage
+  justfile                  # k3d-up/down/status/env, provision, destroy
   .terraform.lock.hcl
 
+justfile                    # repo root: dotenv/gh helpers + import 'examples/complete/justfile'
 terraform/                  # unchanged module (source = "../../terraform")
 ```
+
+### Just recipes
+
+- **Own:** `examples/complete/justfile` — all `[group('k3d')]` recipes that create/tear down the local cluster and apply/destroy this Terraform root: `k3d-up`, `k3d-down`, `k3d-status`, `k3d-env`, `provision`, `destroy`.
+- **Import (not `mod`):** root `justfile` uses Just’s `import 'examples/complete/justfile'` so recipe names stay flat at the repo root (`just provision`, not `just complete provision`). Root keeps non-k3d recipes (`decrypt-dotenv-file`, `check-gh-version`, etc.).
+- **Paths:** Terraform `chdir` is this example directory. Kubeconfig may stay at the **repo root** (current `kubeconfig` / `K3D_KUBECONFIG` habit); the example justfile must resolve the repo root explicitly when `justfile_directory()` is the example dir (e.g. parent of `examples/complete`), or accept path vars defined in the root justfile and visible after `import`.
+- **Gates:** `provision` / `destroy` require decryptable `secrets.enc.yaml` + age key (not `terraform.tfvars`).
 
 ### Secrets path
 
@@ -72,7 +82,8 @@ Docs: move `docs/terraform-dev-bootstrap.md` → `examples/complete/README.md` (
 | `.sops.yaml` | Add `path_regex` for `examples/complete/secrets.enc.yaml` (lab age recipient) |
 | Remove | `step1/2/3.tfvars`, `terraform.tfvars.example`, old `terraform-dev/` path (no shim) |
 | `variables.tf` | Slim to override knobs (`env`, bootstrap bools used by just/`-var`) |
-| `justfile` | `chdir=examples/complete`; gate on decryptable `secrets.enc.yaml` + age key, not `terraform.tfvars` |
+| `examples/complete/justfile` | Owns k3d-up/down/status/env, provision, destroy; Terraform against this root; gate on `secrets.enc.yaml` + age key |
+| Root `justfile` | `import 'examples/complete/justfile'` so those recipes remain invocable from the repo root; drop inlined k3d/provision/destroy bodies |
 | `.gitignore` | Remove `!terraform-dev/step*.tfvars` allowlist |
 | Docs / AGENTS / CLAUDE / README / k3d / copilot-instructions | Path and workflow updates; move bootstrap doc to `examples/complete/README.md`; note SOPS provider example vs ADR-005 operator |
 
@@ -87,7 +98,7 @@ Docs: move `docs/terraform-dev-bootstrap.md` → `examples/complete/README.md` (
 
 1. `terraform -chdir=examples/complete init` and `plan` succeed with age key present and no `terraform.tfvars`.
 2. Existing local state moved with the directory re-inits cleanly (module source update) without mass recreate.
-3. `just provision` / `just destroy` work against `examples/complete`.
+3. From the **repo root**, `just k3d-up` / `just provision` / `just destroy` work (via `import`) against `examples/complete`; the same recipes are defined only under `examples/complete/justfile`.
 4. Docs and agent guidance no longer point at `terraform-dev/` as the live path.
 5. Committed `secrets.enc.yaml` decrypts with the lab age key; no plaintext secrets committed.
 
@@ -99,3 +110,4 @@ Docs: move `docs/terraform-dev-bootstrap.md` → `examples/complete/README.md` (
 | State / module source churn | Move state with the tree; `terraform init`; confirm plan is empty or expected before apply |
 | Secrets still in state | Document explicitly; local backend stays gitignored; same as prior tfvars model |
 | Confusion with ADR-005 | Spec and README: provider decrypt for TF inputs ≠ in-cluster SopsSecret materialization |
+| `justfile_directory()` after import | Example recipes must not assume they run with cwd/dir = repo root; pin repo-root paths for kubeconfig and `cd` before terraform |
