@@ -18,7 +18,7 @@ the required Cursor API key / GitHub PAT / username inputs.
 | Injection | Dedicated Secret `cursor-extra-env` + container `envFrom.secretRef` |
 | API shape | Nest as `config.extra_env` (`optional(map(string), {})`) |
 | Key collisions | Allowed; document last-wins; no Terraform validation |
-| Restart on map change | **Default on** via pod-template checksum annotation; opt-out with `config.extra_env_restart` |
+| Restart on map change | **Default on** via pod-template checksum annotation; opt-out with `config.extra_env_restart_on_change` |
 | Built-in env injection | Unchanged (still plaintext `env.value` for `CURSOR_API_KEY` / `GIT_PAT`) — out of scope |
 
 ## Architecture
@@ -27,7 +27,7 @@ the required Cursor API key / GitHub PAT / username inputs.
 config.extra_env (map) ──► kubernetes_secret_v1.cursor_extra_env
                               │
                               └── envFrom.secretRef ──► cursor-agent container
-config.extra_env_restart ──► optional pod annotation hash ──► StatefulSet rollout
+config.extra_env_restart_on_change ──► optional pod annotation hash ──► StatefulSet rollout
 ```
 
 ### Module inputs
@@ -38,7 +38,7 @@ Extend `variable "config"` in
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `extra_env` | `optional(map(string), {})` | `{}` | Env name → secret value |
-| `extra_env_restart` | `optional(bool, true)` | `true` | When true, annotate pod template with a hash of `extra_env` so map edits roll the StatefulSet |
+| `extra_env_restart_on_change` | `optional(bool, true)` | `true` | When true, annotate pod template with a hash of `extra_env` so map edits roll the StatefulSet |
 
 Deploy gate unchanged: `enabled` + non-empty `cursor_api_key` + `github_pat` +
 `github_username`.
@@ -62,18 +62,18 @@ StatefulSet, HPA) keep current behavior for required secrets.
 | Change | Restarts? |
 | --- | --- |
 | `{}` → non-empty or reverse | Yes — `envFrom` appears/disappears on the template |
-| Key/value edits while map stays non-empty, `extra_env_restart = true` | Yes — checksum annotation on the pod template changes |
-| Same edits, `extra_env_restart = false` | No — Secret updates in place; operator restarts manually |
+| Key/value edits while map stays non-empty, `extra_env_restart_on_change = true` | Yes — checksum annotation on the pod template changes |
+| Same edits, `extra_env_restart_on_change = false` | No — Secret updates in place; operator restarts manually |
 | Built-in API key / PAT TF changes | Unchanged (template `env.value` already diffs) |
 
 Checksum annotation key: `cursor.homelab/extra-env-hash`. Value:
 `sha256(jsonencode(var.config.extra_env))` (Terraform `jsonencode` sorts object
 keys, so map order does not churn). Set the annotation only when
-`extra_env_restart` is true **and** the map is non-empty. When
-`extra_env_restart` is false or the map is empty, omit the annotation so
+`extra_env_restart_on_change` is true **and** the map is non-empty. When
+`extra_env_restart_on_change` is false or the map is empty, omit the annotation so
 Secret-only updates (or no Secret) do not roll pods via the hash.
 
-Toggling `extra_env_restart` from false → true may roll once when the annotation
+Toggling `extra_env_restart_on_change` from false → true may roll once when the annotation
 appears; document that.
 
 ### Root wiring
@@ -107,7 +107,7 @@ env merge / last-wins applies.
 - Optional one-line ADR-010 Consequences amend.
 - `terraform fmt` / `validate` on `terraform/` (and module).
 - Plan check: empty map vs non-empty shows Secret + annotation; flip
-  `extra_env_restart` shows annotation presence/absence.
+  `extra_env_restart_on_change` shows annotation presence/absence.
 
 ## Acceptance
 
@@ -115,8 +115,8 @@ env merge / last-wins applies.
    `cursor-extra-env` exists and the worker container has `envFrom` to it; `FOO`
    is visible in a new/restarted pod.
 2. Clearing `extra_env` to `{}` removes the Secret and `envFrom`.
-3. Changing a map value with default `extra_env_restart = true` changes the pod
+3. Changing a map value with default `extra_env_restart_on_change = true` changes the pod
    template annotation and triggers a StatefulSet rollout in plan.
-4. With `extra_env_restart = false`, the same value change updates only the
+4. With `extra_env_restart_on_change = false`, the same value change updates only the
    Secret in plan (no template annotation churn).
 5. Existing deploy without `extra_env` continues to work (defaults).
