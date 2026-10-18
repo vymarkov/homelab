@@ -1,0 +1,99 @@
+# Design: `examples/complete` with SOPS Terraform provider
+
+Date: 2026-10-18  
+Status: approved for implementation planning  
+Related: ADR-005 (in-cluster SopsSecret operator — complementary, not replaced)
+
+## Goal
+
+Move the local k3d Terraform wrapper from `terraform-dev/` to `examples/complete/`, and load sensitive inputs via the **SOPS Terraform provider** from a committed encrypted YAML file — no plaintext `terraform.tfvars` and no decrypt-to-disk step for this root.
+
+## Decisions (from brainstorming)
+
+| Topic | Choice |
+| --- | --- |
+| Purpose | Replace tfvars/decrypt flow for the real k3d wrapper (not teach-only) |
+| Path | `examples/complete` |
+| Secrets format | Encrypted YAML (`secrets.enc.yaml`) via `carlpett/sops` |
+| Non-secrets | Literals / defaults in `main.tf` — no tfvars for non-secrets |
+| Bootstrap stages | Drop `step*.tfvars`; document and use `-var` (as `just provision` already does) |
+| Age key | Lab recipient already in `.sops.yaml` |
+| Layout approach | Direct move + `data.sops_file` in the example root (no shim, no extra secrets module file) |
+
+## Architecture
+
+```
+examples/complete/          # was terraform-dev/
+  backend.tf                # local state: terraform.tfstate
+  main.tf                   # module "k8s" + non-secret literals + sops data → module
+  variables.tf              # slim: env + bootstrap override bools only
+  outputs.tf                # re-exports (argocd_url, argocd_admin_password, …)
+  secrets.enc.yaml          # committed; age-encrypted; lab recipient
+  .terraform.lock.hcl
+
+terraform/                  # unchanged module (source = "../../terraform")
+```
+
+### Secrets path
+
+1. Operator ensures age private key is available (`SOPS_AGE_KEY` or `~/.config/sops/age/keys.txt`).
+2. `data.sops_file.secrets` decrypts `secrets.enc.yaml` at plan/apply.
+3. Sensitive keys map into `module.k8s` arguments.
+4. Plaintext is not written to a tfvars file on disk. Values still appear in **local Terraform state** (same class as today’s decrypted tfvars → state).
+
+### Non-secrets path
+
+- Enable flags and non-sensitive config are hardcoded in `main.tf` with **step-1-safe** defaults matching today’s first `just provision` apply:
+  - On: `tailscale_operator_enabled`, `argocd_enabled`, `argocd_ui_enabled`, `sops_secrets_operator_enabled`.
+  - Off: `argocd_root_app_enabled`, `tailscale_dnsconfig_enabled`, `pocketid_oidc_enabled`, `coder_enabled` (and coder template / external-auth).
+  - Other app toggles (linkding, atuin, CNPG, backups, cursor agents) default off unless already required for a clean plan.
+- Env-specific non-secrets that are still literals (e.g. dummy Cloudflare account/zone when linkding is off, hostnames) live in `main.tf`, not in YAML.
+
+### Bootstrap sequence (no step files)
+
+Same operational order as today’s `just provision`, expressed only with defaults + `-var`:
+
+1. Apply with step-1-safe defaults (root app / dnsconfig / OIDC off).
+2. After CRDs exist, apply with `-var='argocd_root_app_enabled=true'` (and dnsconfig when ready).
+3. After `platform-pocket-id` is Healthy, full apply (OIDC / remaining flags).
+
+Docs: rename `docs/terraform-dev-bootstrap.md` → `docs/examples-complete-bootstrap.md` and retarget all links; describe manual `-var` flips. Just recipes encode the automated path.
+
+## File and tooling changes
+
+| Area | Change |
+| --- | --- |
+| Move | `terraform-dev/` → `examples/complete/` including local state the operator cares about |
+| Module source | `../terraform` → `../../terraform` |
+| Provider | Add `carlpett/sops` to `examples/complete` required_providers only |
+| Secrets file | Add `secrets.enc.yaml`; seed with encryptable dummies that plan when integrations are off; real secrets via `sops` edit |
+| `.sops.yaml` | Add `path_regex` for `examples/complete/secrets.enc.yaml` (lab age recipient) |
+| Remove | `step1/2/3.tfvars`, `terraform.tfvars.example`, old `terraform-dev/` path (no shim) |
+| `variables.tf` | Slim to override knobs (`env`, bootstrap bools used by just/`-var`) |
+| `justfile` | `chdir=examples/complete`; gate on decryptable `secrets.enc.yaml` + age key, not `terraform.tfvars` |
+| `.gitignore` | Remove `!terraform-dev/step*.tfvars` allowlist |
+| Docs / AGENTS / CLAUDE / README / k3d / bootstrap / copilot-instructions | Path and workflow updates; rename bootstrap doc to `docs/examples-complete-bootstrap.md`; note SOPS provider example vs ADR-005 operator |
+
+## Out of scope
+
+- Changing `terraform/`, `terraform-dr/`, or `decrypt_secrets.sh` for production/DR roots.
+- Replacing ADR-005 in-cluster `SopsSecret` / sops-secrets-operator for day-2 apps.
+- Publishing `terraform/` to the Terraform Registry.
+- Example-only throwaway age keypairs.
+
+## Success criteria
+
+1. `terraform -chdir=examples/complete init` and `plan` succeed with age key present and no `terraform.tfvars`.
+2. Existing local state moved with the directory re-inits cleanly (module source update) without mass recreate.
+3. `just provision` / `just destroy` work against `examples/complete`.
+4. Docs and agent guidance no longer point at `terraform-dev/` as the live path.
+5. Committed `secrets.enc.yaml` decrypts with the lab age key; no plaintext secrets committed.
+
+## Risks and mitigations
+
+| Risk | Mitigation |
+| --- | --- |
+| Forgotten doc/path references | Grep for `terraform-dev` in the implement PR; update all live guidance |
+| State / module source churn | Move state with the tree; `terraform init`; confirm plan is empty or expected before apply |
+| Secrets still in state | Document explicitly; local backend stays gitignored; same as prior tfvars model |
+| Confusion with ADR-005 | Spec and README: provider decrypt for TF inputs ≠ in-cluster SopsSecret materialization |
