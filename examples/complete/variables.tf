@@ -7,12 +7,6 @@ variable "env" {
   default     = "sandbox"
 }
 
-variable "tailnet_network_name" {
-  description = "Tailscale tailnet network name (MagicDNS suffix before .ts.net)"
-  type        = string
-  default     = ""
-}
-
 variable "argocd_root_app_enabled" {
   description = "Apply argocd/root-app.yaml after Argo CD Helm is ready (ADR-003). Keep false until Application CRDs exist."
   type        = bool

@@ -32,7 +32,7 @@ module "k8s" {
   cloudflare_zone_id    = "placeholder"
   linkding_hostname     = "linkding.localhost"
 
-  tailnet_network_name            = var.tailnet_network_name
+  tailnet_network_name            = local.secrets.tailscale.network_name
   tailscale_operator_enabled      = true
   tailscale_oauth_client_id       = local.secrets.tailscale.oauth_client_id
   tailscale_oauth_client_secret   = local.secrets.tailscale.oauth_client_secret
