@@ -68,13 +68,15 @@ module "k8s" {
   atuin_open_registration = true
 
   cursor_self_hosted_agents_config = {
-    enabled            = true
-    mode               = "my_machines"
-    replicas_min       = 1
-    replicas_max       = 1
-    image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
-    workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
-    dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"
+    enabled                     = true
+    mode                        = "my_machines"
+    extra_env                   = local.secrets.cursor.extra_env
+    extra_env_restart_on_change = true
+    replicas_min                = 1
+    replicas_max                = 1
+    image                       = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
+    workspace_repo_url          = "https://github.com/vymarkov/k8s-homelab.git"
+    dotfiles_repo_url           = "https://github.com/vymarkov/dotfiles.git"
     pvc = {
       size          = "50Gi"
       storage_class = "local-path"
