@@ -75,6 +75,7 @@ k3d-status:
     fi
 
 # Print export lines for KUBECONFIG and KUBE_CONFIG_PATH.
+[private]
 [group('k3d')]
 k3d-env:
     #!/usr/bin/env bash
@@ -82,9 +83,6 @@ k3d-env:
     printf 'export KUBECONFIG=%q\n' {{quote(kubeconfig)}}
     printf 'export KUBE_CONFIG_PATH=%q\n' {{quote(kubeconfig)}}
 
-# Apply terraform-dev. A re-run does not apply step 1 alone: that file turns
-# the root app and Pocket ID clients off. Once the Argo CD client is in state,
-# the only apply is all three var files. Requires just k3d-up first.
 [group('k3d')]
 provision env=(environment):
     #!/usr/bin/env bash
@@ -100,8 +98,7 @@ provision env=(environment):
     export TF_CLI_ARGS='-var=env={{env}}'
     in_state() { grep -qxF "$1" <<<"$state"; }
     apply_all() {
-      terraform -chdir=terraform-dev apply -auto-approve \
-        -var-file=step1.tfvars -var-file=step2.tfvars -var-file=step3.tfvars
+      terraform -chdir=terraform-dev apply -auto-approve
     }
     if in_state "module.k8s.pocketid_client.argocd[0]"; then
       echo "Argo CD Pocket ID client is already in state; applying the full configuration"
@@ -109,11 +106,10 @@ provision env=(environment):
       exit 0
     fi
     if ! in_state "module.k8s.helm_release.argocd[0]"; then
-      terraform -chdir=terraform-dev apply -auto-approve -var-file=step1.tfvars
+      terraform -chdir=terraform-dev apply -auto-approve -var 'argocd_root_app_enabled=false' -var 'pocketid_oidc_enabled=false' -var 'coder_enabled=false'
     fi
     if ! in_state "module.k8s.kubernetes_manifest.argocd_root[0]"; then
-      terraform -chdir=terraform-dev apply -auto-approve \
-        -var-file=step1.tfvars -var-file=step2.tfvars
+      terraform -chdir=terraform-dev apply -auto-approve -var 'argocd_root_app_enabled=true' -var 'pocketid_oidc_enabled=false' -var 'coder_enabled=false'
     fi
     pocket_id_healthy() {
       [[ "$(kubectl get application platform-pocket-id -n argocd -o jsonpath='{.status.health.status}' 2>/dev/null || true)" == "Healthy" ]]
@@ -164,7 +160,5 @@ destroy:
     [[ -f terraform-dev/terraform.tfvars ]] || { echo "Missing terraform-dev/terraform.tfvars" >&2; exit 1; }
     eval "$(just k3d-env)"
     terraform -chdir=terraform-dev init -input=false
-    terraform -chdir=terraform-dev destroy -auto-approve \
-      -var-file=step1.tfvars -var-file=step2.tfvars -var-file=step3.tfvars \
-      -var=pocketid_oidc_enabled=false
-
+    terraform -chdir=terraform-dev apply -auto-approve -var 'pocketid_oidc_enabled=false'
+    terraform -chdir=terraform-dev apply -destroy -auto-approve

@@ -16,7 +16,7 @@ module "k8s" {
   # Tailscale configuration
   env                             = var.env
   tailscale_operator_enabled      = var.tailscale_operator_enabled
-  tailscale_dnsconfig_enabled     = var.tailscale_dnsconfig_enabled
+  tailscale_dnsconfig_enabled     = false
   tailscale_nameserver_cluster_ip = var.tailscale_nameserver_cluster_ip
   tailscale_nameserver_image_tag  = var.tailscale_nameserver_image_tag
   tailnet_network_name            = var.tailnet_network_name

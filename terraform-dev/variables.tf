@@ -61,12 +61,6 @@ variable "tailscale_operator_enabled" {
   default     = false
 }
 
-variable "tailscale_dnsconfig_enabled" {
-  description = "Deploy Tailscale DNSConfig (in-cluster MagicDNS nameserver). Requires operator."
-  type        = bool
-  default     = true
-}
-
 variable "tailscale_nameserver_cluster_ip" {
   description = "Static ClusterIP for DNSConfig nameserver (must match Talos CoreDNS ts.net forward)"
   type        = string
