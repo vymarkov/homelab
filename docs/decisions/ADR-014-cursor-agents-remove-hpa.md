@@ -111,7 +111,7 @@ Every kubectl command names its cluster (`--context <prod>`, or
 
 - `terraform fmt -check -recursive`; `terraform validate` in `terraform/`,
   `terraform-dr/`, `examples/complete/`; module `terraform test` gives
-  2 passed.
+  3 passed.
 - `rg 'horizontal_pod_autoscaler|enable_hpa|replicas_min|replicas_max' terraform terraform-dr examples`
   finds nothing.
 - Plan: no changes for the module when no HPA existed and `replicas`
@@ -164,6 +164,8 @@ Every kubectl command names its cluster (`--context <prod>`, or
 - Capacity planning is explicit: node disk is `replicas` × PVC size (plus
   retained PVCs of removed ordinals).
 - `replicas = 0` is a way to pause workers without losing their PVCs.
+  It does not stop the image warmer introduced in PR #36, which keeps
+  running independently of the worker count.
 - **The dev/prod worker name collision remains** after this ADR. Until the
   dev worker pool lands, k3d must not run workers with `env = "sandbox"`
   alongside the real ones, and verification must use explicit kube contexts.

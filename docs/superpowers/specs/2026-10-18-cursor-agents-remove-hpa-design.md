@@ -233,6 +233,8 @@ Validation (StatefulSet preconditions, active only when the deploy gate passes):
 `replicas >= 0 && floor(replicas) == replicas`. `replicas = 0` is allowed as **pause**: the
 namespace, Secrets, StatefulSet and PVCs stay, and no pods run. `enabled = false` is not a pause,
 because it destroys the namespace and with it the PVCs (worker checkouts and Docker graphs).
+Pausing with `replicas = 0` does not stop the image warmer introduced in PR #36, which keeps running
+independently of the worker count.
 
 Outputs: existing names unchanged. `machine_names` uses `range(var.config.replicas)`. **New
 `replicas` output**: `local.deploy ? tonumber(kubernetes_stateful_set_v1.cursor_agent[0].spec[0].replicas) : 0`.
