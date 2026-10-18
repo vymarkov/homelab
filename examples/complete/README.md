@@ -70,6 +70,7 @@ Nested keys consumed by `main.tf`:
 | `pocket_id.api_token` | Pocket ID API (≥16 chars whenever Argo CD is enabled, even with OIDC off) |
 | `coder.api_token` / `coder.github_app.*` | Coder API + GitHub external auth |
 | `cursor.api_key` / `github_token` / `github_username` | Cursor self-hosted agents |
+| `cursor.extra_env` | Extra agent env (SOPS); `main.tf` also merges `KUBE_CONFIG_PATH=/workspace/kubeconfig` (file not provisioned) |
 
 ## Greenfield flags (CRD chicken-egg)
 

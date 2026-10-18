@@ -68,9 +68,12 @@ module "k8s" {
   atuin_open_registration = true
 
   cursor_self_hosted_agents_config = {
-    enabled                     = true
-    mode                        = "my_machines"
-    extra_env                   = local.secrets.cursor.extra_env
+    enabled = true
+    mode    = "my_machines"
+    extra_env = merge(
+      local.secrets.cursor.extra_env,
+      { KUBE_CONFIG_PATH = "/workspace/kubeconfig" },
+    )
     extra_env_restart_on_change = true
     replicas_min                = 1
     replicas_max                = 1
