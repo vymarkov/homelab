@@ -331,7 +331,7 @@ variable "pocketid_coder_callback_urls" {
 # ============================================================================
 
 variable "cursor_self_hosted_agents_config" {
-  description = "Cursor self-hosted agents configuration (knobs: mode, replicas, image, namespace, PVC)"
+  description = "Cursor self-hosted agents configuration (knobs: mode, replicas, image, namespace, PVC, extra env)"
   type = object({
     enabled            = bool
     mode               = string
@@ -344,7 +344,9 @@ variable "cursor_self_hosted_agents_config" {
       size          = string
       storage_class = string
     }), null)
-    namespace = optional(string, "cursor-agents")
+    namespace                   = optional(string, "cursor-agents")
+    extra_env                   = optional(map(string), {})
+    extra_env_restart_on_change = optional(bool, true)
   })
   default = {
     enabled            = false
