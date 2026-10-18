@@ -1,19 +1,21 @@
 # Design: remove the HPA from `terraform/modules/cursor-self-hosted-agents`
 
 - **Date:** 2026-10-18
-- **Status:** design approved with Vitaly's decisions of 2026-10-18 (§10); ready for implementation
+- **Status:** design approved with the owner's decisions of 2026-10-18 (§10), revised after the PR #46 review; ready for implementation
 - **Repo / base:** `vymarkov/k8s-homelab`, `master` @ `7646ff0`
-- **Related:** ADR-010 (Cursor My Machines worker), **ADR-014 (new, drafted by this work)**, PR #43, PR #45, PR #44 (pre-public checklist in `TODO.md`)
+- **Related:** ADR-010 (Cursor My Machines worker), ADR-014 (decision record for this work), PR #43, PR #45, PR #44 (open; adds the pre-public checklist to `TODO.md`)
 - **Process:** superpowers `brainstorming` → this spec → `writing-plans` (companion plan:
   `docs/superpowers/plans/2026-10-18-cursor-agents-remove-hpa-plan.md`)
-- **Location:** committed in the implementation PR as
-  `docs/superpowers/specs/2026-10-18-cursor-agents-remove-hpa-design.md` (this file) and
-  `docs/superpowers/plans/2026-10-18-cursor-agents-remove-hpa-plan.md` (Vitaly, 2026-10-18). This
-  follows the pattern of the existing `2026-10-18-examples-complete-sops-*` docs.
+- **Location:** this file, `docs/superpowers/plans/2026-10-18-cursor-agents-remove-hpa-plan.md`
+  and `docs/decisions/ADR-014-cursor-agents-remove-hpa.md` land **first**, in the docs-only PR #46.
+  The implementation (code) PR is separate and does not recreate them. It only adds the one-line
+  ADR-010 cross-reference and later flips ADR-014 to Accepted (§5.4). This follows the pattern of
+  the existing `2026-10-18-examples-complete-sops-*` docs.
 
 ## 1. Goal
 
-Item 3 of the "Before making the repository public" checklist (PR #44, `TODO.md`):
+Item 3 of the "Before making the repository public" checklist (proposed for `TODO.md` in open PR #44;
+not on master yet):
 
 > Refactor `terraform/modules/cursor-self-hosted-agents` to remove the HPA, which serves no purpose
 
@@ -125,13 +127,15 @@ only by `terraform/cursor-self-hosted-agents.tf`. No caller reads anything HPA-s
 ### 2.6 Recent history
 
 - PR #43 (merged 2026-10-11): worker runs as `node`, plus the `fix-workspace-ownership` init container.
-- PR #45 (merged 2026-10-11, no CI, no Code Checker review): `~/.cursor` on a PVC subPath. As of
-  the room chat, it is applied to k3d only and not yet through `terraform/`.
+- PR #45 (merged 2026-10-11 without CI or review): `~/.cursor` on a PVC subPath. At the time of
+  writing it was applied to k3d only, not yet through `terraform/`.
 - PR #44 (open): adds the pre-public checklist containing this task.
-- **Planned, not yet in the repo:** Coder's PR to give dev a separate worker pool with its own
-  `CURSOR_API_KEY` (and an ADR-010 addendum), after k3d workers were seen registering under the
-  same names as the real ones. It will also touch the module interface, so the two PRs must be
-  sequenced (§7).
+- **Planned, not yet in the repo:** a dev worker-pool PR that gives k3d a separate pool with its
+  own `CURSOR_API_KEY` (and an ADR-010 addendum). It exists because of the **dev/prod worker name
+  collision**: k3d (`examples/complete`, `env = "sandbox"`) registers the same
+  `homelab-cursor-agent-sandbox-<n>` names as the real workers. That collision is independent of
+  the HPA, and this work does **not** fix it (§7, §9). The pool PR also touches the module
+  interface, so the two PRs must be sequenced (§7).
 
 ## 3. Why the HPA serves no purpose (from the code)
 
@@ -145,15 +149,19 @@ only by `terraform/cursor-self-hosted-agents.tf`. No caller reads anything HPA-s
 3. **Scale-down is destructive.** The StatefulSet removes the **highest ordinal** without knowing
    whether it holds a live agent session. With `termination_grace_period_seconds = 60`, an HPA
    scale-in can kill a run mid-task.
-4. **Scale-up is slow and costly.** Each new ordinal gets its own fresh 50 GiB `local-path` PVC,
-   runs the init `chown`, clones k8s-homelab and dotfiles, runs `devbox install`, and starts DinD.
-   The startup probe allows up to about 155 s, real cold starts are minutes, and the DinD graph is
-   rebuilt. By the time it registers, the CPU spike that triggered it is over.
+4. **Scale-up is slow.** An ordinal that was never used gets a fresh 50 GiB `local-path` PVC,
+   so it starts with an empty Docker graph and a full clone. An ordinal used before re-attaches its
+   retained PVC (ADR-010 Decision 7), but it still runs the init `chown`, fetches the workspace and
+   dotfiles, runs `devbox install`, and starts DinD. The startup probe allows up to about 155 s,
+   and real cold starts take minutes. By the time the pod registers, the CPU spike that triggered
+   it is over.
 5. **PVCs are retained on scale-down** (README "PVC Garbage Collection"), so HPA churn leaves
-   orphan volumes on node disk.
-6. **Each replica is a separately named machine** (`homelab-cursor-agent-<env>-<n>`). Machines
-   appearing and disappearing on their own is confusing in the Cursor UI and in room
-   conversations. See the sandbox-0/1/2 confusion during the PR #45 rollout.
+   volumes on node disk.
+6. **Scale-in leaves stale machines.** The pod has no `preStop` hook that unregisters the worker
+   (`agent worker stop`), so an ordinal removed by scale-in stays registered as a stale machine
+   until Cursor expires it. Each replica is a separately named machine
+   (`homelab-cursor-agent-<env>-<n>`), so machines that appear and go stale on their own are hard
+   to follow.
 7. **It depends on metrics-server,** which `AGENTS.md` notes is not installed on
    `terraform-talos/`. Without it the HPA sits in `FailedGetResourceMetric`, which is noise.
 8. **The `null`-replicas branch adds coupling** (`enable_hpa`, a ternary in `spec.replicas`, a
@@ -161,19 +169,19 @@ only by `terraform/cursor-self-hosted-agents.tf`. No caller reads anything HPA-s
 
 ## 4. Brainstorming record
 
-Vitaly was not live during brainstorming, so each clarifying question was first answered from
+The owner was not available during brainstorming, so each clarifying question was first answered from
 the repo. His decisions of 2026-10-18 are recorded in §10.
 
 | Question | Resolution |
 | --- | --- |
-| Keep any form of autoscaling? | No. Vitaly: "serves no purpose". ADR-010 already defers real (queue-based) autoscaling. |
+| Keep any form of autoscaling? | No. Owner: "serves no purpose". ADR-010 already defers real (queue-based) autoscaling. |
 | Who consumes the module? | Only in-repo roots (§2.4), all via local `source`. No external or registry consumers. |
 | Is the repo public yet? | No, it is private. Breaking the module API now costs nothing outside this repo. |
 | Terraform / OpenTofu? | Terraform only: `devbox.json` `terraform@1.15.0`, module `required_version >= 1.15.0`, CI `hashicorp/setup-terraform@v3`. No OpenTofu anywhere. |
 | Is there module CI? | No. The only Terraform workflow is `dr-test.yaml` (manual `workflow_dispatch`, failing since 2026-10-09). There is no tflint config and no `terraform test` for this module. |
-| Does live state contain an HPA? | Plaintext configs: no. Prod and DR tfvars are encrypted, so unknown. Vitaly chose not to pursue this up front; the rollout reads the live count (plan Task 4, Step 1). |
-| Field name? | `replicas` (Vitaly approved). |
-| How to record the decision? | A **new ADR-014**, not an ADR-010 amendment (Vitaly). |
+| Does live state contain an HPA? | Plaintext configs: no. Prod and DR tfvars are encrypted, so unknown. Not pursued up front (§10); the rollout reads the live count (plan Task 3, Step 1). |
+| Field name? | `replicas` (owner approved). |
+| How to record the decision? | A **new ADR-014**, not an ADR-010 amendment (owner). |
 
 ### 4.1 Approaches
 
@@ -221,13 +229,21 @@ an explicit pre-public cleanup.
 default object: `replicas_min = 1` / `replicas_max = 1` → `replicas = 1`.
 Description: `"... (knobs: mode, fixed replica count, image, namespace, PVC)"`.
 
-Outputs: unchanged names. `machine_names` uses `range(var.config.replicas)`.
+Validation (StatefulSet preconditions, active only when the deploy gate passes):
+`replicas >= 0 && floor(replicas) == replicas`. `replicas = 0` is allowed as **pause**: the
+namespace, Secrets, StatefulSet and PVCs stay, and no pods run. `enabled = false` is not a pause,
+because it destroys the namespace and with it the PVCs (worker checkouts and Docker graphs).
+
+Outputs: existing names unchanged. `machine_names` uses `range(var.config.replicas)`. **New
+`replicas` output**: `local.deploy ? tonumber(kubernetes_stateful_set_v1.cursor_agent[0].spec[0].replicas) : 0`.
+It is read from the StatefulSet spec itself, so tests (and operators) can see the count actually
+set. Only the module exposes it. `terraform/` does not re-export it, because of §6.3.
 
 ### 5.2 Module internals (`main.tf`)
 
 - `locals`: drop `enable_hpa`; `replica_count = local.deploy ? var.config.replicas : 0`.
-- STS: `replicas = local.replica_count`. Preconditions use `var.config.replicas` (`>= 1` and pod
-  name length for ordinal `replicas - 1`).
+- STS: `replicas = local.replica_count`. Preconditions use `var.config.replicas`: whole number
+  `>= 0`, and the pod name length for ordinal `max(replicas - 1, 0)`.
 - Delete `resource "kubernetes_horizontal_pod_autoscaler_v1" "cursor_agent"` and its comment.
 - **No `removed` block, no `moved` block.** See §6.2.
 
@@ -239,27 +255,33 @@ Outputs: unchanged names. `machine_names` uses `range(var.config.replicas)`.
   `terraform/`'s variable and the shapes must match.
 - `examples/complete/main.tf`: `replicas = 1`.
 - `terraform/terraform.enc.tfvars` (and `terraform-dr/terraform.enc.tfvars` if it sets the object):
-  SOPS edit by Vitaly. Replace the two keys with `replicas = <current live count>`.
+  SOPS edit by the age-key holder. Replace the two keys with `replicas = <current live count>`.
 
 ### 5.4 Docs
 
-- Module `README.md`: the `config` table gets one `replicas` row ("Fixed number of worker pods
-  (one My Machines registration and one PVC each). No autoscaling."). Add a short "Scaling" note:
-  change `replicas` and apply; scale-down removes the highest ordinals first and keeps their PVCs.
-- **New ADR-014**, `docs/decisions/ADR-014-cursor-agents-remove-hpa.md`, status `Proposed`, in
-  the repo's ADR format (Status / Date / Context / Decision / Alternatives Considered /
-  Consequences, like ADR-012). It records the decision, the rationale (§3), the rejected
-  approaches (§4.1 B/C plus "better metric") and the rollout. On acceptance it supersedes ADR-010
-  Decision 4. Full text is in plan Task 2.
+- Module `README.md`:
+  - The `config` table gets one `replicas` row.
+  - The outputs table gets the `replicas` row.
+  - A "Scaling" section covers: change `replicas` and apply; scale-down removes the highest
+    ordinals first and keeps their PVCs; no `preStop` unregister; `replicas = 0` pauses, whereas
+    `enabled = false` destroys the namespace and its PVCs.
+- **ADR-014**, `docs/decisions/ADR-014-cursor-agents-remove-hpa.md`, status `Proposed`, ships in
+  docs-only PR #46. It uses the repo's ADR format (Status / Date / Context / Decision /
+  Alternatives Considered / Consequences, like ADR-012). On acceptance it supersedes ADR-010
+  Decision 4. It states explicitly that it does **not** resolve the dev/prod worker name
+  collision. It stays `Proposed` until verified on the real cluster. The implementation PR's
+  close-out commit then flips it to Accepted and links that PR (plan Task 4, Step 6).
   - Number check (GitHub, 2026-10-18): `master` has ADR-001…ADR-012. Open PR #42 adds ADR-013
     (Homepage). No open branch has ADR-014, so **014** is the next free number. Caveat: open PR
     #36 adds a *second* `ADR-012-node-image-refresh.md`, which collides with master's ADR-012. If
-    #36 is renumbered before this PR merges, re-check that 014 is still free.
-- ADR-010: **only a one-line cross-reference** appended to its Status paragraph:
-  "Decision 4 (replica bounds / HPA) superseded by ADR-014 once accepted". No other ADR-010 edits.
-  Its HPA wording stays as history.
+    #36 is renumbered before this PR merges, re-check that 014 is still free. Whichever of #36, #42
+    and #46 merges last owns any renumbering (plan Task 2, Step 1 re-checks).
+- ADR-010: **only a one-line cross-reference**, added by the implementation PR to its Status
+  section: "Decision 4 (replica bounds / HPA) is superseded by ADR-014 once accepted". No other
+  ADR-010 edits; its HPA wording stays as history.
 - `AGENTS.md`: no change (the generic HPA row stays valid).
-- `TODO.md` (PR #44 branch): tick the item once this lands, if #44 is merged first.
+- `TODO.md`: the checklist exists only in open PR #44. Tick the item in the close-out commit if
+  #44 has merged by then.
 
 ### 5.5 Tests (new, follows ADR-010 step 8 "prefer `terraform test` under the module")
 
@@ -269,14 +291,21 @@ Outputs: unchanged names. `machine_names` uses `range(var.config.replicas)`.
   every output is sensitive and Terraform rejects them as unmarked root outputs ("Output refers to
   sensitive values", reproduced on TF 1.15.0). Tests therefore run through a tiny harness root
   `tests/harness/main.tf` that calls `../..` and re-exports `nonsensitive()` outputs.
-- Runs: (1) gate on, `replicas = 2` → `deploy == true`,
-  `machine_names == ["homelab-cursor-agent-sandbox-0","homelab-cursor-agent-sandbox-1"]`;
-  (2) `enabled = false` → `deploy == false`, `machine_names == []`.
-- Prototyped on the box with TF 1.15.0 + kubernetes 2.38.0: the tests **fail** on current master
-  ("attributes "replicas_max" and "replicas_min" are required") and **pass** with the change.
-- STS `spec.replicas` cannot be asserted through the harness, because test assertions cannot
-  reach child-module resources. It is covered by code review, the `rg` no-HPA check and the real
-  k3d plan.
+- Runs:
+  1. Gate on, `replicas = 2`: `deploy == true`,
+     `machine_names == ["homelab-cursor-agent-sandbox-0","homelab-cursor-agent-sandbox-1"]` and
+     `replicas == 2`. The last one checks StatefulSet `spec.replicas` through the new output.
+  2. `enabled = false`: `deploy == false`, `machine_names == []`, `replicas == 0`.
+  3. `replicas = 0` with the gate on: `deploy == true`, `replicas == 0`, `machine_names == []`
+     (pause).
+- Prototyped with TF 1.15.0 + kubernetes 2.38.0:
+  - The tests **fail** on current master ("attributes "replicas_max" and "replicas_min" are
+    required"; 0 passed, 1 failed, 2 skipped).
+  - They **pass** with the change (3 passed).
+  - `replicas = 1.5` is rejected by the precondition.
+- "HPA is gone" cannot be asserted with mocks, because test assertions cannot reference a resource
+  that no longer exists in config. It is covered by the `rg` leftover check (plan Task 1 Step 10)
+  and by the k3d plan output.
 
 ## 6. State impact
 
@@ -290,8 +319,8 @@ Outputs: unchanged names. `machine_names` uses `range(var.config.replicas)`.
 
 The **risk** is in the second row. If the new `replicas` is lower than the live pod count, the
 StatefulSet terminates the highest ordinals (60 s grace) and any agent sessions on them. Their PVCs
-are retained. To avoid it, set `replicas` to the live count from `kubectl get sts` (plan Task 4),
-or drain those machines first.
+are retained. To avoid it, set `replicas` to the live count from
+`kubectl --context <prod> get sts` (plan Task 3, Step 1), or drain those machines first.
 
 Ordering: the HPA depends on the StatefulSet, and Terraform normally destroys the dependent HPA
 before updating the StatefulSet. Even in a brief overlap, the HPA can only move replicas within
@@ -314,12 +343,15 @@ A minimal reproduction of `terraform/` as a **root** (the exact `cursor-self-hos
 its root variables, TF 1.15.0, kubernetes 2.38.0) passes `validate`. But `plan` fails with
 **"Output refers to sensitive values"** on all four `cursor_agents_*` outputs. The cause is that
 `local.deploy` is derived from the sensitive API key, PAT and username. Through `examples/complete`
-and `terraform-dr` the outputs belong to a child module, so it does not trigger. If prod really
-runs `terraform -chdir=terraform plan`, prod plans fail today, independent of this spec. This
-change does not fix it (out of scope). The prod verification step depends on knowing how prod is
-actually planned. Vitaly chose not to answer that up front, so the plan handles it at
-rollout time (Task 4, Step 3 stops and reports if the error appears). A follow-up fix would wrap the gate booleans and names in
-`nonsensitive()` inside the module outputs, or mark the root outputs `sensitive = true`.
+and `terraform-dr` the outputs belong to a child module, so it does not trigger.
+
+This is a reproduction, not an observation of prod. PR #43 *was* applied to prod, so prod is
+probably planned through another root (a wrapper with a `module.k8s.` prefix) or under conditions
+the reproduction does not capture. The plan therefore does not guess. Task 4, Step 2 requires the
+real prod root, backend, Terraform version and command to be recorded in the PR before the prod
+plan, and Task 4, Step 4 stops and reports if this error appears. Fixing it is out of scope. A
+follow-up would wrap the gate booleans and names in `nonsensitive()` inside the module outputs, or
+mark the root outputs `sensitive = true`.
 
 ## 7. Compatibility and sequencing
 
@@ -328,62 +360,81 @@ rollout time (Task 4, Step 3 stops and reports if the error appears). A follow-u
   tfvars edit. Callers passing both are fine (extra attributes are dropped).
 - All in-repo callers are updated in the same PR. The encrypted tfvars edit has to be in that PR
   too, or land before the next prod plan.
-- **Sequencing with Coder's planned dev/prod worker-pool PR (recommended order, awaiting Vitaly's
-  confirmation):** both edit `variables.tf` and the root object. **Land this HPA PR first** (smaller
-  and mechanical), then rebase the pool PR onto `replicas`. If the pool PR lands first anyway,
-  rebase this one and keep `replicas` per pool.
+- **Sequencing with the planned dev worker-pool PR (recommended order; the owner has not
+  confirmed it yet):** both edit `variables.tf` and the root object. **Land the HPA implementation
+  PR first** (smaller and mechanical), then rebase the pool PR onto `replicas`. The pool PR does
+  **not** have to wait. If it is ready first, it lands first and this PR rebases, keeping `replicas`
+  per pool.
+- **Not a fix for the worker name collision.** Removing the HPA does not change worker names.
+  k3d with `env = "sandbox"` still registers `homelab-cursor-agent-sandbox-<n>`, the same names
+  as the real sandbox workers. Until the pool PR lands:
+  - In k3d this work is **plan-only**. No apply with `enabled = true`, which `examples/complete`
+    hardcodes.
+  - In prod, verification goes through `kubectl --context <prod>`, pod logs and the module
+    outputs, never only through "it shows in My Machines" (§8).
 
 ## 8. Verification
 
 1. Static, per root: `terraform fmt -check -recursive` (repo root), `terraform validate` in
    `terraform/`, `terraform-dr/`, `examples/complete/` (`init -backend=false` is enough for
    validate).
-2. Module tests: `terraform -chdir=terraform/modules/cursor-self-hosted-agents test` gives 2 passed.
+2. Module tests: `terraform -chdir=terraform/modules/cursor-self-hosted-agents test` gives 3 passed.
 3. No leftovers: `rg -n 'horizontal_pod_autoscaler|enable_hpa|replicas_min|replicas_max' terraform terraform-dr examples`
    returns nothing. In `docs/decisions/` the words appear only in ADR-010 (unchanged history plus
    the one-line cross-reference) and ADR-014.
-4. k3d (`examples/complete`, local state): `terraform plan` shows **no changes** for
-   `module.k8s.module.cursor_self_hosted_agents.*` when replicas stay at 1. If an HPA exists in
-   that state: exactly one destroy (HPA) plus at most an in-place `replicas` update on the
+4. k3d (`examples/complete`, local state), **plan only** (§7): no changes for
+   `module.k8s.module.cursor_self_hosted_agents.*` when replicas stay at 1. If an HPA exists in that
+   state, expect exactly one HPA destroy plus at most an in-place `replicas` update on the
    StatefulSet, with **0 to replace**.
-5. After apply (each cluster): `kubectl get hpa -n cursor-agents` returns
-   `No resources found`; `kubectl get sts -n cursor-agents -o jsonpath='{.items[*].spec.replicas}'`
-   equals the configured `replicas`; the pods are `Running` with the same RESTARTS as before (no
-   recreation if the count did not change); the worker shows up as `homelab-cursor-agent-<env>-0`
-   in My Machines and a trivial agent run on it succeeds.
-6. Prod: a reviewed `plan -out=` artifact (ADR-010 rule), targeted to the cursor module if
-   preferred. **Apply only with Vitaly's approval.**
+5. Prod, every kubectl call pinned with `--context <prod>`:
+   - Take a before-snapshot of the StatefulSet, the pods, and each pod's uid and restart count.
+   - Get a reviewed `plan -out=` artifact (ADR-010 rule) from the recorded prod root.
+   - **Apply only with the owner's approval.**
+   - After apply, `get hpa` returns `No resources found`. StatefulSet `spec.replicas` equals
+     `replicas`. Pod uids and restart counts are unchanged against the snapshot.
+   - The pod log has `Starting Cursor agent worker: homelab-cursor-agent-<env>-<n>`, matching the
+     `machine_names` output.
+   - "Visible in My Machines" counts only as extra evidence, and only once no k3d worker with the
+     same name is running.
 
 ## 9. Out of scope
 
 - Queue-based autoscaling (stays deferred: ADR-010, ADR-014).
 - `persistentVolumeClaimRetentionPolicy`.
 - Fixing the sensitive-outputs issue (§6.3).
-- The dev/prod pool split.
+- The dev/prod pool split and the worker name collision it fixes (§7).
+- Adding a `preStop` unregister hook (noted in §3 and the README; worth a separate change).
 - Re-verifying PR #45 on the real cluster.
 
-## 10. Decisions (Vitaly, 2026-10-18) and remaining open item
+## 10. Decisions (owner, 2026-10-18) and remaining open item
 
 | # | Topic | Decision |
 | --- | --- | --- |
-| 1–3 | Prod/DR replica values, how prod is planned, and the related pre-checks | Not pursued up front. The plan reads live state at rollout (Task 4, Step 1) and stops on the §6.3 error (Task 4, Step 3). |
+| 1–3 | Prod/DR replica values, how prod is planned, and the related pre-checks | Not pursued up front. The plan reads live state at rollout (Task 3, Step 1), records the real prod root (Task 4, Step 2) and stops on the §6.3 error (Task 4, Step 4). |
 | 4 | Field name | `replicas`, approved. |
 | 5 | ADR edit style | A **new ADR-014** (`Proposed`). ADR-010 gets only a one-line cross-reference. |
-| 6 | Order vs. Coder's dev/prod worker-pool PR | **Pending.** Recommended: this HPA PR lands first (§7). |
-| 7 | Commit spec and plan | Yes: `docs/superpowers/specs/2026-10-18-cursor-agents-remove-hpa-design.md` and `docs/superpowers/plans/2026-10-18-cursor-agents-remove-hpa-plan.md`, in the implementation PR. |
+| 6 | Order vs. the dev worker-pool PR | **Pending.** Recommended: the HPA implementation PR lands first. The pool PR does not wait for it (§7). |
+| 7 | Commit spec and plan | Yes: `docs/superpowers/specs/2026-10-18-cursor-agents-remove-hpa-design.md` and `docs/superpowers/plans/2026-10-18-cursor-agents-remove-hpa-plan.md`, together with ADR-014, in docs-only PR #46, **before** the implementation PR. |
 
-Open for Vitaly: only item 6 (merge order). It does not block writing the code. It only decides
+Open for the owner: only item 6 (merge order). It does not block writing the code. It only decides
 which PR rebases.
 
-## 11. Spec self-review (re-run after Vitaly's decisions)
+## 11. Spec self-review (re-run after the PR #46 review)
 
-- Placeholders: none. Line numbers are against `7646ff0` and may shift by ±2. Runtime values
-  (live replica count) are read in the plan, not left as TBDs.
-- Consistency: ADR handling is the same everywhere. §5.4, §8.3 and §10 say "new ADR-014 + one-line
-  ADR-010 cross-reference", and no amendment of the ADR-010 body remains anywhere. Approach A runs
-  through §5–§8, and plain deletion in §5.2 matches §6.2 and ADR-014 Decision 5. Paths match the
-  committed locations.
-- Scope: one module, its 3 caller roots, README, ADR-014, the ADR-010 cross-reference, tests, and
-  the spec and plan docs. One plan is enough.
-- Ambiguity: "remove HPA" means removing the resource **and** the min/max interface. `replicas` is
-  required (not optional) on purpose. The merge order is explicitly marked "recommended, pending".
+- Placeholders: none. Line numbers are against `7646ff0` and may shift by ±2. Runtime values (live
+  replica count, prod context) are read in the plan, not left as TBDs.
+- Consistency:
+  - The docs-first flow is described the same way in the header, §5.4 and §10.7: design, plan and
+    ADR-014 in #46; the code PR adds only the ADR-010 line and later the Accepted flip.
+  - The name collision is out of scope the same way in §2.6, §7, §8.4/§8.5 and §9.
+  - `replicas` is defined the same way in §5.1, §5.2 and §5.5: whole number `>= 0`, `0` = pause,
+    plus the new output.
+  - Plain deletion (§5.2) matches §6.2 and ADR-014 Decision 5.
+- Scope: one module, its 3 caller roots, README, tests, the ADR-010 line and the ADR-014 close-out.
+  One plan is enough.
+- Ambiguity:
+  - "Remove HPA" means removing the resource **and** the min/max interface.
+  - `replicas` is required on purpose.
+  - "Pause" means `replicas = 0`, not `enabled = false`.
+  - The merge order is marked "recommended, pending".
+- Public-repo hygiene: no chat quotes, internal tool names or local machine paths.

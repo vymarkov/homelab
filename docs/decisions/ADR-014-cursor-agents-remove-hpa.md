@@ -30,17 +30,21 @@ run, it would do harm:
   pod does not take load off them, so CPU is not a "machine needed" signal.
 - StatefulSet scale-in removes the highest ordinal, whether or not it holds a
   live agent session (60 s grace period).
-- Each scale-out starts cold. It gets a new 50 GiB `local-path` PVC, runs the
-  ownership init container, clones k8s-homelab and dotfiles, runs
-  `devbox install`, and starts DinD. That takes minutes, and the CPU spike
-  that triggered it is over by then.
-- Scale-in keeps the PVCs, so churn leaves orphan volumes on node disk.
-- Every replica is a separately named machine (`homelab-cursor-agent-<env>-<n>`).
-  Machines appearing and disappearing on their own are hard to follow.
+- Each scale-out is slow. An ordinal that was never used gets a new 50 GiB
+  `local-path` PVC, with an empty Docker graph and a full clone. An ordinal
+  used before re-attaches its retained PVC (ADR-010 Decision 7). Either way
+  the pod runs the ownership init container, fetches k8s-homelab and
+  dotfiles, runs `devbox install`, and starts DinD. That takes minutes, and
+  the CPU spike that triggered it is over by then.
+- Scale-in keeps the PVCs, so churn leaves volumes on node disk.
+- The pod has no `preStop` hook that unregisters the worker, so an ordinal
+  removed by scale-in stays a stale registered machine
+  (`homelab-cursor-agent-<env>-<n>`) until Cursor expires it.
 - The HPA needs metrics-server, which `terraform-talos/` does not install
   ([AGENTS.md](../../AGENTS.md) "Known cases").
 
-The repo is about to go public (pre-public checklist in `TODO.md`).
+The repo is about to go public. A pre-public checklist that includes this
+change is proposed for `TODO.md` in open PR #44.
 The module has no consumers outside this repo, and all of them use a local
 `source`.
 
@@ -53,8 +57,12 @@ The module has no consumers outside this repo, and all of them use a local
    `replicas_max` with `replicas` (`number`, **required** in the object type,
    default object value `1`). The StatefulSet gets
    `replicas = local.deploy ? var.config.replicas : 0`. The preconditions
-   check `replicas >= 1` and the pod-name length for ordinal `replicas - 1`.
-   `machine_names` lists `replicas` names.
+   require a whole number `>= 0` and check the pod-name length for ordinal
+   `max(replicas - 1, 0)`. `machine_names` lists `replicas` names. A new
+   module output `replicas` reports the StatefulSet `spec.replicas`.
+   `replicas = 0` **pauses** the workers: the namespace, Secrets, StatefulSet
+   and PVCs stay, and no pods run. `enabled = false` is not a pause, because
+   it destroys the namespace and its PVCs.
 3. **Required, not optional.** If a SOPS tfvars file still sets only the old
    keys, `plan` fails with `attribute "replicas" is required` instead of
    silently falling back to a default. Extra (old) keys next to `replicas`
@@ -71,18 +79,33 @@ The module has no consumers outside this repo, and all of them use a local
    `replicas`, review the plan (ADR-010 rule for prod), and apply.
 7. **Tests.** A plan-only `terraform test` under the module
    (`tests/replicas.tftest.hcl`, `mock_provider "kubernetes"`) runs through a
-   harness root (`tests/harness/`). The module cannot be the test root,
-   because its outputs derive from sensitive inputs.
+   harness root (`tests/harness/`). It checks the fixed count via the
+   `replicas` output, the closed gate, and pause. The module cannot be the
+   test root, because its outputs derive from sensitive inputs. An `rg`
+   leftover scan covers "no HPA remains".
 8. **On acceptance, this ADR supersedes ADR-010 Decision 4** (replica bounds
    and HPA). ADR-010 gets a one-line cross-reference. The rest of ADR-010
    stands. Queue-based autoscaling stays deferred and would need its own ADR.
+9. **Out of scope: the dev/prod worker name collision.** This ADR does
+   **not** change worker names and does **not** resolve the collision where
+   k3d (`examples/complete`, `env = "sandbox"`) registers the same
+   `homelab-cursor-agent-sandbox-<n>` names as the real workers. That belongs
+   to the planned dev worker pool, with its own `CURSOR_API_KEY` and an
+   ADR-010 addendum, which does not wait for this ADR.
 
 ### Rollout
 
-1. Read the live count: `kubectl get hpa,sts -n cursor-agents`.
+Every kubectl command names its cluster (`--context <prod>`, or
+`--kubeconfig <k3d kubeconfig>`). Never rely on the current context.
+
+1. Read the live count:
+   `kubectl --context <prod> get hpa,sts -n cursor-agents`.
 2. Set `replicas` to that count in the SOPS tfvars (`sops <file>`).
-3. k3d first (`examples/complete`), then prod with a reviewed
-   `plan -out=` artifact. Apply only with the operator's approval.
+3. k3d (`examples/complete`): **plan only** until the dev worker pool exists.
+   Applying it would register workers under the prod names.
+4. Prod: record the real root and command, take a before-snapshot (pods,
+   uids, restart counts), get a reviewed `plan -out=` artifact, and apply
+   only with the operator's approval.
 
 ### Verify
 
@@ -94,9 +117,14 @@ The module has no consumers outside this repo, and all of them use a local
 - Plan: no changes for the module when no HPA existed and `replicas`
   equals the old `min`. Otherwise exactly one HPA destroy plus at most an
   in-place `replicas` update, with `0 to replace` on the StatefulSet.
-- After apply: `kubectl get hpa -n cursor-agents` gives `No resources found`.
-  StatefulSet `spec.replicas` equals `replicas`. Pods are Running with
-  unchanged RESTARTS, and the worker shows in My Machines.
+- After apply, against `--context <prod>`:
+  - `get hpa` gives `No resources found`.
+  - StatefulSet `spec.replicas` equals `replicas`.
+  - Pod uids and restart counts are unchanged against the before-snapshot.
+  - The pod log has `Starting Cursor agent worker: homelab-cursor-agent-<env>-<n>`,
+    matching the `machine_names` output.
+- "Shows in My Machines" is not evidence on its own. It only counts once no
+  k3d worker with the same name is running.
 
 ## Alternatives Considered
 
@@ -133,10 +161,18 @@ The module has no consumers outside this repo, and all of them use a local
   terminates the highest ordinals and their sessions. Rollout step 1 avoids
   this. PVCs of removed ordinals are retained (manual GC, module README).
 - No metrics-server dependency for the workers on any cluster.
-- Capacity planning is explicit: node disk is `replicas` × PVC size.
-- Coder's planned dev/prod worker-pool split (separate pool and
-  `CURSOR_API_KEY` for k3d) also touches the module interface. The
-  recommended order is to land this ADR's PR first, then rebase the pool PR
-  onto `replicas`.
-- Implementation PR: [docs/superpowers/specs/2026-10-18-cursor-agents-remove-hpa-design.md](../superpowers/specs/2026-10-18-cursor-agents-remove-hpa-design.md),
+- Capacity planning is explicit: node disk is `replicas` × PVC size (plus
+  retained PVCs of removed ordinals).
+- `replicas = 0` is a way to pause workers without losing their PVCs.
+- **The dev/prod worker name collision remains** after this ADR. Until the
+  dev worker pool lands, k3d must not run workers with `env = "sandbox"`
+  alongside the real ones, and verification must use explicit kube contexts.
+- The planned dev worker-pool PR also touches the module interface. The
+  recommended order is to land this ADR's implementation PR first, then
+  rebase the pool PR onto `replicas`. The pool PR does not wait if it is
+  ready first.
+- Removing scale-in does not remove stale machines on manual scale-down. A
+  `preStop` unregister hook is a separate follow-up.
+- Design and plan: [docs/superpowers/specs/2026-10-18-cursor-agents-remove-hpa-design.md](../superpowers/specs/2026-10-18-cursor-agents-remove-hpa-design.md),
   [docs/superpowers/plans/2026-10-18-cursor-agents-remove-hpa-plan.md](../superpowers/plans/2026-10-18-cursor-agents-remove-hpa-plan.md).
+- Implementation PR: not opened yet; link it here when it is.
