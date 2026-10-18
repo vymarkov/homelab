@@ -334,7 +334,9 @@ variable "cursor_self_hosted_agents_config" {
       size          = string
       storage_class = string
     }), null)
-    namespace = optional(string, "cursor-agents")
+    namespace                   = optional(string, "cursor-agents")
+    extra_env                   = optional(map(string), {})
+    extra_env_restart_on_change = optional(bool, true)
   })
   default = {
     enabled            = false
