@@ -25,6 +25,7 @@ Move the local k3d Terraform wrapper from `terraform-dev/` to `examples/complete
 ```
 examples/complete/          # was terraform-dev/
   backend.tf                # local state: terraform.tfstate
+  providers.tf              # required_providers (incl. carlpett/sops) + any root provider blocks
   main.tf                   # module "k8s" + non-secret literals + sops data → module
   variables.tf              # slim: env + bootstrap override bools only
   outputs.tf                # re-exports (argocd_url, argocd_admin_password, …)
@@ -65,7 +66,7 @@ Docs: rename `docs/terraform-dev-bootstrap.md` → `docs/examples-complete-boots
 | --- | --- |
 | Move | `terraform-dev/` → `examples/complete/` including local state the operator cares about |
 | Module source | `../terraform` → `../../terraform` |
-| Provider | Add `carlpett/sops` to `examples/complete` required_providers only |
+| `providers.tf` | New file: `required_providers` including `carlpett/sops` (example root only; not added to `terraform/`) |
 | Secrets file | Add `secrets.enc.yaml`; seed with encryptable dummies that plan when integrations are off; real secrets via `sops` edit |
 | `.sops.yaml` | Add `path_regex` for `examples/complete/secrets.enc.yaml` (lab age recipient) |
 | Remove | `step1/2/3.tfvars`, `terraform.tfvars.example`, old `terraform-dev/` path (no shim) |
