@@ -36,7 +36,7 @@ module "k8s" {
   tailscale_operator_enabled      = true
   tailscale_oauth_client_id       = local.secrets.tailscale.oauth_client_id
   tailscale_oauth_client_secret   = local.secrets.tailscale.oauth_client_secret
-  tailscale_dnsconfig_enabled     = false
+  tailscale_dnsconfig_enabled     = var.tailscale_dnsconfig_enabled
   tailscale_nameserver_cluster_ip = "10.96.0.20"
   tailscale_nameserver_image_tag  = "unstable"
 

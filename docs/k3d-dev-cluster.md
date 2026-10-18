@@ -41,6 +41,11 @@ terraform -chdir=examples/complete init
 terraform -chdir=examples/complete plan -var='argocd_root_app_enabled=false'
 ```
 
+Bare `plan` / `apply` without overrides uses the example’s ready defaults
+(`argocd_root_app_enabled`, `pocketid_oidc_enabled`, and `coder_enabled` are
+`true`). On a cold cluster use `just provision` or the Step-1 overrides in
+[examples/complete/README.md](../examples/complete/README.md).
+
 `k3d-env` prints:
 
 ```bash
