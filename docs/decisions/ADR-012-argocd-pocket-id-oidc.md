@@ -48,7 +48,7 @@ Pocket ID is the existing lab IdP (image `v2.15.0`). No paid IdP feature.
    (IdP Healthy, `STATIC_API_KEY` mounted). While that flag is false, the
    Helm release has no `oidc.config`. The UI offers the local `admin`
    password. That covers the first production apply and the local k3d
-   cluster (`terraform-dev/`). The local `admin` account stays enabled
+   cluster (`examples/complete/`). The local `admin` account stays enabled
    after SSO is turned on.
 3. **Layer 3 client** in [`terraform/pocketid-oidc.tf`](../../terraform/pocketid-oidc.tf),
    same provider (`trozz/pocketid` `~> 2.4.2`) as Coder and Immich. Count
@@ -106,7 +106,7 @@ Pocket ID is the existing lab IdP (image `v2.15.0`). No paid IdP feature.
 6. **Delete the GitHub SSO variables** and their pass-throughs:
    `argocd_dex_github_enabled`, `argocd_dex_github_client_id`,
    `argocd_dex_github_client_secret`, `argocd_dex_github_org`,
-   `argocd_dex_github_admins` in `terraform/`, `terraform-dev/`, and
+   `argocd_dex_github_admins` in `terraform/`, `examples/complete/`, and
    `terraform-dr/`. Delete the Dex GitHub precondition on
    `helm_release.argocd`.
 

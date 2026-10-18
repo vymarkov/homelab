@@ -51,21 +51,21 @@ Local Kubernetes and Terraform iteration use the
 ## Local k3d cluster
 
 `k3d` runs k3s in Docker (same distro as the homelab) for `kubectl`, Helm,
-Argo CD checks, and `terraform-dev/` (local state). Recipes in `justfile`.
+Argo CD checks, and `examples/complete/` (local state). Recipes in `justfile`.
 
 ```bash
 just k3d-up
 eval "$(just k3d-env)"
 kubectl get nodes
 
-cp terraform-dev/terraform.tfvars.example terraform-dev/terraform.tfvars
-terraform -chdir=terraform-dev init
-terraform -chdir=terraform-dev plan -var-file=step1.tfvars
+# Secrets: sops examples/complete/secrets.enc.yaml  (needs age key)
+terraform -chdir=examples/complete init
+terraform -chdir=examples/complete plan -var='argocd_root_app_enabled=false'
 ```
 
 `terraform/` (production Neon backend) must not target this cluster. Tear
-down with `terraform -chdir=terraform-dev destroy`, then `just k3d-down`.
-Details: [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md).
+down with `just destroy`. Details: [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md)
+and [examples/complete/README.md](examples/complete/README.md).
 
 ## Adding a K3s Server Node (Ubuntu 24.04) with Tailscale Enabled
 

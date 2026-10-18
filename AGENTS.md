@@ -11,11 +11,11 @@ Secrets are encrypted with SOPS + age.
 ```
 terraform/        # Helm releases and Kubernetes resources via Terraform
 terraform-dr/     # Disposable DR/test wrapper (Neon pg backend, Hetzner CI)
-terraform-dev/    # Local wrapper for the k3d cluster (local state)
+examples/complete/    # Local wrapper for the k3d cluster (local state)
 argocd/           # ArgoCD application manifests
 hetzner/          # hetzner-k3s cluster config
 nixos-config/     # NixOS node configuration
-justfile          # Local k3d recipes (k3d-up/down/status/env) and gh version check
+justfile          # Root helpers; imports examples/complete/justfile (k3d + provision)
 scripts/          # SOPS helpers
 devbox.json       # Pinned tool versions (terraform, kubectl, helm, sops, age, …)
 ```
@@ -46,7 +46,7 @@ started by the documented environment, not by `devbox` itself:
 
 `k3d` is the local Kubernetes cluster (`just k3d-up`). It runs
 k3s in Docker, same distro as the homelab, and is the target for
-`terraform-dev/`. `talosctl` is for the Proxmox Talos cluster
+`examples/complete/`. `talosctl` is for the Proxmox Talos cluster
 (`terraform-talos/`).
 
 ## Local Kubernetes testing
@@ -55,7 +55,7 @@ Pick the cluster by purpose:
 
 | Purpose | Tool | Notes |
 | --- | --- | --- |
-| `kubectl`, Helm, Argo CD smoke tests, Terraform via `terraform-dev/` | **`k3d`** via `just k3d-up` | [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md) |
+| `kubectl`, Helm, Argo CD smoke tests, Terraform via `examples/complete/` | **`k3d`** via `just k3d-up` | [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md) |
 | Production-like homelab | **k3s** (`hetzner-k3s`) | Not for disposable agent testing |
 
 Rules for agents:
@@ -153,7 +153,7 @@ Use `[0]` index or splat when referencing counted resources.
 4. Gate all resources with `count = var.<component>_enabled ? 1 : 0`.
 5. Use `create_namespace = true` on the `helm_release`.
 6. Update `TODO.md` to mark the item done.
-7. Wire the variable through `terraform-dr/main.tf` if it should participate in DR tests, and through `terraform-dev/main.tf` if it should be testable on the local k3d cluster.
+7. Wire the variable through `terraform-dr/main.tf` if it should participate in DR tests, and through `examples/complete/main.tf` if it should be testable on the local k3d cluster.
 
 ## ArgoCD applications
 
@@ -165,9 +165,9 @@ Bootstrap ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
    from `argocd/root-app.yaml` via `kubernetes_manifest.argocd_root`
 2. Break-glass: `kubectl apply -f argocd/root-app.yaml` if the TF flag is off
 
-Greenfield: `kubernetes_manifest` needs CRDs at plan time. On `terraform-dev/`,
+Greenfield: `kubernetes_manifest` needs CRDs at plan time. On `examples/complete/`,
 keep `argocd_root_app_enabled` and `tailscale_dnsconfig_enabled` false, apply,
-then set them true. Sequence: [docs/terraform-dev-bootstrap.md](docs/terraform-dev-bootstrap.md).
+then set them true. Sequence: [examples/complete/README.md](examples/complete/README.md).
 
 Day-2 apps are toggled in Git (ADR-002, amended by ADR-003 for platform ownership):
 
@@ -258,12 +258,12 @@ The homelab cluster is created with `hetzner-k3s` using `hetzner/hetzner-cluster
 Worker nodes join via Tailscale (see README for the full join procedure).
 
 Local Kubernetes is k3d: `just k3d-up` ([docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md)).
-Apply Terraform against it through `terraform-dev/` (local backend). Do not
+Apply Terraform against it through `examples/complete/` (local backend). Do not
 point `terraform/` (production `pg` backend) at that cluster.
 
 **Order matters:** Docker up → `just k3d-up` must finish → `eval "$(just k3d-env)"`
 → `kubectl get nodes` shows `Ready` → only then
-`terraform -chdir=terraform-dev init/plan/apply`. Never run `terraform/`
+`terraform -chdir=examples/complete init/plan/apply`. Never run `terraform/`
 (production Neon `pg` backend) against this cluster. See
 [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md).
 
@@ -402,7 +402,7 @@ When writing or updating an ADR for an app that needs authentication:
 ## What NOT to do
 
 - Do not commit `.env`, `terraform.tfvars`, or any decrypted secrets.
-- Do not apply `terraform/` (production Neon backend) against the local k3d cluster; use `terraform-dev/`.
+- Do not apply `terraform/` (production Neon backend) against the local k3d cluster; use `examples/complete/`.
 - Do not hardcode `count = 0` or `count = 1` — use the enable variable.
 - Do not create `kubernetes_namespace` resources for Helm-managed namespaces.
 - Do not put `conn_str` in `backend.tf`.
@@ -411,7 +411,7 @@ When writing or updating an ADR for an app that needs authentication:
   are still active nodes in the tailnet.
 - Do not authenticate to TrueNAS with `ws://` when using user-linked API keys.
 - Do not use kind for a local cluster. Use **k3d**
-  (`just k3d-up`) for kubectl and `terraform-dev/`.
+  (`just k3d-up`) for kubectl and `examples/complete/`.
 - Do not assume HPA (or other cluster-dep-backed APIs) work from distro hints
   alone — follow **Cluster prerequisites for Kubernetes resources** (verify on
   the target kubecontext; check every new/enabled resource type, not only

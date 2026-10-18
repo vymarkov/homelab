@@ -230,7 +230,7 @@ Example disable an app in Git (does not uninstall volumes):
 
 Local validation of Argo wiring and Terraform iteration uses **k3d**
 (`just k3d-up`, [docs/k3d-dev-cluster.md](../k3d-dev-cluster.md)) with
-`terraform-dev/`.
+`examples/complete/`.
 
 Follow-ups:
 

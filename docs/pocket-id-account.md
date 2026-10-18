@@ -5,7 +5,7 @@ password. The page must be HTTPS. WebAuthn does not run on plain HTTP.
 
 Do this after the Argo CD app `platform-pocket-id` is Healthy, when a person
 needs to sign in. Step 3 in
-[terraform-dev-bootstrap.md](terraform-dev-bootstrap.md) does not wait on
+[examples/complete/README.md](../examples/complete/README.md) does not wait on
 this. `pocketid_oidc_enabled` authenticates with `STATIC_API_KEY`, which
 Pocket ID accepts before any human admin exists. `/setup` still works after
 that key is set: the static key is a separate user named "Static API User".

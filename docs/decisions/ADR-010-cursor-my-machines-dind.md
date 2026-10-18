@@ -91,7 +91,7 @@ packaged as `terraform/modules/cursor-self-hosted-agents`.
      `count` the module away).
    - **No** Argo Application / `features.yaml` entry.
    - Wire the object variable through **`terraform/`**,
-     **`terraform-dev/`**, and **`terraform-dr/`** (DR tfvars keep workers
+     **`examples/complete/`**, and **`terraform-dr/`** (DR tfvars keep workers
      off via `enabled = false` and/or empty secrets).
    - **Extract later:** flip to private Git `source` (HTTPS + token) only
      when a **non-homelab** consumer needs the module without vendoring
@@ -262,7 +262,7 @@ ADR provisions.
 | 5 | Workspace | PVC `workspace/` is a git checkout whose remote is the configured k8s-homelab URL |
 | 6 | Dotfiles | PVC `dotfiles/` clone; `setup.sh`/`install.sh` ran as `node`; stow links under `/home/node` |
 | 7 | Module | Resources owned by `module.cursor_self_hosted_agents` (or equivalent); path `source` under `terraform/modules/cursor-self-hosted-agents` |
-| 8 | Wrappers | Object passed through `terraform-dev` and `terraform-dr` |
+| 8 | Wrappers | Object passed through `examples/complete` and `terraform-dr` |
 
 ## Alternatives Considered
 
@@ -480,7 +480,7 @@ Git extract; DR/dev roots share the same object passthrough.
 | Team Pools | Deferred until Enterprise |
 | GitOps | **None** — Terraform only |
 | Module path | `terraform/modules/cursor-self-hosted-agents` (local `source`) |
-| Wrappers | `terraform/` + `terraform-dev/` + `terraform-dr/` |
+| Wrappers | `terraform/` + `examples/complete/` + `terraform-dr/` |
 | Extract trigger | Non-homelab consumer needs private Git `source` |
 | Runtime floor | Terraform **1.15** (devbox); kubernetes provider from root |
 
@@ -528,7 +528,7 @@ providers configured only at composition roots (`terraform/`, wrappers).
 
 ### Wiring + validation
 
-7. Pass object through **`terraform-dev/main.tf`** and
+7. Pass object through **`examples/complete/main.tf`** and
    **`terraform-dr/main.tf`**; DR tfvars leave workers disabled (CI must
    not create privileged DinD).
 8. Validate before merge / before prod enable:
