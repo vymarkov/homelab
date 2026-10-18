@@ -1,78 +1,99 @@
-# Thin wrapper around terraform/ for local k3d development.
-# Same pattern as terraform-dr/: consume the module, gate components with
-# variables, keep state out of the production pg backend.
+# Complete example: consume terraform/ against local k3d with SOPS-encrypted secrets.
+# Non-secret config is literal here. Sensitive values come from secrets.enc.yaml
+# via carlpett/sops (no plaintext terraform.tfvars).
+
+data "sops_file" "secrets" {
+  source_file = "${path.module}/secrets.enc.yaml"
+}
+
+locals {
+  secrets = yamldecode(data.sops_file.secrets.raw)
+}
+
 module "k8s" {
   source = "../../terraform"
 
-  # Cloudflare configuration (dummy values are fine when linkding is off)
-  cloudflare_api_token  = var.cloudflare_api_token
-  cloudflare_account_id = var.cloudflare_account_id
-  cloudflare_zone_id    = var.cloudflare_zone_id
+  # --- secrets (from SOPS) ---
+  cloudflare_api_token                      = local.secrets.cloudflare_api_token
+  tailscale_oauth_client_id                 = local.secrets.tailscale_oauth_client_id
+  tailscale_oauth_client_secret             = local.secrets.tailscale_oauth_client_secret
+  postgresql_backup_s3_access_key           = local.secrets.postgresql_backup_s3_access_key
+  postgresql_backup_s3_secret_key           = local.secrets.postgresql_backup_s3_secret_key
+  argocd_backup_s3_access_key               = local.secrets.argocd_backup_s3_access_key
+  argocd_backup_s3_secret_key               = local.secrets.argocd_backup_s3_secret_key
+  argocd_backup_encryption_key              = local.secrets.argocd_backup_encryption_key
+  argocd_github_token                       = local.secrets.argocd_github_token
+  sops_age_private_key                      = local.secrets.sops_age_private_key
+  pocketid_api_token                        = local.secrets.pocketid_api_token
+  coderd_api_token                          = local.secrets.coderd_api_token
+  coder_github_app_client_id                = local.secrets.coder_github_app_client_id
+  coder_github_app_client_secret            = local.secrets.coder_github_app_client_secret
+  cursor_self_hosted_agents_api_key         = local.secrets.cursor_self_hosted_agents_api_key
+  cursor_self_hosted_agents_github_pat      = local.secrets.cursor_self_hosted_agents_github_pat
+  cursor_self_hosted_agents_github_username = local.secrets.cursor_self_hosted_agents_github_username
 
-  # Linkding configuration
-  linkding_enabled  = var.linkding_enabled
-  linkding_hostname = var.linkding_hostname
+  # --- non-secrets (literals) ---
+  cloudflare_account_id = "dev-unused"
+  cloudflare_zone_id    = "dev-unused"
+  linkding_hostname     = "linkding.localhost"
+  linkding_enabled      = false
 
-  # Tailscale configuration
   env                             = var.env
-  tailscale_operator_enabled      = var.tailscale_operator_enabled
-  tailscale_dnsconfig_enabled     = false
-  tailscale_nameserver_cluster_ip = var.tailscale_nameserver_cluster_ip
-  tailscale_nameserver_image_tag  = var.tailscale_nameserver_image_tag
-  tailnet_network_name            = var.tailnet_network_name
-  tailscale_oauth_client_id       = var.tailscale_oauth_client_id
-  tailscale_oauth_client_secret   = var.tailscale_oauth_client_secret
+  tailnet_network_name            = ""
+  tailscale_operator_enabled      = true
+  tailscale_dnsconfig_enabled     = var.tailscale_dnsconfig_enabled
+  tailscale_nameserver_cluster_ip = "10.96.0.20"
+  tailscale_nameserver_image_tag  = "unstable"
 
-  # PostgreSQL
-  cloudnative_pg_enabled          = var.cloudnative_pg_enabled
-  postgresql_storage_size         = var.postgresql_storage_size
-  postgresql_database_name        = var.postgresql_database_name
-  postgresql_backup_enabled       = var.postgresql_backup_enabled
-  postgresql_backup_s3_endpoint   = var.postgresql_backup_s3_endpoint
-  postgresql_backup_s3_bucket     = var.postgresql_backup_s3_bucket
-  postgresql_backup_s3_access_key = var.postgresql_backup_s3_access_key
-  postgresql_backup_s3_secret_key = var.postgresql_backup_s3_secret_key
+  cloudnative_pg_enabled        = false
+  postgresql_storage_size       = "10Gi"
+  postgresql_database_name      = "app"
+  postgresql_backup_enabled     = false
+  postgresql_backup_s3_endpoint = ""
+  postgresql_backup_s3_bucket   = ""
 
-  atuin_enabled                  = var.atuin_enabled
-  atuin_open_registration        = var.atuin_open_registration
-  coder_enabled                  = var.coder_enabled
-  coder_template_enabled         = var.coder_template_enabled
-  coderd_api_token               = var.coderd_api_token
-  coder_external_auth_enabled    = var.coder_external_auth_enabled
-  coder_github_app_client_id     = var.coder_github_app_client_id
-  coder_github_app_client_secret = var.coder_github_app_client_secret
-  coder_github_app_install_url   = var.coder_github_app_install_url
+  atuin_enabled           = false
+  atuin_open_registration = true
 
-  argocd_enabled          = var.argocd_enabled
-  argocd_ui_enabled       = var.argocd_ui_enabled
+  argocd_enabled          = true
+  argocd_ui_enabled       = true
   argocd_root_app_enabled = var.argocd_root_app_enabled
+  argocd_github_repo_url  = "https://github.com/vymarkov/k8s-homelab.git"
 
-  argocd_github_token    = var.argocd_github_token
-  argocd_github_repo_url = var.argocd_github_repo_url
+  argocd_backup_enabled      = false
+  argocd_backup_s3_bucket    = ""
+  argocd_backup_s3_region    = "us-east-1"
+  argocd_backup_s3_endpoint  = ""
+  argocd_restore_from_backup = false
 
-  # ArgoCD backup configuration
-  argocd_backup_enabled        = var.argocd_backup_enabled
-  argocd_backup_encryption_key = var.argocd_backup_encryption_key
-  argocd_backup_s3_bucket      = var.argocd_backup_s3_bucket
-  argocd_backup_s3_region      = var.argocd_backup_s3_region
-  argocd_backup_s3_access_key  = var.argocd_backup_s3_access_key
-  argocd_backup_s3_secret_key  = var.argocd_backup_s3_secret_key
-  argocd_backup_s3_endpoint    = var.argocd_backup_s3_endpoint
-  argocd_restore_from_backup   = var.argocd_restore_from_backup
+  sops_secrets_operator_enabled = true
 
-  # sops-secrets-operator (ADR-003)
-  sops_secrets_operator_enabled = var.sops_secrets_operator_enabled
-  sops_age_private_key          = var.sops_age_private_key
+  coder_enabled                = var.coder_enabled
+  coder_template_enabled       = var.coder_template_enabled
+  coder_external_auth_enabled  = var.coder_external_auth_enabled
+  coder_github_app_install_url = ""
 
-  # Pocket ID OIDC clients (ADR-006 Layer 3)
-  pocketid_oidc_enabled         = var.pocketid_oidc_enabled
-  pocketid_api_token            = var.pocketid_api_token
-  pocketid_immich_callback_urls = var.pocketid_immich_callback_urls
-  pocketid_coder_callback_urls  = var.pocketid_coder_callback_urls
+  pocketid_oidc_enabled = var.pocketid_oidc_enabled
+  pocketid_immich_callback_urls = [
+    "http://192.168.8.231:30041/auth/login",
+    "app.immich:///oauth-callback",
+  ]
+  pocketid_coder_callback_urls = [
+    "https://coder.tailc64409.ts.net/api/v2/users/oidc/callback",
+  ]
 
-  # Cursor My Machines self-hosted agents (ADR-010)
-  cursor_self_hosted_agents_config          = var.cursor_self_hosted_agents_config
-  cursor_self_hosted_agents_api_key         = var.cursor_self_hosted_agents_api_key
-  cursor_self_hosted_agents_github_pat      = var.cursor_self_hosted_agents_github_pat
-  cursor_self_hosted_agents_github_username = var.cursor_self_hosted_agents_github_username
+  cursor_self_hosted_agents_config = {
+    enabled            = false
+    mode               = "my_machines"
+    replicas_min       = 1
+    replicas_max       = 1
+    image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
+    workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
+    dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"
+    pvc = {
+      size          = "50Gi"
+      storage_class = "local-path"
+    }
+    namespace = "cursor-agents"
+  }
 }
