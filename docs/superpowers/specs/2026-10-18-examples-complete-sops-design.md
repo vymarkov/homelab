@@ -30,6 +30,7 @@ examples/complete/          # was terraform-dev/
   variables.tf              # slim: env + bootstrap override bools only
   outputs.tf                # re-exports (argocd_url, argocd_admin_password, …)
   secrets.enc.yaml          # committed; age-encrypted; lab recipient
+  README.md                 # was docs/terraform-dev-bootstrap.md; bootstrap + SOPS usage
   .terraform.lock.hcl
 
 terraform/                  # unchanged module (source = "../../terraform")
@@ -58,7 +59,7 @@ Same operational order as today’s `just provision`, expressed only with defaul
 2. After CRDs exist, apply with `-var='argocd_root_app_enabled=true'` (and dnsconfig when ready).
 3. After `platform-pocket-id` is Healthy, full apply (OIDC / remaining flags).
 
-Docs: rename `docs/terraform-dev-bootstrap.md` → `docs/examples-complete-bootstrap.md` and retarget all links; describe manual `-var` flips. Just recipes encode the automated path.
+Docs: move `docs/terraform-dev-bootstrap.md` → `examples/complete/README.md` (bootstrap + SOPS provider usage live with the example); retarget all links; describe manual `-var` flips. Just recipes encode the automated path.
 
 ## File and tooling changes
 
@@ -73,7 +74,7 @@ Docs: rename `docs/terraform-dev-bootstrap.md` → `docs/examples-complete-boots
 | `variables.tf` | Slim to override knobs (`env`, bootstrap bools used by just/`-var`) |
 | `justfile` | `chdir=examples/complete`; gate on decryptable `secrets.enc.yaml` + age key, not `terraform.tfvars` |
 | `.gitignore` | Remove `!terraform-dev/step*.tfvars` allowlist |
-| Docs / AGENTS / CLAUDE / README / k3d / bootstrap / copilot-instructions | Path and workflow updates; rename bootstrap doc to `docs/examples-complete-bootstrap.md`; note SOPS provider example vs ADR-005 operator |
+| Docs / AGENTS / CLAUDE / README / k3d / copilot-instructions | Path and workflow updates; move bootstrap doc to `examples/complete/README.md`; note SOPS provider example vs ADR-005 operator |
 
 ## Out of scope
 
