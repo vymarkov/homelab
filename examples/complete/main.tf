@@ -2,7 +2,7 @@
 # Same pattern as terraform-dr/: consume the module, gate components with
 # variables, keep state out of the production pg backend.
 module "k8s" {
-  source = "../terraform"
+  source = "../../terraform"
 
   # Cloudflare configuration (dummy values are fine when linkding is off)
   cloudflare_api_token  = var.cloudflare_api_token
