@@ -7,10 +7,16 @@ variable "env" {
   default     = "sandbox"
 }
 
+variable "tailnet_network_name" {
+  description = "Tailscale tailnet network name (MagicDNS suffix before .ts.net)"
+  type        = string
+  default     = ""
+}
+
 variable "argocd_root_app_enabled" {
   description = "Apply argocd/root-app.yaml after Argo CD Helm is ready (ADR-003). Keep false until Application CRDs exist."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "tailscale_dnsconfig_enabled" {
@@ -22,13 +28,13 @@ variable "tailscale_dnsconfig_enabled" {
 variable "pocketid_oidc_enabled" {
   description = "Manage Pocket ID OIDC clients (requires Healthy IdP)"
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "coder_enabled" {
   description = "Enable Coder namespace / Tailscale Ingress scaffolding"
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "coder_template_enabled" {
@@ -37,8 +43,3 @@ variable "coder_template_enabled" {
   default     = false
 }
 
-variable "coder_external_auth_enabled" {
-  description = "Seed Coder GitHub external auth Secret"
-  type        = bool
-  default     = false
-}
