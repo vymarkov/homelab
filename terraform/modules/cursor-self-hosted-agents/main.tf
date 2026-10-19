@@ -6,8 +6,7 @@ locals {
   deploy            = var.config.mode == "my_machines" && var.config.enabled && var.cursor_api_key != "" && var.github_pat != "" && var.github_username != ""
   extra_env_enabled = local.deploy && length(var.config.extra_env) > 0
   extra_env_hash    = local.extra_env_enabled && var.config.extra_env_restart_on_change ? sha256(jsonencode(var.config.extra_env)) : null
-  replica_count     = local.deploy ? (var.config.replicas_max > var.config.replicas_min ? var.config.replicas_min : var.config.replicas_min) : 0
-  enable_hpa        = local.deploy && var.config.replicas_max > var.config.replicas_min
+  replica_count     = local.deploy ? var.config.replicas : 0
   pvc               = var.config.pvc != null ? var.config.pvc : { size = "50Gi", storage_class = "local-path" }
   # Plain JSON: kubernetes_secret_v1.data base64-encodes values for the API.
   github_dockerconfigjson = jsonencode({
@@ -100,12 +99,12 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
 
   lifecycle {
     precondition {
-      condition     = var.config.replicas_max >= 1
-      error_message = "var.config.replicas_max must be >= 1 so the highest ordinal is not negative."
+      condition     = var.config.replicas >= 0 && floor(var.config.replicas) == var.config.replicas
+      error_message = "var.config.replicas must be a whole number >= 0 (0 pauses the workers and keeps their PVCs)."
     }
     precondition {
-      condition     = length("cursor-agent-${var.env}-${var.config.replicas_max - 1}") <= 63
-      error_message = "The pod name cursor-agent-${var.env}-${var.config.replicas_max - 1} must be at most 63 characters."
+      condition     = length("cursor-agent-${var.env}-${max(var.config.replicas - 1, 0)}") <= 63
+      error_message = "The pod name cursor-agent-${var.env}-${max(var.config.replicas - 1, 0)} must be at most 63 characters."
     }
   }
 
@@ -117,7 +116,7 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
   spec {
     service_name = local.sts_name
 
-    replicas = local.enable_hpa ? null : local.replica_count
+    replicas = local.replica_count
 
     selector {
       match_labels = {
@@ -353,29 +352,6 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
           }
         }
       }
-    }
-  }
-}
-
-# HPA when max > min
-resource "kubernetes_horizontal_pod_autoscaler_v1" "cursor_agent" {
-  count = local.enable_hpa ? 1 : 0
-
-  metadata {
-    name      = local.sts_name
-    namespace = kubernetes_namespace_v1.cursor_agents[0].metadata[0].name
-  }
-
-  spec {
-    min_replicas = var.config.replicas_min
-    max_replicas = var.config.replicas_max
-
-    target_cpu_utilization_percentage = 80
-
-    scale_target_ref {
-      api_version = "apps/v1"
-      kind        = "StatefulSet"
-      name        = kubernetes_stateful_set_v1.cursor_agent[0].metadata[0].name
     }
   }
 }
