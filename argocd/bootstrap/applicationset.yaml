@@ -93,11 +93,24 @@ spec:
           - ServerSideApply=true
           {{- end }}
       {{- end }}
-      {{- if eq .name "platform-cnpg-cluster-helm" }}
-      # CNPG operator fills/defaults many Cluster.spec fields after apply.
-      # Do NOT ignore all of .spec.managed — roles are Git-owned via Helm
-      # values (cluster.roles). Only ignore operator-defaulted role fields.
+      # One list: Reloader (ADR-015) for every app, plus CNPG extras below.
       ignoreDifferences:
+        - group: apps
+          kind: Deployment
+          jsonPointers:
+            - /spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from
+        - group: apps
+          kind: StatefulSet
+          jsonPointers:
+            - /spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from
+        - group: apps
+          kind: DaemonSet
+          jsonPointers:
+            - /spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from
+      {{- if eq .name "platform-cnpg-cluster-helm" }}
+        # CNPG operator fills/defaults many Cluster.spec fields after apply.
+        # Do NOT ignore all of .spec.managed — roles are Git-owned via Helm
+        # values (cluster.roles). Only ignore operator-defaulted role fields.
         - group: postgresql.cnpg.io
           kind: Cluster
           jqPathExpressions:

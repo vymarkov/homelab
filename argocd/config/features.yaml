@@ -80,6 +80,22 @@
   namespace: cnpg-system
   wave: "-5"
 
+# Stakater Reloader (ADR-015). Opt-in restarts on Secret create/update.
+# No CRDs; Argo-owned. Annotation strategy so selfHeal does not revert reloads.
+# Wave is for readability only: ApplicationSet has no Progressive Syncs, so
+# waves do not order generated Applications.
+- name: platform-reloader
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://stakater.github.io/stakater-charts
+  chart: reloader
+  chartVersion: "2.2.18"
+  valuesPath: argocd/platform/reloader
+  valueFile: values.yaml
+  namespace: reloader
+  wave: "-5"
+
 # CNPG Cluster chart — Argo owns this release. Do not also enable
 # terraform helm_release.postgresql_cluster (cloudnative_pg_enabled).
 - name: platform-cnpg-cluster-helm
@@ -179,10 +195,10 @@
   wave: "10"
 
 # Homepage dashboard (ADR-013). Terraform owns ns + Tailscale Ingress +
-# homepage-public / homepage-oidc. Keep enabled: "false" until
-# homepage_enabled=true has been applied (wave 10, after Pocket ID).
+# homepage-public. homepage-oidc is created later with pocketid_oidc_enabled;
+# OIDC env refs are optional so the pod starts without that Secret (wave 10).
 - name: app-homepage
-  enabled: "false"
+  enabled: "true"
   autoSync: "true"
   sourceKind: directory
   sourcePath: argocd/apps/homepage

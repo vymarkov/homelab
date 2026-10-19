@@ -171,4 +171,30 @@ yq -e '.[] | select(.name == "platform-pocket-id")' "$root/argocd/config/feature
 (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/pocket.item.yaml") > "$tmpdir/pocket.yaml"
 yq -e '.spec.sources[0].helm | has("valuesObject") | not' "$tmpdir/pocket.yaml" >/dev/null
 
+# ADR-015: one ignoreDifferences list on every app (Reloader annotation), plus CNPG extras.
+if [[ $(grep -c '^[[:space:]]*ignoreDifferences:' "$root/argocd/bootstrap/applicationset.yaml") -ne 1 ]]; then
+  echo "templatePatch must have exactly one ignoreDifferences list" >&2
+  exit 1
+fi
+reloader_ptr='/spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from'
+for kind in Deployment StatefulSet DaemonSet; do
+  yq -e ".spec.ignoreDifferences[] | select(.group == \"apps\" and .kind == \"$kind\") | .jsonPointers[0] == \"$reloader_ptr\"" "$tmpdir/directory.yaml" >/dev/null
+  yq -e ".spec.ignoreDifferences[] | select(.group == \"apps\" and .kind == \"$kind\") | .jsonPointers[0] == \"$reloader_ptr\"" "$tmpdir/atuin.yaml" >/dev/null
+done
+yq -e '.[] | select(.name == "platform-cnpg-cluster-helm")' "$root/argocd/config/features.yaml" > "$tmpdir/cnpg.item.yaml"
+(cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/cnpg.item.yaml") > "$tmpdir/cnpg.yaml"
+yq -e ".spec.ignoreDifferences[] | select(.kind == \"Deployment\") | .jsonPointers[0] == \"$reloader_ptr\"" "$tmpdir/cnpg.yaml" >/dev/null
+yq -e '.spec.ignoreDifferences[] | select(.kind == "Cluster") | .jqPathExpressions[] | select(. == ".spec.affinity")' "$tmpdir/cnpg.yaml" >/dev/null
+yq -e '.spec.ignoreDifferences[] | select(.kind == "Cluster") | .jqPathExpressions[] | select(. == ".spec.storage")' "$tmpdir/cnpg.yaml" >/dev/null
+
+yq -e '.[] | select(.name == "platform-reloader") | .chart == "reloader"' "$root/argocd/config/features.yaml" >/dev/null
+yq -e '.[] | select(.name == "platform-reloader") | .chartVersion == "2.2.18"' "$root/argocd/config/features.yaml" >/dev/null
+yq -e '.[] | select(.name == "platform-reloader") | .namespace == "reloader"' "$root/argocd/config/features.yaml" >/dev/null
+yq -e '.reloader.reloadOnCreate == true' "$root/argocd/platform/reloader/values.yaml" >/dev/null
+yq -e '.reloader.syncAfterRestart == true' "$root/argocd/platform/reloader/values.yaml" >/dev/null
+yq -e '.reloader.reloadStrategy == "annotations"' "$root/argocd/platform/reloader/values.yaml" >/dev/null
+yq -e '.reloader.autoReloadAll == false' "$root/argocd/platform/reloader/values.yaml" >/dev/null
+yq -e '.reloader.watchGlobally == false' "$root/argocd/platform/reloader/values.yaml" >/dev/null
+yq -e '.reloader.namespaces[0] == "homepage"' "$root/argocd/platform/reloader/values.yaml" >/dev/null
+
 echo "ok"
