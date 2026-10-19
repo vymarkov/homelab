@@ -4,21 +4,22 @@
 
 **Goal:** Delete the HorizontalPodAutoscaler from `terraform/modules/cursor-self-hosted-agents` and replace the `replicas_min` / `replicas_max` interface with one fixed `replicas` count, across every in-repo caller, with tests and docs.
 
-**Architecture:** Approach A from the design (`docs/superpowers/specs/2026-10-18-cursor-agents-remove-hpa-design.md`), decided in ADR-014 (`docs/decisions/ADR-014-cursor-agents-remove-hpa.md`, `Proposed`). The design, this plan and ADR-014 land first in a docs-only PR (#46). The **implementation PR** described here is separate: a breaking module input change (`config.replicas` is a required whole number ≥ 0), the HPA plain-deleted (no `removed` / `moved` blocks), and all callers (`terraform/`, `terraform-dr/`, `examples/complete/`) plus the SOPS tfvars updated together. A new plan-only `terraform test` (mock kubernetes provider, run through a harness root) guards the interface.
+**Architecture:** Approach A from the design (`docs/superpowers/specs/2026-10-18-cursor-agents-remove-hpa-design.md`), decided in ADR-014 (`docs/decisions/ADR-014-cursor-agents-remove-hpa.md`, `Proposed`). The design, this plan, ADR-014 **and the implementation land together in PR #46** (https://github.com/vymarkov/k8s-homelab/pull/46, branch `archy/adr-014-remove-hpa`; Tasks 1–2 are done there in `bb760da` and `df6fb54`). The change is a breaking module input change (`config.replicas` is a required whole number ≥ 0), the HPA plain-deleted (no `removed` / `moved` blocks), and all callers (`terraform/`, `terraform-dr/`, `examples/complete/`) updated together. The SOPS tfvars follow a zero-downtime order around the merge (Task 3). A new plan-only `terraform test` (mock kubernetes provider, run through a harness root) guards the interface.
 
 **Tech Stack:** Terraform 1.15.0 (devbox), `hashicorp/kubernetes` 2.38.0 (lock files), SOPS + age, k3d (`examples/complete`), kubectl.
 
 ## Global Constraints
 
 - Terraform only (no OpenTofu). Module `required_version = ">= 1.15.0"`; run via `devbox run -- terraform ...` (or a local `terraform` 1.15.x).
-- Base branch `master`, with PR #46 (design, plan, ADR-014) already merged. Work on a feature branch. **Merge, any prod plan and any apply only with the repo owner's explicit approval.**
+- Base branch `master`. All work is in PR #46 (branch `archy/adr-014-remove-hpa`): design, plan, ADR-014 and the implementation. There is no separate code PR. **Merge, any prod plan and any apply only with the repo owner's explicit approval.**
+- **Zero-downtime tfvars order (Task 3):** (1) **before merge**, the owner adds `replicas = <live count>` with `sops` to `terraform/terraform.enc.tfvars` and `terraform-dr/terraform.enc.tfvars`, next to the old keys (TF 1.15 silently ignores the extra attribute on current `master`); (2) merge #46; (3) remove the old keys later. Skipping (1) makes the **whole** prod and DR plan fail after merge, not just the workers.
 - Input field: `replicas`, type `number`, **required** in the object, default object value `1`, must be a whole number `>= 0` (`0` pauses workers and keeps PVCs). No optional() fallback.
 - Do not add `removed` or `moved` blocks. Do not change StatefulSet name, selector, `volume_claim_template` or anything that forces replacement.
 - Never print or commit decrypted secrets. Encrypted files are edited only with `sops <file>`.
 - **Every kubectl command names its cluster explicitly**: `--context "$PROD_CTX"` for prod, `--kubeconfig "$K3D_KUBECONFIG"` for k3d. Never rely on the current context (after `just k3d-env`, `KUBECONFIG` points at k3d).
 - **ADR-014 does not fix the dev/prod worker name collision.** k3d (`examples/complete`, `env = "sandbox"`) registers the same `homelab-cursor-agent-sandbox-<n>` names as the real workers. Until the separate dev worker pool (own `CURSOR_API_KEY`) lands: k3d is **plan-only** in this work; prod verification is by `kubectl --context`, pod logs and the `machine_names` / `replicas` outputs, never by "it shows in My Machines" alone.
-- Merge order (recommended; owner's confirmation pending): this implementation PR merges before the dev worker-pool PR, which rebases onto `replicas`. The pool PR does not wait for this one if it is ready first; then this PR rebases instead.
-- ADR handling: ADR-014 already exists from PR #46. This PR only adds the one-line ADR-010 cross-reference. ADR-014 stays `Proposed` until verified on the real cluster (Task 4 Step 6).
+- Merge order (recommended; owner's confirmation pending): PR #46 merges before the dev worker-pool PR, which rebases onto `replicas`. The pool PR does not wait for #46 if it is ready first; then #46 rebases instead.
+- ADR handling: ADR-014 is added in PR #46, and the same PR adds the one-line ADR-010 cross-reference (`df6fb54`). ADR-014's "Implementation PR:" line already links #46. ADR-014 stays `Proposed` until verified on the real cluster (Task 4 Step 6).
 - Do not commit `terraform/modules/cursor-self-hosted-agents/.terraform.lock.hcl` or `.terraform/` created by running tests in the module directory.
 - Docs language: English (repo convention). Line numbers are against `master` @ `7646ff0` and may be off by ±2; match on content.
 
@@ -36,15 +37,17 @@
 | `terraform/cursor-self-hosted-agents.tf` | Modify | Pass `replicas` |
 | `terraform-dr/variables.tf` | Modify | DR copy of the object type + default |
 | `examples/complete/main.tf` | Modify | Literal `replicas = 1` |
-| `terraform/terraform.enc.tfvars`, `terraform-dr/terraform.enc.tfvars` | Modify (SOPS, key holder) | Replace old keys with `replicas` where present |
+| `terraform/terraform.enc.tfvars`, `terraform-dr/terraform.enc.tfvars` | Modify (SOPS, owner) | Before merge: add `replicas` next to the old keys. After merge: remove the old keys (Task 3) |
 | `docs/decisions/ADR-010-cursor-my-machines-dind.md` | Modify (+1 line) | Cross-reference to ADR-014 |
-| `docs/decisions/ADR-014-cursor-agents-remove-hpa.md` | Modify (later, Task 4 Step 6) | Status → Accepted + implementation PR link, after real-cluster verification |
+| `docs/decisions/ADR-014-cursor-agents-remove-hpa.md` | Modify (later, Task 4 Step 6) | Status → Accepted after real-cluster verification (the #46 link is already there) |
 
-Not touched by the implementation PR: the design and this plan (already on master from #46).
+The design, this plan and ADR-014 are added in the same PR #46. Task 1 and Task 2 rows are done there; the SOPS tfvars and the ADR-014 status flip are not.
 
 ---
 
-### Task 1: Module + callers switch to fixed `replicas`, HPA deleted (TDD)
+### Task 1: Module + callers switch to fixed `replicas`, HPA deleted (TDD) — DONE in PR #46 (`bb760da`)
+
+> **Status:** done on branch `archy/adr-014-remove-hpa` (PR #46), commit `bb760da` ("refactor(agents): drop HPA, fixed replicas count for cursor workers"). The steps below are kept as the record of what that commit does. Step 1's branch is `archy/adr-014-remove-hpa` rather than a new branch.
 
 **Files:**
 - Create: `terraform/modules/cursor-self-hosted-agents/tests/harness/main.tf`
@@ -62,14 +65,14 @@ Not touched by the implementation PR: the design and this plan (already on maste
 - Consumes: nothing from other tasks.
 - Produces: module input `var.config.replicas` (number, required, whole, ≥ 0); root inputs `var.cursor_self_hosted_agents_config.replicas` in `terraform/` and `terraform-dr/`. Module outputs: `deploy` (bool), `enabled_incomplete` (bool), `namespace` (string|null), `machine_names` (list(string), length = `replicas` when deployed), **new** `replicas` (number; StatefulSet `spec.replicas`, `0` when the gate is closed). Resource `kubernetes_horizontal_pod_autoscaler_v1.cursor_agent` no longer exists.
 
-- [ ] **Step 1: Create the branch**
+- [x] **Step 1: Create the branch**
 
 ```bash
 git switch master && git pull --ff-only
 git switch -c refactor/cursor-agents-remove-hpa
 ```
 
-- [ ] **Step 2: Write the failing tests: harness root**
+- [x] **Step 2: Write the failing tests: harness root**
 
 Why a harness: the module cannot be the test root. `local.deploy` is derived from sensitive inputs, so its outputs are sensitive and Terraform rejects them as unmarked root outputs ("Output refers to sensitive values").
 
@@ -125,7 +128,7 @@ output "replicas" {
 }
 ```
 
-- [ ] **Step 3: Write the failing tests: test file**
+- [x] **Step 3: Write the failing tests: test file**
 
 Create `terraform/modules/cursor-self-hosted-agents/tests/replicas.tftest.hcl`:
 
@@ -222,7 +225,7 @@ run "zero_replicas_pauses_workers" {
 }
 ```
 
-- [ ] **Step 4: Run the tests and confirm they fail on current code**
+- [x] **Step 4: Run the tests and confirm they fail on current code**
 
 ```bash
 cd terraform/modules/cursor-self-hosted-agents
@@ -234,7 +237,7 @@ Expected: `Failure! 0 passed, 1 failed, 2 skipped.` with
 `The given value is not suitable for module.agents.var.config ... attributes "replicas_max" and "replicas_min" are required.`
 (Re-run `terraform init` whenever a test file adds a new `module { source = ... }`, otherwise you get "Module not installed".)
 
-- [ ] **Step 5: Implement: module `main.tf`**
+- [x] **Step 5: Implement: module `main.tf`**
 
 ```diff
 --- a/terraform/modules/cursor-self-hosted-agents/main.tf
@@ -304,7 +307,7 @@ Expected: `Failure! 0 passed, 1 failed, 2 skipped.` with
 -}
 ```
 
-- [ ] **Step 6: Implement: module `variables.tf` and `outputs.tf`**
+- [x] **Step 6: Implement: module `variables.tf` and `outputs.tf`**
 
 ```diff
 --- a/terraform/modules/cursor-self-hosted-agents/variables.tf
@@ -353,7 +356,7 @@ Expected: `Failure! 0 passed, 1 failed, 2 skipped.` with
  }
 ```
 
-- [ ] **Step 7: Run the module tests and expect a pass**
+- [x] **Step 7: Run the module tests and expect a pass**
 
 ```bash
 cd terraform/modules/cursor-self-hosted-agents
@@ -373,7 +376,7 @@ Success! 3 passed, 0 failed.
 ```
 Optional negative check: temporarily set `replicas = 1.5` in a scratch test. Plan fails with `var.config.replicas must be a whole number >= 0`. Delete the scratch file afterwards.
 
-- [ ] **Step 8: Update the callers**
+- [x] **Step 8: Update the callers**
 
 ```diff
 --- a/terraform/variables.tf
@@ -456,7 +459,7 @@ Optional negative check: temporarily set `replicas = 1.5` in a scratch test. Pla
      dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"
 ```
 
-- [ ] **Step 9: Update the module README**
+- [x] **Step 9: Update the module README**
 
 ```diff
 --- a/terraform/modules/cursor-self-hosted-agents/README.md
@@ -512,7 +515,7 @@ Optional negative check: temporarily set `replicas = 1.5` in a scratch test. Pla
  
 ```
 
-- [ ] **Step 10: Static checks on every root, plus a leftover scan (this is also the "HPA is gone" check, which the mock tests cannot express)**
+- [x] **Step 10: Static checks on every root, plus a leftover scan (this is also the "HPA is gone" check, which the mock tests cannot express)**
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
@@ -527,7 +530,7 @@ rg -n 'horizontal_pod_autoscaler|enable_hpa|replicas_min|replicas_max' terraform
 Expected: `fmt` prints nothing and exits 0. Each `validate` prints `Success! The configuration is valid.` `rg` prints `clean`.
 (`init -backend=false` leaves the Neon `pg` backend and the k3d local state untouched.)
 
-- [ ] **Step 11: Remove test artefacts that must not be committed**
+- [x] **Step 11: Remove test artefacts that must not be committed**
 
 ```bash
 rm -rf terraform/modules/cursor-self-hosted-agents/.terraform \
@@ -537,7 +540,7 @@ git status --short
 
 Expected: `git status --short` lists exactly the 4 module files (M), `tests/` (??), `terraform/variables.tf`, `terraform/cursor-self-hosted-agents.tf`, `terraform-dr/variables.tf` and `examples/complete/main.tf` (M).
 
-- [ ] **Step 12: Commit (local; push and open the PR when the owner asks)**
+- [x] **Step 12: Commit (local; push and open the PR when the owner asks)**
 
 ```bash
 git add terraform/modules/cursor-self-hosted-agents/main.tf \
@@ -552,24 +555,27 @@ git commit -m "refactor(agents): drop HPA, fixed replicas count for cursor worke
 
 ---
 
-### Task 2: ADR-010 cross-reference (only doc change in the implementation PR)
+### Task 2: ADR-010 cross-reference — DONE in PR #46 (`df6fb54`)
+
+> **Status:** done on branch `archy/adr-014-remove-hpa` (PR #46), commit `df6fb54` ("docs(adr-010): point Decision 4 at ADR-014"). The ADR-numbering check in Step 1 is repeated right before merge (Task 3, Step 4).
 
 **Files:**
 - Modify: `docs/decisions/ADR-010-cursor-my-machines-dind.md` (Status section, one added line)
 
 **Interfaces:**
-- Consumes: `docs/decisions/ADR-014-cursor-agents-remove-hpa.md` already on master (PR #46).
-- Produces: documentation only. Do **not** create or copy the design, plan or ADR-014. They are already on master.
+- Consumes: `docs/decisions/ADR-014-cursor-agents-remove-hpa.md` from the same PR #46.
+- Produces: documentation only. Do **not** create or copy the design, plan or ADR-014. They are already in PR #46.
 
-- [ ] **Step 1: Confirm ADR-014 is on master and the number is not duplicated**
+- [x] **Step 1: Confirm the ADR-014 number is not duplicated**
 
 ```bash
 git fetch origin
 git ls-tree --name-only origin/master docs/decisions/ | rg 'ADR-01[2-9]'
+git ls-tree --name-only origin/archy/adr-014-remove-hpa docs/decisions/ | rg 'ADR-014'
 ```
-Expected: `ADR-014-cursor-agents-remove-hpa.md` is listed, and no other `ADR-014-*` exists. If another ADR-014 landed first (for example PR #36 or #42 renumbered), whichever PR merged last owns the renumber. If that is ADR-014 here, rename the file and fix the title and every `ADR-014` reference before continuing.
+Expected: no `ADR-014-*` on `master`, and only `ADR-014-cursor-agents-remove-hpa.md` on the PR branch. If another ADR-014 landed first (for example PR #36 or #42 renumbered), whichever PR merged last owns the renumber. If that is ADR-014 here, rename the file and fix the title and every `ADR-014` reference before continuing.
 
-- [ ] **Step 2: Add the cross-reference**
+- [x] **Step 2: Add the cross-reference**
 
 In `docs/decisions/ADR-010-cursor-my-machines-dind.md`, add a paragraph directly under the existing Status paragraph (its last line is the context line in the diff) and before `## Date`:
 
@@ -583,7 +589,7 @@ In `docs/decisions/ADR-010-cursor-my-machines-dind.md`, add a paragraph directly
 
 No other ADR-010 change.
 
-- [ ] **Step 3: Check**
+- [x] **Step 3: Check**
 
 ```bash
 git diff --stat -- docs/decisions/ADR-010-cursor-my-machines-dind.md
@@ -591,7 +597,7 @@ git status --short docs/superpowers docs/decisions/ADR-014-cursor-agents-remove-
 ```
 Expected: `1 file changed, 2 insertions(+)`. The second command prints nothing (design, plan and ADR-014 are untouched).
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add docs/decisions/ADR-010-cursor-my-machines-dind.md
@@ -600,17 +606,19 @@ git commit -m "docs(adr-010): point Decision 4 at ADR-014"
 
 ---
 
-### Task 3: SOPS tfvars (holder of the age key)
+### Task 3: SOPS tfvars, zero-downtime order around the merge (owner, holder of the age key)
 
 **Files:**
 - Modify (encrypted): `terraform/terraform.enc.tfvars`
-- Modify (encrypted, only if it sets the object): `terraform-dr/terraform.enc.tfvars`
+- Modify (encrypted): `terraform-dr/terraform.enc.tfvars`
 
 **Interfaces:**
-- Consumes: `replicas` field from Task 1.
-- Produces: encrypted tfvars that satisfy the new required field.
+- Consumes: `replicas` field from Task 1 (PR #46).
+- Produces: encrypted tfvars that work with **both** the current `master` code and the PR #46 code, then (after merge) tfvars with only `replicas`.
 
-- [ ] **Step 1: Pin the prod context and read the live count (read-only)**
+**Why this order:** the PR #46 code makes `replicas` a required attribute of the root variable. If #46 merges while the encrypted tfvars still have only `replicas_min` / `replicas_max`, the **whole** prod and DR plan fails (`attribute "replicas" is required`), not just the worker resources. Terraform 1.15 silently drops extra object attributes from tfvars (checked: a root variable typed with only the old keys, given all three keys via `-var-file`, plans with no warning). So adding `replicas` next to the old keys first is safe for the old code, and leaving the old keys there for a while is safe for the new code.
+
+- [ ] **Step 1: Pin the prod context and read the live count (read-only, before merge)**
 
 ```bash
 kubectl config get-contexts             # pick the production cluster's context name
@@ -621,31 +629,57 @@ kubectl --context "$PROD_CTX" get sts -n cursor-agents \
 ```
 Expected (most likely): `No resources found` for hpa and `cursor-agent-<env>=1`. Record the number as `LIVE`, and record the context name in the PR description.
 
-- [ ] **Step 2: Edit with sops (opens $EDITOR, re-encrypts on save)**
+- [ ] **Step 2: BEFORE merge, add `replicas` next to the old keys with sops (opens $EDITOR, re-encrypts on save)**
 
 ```bash
 sops terraform/terraform.enc.tfvars
 ```
-Inside `cursor_self_hosted_agents_config = { ... }`:
+Inside `cursor_self_hosted_agents_config = { ... }`, **add** one line and keep the old keys:
 ```diff
--  replicas_min = <a>
--  replicas_max = <b>
+   replicas_min = <a>
+   replicas_max = <b>
 +  replicas     = <LIVE>
 ```
-Repeat for `terraform-dr/terraform.enc.tfvars` only if it contains `cursor_self_hosted_agents_config` (DR keeps `enabled = false`; use `replicas = 1`). If a file does not set the object, leave it alone (root default `replicas = 1`).
+Do the same in `terraform-dr/terraform.enc.tfvars` (`sops terraform-dr/terraform.enc.tfvars`). DR keeps `enabled = false`; use `replicas = 1`. If the DR file does not set `cursor_self_hosted_agents_config` at all, leave it alone (root default `replicas = 1`) and note that in the PR.
 
-- [ ] **Step 3: Verify the new shape without printing secrets**
+- [ ] **Step 3: Verify the shape without printing secrets, and that current code still plans**
 
 ```bash
-sops -d terraform/terraform.enc.tfvars | rg -n 'replicas'
+sops -d terraform/terraform.enc.tfvars    | rg -n 'replicas'
+sops -d terraform-dr/terraform.enc.tfvars | rg -n 'replicas'
 ```
-Expected: one line, `replicas = <LIVE>`, with no `replicas_min` / `replicas_max`.
+Expected: `replicas_min`, `replicas_max` **and** `replicas = <LIVE>` (DR: `replicas = 1`). Only `rg` output is shown, never the whole file. Optionally, on current `master`, a prod plan (Task 4 Step 4 command) still shows no cursor changes, because the extra key is ignored.
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 4: Commit and push before merge; re-check ADR numbering**
 
 ```bash
 git add terraform/terraform.enc.tfvars terraform-dr/terraform.enc.tfvars
-git commit -m "chore(tfvars): cursor agents use fixed replicas"
+git commit -m "chore(tfvars): add cursor agents replicas next to old keys"
+git fetch origin && git ls-tree --name-only origin/master docs/decisions/ | rg 'ADR-014'
+```
+Commit on the PR #46 branch, or on `master` ahead of #46. Both work because the current code ignores the extra key. Push only when the owner asks. The `ADR-014` check must print nothing; if another ADR-014 landed on `master` first, #46 owns the renumber (Task 2 Step 1).
+
+- [ ] **Step 5: Merge PR #46 (owner's explicit approval only)**
+
+Merge only after Steps 2–4 are on the branch or on `master`. Then run Task 4.
+
+- [ ] **Step 6: Later, after Task 4 is verified, remove the old keys with sops**
+
+```bash
+sops terraform/terraform.enc.tfvars        # delete replicas_min / replicas_max
+sops terraform-dr/terraform.enc.tfvars     # same, if present
+sops -d terraform/terraform.enc.tfvars    | rg -n 'replicas'
+sops -d terraform-dr/terraform.enc.tfvars | rg -n 'replicas'
+```
+```diff
+-  replicas_min = <a>
+-  replicas_max = <b>
+   replicas     = <LIVE>
+```
+Expected: one line per file, `replicas = <LIVE>` (DR: `replicas = 1`). Plan again (Task 4 Step 4): no cursor changes. Commit separately:
+```bash
+git add terraform/terraform.enc.tfvars terraform-dr/terraform.enc.tfvars
+git commit -m "chore(tfvars): drop cursor agents replicas_min/replicas_max"
 ```
 
 ---
@@ -655,7 +689,7 @@ git commit -m "chore(tfvars): cursor agents use fixed replicas"
 **Files:** none until Step 6 (verification only).
 
 **Interfaces:**
-- Consumes: Tasks 1–3 (branch or merged `master`), `PROD_CTX` from Task 3 Step 1.
+- Consumes: Tasks 1–2 (PR #46) and Task 3 Steps 1–5 (tfvars with `replicas` added, #46 merged), `PROD_CTX` from Task 3 Step 1. Task 3 Step 6 (removing the old keys) comes after this task.
 - Produces: evidence for the PR (plan excerpts, before/after kubectl snapshots), then the ADR-014 status flip.
 
 - [ ] **Step 1: k3d plan only (`examples/complete`, local state). No apply in this work, because k3d workers would register under the prod names.**
@@ -716,18 +750,14 @@ My Machines can only be used as extra evidence, and only once you have confirmed
 
 - [ ] **Step 6: Close out (separate small commit after verification, owner's approval)**
 
-1. Flip ADR-014 to Accepted and link the implementation PR:
+1. Flip ADR-014 to Accepted. Its "Implementation PR:" line already links https://github.com/vymarkov/k8s-homelab/pull/46, so only the Status changes:
 ```diff
  ## Status
  
 -Proposed
-+Accepted (verified on the production cluster YYYY-MM-DD, implementation PR #NNN)
++Accepted (verified on the production cluster YYYY-MM-DD, implementation PR #46)
 ```
-```diff
--- Implementation PR: not opened yet; link it here when it is.
-+- Implementation PR: #NNN
-```
-(`YYYY-MM-DD` and `#NNN` are the real verification date and PR number, filled in at this step.)
+(`YYYY-MM-DD` is the real verification date, filled in at this step.)
 2. Tick the `TODO.md` item if the pre-public checklist (PR #44) has merged: `- [x] Refactor terraform/modules/cursor-self-hosted-agents to remove the HPA, which serves no purpose`.
 3. Commit:
 ```bash
@@ -740,14 +770,14 @@ git commit -m "docs(adr-014): accept after production verification"
 ## Self-review (re-run after the PR #46 review)
 
 1. **Spec coverage:**
-   - §5.1–5.3 (interface, internals, callers): Task 1.
-   - §5.4 docs: module README in Task 1 Step 9; ADR-010 one-liner in Task 2; ADR-014 acceptance in Task 4 Step 6; `TODO.md` in Task 4 Step 6.
+   - §5.1–5.3 (interface, internals, callers): Task 1 (done in #46, `bb760da`).
+   - §5.4 docs: module README in Task 1 Step 9; ADR-010 one-liner in Task 2 (done in #46, `df6fb54`); ADR-014 acceptance in Task 4 Step 6; `TODO.md` in Task 4 Step 6.
    - §5.5 tests (now including the `replicas` output and the pause case): Task 1 Steps 2–7.
    - §6 state impact: Task 3 Step 1, Task 4 Steps 1/4.
    - §6.3: Task 4 Steps 2/4.
-   - §7 compatibility and merge order: Task 3 and Global Constraints.
+   - §7 compatibility, zero-downtime tfvars order and merge order: Task 3 (Steps 2–6) and Global Constraints.
    - §8 verification: Task 1 Step 10 and Task 4.
    - Name-collision boundary: Global Constraints and Task 4 Steps 1/5.
-   - The design, plan and ADR-014 are not recreated (Task 2 interfaces).
-2. **Placeholders:** these are runtime values, each filled in at a named step: `<LIVE>`, `<a>/<b>`, `<env>` and `PROD_CTX` (Task 3 Step 1), and `YYYY-MM-DD` / `#NNN` (Task 4 Step 6). There are no TBDs and no copy-from-elsewhere steps.
+   - Single-PR flow: design, plan, ADR-014 and implementation are all in #46; no step refers to a separate code PR or to docs already on `master`.
+2. **Placeholders:** these are runtime values, each filled in at a named step: `<LIVE>`, `<a>/<b>`, `<env>` and `PROD_CTX` (Task 3 Step 1), and `YYYY-MM-DD` (Task 4 Step 6). The implementation PR is no longer a placeholder (#46). There are no TBDs and no copy-from-elsewhere steps.
 3. **Consistency:** these names are identical across the design, plan and ADR-014: field `replicas`, output `replicas`, harness module `agents`, test file `tests/replicas.tftest.hcl`, 3 test runs, ADR-014 file name, `--context "$PROD_CTX"` / `--kubeconfig "$K3D_KUBECONFIG"`. The module diffs and tests were re-prototyped on TF 1.15.0 + kubernetes 2.38.0. They fail on master (0 passed, 1 failed, 2 skipped), pass after the change (3 passed), `replicas = 1.5` is rejected, and `terraform fmt -check` is clean.

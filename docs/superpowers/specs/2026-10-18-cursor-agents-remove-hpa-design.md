@@ -1,15 +1,15 @@
 # Design: remove the HPA from `terraform/modules/cursor-self-hosted-agents`
 
 - **Date:** 2026-10-18
-- **Status:** design approved with the owner's decisions of 2026-10-18 (§10), revised after the PR #46 review; ready for implementation
+- **Status:** design approved with the owner's decisions of 2026-10-18 (§10), revised after the PR #46 review; implemented in PR #46 (`bb760da` module, `df6fb54` ADR-010 cross-reference); rollout pending
 - **Repo / base:** `vymarkov/k8s-homelab`, `master` @ `7646ff0`
 - **Related:** ADR-010 (Cursor My Machines worker), ADR-014 (decision record for this work), PR #43, PR #45, PR #44 (open; adds the pre-public checklist to `TODO.md`)
 - **Process:** superpowers `brainstorming` → this spec → `writing-plans` (companion plan:
   `docs/superpowers/plans/2026-10-18-cursor-agents-remove-hpa-plan.md`)
-- **Location:** this file, `docs/superpowers/plans/2026-10-18-cursor-agents-remove-hpa-plan.md`
-  and `docs/decisions/ADR-014-cursor-agents-remove-hpa.md` land **first**, in the docs-only PR #46.
-  The implementation (code) PR is separate and does not recreate them. It only adds the one-line
-  ADR-010 cross-reference and later flips ADR-014 to Accepted (§5.4). This follows the pattern of
+- **Location:** this file, `docs/superpowers/plans/2026-10-18-cursor-agents-remove-hpa-plan.md`,
+  `docs/decisions/ADR-014-cursor-agents-remove-hpa.md` and the implementation (module, callers,
+  tests, ADR-010 one-line cross-reference) **land together in PR #46**. Flipping ADR-014 to
+  Accepted is a later close-out commit after real-cluster verification (§5.4). This follows the pattern of
   the existing `2026-10-18-examples-complete-sops-*` docs.
 
 ## 1. Goal
@@ -194,8 +194,8 @@ update every in-repo caller in the same PR (recommended).**
   falling back to a default. Extra keys are dropped silently, so tfvars containing both old and new
   keys keep working.
 - Cons: breaking change to the module input and both root variables. The encrypted
-  `terraform/terraform.enc.tfvars` (and the DR one, if it sets the object) must be edited with SOPS
-  in the same rollout.
+  `terraform/terraform.enc.tfvars` (and the DR one, if it sets the object) must get `replicas` with
+  SOPS **before merge** (zero-downtime order, §7).
 
 **B. Delete only the HPA resource; keep `replicas_min` / `replicas_max`; always use
 `replicas_min`; add a precondition `replicas_min == replicas_max`.**
@@ -257,7 +257,8 @@ set. Only the module exposes it. `terraform/` does not re-export it, because of 
   `terraform/`'s variable and the shapes must match.
 - `examples/complete/main.tf`: `replicas = 1`.
 - `terraform/terraform.enc.tfvars` (and `terraform-dr/terraform.enc.tfvars` if it sets the object):
-  SOPS edit by the age-key holder. Replace the two keys with `replicas = <current live count>`.
+  SOPS edit by the owner (age-key holder), in the zero-downtime order of §7. **Before merge**, add
+  `replicas = <current live count>` next to the old keys. Remove the old keys later.
 
 ### 5.4 Docs
 
@@ -268,17 +269,18 @@ set. Only the module exposes it. `terraform/` does not re-export it, because of 
     ordinals first and keeps their PVCs; no `preStop` unregister; `replicas = 0` pauses, whereas
     `enabled = false` destroys the namespace and its PVCs.
 - **ADR-014**, `docs/decisions/ADR-014-cursor-agents-remove-hpa.md`, status `Proposed`, ships in
-  docs-only PR #46. It uses the repo's ADR format (Status / Date / Context / Decision /
+  PR #46 together with the implementation. It uses the repo's ADR format (Status / Date / Context / Decision /
   Alternatives Considered / Consequences, like ADR-012). On acceptance it supersedes ADR-010
   Decision 4. It states explicitly that it does **not** resolve the dev/prod worker name
-  collision. It stays `Proposed` until verified on the real cluster. The implementation PR's
-  close-out commit then flips it to Accepted and links that PR (plan Task 4, Step 6).
+  collision. Its "Implementation PR:" line links
+  https://github.com/vymarkov/k8s-homelab/pull/46. It stays `Proposed` until verified on the real
+  cluster. A close-out commit then flips it to Accepted (plan Task 4, Step 6).
   - Number check (GitHub, 2026-10-18): `master` has ADR-001…ADR-012. Open PR #42 adds ADR-013
     (Homepage). No open branch has ADR-014, so **014** is the next free number. Caveat: open PR
     #36 adds a *second* `ADR-012-node-image-refresh.md`, which collides with master's ADR-012. If
     #36 is renumbered before this PR merges, re-check that 014 is still free. Whichever of #36, #42
     and #46 merges last owns any renumbering (plan Task 2, Step 1 re-checks).
-- ADR-010: **only a one-line cross-reference**, added by the implementation PR to its Status
+- ADR-010: **only a one-line cross-reference**, added in PR #46 (`df6fb54`) to its Status
   section: "Decision 4 (replica bounds / HPA) is superseded by ADR-014 once accepted". No other
   ADR-010 edits; its HPA wording stays as history.
 - `AGENTS.md`: no change (the generic HPA row stays valid).
@@ -360,12 +362,21 @@ mark the root outputs `sensitive = true`.
 - Breaking for any caller passing `replicas_min` / `replicas_max` **without** `replicas`: `plan`
   fails with "attribute "replicas" is required". That is intended, because it forces the SOPS
   tfvars edit. Callers passing both are fine (extra attributes are dropped).
-- All in-repo callers are updated in the same PR. The encrypted tfvars edit has to be in that PR
-  too, or land before the next prod plan.
+- All in-repo callers are updated in the same PR (#46, `bb760da`).
+- **Zero-downtime rollout order for the encrypted tfvars:**
+  1. **Before merge**, the owner adds `replicas = <live count>` with `sops` to
+     `terraform/terraform.enc.tfvars` and `terraform-dr/terraform.enc.tfvars`, **next to** the old
+     `replicas_min` / `replicas_max` keys. On TF 1.15 the current code silently ignores the extra
+     attribute, with no warning (reproduced with a root variable plus `-var-file`).
+  2. Merge #46.
+  3. Remove the old keys in a later commit. The new code silently ignores them until then.
+
+  If step 1 is skipped, the merged code makes the **whole** prod and DR plan fail
+  (`attribute "replicas" is required` on the root variable), not just the worker resources.
 - **Sequencing with the planned dev worker-pool PR (recommended order; the owner has not
-  confirmed it yet):** both edit `variables.tf` and the root object. **Land the HPA implementation
-  PR first** (smaller and mechanical), then rebase the pool PR onto `replicas`. The pool PR does
-  **not** have to wait. If it is ready first, it lands first and this PR rebases, keeping `replicas`
+  confirmed it yet):** both edit `variables.tf` and the root object. **Land PR #46 first**
+  (smaller and mechanical), then rebase the pool PR onto `replicas`. The pool PR does
+  **not** have to wait. If it is ready first, it lands first and #46 rebases, keeping `replicas`
   per pool.
 - **Not a fix for the worker name collision.** Removing the HPA does not change worker names.
   k3d with `env = "sandbox"` still registers `homelab-cursor-agent-sandbox-<n>`, the same names
@@ -415,8 +426,8 @@ mark the root outputs `sensitive = true`.
 | 1–3 | Prod/DR replica values, how prod is planned, and the related pre-checks | Not pursued up front. The plan reads live state at rollout (Task 3, Step 1), records the real prod root (Task 4, Step 2) and stops on the §6.3 error (Task 4, Step 4). |
 | 4 | Field name | `replicas`, approved. |
 | 5 | ADR edit style | A **new ADR-014** (`Proposed`). ADR-010 gets only a one-line cross-reference. |
-| 6 | Order vs. the dev worker-pool PR | **Pending.** Recommended: the HPA implementation PR lands first. The pool PR does not wait for it (§7). |
-| 7 | Commit spec and plan | Yes: `docs/superpowers/specs/2026-10-18-cursor-agents-remove-hpa-design.md` and `docs/superpowers/plans/2026-10-18-cursor-agents-remove-hpa-plan.md`, together with ADR-014, in docs-only PR #46, **before** the implementation PR. |
+| 6 | Order vs. the dev worker-pool PR | **Pending.** Recommended: PR #46 lands first. The pool PR does not wait for it (§7). |
+| 7 | Commit spec and plan | Yes: `docs/superpowers/specs/2026-10-18-cursor-agents-remove-hpa-design.md` and `docs/superpowers/plans/2026-10-18-cursor-agents-remove-hpa-plan.md`, together with ADR-014 **and the implementation**, in PR #46. |
 
 Open for the owner: only item 6 (merge order). It does not block writing the code. It only decides
 which PR rebases.
@@ -426,8 +437,10 @@ which PR rebases.
 - Placeholders: none. Line numbers are against `7646ff0` and may shift by ±2. Runtime values (live
   replica count, prod context) are read in the plan, not left as TBDs.
 - Consistency:
-  - The docs-first flow is described the same way in the header, §5.4 and §10.7: design, plan and
-    ADR-014 in #46; the code PR adds only the ADR-010 line and later the Accepted flip.
+  - The single-PR flow is described the same way in the header, §5.4 and §10.7: design, plan,
+    ADR-014 and the implementation in #46; only the Accepted flip comes later.
+  - The tfvars rollout order is described the same way in §4.1 A, §5.3, §7, ADR-014 Rollout and
+    plan Task 3: add `replicas` before merge, merge, remove the old keys later.
   - The name collision is out of scope the same way in §2.6, §7, §8.4/§8.5 and §9.
   - `replicas` is defined the same way in §5.1, §5.2 and §5.5: whole number `>= 0`, `0` = pause,
     plus the new output.

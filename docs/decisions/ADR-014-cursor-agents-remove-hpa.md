@@ -98,12 +98,22 @@ The module has no consumers outside this repo, and all of them use a local
 Every kubectl command names its cluster (`--context <prod>`, or
 `--kubeconfig <k3d kubeconfig>`). Never rely on the current context.
 
+Zero-downtime order for the encrypted tfvars:
+
 1. Read the live count:
    `kubectl --context <prod> get hpa,sts -n cursor-agents`.
-2. Set `replicas` to that count in the SOPS tfvars (`sops <file>`).
-3. k3d (`examples/complete`): **plan only** until the dev worker pool exists.
+2. **Before merge**, the owner adds `replicas = <live count>` with `sops` to
+   `terraform/terraform.enc.tfvars` and `terraform-dr/terraform.enc.tfvars`,
+   **next to** the old `replicas_min` / `replicas_max` keys. On TF 1.15 the
+   current code silently drops the extra attribute, so nothing changes yet.
+   Without this step, the merged code makes the **whole** prod and DR plan
+   fail (root variable type error), not just the worker resources.
+3. Merge.
+4. Remove the old keys in a later commit. The new code silently drops them
+   in the meantime.
+5. k3d (`examples/complete`): **plan only** until the dev worker pool exists.
    Applying it would register workers under the prod names.
-4. Prod: record the real root and command, take a before-snapshot (pods,
+6. Prod: record the real root and command, take a before-snapshot (pods,
    uids, restart counts), get a reviewed `plan -out=` artifact, and apply
    only with the operator's approval.
 
@@ -155,8 +165,9 @@ Every kubectl command names its cluster (`--context <prod>`, or
 ## Consequences
 
 - Breaking module input change. A tfvars file that still has only
-  `replicas_min` / `replicas_max` fails `plan` until it is edited, which is
-  intended.
+  `replicas_min` / `replicas_max` fails `plan` for the **whole** root (prod
+  or DR), not just the workers, until it is edited. That is why the
+  Rollout adds `replicas` next to the old keys before merge.
 - If an HPA had scaled a cluster above the new `replicas`, the apply
   terminates the highest ordinals and their sessions. Rollout step 1 avoids
   this. PVCs of removed ordinals are retained (manual GC, module README).
@@ -170,11 +181,12 @@ Every kubectl command names its cluster (`--context <prod>`, or
   dev worker pool lands, k3d must not run workers with `env = "sandbox"`
   alongside the real ones, and verification must use explicit kube contexts.
 - The planned dev worker-pool PR also touches the module interface. The
-  recommended order is to land this ADR's implementation PR first, then
+  recommended order is to land PR #46 (this ADR plus the implementation) first, then
   rebase the pool PR onto `replicas`. The pool PR does not wait if it is
   ready first.
 - Removing scale-in does not remove stale machines on manual scale-down. A
   `preStop` unregister hook is a separate follow-up.
 - Design and plan: [docs/superpowers/specs/2026-10-18-cursor-agents-remove-hpa-design.md](../superpowers/specs/2026-10-18-cursor-agents-remove-hpa-design.md),
   [docs/superpowers/plans/2026-10-18-cursor-agents-remove-hpa-plan.md](../superpowers/plans/2026-10-18-cursor-agents-remove-hpa-plan.md).
-- Implementation PR: not opened yet; link it here when it is.
+- Implementation PR: https://github.com/vymarkov/k8s-homelab/pull/46 (lands
+  together with this ADR, the design and the plan).
