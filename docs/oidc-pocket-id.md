@@ -111,9 +111,9 @@ filesystem mirror / `TF_CLI_CONFIG_FILE` required.
    Callback is `{homepage URL}/api/auth/callback/homepage-oidc`
    (`local.homepage_url` in Terraform). Add the human user to
    **homepage-users**. Homepage does not filter claims; a user outside the
-   group is denied by Pocket ID. After this apply, set `app-homepage`
-   `enabled: "true"` in `argocd/config/features.yaml` (it stays `"false"`
-   in Git until the namespace and `homepage-oidc` exist).
+   group is denied by Pocket ID. Homepage is already deployed (`app-homepage`
+   enabled, `homepage_enabled` default true); this apply only adds login.
+   Reloader (ADR-015) restarts the Homepage pod when `homepage-oidc` appears.
 
 Rotate `STATIC_API_KEY`: put a new UUID in `.env` → `terraform apply` → restart
 the Pocket ID pod.

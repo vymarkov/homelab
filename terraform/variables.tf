@@ -149,7 +149,7 @@ variable "coder_enabled" {
 variable "homepage_enabled" {
   description = "Enable Homepage namespace, homepage-public ConfigMap, and Tailscale Ingress (workload stays Argo)"
   type        = bool
-  default     = false
+  default     = true
 }
 
 # Coder templates (ADR-008) — publish via coderd after platform-coder is Healthy.

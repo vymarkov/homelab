@@ -83,7 +83,7 @@ annotations = merge(local.tailscale_ingress_annotations, local.homepage_annotati
 
 ### 4. Homepage deployment and ingress
 
-- Rollout order: `homepage_enabled=true` in Terraform first (namespace, `homepage-public`, Tailscale Ingress, and — with `pocketid_oidc_enabled` — `Secret/homepage-oidc`). Only then set `app-homepage` `enabled: "true"` in `argocd/config/features.yaml`. The Git entry stays `"false"` until that apply; enabling it first leaves the Application Degraded (`createNamespace: "false"`, missing ConfigMap/Secret).
+- Rollout: `homepage_enabled` defaults to `true` in `terraform/`, `terraform-dr/`, and `examples/complete`, and `app-homepage` is `enabled: "true"` in Git so the first apply deploys the dashboard. `Secret/homepage-oidc` is created only when `pocketid_oidc_enabled` is also true; Deployment `secretKeyRef`s to that Secret are `optional: true` so the pod starts with an empty client id until the second apply.
 - Argo CD app at wave 10 (after Pocket ID at 5), deployed from official manifests under `apps/homepage/` (no unofficial chart), image tag pinned, 1 replica.
 - Host: Tailscale Ingress `homepage` created in Terraform (`homepage.tf`), same pattern as Pocket ID / Coder, so Ingress, OIDC client and URL live together. `HOMEPAGE_EXTERNAL_URL=https://homepage.<tailnet>.ts.net`, `HOMEPAGE_ALLOWED_HOSTS=homepage.<tailnet>.ts.net,$(MY_POD_IP):3000`.
 - `services.yaml`, `bookmarks.yaml`, and `widgets.yaml` are empty lists. This repo has no committed TrueNAS UI URL or router URL; do not invent one. A later edit can add a bookmark when a real href exists.
@@ -100,6 +100,8 @@ annotations = merge(local.tailscale_ingress_annotations, local.homepage_annotati
 - + No new platform component; every link and annotation visible in Git; no drift suppression.
 - − Helm-only reach for automatic injection; Terraform Ingresses edited by hand.
 - Kyverno remains the deferred alternative.
+- Between the first `terraform apply` (Homepage up, `pocketid_oidc_enabled` still false) and the second apply with `pocketid_oidc_enabled`, the dashboard and the Kubernetes pod list are visible to the whole tailnet without login. That risk is accepted so the first apply is useful before Pocket ID exists.
+- Bootstrap: apply 1 deploys Homepage without auth (`homepage_enabled` default true, Argo `app-homepage` enabled, OIDC refs optional). Argo deploys Pocket ID. Apply 2 with `pocketid_oidc_enabled` creates the client and `Secret/homepage-oidc`. Do not rely on ApplicationSet sync-waves to order Reloader vs Homepage (no Progressive Syncs). [ADR-015](ADR-015-stakater-reloader.md) Reloader (`syncAfterRestart`) restarts Homepage when that Secret exists or appears; a manual rollout is break-glass only.
 
 ## Acceptance
 

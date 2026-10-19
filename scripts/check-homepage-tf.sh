@@ -27,6 +27,9 @@ fi
 grep -q 'variable "homepage_enabled"' terraform/variables.tf
 grep -q 'variable "homepage_enabled"' examples/complete/variables.tf
 grep -q 'variable "homepage_enabled"' terraform-dr/variables.tf
+awk '/variable "homepage_enabled"/,/^}/' terraform/variables.tf | grep -q 'default     = true'
+awk '/variable "homepage_enabled"/,/^}/' terraform-dr/variables.tf | grep -q 'default     = true'
+awk '/variable "homepage_enabled"/,/^}/' examples/complete/variables.tf | grep -q 'default     = true'
 grep -q 'homepage_enabled *= var.homepage_enabled' examples/complete/main.tf
 grep -q 'homepage_enabled *= var.homepage_enabled' terraform-dr/main.tf
 grep -q 'name      = "homepage-public"' terraform/homepage.tf

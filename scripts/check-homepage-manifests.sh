@@ -35,8 +35,11 @@ test "$hosts" = '$(HOMEPAGE_ALLOWED_HOST),$(MY_POD_IP):3000'
 
 yq -e 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "HOMEPAGE_AUTH_SECRET") | .valueFrom.secretKeyRef.name == "homepage-auth"' "$dir/deployment.yaml" >/dev/null
 yq -e 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "HOMEPAGE_OIDC_CLIENT_SECRET") | .valueFrom.secretKeyRef.name == "homepage-oidc"' "$dir/deployment.yaml" >/dev/null
+yq -e 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "HOMEPAGE_OIDC_CLIENT_SECRET") | .valueFrom.secretKeyRef.optional == true' "$dir/deployment.yaml" >/dev/null
 yq -e 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "HOMEPAGE_OIDC_CLIENT_ID") | .valueFrom.secretKeyRef.key == "client_id"' "$dir/deployment.yaml" >/dev/null
+yq -e 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "HOMEPAGE_OIDC_CLIENT_ID") | .valueFrom.secretKeyRef.optional == true' "$dir/deployment.yaml" >/dev/null
 yq -e 'select(.kind == "Deployment") | .spec.template.spec.serviceAccountName == "homepage"' "$dir/deployment.yaml" >/dev/null
+yq -e 'select(.kind == "Deployment") | .metadata.annotations["secret.reloader.stakater.com/reload"] == "homepage-oidc"' "$dir/deployment.yaml" >/dev/null
 
 mode=$(yq -r 'select(.kind == "ConfigMap" and .metadata.name == "homepage") | .data["kubernetes.yaml"]' "$dir/configmap.yaml")
 printf '%s\n' "$mode" | grep -q 'mode: cluster'
@@ -74,7 +77,7 @@ if grep -E '^[[:space:]]*HOMEPAGE_AUTH_SECRET: [^E]' "$dir/sopssecret-homepage-a
   exit 1
 fi
 
-yq -e '.[] | select(.name == "app-homepage") | .enabled == "false"' argocd/config/features.yaml >/dev/null
+yq -e '.[] | select(.name == "app-homepage") | .enabled == "true"' argocd/config/features.yaml >/dev/null
 yq -e '.[] | select(.name == "app-homepage") | .wave == "10"' argocd/config/features.yaml >/dev/null
 yq -e '.[] | select(.name == "app-homepage") | .sourceKind == "directory"' argocd/config/features.yaml >/dev/null
 yq -e '.[] | select(.name == "app-homepage") | .sourcePath == "argocd/apps/homepage"' argocd/config/features.yaml >/dev/null

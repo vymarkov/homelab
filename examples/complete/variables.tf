@@ -34,7 +34,7 @@ variable "coder_enabled" {
 variable "homepage_enabled" {
   description = "Enable Homepage namespace, homepage-public ConfigMap, and Tailscale Ingress (workload stays Argo)"
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "coder_template_enabled" {
