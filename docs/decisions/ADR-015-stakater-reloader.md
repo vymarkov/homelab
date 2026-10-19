@@ -1,0 +1,340 @@
+# ADR-015: Stakater Reloader restarts pods when an opted-in Secret appears or changes
+
+## Status
+
+Proposed
+
+## Date
+
+2026-10-19
+
+## Context
+
+[ADR-013](ADR-013-homepage-dashboard.md) (PR #42) makes Homepage mandatory
+from the **first** `terraform apply`: `homepage_enabled` defaults to `true`
+in `terraform/` and `terraform-dr/`, and `app-homepage` is `enabled: "true"`
+in `argocd/config/features.yaml`. The OIDC credentials cannot exist that
+early:
+
+- `pocketid_client.homepage` and `Secret/homepage-oidc` (`client_id`,
+  `client_secret`) are created by Terraform only when
+  `pocketid_oidc_enabled = true`. That needs a live Pocket ID API, and Argo CD
+  deploys Pocket ID only **after** bootstrap. So the Secret appears on the
+  **second** apply. Seeding it from Terraform is the documented
+  [ADR-005](ADR-005-sops-in-cluster.md) exception for Pocket ID clients
+  created in the same Terraform root (Layer 3).
+- `argocd/apps/homepage/deployment.yaml` reads the credentials as env
+  (`HOMEPAGE_OIDC_CLIENT_ID`, `HOMEPAGE_OIDC_CLIENT_SECRET` via
+  `secretKeyRef`, `optional: true`), so the pod starts without them and
+  Homepage runs with no login.
+- Kubernetes resolves `secretKeyRef` env **only when the container starts**.
+  When `homepage-oidc` is created later, the running pod keeps the empty
+  values. Unless something restarts the pod, the dashboard (with cluster-wide
+  `pods get/list` discovery, ADR-013 §3) stays visible to the whole tailnet
+  without a login.
+
+A manual `kubectl rollout restart` is easy to forget, and the failure is
+silent: the dashboard keeps working, just without auth. Terraform cannot
+safely trigger the restart, because the Deployment is owned by Argo CD with
+`selfHeal: true` (ADR-002). A Terraform change to the pod template would be
+reverted, or would need Terraform and Argo to co-own the object.
+
+Facts this ADR relies on (checked 2026-10-19):
+
+- Reloader chart `reloader` **2.2.18** (app `v1.4.22`), repo
+  `https://stakater.github.io/stakater-charts`, published 2026-09-30, is the
+  latest **stable** chart. `3.0.0-beta.x` (app `v2.0.0-beta.1`) is a
+  prerelease and is not used. Source: GitHub releases and chart `index.yaml`.
+- Chart defaults: `reloader.reloadOnCreate: false`,
+  `reloader.syncAfterRestart: false`, `reloader.reloadStrategy: default`
+  (= `env-vars`), `reloader.autoReloadAll: false`,
+  `reloader.watchGlobally: true`, `reloader.namespaces: []`,
+  `deployment.resources: {}`.
+- With the default `env-vars` strategy, Reloader injects a
+  `STAKATER_<NAME>_SECRET` env var into the pod template. Argo CD reports this
+  as drift (`array has extra element`), and with auto-sync it **reverts** the
+  change. Reloader's own "Use Reloader with Argo CD" guide says to use
+  `reloadStrategy: annotations`, which writes
+  `reloader.stakater.com/last-reloaded-from` to
+  `spec.template.metadata.annotations`, and to add an `ignoreDifferences`
+  rule for that key.
+- In v1.4.22, create events from the informer's initial list are dropped until
+  the controller is initialized. So a Secret that is created while Reloader is
+  down, or before Reloader first starts, triggers **no** reload unless
+  `--sync-after-restart=true` is set (`internal/pkg/controller/controller.go`).
+- Homepage v2.4.0 reads `HOMEPAGE_AUTH_SECRET`, `HOMEPAGE_OIDC_CLIENT_ID` and
+  `HOMEPAGE_OIDC_CLIENT_SECRET` only as plain env strings. It has no `_FILE`
+  variant. `HOMEPAGE_FILE_*` only substitutes placeholders in YAML config
+  files, not auth settings.
+- Argo CD here has no ApplicationSet Progressive Syncs (`terraform/argocd.tf`
+  `applicationSet` only sets `replicas`). The `argocd.argoproj.io/sync-wave`
+  that the ApplicationSet stamps on generated Applications therefore does
+  **not** order one Application against another. The root app syncs only the
+  ApplicationSet CR. Correctness must not depend on Reloader starting before
+  Homepage.
+
+## Decision
+
+1. **Adopt Stakater Reloader as an Argo CD app.** Add a `features.yaml`
+   entry, following the `platform-cnpg-operator` pattern (an Argo-owned
+   platform Helm chart without CRDs, so there is no
+   [ADR-003](ADR-003-two-command-platform-bootstrap.md) chicken-and-egg):
+
+   ```yaml
+   # Stakater Reloader (ADR-015). Opt-in restarts on Secret create/update.
+   # No CRDs; Argo-owned. Annotation strategy so selfHeal does not revert reloads.
+   - name: platform-reloader
+     enabled: "true"
+     autoSync: "true"
+     sourceKind: helm
+     chartRepo: https://stakater.github.io/stakater-charts
+     chart: reloader
+     chartVersion: "2.2.18"
+     valuesPath: argocd/platform/reloader
+     valueFile: values.yaml
+     namespace: reloader
+     wave: "-5"
+   ```
+
+   The wave `-5` is for readability and for any future Progressive Syncs.
+   Per Context, it does not guarantee ordering today. Decision 4 covers that.
+
+2. **Values (`argocd/platform/reloader/values.yaml`):**
+
+   ```yaml
+   reloader:
+     autoReloadAll: false          # opt-in only; no reloader.stakater.com/auto everywhere
+     reloadOnCreate: true          # homepage-oidc is *created* on the 2nd apply
+     reloadOnDelete: false
+     syncAfterRestart: true        # see Decision 4
+     reloadStrategy: annotations   # GitOps-safe; see Decision 5
+     ignoreConfigMaps: true        # only Secrets are needed today
+     watchGlobally: false
+     namespaces: ["homepage"]      # scoped RBAC: Role+RoleBinding per ns, no ClusterRole
+     readOnlyRootFileSystem: true
+     deployment:
+       resources:
+         requests: { cpu: 10m, memory: 64Mi }
+         limits:   { memory: 128Mi }
+   ```
+
+   Opt-in is the only mode. A workload is reloaded only if its own manifest
+   names the Secret. `autoReloadAll`, `reloader.stakater.com/auto` and
+   `search`/`match` are not used.
+
+3. **Homepage opts in by name.** On the `Deployment` metadata (not the pod
+   template) in `argocd/apps/homepage/deployment.yaml`:
+
+   ```yaml
+   metadata:
+     annotations:
+       secret.reloader.stakater.com/reload: "homepage-oidc"
+   ```
+
+   Until Reloader runs, the annotation does nothing, so the two changes can
+   land in either order. `homepage-auth` (SopsSecret) is **not** listed for
+   now. Rotation of the cookie secret stays a manual restart. Adding it later
+   is a one-word change.
+
+4. **Missed events: `syncAfterRestart: true`.** Neither Argo ordering
+   (Context) nor the operator's timing guarantees that Reloader is running
+   when the second apply creates `homepage-oidc`. A fast operator can run
+   apply #2 while Reloader is still pulling its image. In that case, a plain
+   `reloadOnCreate` drops the event, and Homepage stays without login. With
+   `syncAfterRestart`, Reloader treats the Secrets that exist at startup as
+   created and reloads the opted-in workloads that reference them. The cost is
+   that Homepage may roll once whenever the Reloader pod restarts. Homepage is
+   stateless with 1 replica, so that is acceptable. Whether a re-sync with an
+   unchanged Secret actually rolls the pod under the `annotations` strategy is
+   **to be verified on k3d** (Acceptance 4).
+
+5. **Argo `selfHeal` interaction.**
+   - `reloadStrategy: annotations` (not `env-vars`). The `env-vars` strategy
+     adds a container env entry, which Argo flags as OutOfSync and auto-sync
+     reverts. Annotations change only
+     `spec.template.metadata.annotations["reloader.stakater.com/last-reloaded-from"]`.
+   - A **narrow** `ignoreDifferences` for that one key on
+     `apps/Deployment`, `apps/StatefulSet` and `apps/DaemonSet`, rendered
+     by the ApplicationSet `templatePatch` for **every** generated
+     Application. The key is written only by Reloader, so ignoring it
+     everywhere is harmless and covers future consumers without per-app
+     flags:
+
+     ```yaml
+     ignoreDifferences:
+       - group: apps
+         kind: Deployment
+         jsonPointers:
+           - /spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from
+       # same for StatefulSet, DaemonSet
+     ```
+
+     Implementation must merge this with the existing
+     `platform-cnpg-cluster-helm` `ignoreDifferences` block into **one**
+     list. Two `ignoreDifferences:` keys in the patch would be a YAML
+     duplicate-key error. Validate it with
+     `scripts/check-homepage-appset.sh` / the CI render harness (Go
+     `text/template` + sprig, `missingkey=error`).
+   - `RespectIgnoreDifferences=true` is **not** added up front. Homepage is a
+     directory app synced with client-side apply. A key that was never in Git
+     or in `last-applied-configuration` is not removed by a three-way apply.
+     Add `RespectIgnoreDifferences=true` to the generated `syncOptions` only
+     if k3d shows a later sync stripping the annotation (Acceptance 5).
+   - Rejected for now: the cluster-wide alternative, a
+     `resource.customizations.ignoreDifferences.apps_*` key in `argocd-cm`
+     (Terraform `argocd.tf` Helm values). It works, but it hides app-level
+     drift rules in Terraform instead of next to the ApplicationSet.
+
+6. **RBAC scope: namespace-scoped (`watchGlobally: false`,
+   `namespaces: [homepage]`).** The chart then creates a Role and RoleBinding in
+   each listed namespace (plus its own) and **no ClusterRole**.
+
+   | | Scoped (chosen) | `watchGlobally: true` |
+   | --- | --- | --- |
+   | Secret read access | `homepage` (+ `reloader`) only | every Secret in the cluster |
+   | Patch workloads | those namespaces only | all namespaces |
+   | New consumer | add namespace to `namespaces` (1-line PR) | annotation only |
+   | Failure mode | sync error if a listed ns does not exist | none |
+
+   Reloader holds `list/watch` on Secrets, so global scope would turn it into a
+   cluster-wide Secret reader. That is the bigger risk. The cost of scoping is
+   one line per new consumer. A listed namespace that is missing (for example
+   Homepage turned off on a cluster) makes the Reloader app fail to sync. Keep
+   `namespaces` in step with what is actually enabled.
+   `namespaceSelector` / `ignoreNamespaces` apply only in global mode and are
+   not used.
+
+7. **Pinned and small.** Chart `2.2.18` / image `v1.4.22` (chart default
+   tag). One replica, `enableHA: false`, requests `10m` / `64Mi`, memory
+   limit `128Mi`. Actual usage is to be confirmed on k3d. The `3.x` / `v2`
+   line is evaluated in a separate bump PR after it leaves beta.
+
+8. **OIDC / Pocket ID: not applicable.** Reloader has no UI, no Ingress and
+   no user-facing auth (AGENTS.md "Consider OIDC up front": evaluated, N/A).
+   **SopsSecret: not applicable.** Reloader needs no credentials. It uses its
+   in-cluster ServiceAccount only.
+
+9. **Placement.** This ADR and the Reloader implementation land in PR #42,
+   together with the ADR-013 change that needs them.
+
+## Alternatives Considered
+
+### Terraform `kubernetes_annotations` with a Secret hash, plus `ignoreDifferences`
+
+- Pros: No new component. The second apply that creates `homepage-oidc` also
+  stamps a hash on the pod template and the rollout happens in the same run.
+- Cons: Terraform and Argo co-own one Deployment. That is against ADR-002
+  (Argo owns app objects) and the "no day-2 apps as Terraform objects" rule.
+  It also needs an `ignoreDifferences` exception for a Terraform-written
+  field, and a `kubernetes_annotations` resource on an object Terraform did
+  not create, which fails if Argo has not synced the Deployment yet.
+- Rejected.
+
+### Manual `kubectl rollout restart deploy/homepage` after the second apply
+
+- Pros: Nothing to install.
+- Cons: A step that is easy to forget, and the failure is silent: Homepage
+  keeps serving, without login, to the whole tailnet. It also has to be
+  repeated on every DR rebuild and every rotation.
+- Rejected. Kept only as break-glass (Consequences).
+
+### Mount `homepage-oidc` as a volume instead of env
+
+- Pros: Kubelet refreshes Secret volume contents in place (not `subPath`)
+  without a restart.
+- Cons: Homepage v2.4.0 has no `_FILE` support for the auth variables
+  (Context). A shell wrapper that `cat`s the files into env before
+  `node server.js` still reads them once at start, so a restart is still
+  needed. It also replaces the image command, which the official manifests
+  do not do.
+- Rejected: it does not solve the problem for this app.
+
+### Reloader in global mode (`watchGlobally: true`)
+
+- Pros: Any namespace opts in with an annotation alone.
+- Cons: ClusterRole with Secret `list/watch` and workload `patch`
+  everywhere.
+- Rejected for now (Decision 6). Revisit if more than ~3 namespaces opt in.
+
+### Reloader installed by Terraform (`helm_release`)
+
+- Pros: Running from the first apply, before Argo apps, so there are no missed
+  events and `syncAfterRestart` is unnecessary.
+- Cons: ADR-003 keeps Terraform for platform pieces that bootstrap needs.
+  Reloader is not one of them. It has no CRDs and nothing depends on it at
+  plan time. That adds Terraform surface the repo is trying to shrink.
+- Rejected: Argo with `syncAfterRestart` covers the timing gap.
+
+## Consequences
+
+- One small controller in the cluster (`reloader` namespace, chart
+  `2.2.18`), owned by Argo, which Renovate or a manual bump PR must keep
+  current.
+- **Reusable.** Any other workload can opt in with
+  `secret.reloader.stakater.com/reload: "<name>"` (or
+  `configmap.reloader.stakater.com/reload`, after removing
+  `ignoreConfigMaps`) and by adding its namespace to `reloader.namespaces`.
+  Nothing else changes in Argo, because the `ignoreDifferences` rule is
+  global. Likely next candidates are other apps
+  that get Terraform-seeded Pocket ID client Secrets, and SopsSecret
+  rotations.
+- After a reload, the live pod template carries
+  `reloader.stakater.com/last-reloaded-from`, which is not in Git. Argo
+  ignores it (Decision 5). `argocd app diff` stays clean.
+- The no-login window from ADR-013 now ends automatically when apply #2
+  creates `homepage-oidc`. It is no longer "until someone restarts the pod".
+- With `syncAfterRestart`, a Reloader restart can roll Homepage once (to be
+  verified). The impact is a few seconds of dashboard downtime.
+- Scoped RBAC: a namespace listed in `reloader.namespaces` that does not
+  exist makes `platform-reloader` fail to sync. Removing a consumer means
+  removing its namespace from the list.
+- **Break-glass:** if Reloader is unavailable,
+  `kubectl --context <ctx> -n homepage rollout restart deploy/homepage`
+  after apply #2 gives the same result.
+- `ignoreConfigMaps: true` means ConfigMap edits (for example
+  `homepage-public`) still need a manual restart. The `homepage` ConfigMap
+  files are mounted with `subPath`, so kubelet does not refresh them either.
+
+## Acceptance
+
+Run on the local k3d cluster (`examples/complete/`, `just k3d-up`) **on
+Vitaly's own machines only** (for example `homelab-cursor-agent-prod-0`),
+**never on cloud agents**. Every `kubectl` names its cluster
+(`--context` / `--kubeconfig`). The git generator reads `HEAD`, so the branch
+versions of the ApplicationSet / `features.yaml` are rendered with the
+harness and applied manually (or `argocd app create` from the branch) as in
+ADR-013.
+
+1. `platform-reloader` is Synced/Healthy. The pod is Running.
+   `kubectl get clusterrole | grep -i reloader` finds **nothing**. There are
+   Roles in `homepage` and `reloader`. Pod args include
+   `--reload-on-create=true`, `--reload-strategy=annotations` and
+   `--sync-after-restart=true`.
+2. Homepage is running **without** `homepage-oidc`. Record the pod name/uid.
+   Create the Secret with test values:
+   `kubectl -n homepage create secret generic homepage-oidc --from-literal=client_id=test --from-literal=client_secret=test`.
+   Within about 60 s a **new** Homepage pod is Running without manual action,
+   the Reloader log shows the reload, and the Deployment pod template has
+   `reloader.stakater.com/last-reloaded-from`. The env no longer resolves
+   empty: unauthenticated `/` now redirects to the login page. A real Pocket
+   ID login is not testable on k3d (no Pocket ID there).
+3. After step 2, and again after a forced `argocd app sync app-homepage`
+   (or a no-op Git change), `app-homepage` stays **Synced/Healthy**, the
+   annotation is still present, and no second rollout happens.
+4. Missed-event path: delete `homepage-oidc` and restart Homepage (back to no
+   login). Disable auto-sync on `platform-reloader`, scale it to 0, create the
+   Secret, then scale it to 1. Homepage rolls once
+   (`syncAfterRestart`). Then delete the Reloader pod once more and record
+   whether Homepage rolls again with an unchanged Secret. Write the result
+   into Consequences.
+5. If step 3 shows Argo stripping the annotation on sync, add
+   `RespectIgnoreDifferences=true` and repeat step 3.
+6. The ApplicationSet render harness / CI job passes for all apps. Only
+   `ignoreDifferences` is added. The `platform-cnpg-cluster-helm` rules are
+   unchanged.
+7. Reloader `kubectl top pod` stays under the requests/limits from
+   Decision 2. Adjust the numbers in the ADR if not.
+
+Prod/DR acceptance (after merge, with the operator's approval) is the same as
+step 2 with the real second apply (`pocketid_oidc_enabled = true`). Homepage
+must redirect to Pocket ID with no manual restart.
