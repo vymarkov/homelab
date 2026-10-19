@@ -162,9 +162,11 @@ Facts this ADR relies on (checked 2026-10-19):
    stateless with 1 replica, so that is acceptable. The missed-event path
    was verified on k3d on 2026-10-19 (Acceptance 4): with Reloader scaled to 0
    and the Secret created, nothing rolled for 30 s; after Reloader was scaled
-   to 1 it detected the change within about 2 s and rolled Homepage. Whether
-   a further Reloader restart with an unchanged Secret rolls the pod again
-   (Acceptance 4b) has **not been run yet**.
+   to 1 it detected the change within about 2 s and rolled Homepage. A
+   further Reloader restart with an unchanged Secret **also rolls Homepage**
+   (Acceptance 4b, verified): every Reloader start re-reads existing Secrets
+   as created. This is accepted as the price of not losing the event
+   (Consequences).
 
 5. **Argo `selfHeal` interaction.**
    - `reloadStrategy: annotations` (not `env-vars`). The `env-vars` strategy
@@ -202,10 +204,10 @@ Facts this ADR relies on (checked 2026-10-19):
      or in `last-applied-configuration` is not removed by a three-way apply.
      Add `RespectIgnoreDifferences=true` to the generated `syncOptions` only
      if k3d shows a later sync stripping the annotation (Acceptance 5).
-     Verified on k3d on 2026-10-19 (Acceptance 3): after a hard refresh under
-     `selfHeal`, `app-homepage` stayed Synced/Healthy, the annotation stayed
-     and the pod UID did not change, so `RespectIgnoreDifferences=true` is
-     not needed.
+     Verified on k3d on 2026-10-19 (Acceptance 3): after a hard refresh and
+     a forced sync under `selfHeal`, `app-homepage` stayed Synced/Healthy,
+     the annotation stayed and the pod UID did not change, so
+     `RespectIgnoreDifferences=true` is not needed.
    - Rejected for now: the cluster-wide alternative, a
      `resource.customizations.ignoreDifferences.apps_*` key in `argocd-cm`
      (Terraform `argocd.tf` Helm values). It works, but it hides app-level
@@ -319,11 +321,16 @@ Facts this ADR relies on (checked 2026-10-19):
   `homepage-oidc` and Reloader rolls the pod. It is no longer "until someone
   restarts the pod". Login stays on throughout; there is no unauthenticated
   window to close.
-- With `syncAfterRestart`, a Reloader start after a missed event rolls
-  Homepage once (verified, Acceptance 4). Whether every later Reloader
-  restart with an unchanged Secret also rolls it (Acceptance 4b) is not
-  verified yet. Either way it is one pod replacement of a stateless
-  dashboard.
+- **Every Reloader start rolls its consumers.** With `syncAfterRestart`,
+  a Reloader start after a missed event rolls Homepage once (Acceptance 4),
+  and so does every later Reloader start with an unchanged Secret
+  (Acceptance 4b, verified on k3d): a pod restart, a chart or image bump,
+  a node drain or a reschedule all roll Homepage too. For one stateless
+  Homepage replica this is one pod replacement and is accepted. Every
+  future consumer added to `reloader.namespaces` inherits the same
+  behaviour, so before opting in a workload that is stateful or expensive
+  to restart, re-evaluate `syncAfterRestart` (for example, turn it off once
+  Reloader is reliably running before the Secrets it watches appear).
 - Scoped RBAC: a namespace listed in `reloader.namespaces` that does not
   exist makes `platform-reloader` fail to sync. Removing a consumer means
   removing its namespace from the list.
@@ -404,17 +411,18 @@ ADR-013.
    `last-reloaded-from` for `homepage-oidc`. Once the new pod was Ready,
    `/api/auth/providers` returned 200 listing `homepage-oidc`. The reload
    was immediate, but the new pod became Ready only at 21:12:00 (about
-   110 s, image already on the node). That is k3d kubelet start-up time,
-   not Reloader, yet it is over the 60 s target above, so prod acceptance
-   records the Ready time again.
+   110 s, image already on the node). A repeat at 21:18 was Ready in 19 s
+   (21:18:46), so the 110 s was a one-off k3d kubelet delay, not Reloader.
+   Prod acceptance still records the Ready time.
 3. After step 2, and again after a forced `argocd app sync app-homepage`
    (or a no-op Git change), `app-homepage` stays **Synced/Healthy**, the
    annotation is still present, and no second rollout happens.
    Result 2026-10-19 (Coder, k3d): after a hard refresh, `app-homepage`
    with `selfHeal` stayed Synced/Healthy, pod UID unchanged (`fb7bda63…`),
-   annotation present. A hard refresh only re-compares; the forced
-   `argocd app sync app-homepage` has **not been run yet**. Step 5 is not
-   needed unless that sync strips the annotation.
+   annotation present. Forced sync (via the Application `operation`, the
+   `argocd` CLI was not logged in): `Succeeded` at revision `bc38eeb`,
+   Synced/Healthy, pod UID unchanged (`208320f8…`), no new ReplicaSet,
+   annotation present with the same `observedAt`. Step 5 is not needed.
 4. Missed-event path: delete `homepage-oidc` and restart Homepage (back to an
    empty `HOMEPAGE_OIDC_CLIENT_ID`). Disable auto-sync on `platform-reloader`,
    scale it to 0, create the Secret, then scale it to 1. Homepage rolls once
@@ -425,8 +433,11 @@ ADR-013.
    Result 2026-10-19 (Coder, k3d): Reloader at 0, Secret created at
    21:13:17, pod UID unchanged after 30 s (`4653272c…`). Reloader scaled
    to 1 at 21:13:48, `Changes detected` at 21:13:50, pod replaced
-   (`e21d357e…`). `syncAfterRestart` works. **4b (a second Reloader
-   restart with an unchanged Secret) has not been run yet.**
+   (`e21d357e…`). `syncAfterRestart` works.
+   4b (Coder, k3d): Reloader pod deleted with `homepage-oidc` unchanged.
+   The new Reloader logged `Changes detected in 'homepage-oidc'` at start
+   and Homepage rolled again (`208320f8…` to `df957869…`). Recorded in
+   Consequences.
 5. If step 3 shows Argo stripping the annotation on sync, add
    `RespectIgnoreDifferences=true` and repeat step 3.
 6. The ApplicationSet render harness / CI job passes for all apps. Only
