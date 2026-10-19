@@ -13,6 +13,11 @@ production or `terraform-dr/` Neon `pg` backends.
 
 k3s ships the local-path StorageClass. Persistent volumes use that class.
 
+`just k3d-up` passes `--snapshotter=native` to k3s. Nested Docker (Cloud Agent
+DinD, overlay-backed `/var/lib/docker`) cannot mount overlayfs, so the default
+k3s overlayfs snapshotter never becomes ready. Native is slower and uses more
+disk; it is the snapshotter that actually boots here.
+
 ## Order of operations
 
 1. **Docker is available** — `docker info` succeeds.

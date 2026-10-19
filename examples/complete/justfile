@@ -6,6 +6,7 @@ tf_chdir := "examples/complete"
 secrets_file := tf_chdir / "secrets.enc.yaml"
 
 # Create the local k3d cluster and write its kubeconfig (repo root).
+# native snapshotter: nested Docker (Cloud Agent / DinD) cannot mount overlayfs.
 [group('k3d')]
 k3d-up:
     #!/usr/bin/env bash
@@ -16,6 +17,8 @@ k3d-up:
     {{k3d}} cluster create "$name" \
       --kubeconfig-update-default=false \
       --kubeconfig-switch-context=false \
+      --k3s-arg '--snapshotter=native@server:*' \
+      --k3s-arg '--snapshotter=native@agent:*' \
       --wait
     {{k3d}} kubeconfig get "$name" >"$kubeconfig"
     chmod 600 "$kubeconfig"
