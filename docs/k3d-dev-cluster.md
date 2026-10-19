@@ -26,6 +26,11 @@ still runs; LoadBalancer ExternalIPs stay pending. Use k3d port mappings
 (`-p "8080:80@loadbalancer"`) if you need host ingress. Use NodePort or
 ClusterIP for in-cluster access.
 
+`just k3d-up` creates the k3d docker bridge with the host NIC MTU. Docker
+defaults to 1500; this Cloud Agent’s `eth0` is 1450. A 1500-byte bridge
+black-holes large packets, so containerd’s TLS handshake to `ghcr.io` times
+out (`ImagePullBackOff`).
+
 ## Order of operations
 
 1. **Docker is available** — `docker info` succeeds.
