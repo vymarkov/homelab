@@ -35,10 +35,15 @@ early:
   When `homepage-oidc` is created later, the running pod keeps the empty
   `HOMEPAGE_OIDC_CLIENT_ID` / `HOMEPAGE_OIDC_CLIENT_SECRET`. Until something
   restarts the pod, Homepage shows its sign-in page but **sign-in cannot
-  complete**, because it has no OIDC client to talk to Pocket ID with. The
-  exact symptom (error page, a redirect to Pocket ID with an empty
-  `client_id`, or no redirect at all) is **to be verified on k3d**. The
-  result is a dashboard that nobody can log into, not an exposed one.
+  complete**, because it has no OIDC client to talk to Pocket ID with.
+  Observed on k3d (Homepage v2.4.0, 2026-10-19; Reloader scaled to 0,
+  `homepage-oidc` created, pod UID unchanged, OIDC env still empty):
+  `/auth/signin` returns **200** with the page "Authentication error / Auth
+  is disabled or misconfigured" and `providers: {}`;
+  `/api/auth/providers` and `/api/auth/signin/homepage-oidc` return **500**;
+  the pod log shows `OIDC auth is enabled but required settings are
+  missing`; there is **no redirect to Pocket ID**. The result is a dashboard
+  that nobody can log into, not an exposed one.
 
 A manual `kubectl rollout restart` is easy to forget, and nothing in the
 cluster flags the failure: the pod is Ready, Argo shows Synced/Healthy, and
@@ -154,9 +159,10 @@ Facts this ADR relies on (checked 2026-10-19):
    `syncAfterRestart`, Reloader treats the Secrets that exist at startup as
    created and reloads the opted-in workloads that reference them. The cost is
    that Homepage may roll once whenever the Reloader pod restarts. Homepage is
-   stateless with 1 replica, so that is acceptable. Whether a re-sync with an
-   unchanged Secret actually rolls the pod under the `annotations` strategy is
-   **to be verified on k3d** (Acceptance 4).
+   stateless with 1 replica, so that is acceptable. The missed-event path
+   itself and whether a re-sync with an unchanged Secret actually rolls the
+   pod under the `annotations` strategy are **not yet verified on k3d**
+   (Acceptance 4 has not been run).
 
 5. **Argo `selfHeal` interaction.**
    - `reloadStrategy: annotations` (not `env-vars`). The `env-vars` strategy
@@ -184,12 +190,18 @@ Facts this ADR relies on (checked 2026-10-19):
      list. Two `ignoreDifferences:` keys in the patch would be a YAML
      duplicate-key error. Validate it with
      `scripts/check-homepage-appset.sh` / the CI render harness (Go
-     `text/template` + sprig, `missingkey=error`).
+     `text/template` + sprig, `missingkey=error`). Verified 2026-10-19 with
+     the Code Checker render harness: the ApplicationSet renders all 16
+     apps; existing apps only gain the 3 Reloader `ignoreDifferences` rules
+     (Deployment, StatefulSet, DaemonSet), and the
+     `platform-cnpg-cluster-helm` rule is intact (Acceptance 6).
    - `RespectIgnoreDifferences=true` is **not** added up front. Homepage is a
      directory app synced with client-side apply. A key that was never in Git
      or in `last-applied-configuration` is not removed by a three-way apply.
      Add `RespectIgnoreDifferences=true` to the generated `syncOptions` only
      if k3d shows a later sync stripping the annotation (Acceptance 5).
+     Whether a sync under `selfHeal` keeps the annotation is **not yet
+     verified** (Acceptance 3).
    - Rejected for now: the cluster-wide alternative, a
      `resource.customizations.ignoreDifferences.apps_*` key in `argocd-cm`
      (Terraform `argocd.tf` Helm values). It works, but it hides app-level
@@ -197,7 +209,11 @@ Facts this ADR relies on (checked 2026-10-19):
 
 6. **RBAC scope: namespace-scoped (`watchGlobally: false`,
    `namespaces: [homepage]`).** The chart then creates a Role and RoleBinding in
-   each listed namespace (plus its own) and **no ClusterRole**.
+   each listed namespace (plus its own) and **no ClusterRole**. Verified
+   2026-10-19 by Code Checker on the rendered manifests: Reloader installed
+   in namespace `reloader` runs with `--namespaces=homepage,reloader` and
+   gets only Roles, no ClusterRole, so it does not need to live in
+   `homepage`.
 
    | | Scoped (chosen) | `watchGlobally: true` |
    | --- | --- | --- |
@@ -216,7 +232,7 @@ Facts this ADR relies on (checked 2026-10-19):
 
 7. **Pinned and small.** Chart `2.2.18` / image `v1.4.22` (chart default
    tag). One replica, `enableHA: false`, requests `10m` / `64Mi`, memory
-   limit `128Mi`. Actual usage is to be confirmed on k3d. The `3.x` / `v2`
+   limit `128Mi`. Actual usage is **not yet measured** (Acceptance 7). The `3.x` / `v2`
    line is evaluated in a separate bump PR after it leaves beta.
 
 8. **OIDC / Pocket ID: not applicable.** Reloader has no UI, no Ingress and
@@ -297,8 +313,9 @@ Facts this ADR relies on (checked 2026-10-19):
   `homepage-oidc` and Reloader rolls the pod. It is no longer "until someone
   restarts the pod". Login stays on throughout; there is no unauthenticated
   window to close.
-- With `syncAfterRestart`, a Reloader restart can roll Homepage once (to be
-  verified). The impact is a few seconds of dashboard downtime.
+- With `syncAfterRestart`, a Reloader restart can roll Homepage once (not
+  yet verified, Acceptance 4). The impact is a few seconds of dashboard
+  downtime.
 - Scoped RBAC: a namespace listed in `reloader.namespaces` that does not
   exist makes `platform-reloader` fail to sync. Removing a consumer means
   removing its namespace from the list.
@@ -308,6 +325,13 @@ Facts this ADR relies on (checked 2026-10-19):
 - `ignoreConfigMaps: true` means ConfigMap edits (for example
   `homepage-public`) still need a manual restart. The `homepage` ConfigMap
   files are mounted with `subPath`, so kubelet does not refresh them either.
+- **Open: rollout order.** After merge, `app-homepage`
+  (`createNamespace: false`) and the Reloader Role in `homepage` can sync
+  before Terraform creates the `homepage` namespace, and the generated
+  Applications have no `syncPolicy.retry`. Whether to add
+  `syncPolicy.retry` (and for which apps, with what limit) or to require
+  Terraform apply before merge is **pending Vitaly's decision**. This ADR
+  does not decide it.
 
 ## Acceptance
 
@@ -323,44 +347,74 @@ ADR-013.
    `kubectl get clusterrole | grep -i reloader` finds **nothing**. There are
    Roles in `homepage` and `reloader`. Pod args include
    `--reload-on-create=true`, `--reload-strategy=annotations` and
-   `--sync-after-restart=true`.
+   `--sync-after-restart=true`. Result 2026-10-19 (rendered manifests, Code
+   Checker): no ClusterRole, only Roles, `--namespaces=homepage,reloader`.
 2. Homepage is running **without** `homepage-oidc`. Record the pod name/uid.
    Create the Secret with test values:
    `kubectl -n homepage create secret generic homepage-oidc --from-literal=client_id=test --from-literal=client_secret=test`.
    Within about 60 s a **new** Homepage pod is Running without manual action,
    the Reloader log shows the reload, and the Deployment pod template has
-   `reloader.stakater.com/last-reloaded-from`. A 307 alone proves nothing
-   here: Homepage returns 307 to `/auth/signin` both with and without
-   `homepage-oidc` (Context). Check the client config of the new pod instead:
-   `kubectl -n homepage exec deploy/homepage -- printenv HOMEPAGE_OIDC_CLIENT_ID`
-   prints `test` (it printed nothing on the old pod), and
-   `kubectl -n homepage exec deploy/homepage -- sh -c 'test -n "$HOMEPAGE_OIDC_CLIENT_SECRET" && echo set'`
-   prints `set`. Also record what the sign-in step does on the new pod (for
-   example the `Location` header when starting the `homepage-oidc` provider
-   flow); with no Pocket ID on k3d it may fail at issuer discovery, which is
-   expected. The exact endpoint and response are to be verified on k3d. A
-   real Pocket ID login is not testable on k3d (no Pocket ID there).
+   `reloader.stakater.com/last-reloaded-from`.
+   - **Primary check: `GET /api/auth/providers`.** Before the restart it
+     returns **500** (or an empty provider list); after the restart it
+     returns **200** listing `homepage-oidc`. This is the clearest
+     before/after signal. A 307 on `/` is **not** evidence: Homepage
+     returns 307 to `/auth/signin` both with and without `homepage-oidc`
+     (Context). `printenv` alone also shows the difference less clearly,
+     because it checks the env, not whether Homepage built an OIDC provider.
+   - **Supporting env checks on the new pod:**
+     `kubectl -n homepage exec deploy/homepage -- printenv HOMEPAGE_OIDC_CLIENT_ID`
+     prints `test` (it printed nothing on the old pod), and
+     `kubectl -n homepage exec deploy/homepage -- sh -c 'test -n "$HOMEPAGE_OIDC_CLIENT_SECRET" && echo set'`
+     prints `set` (the value is never printed). The image has busybox
+     `/bin/sh` (no bash), so `sh -c` / `test -n` works.
+   - **Deferred to prod acceptance:** the `Location` of the sign-in redirect
+     (Pocket ID authorize URL with the Homepage `client_id`) and a real
+     login. On k3d, `homepage-oidc` holds a stub client and there is no
+     Pocket ID, so POST signin returns `error=OAuthSignin` (issuer
+     discovery fails) and never reaches Pocket ID.
+
+   Result 2026-10-19 (Coder, k3d, Homepage v2.4.0, Reloader 2.2.18): image
+   has busybox `/bin/sh`, `wget`, `nc` and `node`, no bash. Without a
+   restart (Reloader scaled to 0, Secret created, pod UID unchanged, env
+   empty): `/auth/signin` 200 "Authentication error / Auth is disabled or
+   misconfigured" with `providers: {}`, `/api/auth/providers` and
+   `/api/auth/signin/homepage-oidc` 500, pod log `OIDC auth is enabled but
+   required settings are missing`, no redirect to Pocket ID. After the pod
+   restart: `HOMEPAGE_OIDC_CLIENT_ID=test`, client secret present
+   (`test -n`), `/api/auth/providers` 200 listing `homepage-oidc`; POST
+   signin `error=OAuthSignin` as described above. The automatic
+   Reloader-triggered rollout within ~60 s and the
+   `last-reloaded-from` annotation are **not yet verified** by this run.
 3. After step 2, and again after a forced `argocd app sync app-homepage`
    (or a no-op Git change), `app-homepage` stays **Synced/Healthy**, the
    annotation is still present, and no second rollout happens.
+   **Not yet verified on k3d.**
 4. Missed-event path: delete `homepage-oidc` and restart Homepage (back to an
    empty `HOMEPAGE_OIDC_CLIENT_ID`). Disable auto-sync on `platform-reloader`,
    scale it to 0, create the Secret, then scale it to 1. Homepage rolls once
    (`syncAfterRestart`) and the new pod passes the client-config check from
    step 2. Then delete the Reloader pod once more and record
    whether Homepage rolls again with an unchanged Secret. Write the result
-   into Consequences.
+   into Consequences. **Not yet verified on k3d**: neither the
+   missed-event rollout (`syncAfterRestart`) nor the second-restart case
+   (4b) has been run.
 5. If step 3 shows Argo stripping the annotation on sync, add
    `RespectIgnoreDifferences=true` and repeat step 3.
 6. The ApplicationSet render harness / CI job passes for all apps. Only
    `ignoreDifferences` is added. The `platform-cnpg-cluster-helm` rules are
-   unchanged.
+   unchanged. Result 2026-10-19 (Code Checker harness): all 16 apps render;
+   existing apps only gain the 3 Reloader `ignoreDifferences` rules; the
+   CNPG rule is intact. The GitHub-hosted CI job has not run (jobs fail
+   before getting a runner, cause not yet confirmed).
 7. Reloader `kubectl top pod` stays under the requests/limits from
-   Decision 2. Adjust the numbers in the ADR if not.
+   Decision 2. Adjust the numbers in the ADR if not. **Not verified on
+   k3d**: resource usage has not been measured yet.
 
 Prod/DR acceptance (after merge, with the operator's approval) is the same as
 step 2 with the real second apply (`pocketid_oidc_enabled = true`). With no
-manual restart, the new Homepage pod has a non-empty OIDC client id, starting
+manual restart, the new Homepage pod has a non-empty OIDC client id,
+`GET /api/auth/providers` returns 200 listing `homepage-oidc`, starting
 sign-in returns a redirect whose `Location` is the Pocket ID authorize URL
 with the Homepage client's `client_id` (the value in `homepage-oidc`), and a
 user in `homepage-users` completes the login (ADR-013 Acceptance 3). A 307 to
