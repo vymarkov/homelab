@@ -8,26 +8,11 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 patch=$(yq -r '.spec.templatePatch' "$root/argocd/bootstrap/applicationset.yaml")
 render_pkg="$root/scripts/homepage-appset-render"
 
-# Go is not pinned in devbox.json; bootstrap a local 1.24.4 toolchain if needed.
-ensure_go() {
-  if command -v go >/dev/null 2>&1; then
-    return
-  fi
-  local cache="${XDG_CACHE_HOME:-$HOME/.cache}/k8s-homelab-go1.24.4"
-  if [[ ! -x "$cache/go/bin/go" ]]; then
-    local goarch
-    case "$(uname -m)" in
-      x86_64) goarch=amd64 ;;
-      aarch64|arm64) goarch=arm64 ;;
-      *) echo "unsupported arch $(uname -m) for Go bootstrap" >&2; exit 1 ;;
-    esac
-    mkdir -p "$cache"
-    curl -fsSL "https://go.dev/dl/go1.24.4.linux-${goarch}.tar.gz" | tar -C "$cache" -xz
-  fi
-  PATH="$cache/go/bin:$PATH"
-  export PATH
-}
-ensure_go
+# CI installs Go with actions/setup-go. Locally: Go 1.24+ on PATH (not via curl).
+if ! command -v go >/dev/null 2>&1; then
+  echo "go is required on PATH (CI: actions/setup-go; local: install Go from go.mod)" >&2
+  exit 1
+fi
 
 for field in name group icon description href podSelector; do
   if ! grep -q ".homepage.${field}" <<<"$patch"; then
@@ -166,15 +151,21 @@ fi
 yq -e '.spec.source.path == "argocd/apps/dir"' "$tmpdir/directory.yaml" >/dev/null
 
 # Local features.yaml: only Atuin carries the block; render that generator item.
+# Assert href shape (https URL), not a literal MagicDNS hostname.
 names=$(yq -r '.[] | select(has("homepage")) | .name' "$root/argocd/config/features.yaml")
 test "$names" = "app-atuin"
 yq -e '.[] | select(.name == "app-atuin") | .homepage.podSelector == "app.kubernetes.io/instance=app-atuin"' "$root/argocd/config/features.yaml" >/dev/null
-yq -e '.[] | select(.name == "app-atuin") | .homepage.href == "https://atuin.tailc64409.ts.net"' "$root/argocd/config/features.yaml" >/dev/null
+atuin_href=$(yq -r '.[] | select(.name == "app-atuin") | .homepage.href' "$root/argocd/config/features.yaml")
+[[ "$atuin_href" == https://* ]]
+[[ "$atuin_href" == *.ts.net ]]
+yq -e '.[] | select(.name == "app-atuin" and .homepage.href != null and .homepage.podSelector != null and .homepage.name != null)' "$root/argocd/config/features.yaml" >/dev/null
 
 yq -e '.[] | select(.name == "app-atuin")' "$root/argocd/config/features.yaml" > "$tmpdir/atuin.item.yaml"
 (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/atuin.item.yaml") > "$tmpdir/atuin.yaml"
 yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/enabled"] == "true"' "$tmpdir/atuin.yaml" >/dev/null
 yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/pod-selector"] == "app.kubernetes.io/instance=app-atuin"' "$tmpdir/atuin.yaml" >/dev/null
+rendered_href=$(yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/href"]' "$tmpdir/atuin.yaml")
+test "$rendered_href" = "$atuin_href"
 
 yq -e '.[] | select(.name == "platform-pocket-id")' "$root/argocd/config/features.yaml" > "$tmpdir/pocket.item.yaml"
 (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/pocket.item.yaml") > "$tmpdir/pocket.yaml"
