@@ -160,9 +160,11 @@ Facts this ADR relies on (checked 2026-10-19):
    created and reloads the opted-in workloads that reference them. The cost is
    that Homepage may roll once whenever the Reloader pod restarts. Homepage is
    stateless with 1 replica, so that is acceptable. The missed-event path
-   itself and whether a re-sync with an unchanged Secret actually rolls the
-   pod under the `annotations` strategy are **not yet verified on k3d**
-   (Acceptance 4 has not been run).
+   was verified on k3d on 2026-10-19 (Acceptance 4): with Reloader scaled to 0
+   and the Secret created, nothing rolled for 30 s; after Reloader was scaled
+   to 1 it detected the change within about 2 s and rolled Homepage. Whether
+   a further Reloader restart with an unchanged Secret rolls the pod again
+   (Acceptance 4b) has **not been run yet**.
 
 5. **Argo `selfHeal` interaction.**
    - `reloadStrategy: annotations` (not `env-vars`). The `env-vars` strategy
@@ -200,8 +202,10 @@ Facts this ADR relies on (checked 2026-10-19):
      or in `last-applied-configuration` is not removed by a three-way apply.
      Add `RespectIgnoreDifferences=true` to the generated `syncOptions` only
      if k3d shows a later sync stripping the annotation (Acceptance 5).
-     Whether a sync under `selfHeal` keeps the annotation is **not yet
-     verified** (Acceptance 3).
+     Verified on k3d on 2026-10-19 (Acceptance 3): after a hard refresh under
+     `selfHeal`, `app-homepage` stayed Synced/Healthy, the annotation stayed
+     and the pod UID did not change, so `RespectIgnoreDifferences=true` is
+     not needed.
    - Rejected for now: the cluster-wide alternative, a
      `resource.customizations.ignoreDifferences.apps_*` key in `argocd-cm`
      (Terraform `argocd.tf` Helm values). It works, but it hides app-level
@@ -232,7 +236,9 @@ Facts this ADR relies on (checked 2026-10-19):
 
 7. **Pinned and small.** Chart `2.2.18` / image `v1.4.22` (chart default
    tag). One replica, `enableHA: false`, requests `10m` / `64Mi`, memory
-   limit `128Mi`. Actual usage is **not yet measured** (Acceptance 7). The `3.x` / `v2`
+   limit `128Mi`. Measured on k3d on 2026-10-19 (Acceptance 7): `0m` CPU and
+   `7Mi` memory with one watched namespace, well inside the requests, so the
+   numbers stay. The `3.x` / `v2`
    line is evaluated in a separate bump PR after it leaves beta.
 
 8. **OIDC / Pocket ID: not applicable.** Reloader has no UI, no Ingress and
@@ -313,9 +319,11 @@ Facts this ADR relies on (checked 2026-10-19):
   `homepage-oidc` and Reloader rolls the pod. It is no longer "until someone
   restarts the pod". Login stays on throughout; there is no unauthenticated
   window to close.
-- With `syncAfterRestart`, a Reloader restart can roll Homepage once (not
-  yet verified, Acceptance 4). The impact is a few seconds of dashboard
-  downtime.
+- With `syncAfterRestart`, a Reloader start after a missed event rolls
+  Homepage once (verified, Acceptance 4). Whether every later Reloader
+  restart with an unchanged Secret also rolls it (Acceptance 4b) is not
+  verified yet. Either way it is one pod replacement of a stateless
+  dashboard.
 - Scoped RBAC: a namespace listed in `reloader.namespaces` that does not
   exist makes `platform-reloader` fail to sync. Removing a consumer means
   removing its namespace from the list.
@@ -385,20 +393,40 @@ ADR-013.
    (`test -n`), `/api/auth/providers` 200 listing `homepage-oidc`; POST
    signin `error=OAuthSignin` as described above. The automatic
    Reloader-triggered rollout within ~60 s and the
-   `last-reloaded-from` annotation are **not yet verified** by this run.
+   `last-reloaded-from` annotation were verified in the follow-up run
+   below.
+
+   Result 2026-10-19 (Coder, `k3d-homelab-sandbox`, PR #42 at `615bcf7`,
+   times Europe/Lisbon): Reloader at 1 replica, `/api/auth/providers` 500.
+   Secret created at 21:10:11; in the same second the Reloader log showed
+   `Changes detected in 'homepage-oidc' ... updated 'homepage'`, the pod
+   was replaced (`515a80ce…` to `fb7bda63…`) and the pod template got
+   `last-reloaded-from` for `homepage-oidc`. Once the new pod was Ready,
+   `/api/auth/providers` returned 200 listing `homepage-oidc`. The reload
+   was immediate, but the new pod became Ready only at 21:12:00 (about
+   110 s, image already on the node). That is k3d kubelet start-up time,
+   not Reloader, yet it is over the 60 s target above, so prod acceptance
+   records the Ready time again.
 3. After step 2, and again after a forced `argocd app sync app-homepage`
    (or a no-op Git change), `app-homepage` stays **Synced/Healthy**, the
    annotation is still present, and no second rollout happens.
-   **Not yet verified on k3d.**
+   Result 2026-10-19 (Coder, k3d): after a hard refresh, `app-homepage`
+   with `selfHeal` stayed Synced/Healthy, pod UID unchanged (`fb7bda63…`),
+   annotation present. A hard refresh only re-compares; the forced
+   `argocd app sync app-homepage` has **not been run yet**. Step 5 is not
+   needed unless that sync strips the annotation.
 4. Missed-event path: delete `homepage-oidc` and restart Homepage (back to an
    empty `HOMEPAGE_OIDC_CLIENT_ID`). Disable auto-sync on `platform-reloader`,
    scale it to 0, create the Secret, then scale it to 1. Homepage rolls once
    (`syncAfterRestart`) and the new pod passes the client-config check from
    step 2. Then delete the Reloader pod once more and record
    whether Homepage rolls again with an unchanged Secret. Write the result
-   into Consequences. **Not yet verified on k3d**: neither the
-   missed-event rollout (`syncAfterRestart`) nor the second-restart case
-   (4b) has been run.
+   into Consequences.
+   Result 2026-10-19 (Coder, k3d): Reloader at 0, Secret created at
+   21:13:17, pod UID unchanged after 30 s (`4653272c…`). Reloader scaled
+   to 1 at 21:13:48, `Changes detected` at 21:13:50, pod replaced
+   (`e21d357e…`). `syncAfterRestart` works. **4b (a second Reloader
+   restart with an unchanged Secret) has not been run yet.**
 5. If step 3 shows Argo stripping the annotation on sync, add
    `RespectIgnoreDifferences=true` and repeat step 3.
 6. The ApplicationSet render harness / CI job passes for all apps. Only
@@ -408,8 +436,9 @@ ADR-013.
    CNPG rule is intact. The GitHub-hosted CI job has not run (jobs fail
    before getting a runner, cause not yet confirmed).
 7. Reloader `kubectl top pod` stays under the requests/limits from
-   Decision 2. Adjust the numbers in the ADR if not. **Not verified on
-   k3d**: resource usage has not been measured yet.
+   Decision 7. Adjust the numbers in the ADR if not.
+   Result 2026-10-19 (Coder, k3d, metrics-server present): `0m` CPU and
+   `7Mi` memory against requests `10m` / `64Mi`, limit `128Mi`.
 
 Prod/DR acceptance (after merge, with the operator's approval) is the same as
 step 2 with the real second apply (`pocketid_oidc_enabled = true`). With no
