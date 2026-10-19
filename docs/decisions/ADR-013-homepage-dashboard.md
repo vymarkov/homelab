@@ -46,7 +46,7 @@ The ApplicationSet already has a single `templatePatch` that writes `spec.source
           helm:
             valueFiles:
               - ...                      # unchanged
-  {{- if hasKey . "homepage" }}
+  {{- if and (eq .chart "app-template") (hasKey . "homepage") }}
             valuesObject:
               ingress:
                 main:
@@ -61,7 +61,7 @@ The ApplicationSet already has a single `templatePatch` that writes `spec.source
   {{- end }}
 ```
 
-The application path is hardcoded for the app-template chart (`ingress.main.annotations`). All `homepage.*` fields (`name`, `group`, `icon`, `description`, `href`, `podSelector`) are **required** when the block is present. Implementation verifies with `argocd appset generate` that entries without `homepage` render byte-identical to today and `app-atuin` gains only `valuesObject`.
+The application path is hardcoded for the app-template chart (`ingress.main.annotations`). All `homepage.*` fields (`name`, `group`, `icon`, `description`, `href`, `podSelector`) are **required** when the block is present. `podSelector` is the `gethomepage.dev/pod-selector` annotation from §3. Each value is piped through `toJson`. The `if` also requires `chart == app-template`, so a `homepage` block on any other chart renders nothing. Implementation verifies with a local render of `templatePatch` (Go `text/template` + sprig, `missingkey=error`, same as the ApplicationSet controller; not Helm) and, on k3d, by applying the ApplicationSet (`preserveResourcesOnDeletion`) / `argocd appset generate`. Entries without `homepage` render byte-identical to today and `app-atuin` gains only `valuesObject`.
 
 Reach: Helm apps only. Directory (plain YAML) apps and charts without an ingress-annotations value are not covered; they annotate in their own manifests or use static `services.yaml`. Today this reaches only `app-atuin`. The path is hardcoded for app-template; add a second chart when a second Helm app needs it.
 
@@ -85,12 +85,12 @@ annotations = merge(local.tailscale_ingress_annotations, local.homepage_annotati
 
 - Argo CD app at wave 10 (after Pocket ID at 5), deployed from official manifests under `apps/homepage/` (no unofficial chart), image tag pinned, 1 replica.
 - Host: Tailscale Ingress `homepage` created in Terraform (`homepage.tf`), same pattern as Pocket ID / Coder, so Ingress, OIDC client and URL live together. `HOMEPAGE_EXTERNAL_URL=https://homepage.<tailnet>.ts.net`, `HOMEPAGE_ALLOWED_HOSTS=homepage.<tailnet>.ts.net,$(MY_POD_IP):3000`.
-- Static links without Ingress (TrueNAS, router) in `services.yaml` / `bookmarks.yaml` ConfigMap.
+- `services.yaml`, `bookmarks.yaml`, and `widgets.yaml` are empty lists. This repo has no committed TrueNAS UI URL or router URL; do not invent one. A later edit can add a bookmark when a real href exists.
 
 ### 5. Auth and secrets
 
 - Terraform creates `pocketid_client.homepage` (callback `https://homepage.<tailnet>.ts.net/api/auth/callback/homepage-oidc`) and group `homepage-users` restricted on the client; the client secret is seeded into a Kubernetes Secret by Terraform at create time (as ADR-012/ADR-005 do for Pocket ID clients).
-- `HOMEPAGE_AUTH_SECRET` (≥32 chars) and widget API keys in a SopsSecret.
+- `HOMEPAGE_AUTH_SECRET` (≥32 chars) in a SopsSecret. No widget is configured, so the secret has no widget API keys.
 - Env: `HOMEPAGE_AUTH_ENABLED=true`, `HOMEPAGE_OIDC_ISSUER`, `HOMEPAGE_OIDC_CLIENT_ID`, `HOMEPAGE_OIDC_CLIENT_SECRET` (from Secret), `HOMEPAGE_OIDC_AUTO_LOGIN=true`; scope stays default `openid email profile`.
 - Homepage does no claim filtering; access control is the Pocket ID group only.
 

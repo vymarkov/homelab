@@ -5,6 +5,8 @@
 #   enabled, autoSync, namespace, wave, sourceKind (directory|helm)
 # directory: sourcePath
 # helm: chartRepo, chart, chartVersion (optional ""), valuesPath, valueFile
+# optional homepage on chart app-template: name, group, icon, description, href, podSelector
+#   -> ingress.main.annotations (ADR-013). Ignored on other charts and on directory apps.
 # optional createNamespace: "false" when Terraform owns the namespace (default: create)
 #
 # Keep helm apps enabled: "false" until values.yaml exists and operators
@@ -115,6 +117,13 @@
   valueFile: values.yaml
   namespace: atuin
   wave: "10"
+  homepage:
+    name: Atuin
+    group: Tools
+    icon: atuin.png
+    description: Shell history sync
+    href: https://atuin.tailc64409.ts.net
+    podSelector: app.kubernetes.io/instance=app-atuin
 
 # Pocket ID secrets (ADR-006). Enable with/after database; before IdP workload.
 - name: platform-pocket-id-secrets
@@ -166,5 +175,16 @@
   valuesPath: argocd/apps/coder
   valueFile: values.yaml
   namespace: coder
+  createNamespace: "false"
+  wave: "10"
+
+# Homepage dashboard (ADR-013). Terraform owns ns + Tailscale Ingress +
+# homepage-public / homepage-oidc. Enable after those exist (wave 10, after Pocket ID).
+- name: app-homepage
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/apps/homepage
+  namespace: homepage
   createNamespace: "false"
   wave: "10"

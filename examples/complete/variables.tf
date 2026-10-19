@@ -31,6 +31,12 @@ variable "coder_enabled" {
   default     = true
 }
 
+variable "homepage_enabled" {
+  description = "Enable Homepage namespace, homepage-public ConfigMap, and Tailscale Ingress (workload stays Argo)"
+  type        = bool
+  default     = false
+}
+
 variable "coder_template_enabled" {
   description = "Publish Coder kubernetes template via coderd"
   type        = bool

@@ -21,6 +21,7 @@ module "k8s" {
   pocketid_api_token   = local.secrets.pocket_id.api_token
 
   coder_enabled                  = var.coder_enabled
+  homepage_enabled               = var.homepage_enabled
   coder_template_enabled         = var.coder_template_enabled
   coder_external_auth_enabled    = true
   coderd_api_token               = local.secrets.coder.api_token

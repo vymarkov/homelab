@@ -9,7 +9,7 @@ workload is Argo CD (`platform-pocket-id`) on shared CNPG PostgreSQL.
 | Piece | Location |
 | --- | --- |
 | Namespace + ConfigMap `pocket-id-public` + Ingress + `STATIC_API_KEY` Secret | `terraform/pocket-id.tf` (when `argocd_enabled`) |
-| OIDC clients (Immich, Coder, Argo CD) via trozz/pocketid | `terraform/pocketid-oidc.tf` (when `pocketid_oidc_enabled`) |
+| OIDC clients (Immich, Coder, Argo CD, Homepage) via trozz/pocketid | `terraform/pocketid-oidc.tf` (when `pocketid_oidc_enabled`) |
 | Database CR + role `SopsSecret` | `argocd/pocket-id/` |
 | CNPG managed role | `argocd/platform/cnpg-cluster/values.yaml` (`pocketid`) |
 | App secrets (`DB_CONNECTION_STRING`, `ENCRYPTION_KEY`) | `argocd/apps/pocket-id/secrets/` |
@@ -105,6 +105,13 @@ filesystem mirror / `TF_CLI_CONFIG_FILE` required.
    `{argocd URL}/auth/callback` (`local.argocd_url` in Terraform). CLI
    callback is `http://localhost:8085/auth/callback`. Issuer is
    `pocket_id_app_url`. Logout returns to the Argo CD URL.
+7. **Homepage:** with `homepage_enabled=true`, the same apply creates group
+   **homepage-users**, client **homepage**, and cluster `Secret/homepage-oidc`
+   (TF-managed — do not commit the OIDC client secret to a SopsSecret).
+   Callback is `{homepage URL}/api/auth/callback/homepage-oidc`
+   (`local.homepage_url` in Terraform). Add the human user to
+   **homepage-users**. Homepage does not filter claims; a user outside the
+   group is denied by Pocket ID.
 
 Rotate `STATIC_API_KEY`: put a new UUID in `.env` → `terraform apply` → restart
 the Pocket ID pod.
@@ -113,7 +120,7 @@ the Pocket ID pod.
 exists, delete it in the Pocket ID UI, then apply so Terraform creates it and
 receives a `client_secret`. Import does not return `client_secret`, and the
 Helm release rejects an empty client secret (Argo CD login breaks). Do not
-`terraform import` `argocd` or `coder`.
+`terraform import` `argocd`, `coder`, or `homepage`.
 
 **Provider migration:** If state still references
 `registry.terraform.io/irashack/pocketid` (temporary fork), run:
