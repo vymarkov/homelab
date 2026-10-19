@@ -25,16 +25,25 @@ early:
   created in the same Terraform root (Layer 3).
 - `argocd/apps/homepage/deployment.yaml` reads the credentials as env
   (`HOMEPAGE_OIDC_CLIENT_ID`, `HOMEPAGE_OIDC_CLIENT_SECRET` via
-  `secretKeyRef`, `optional: true`), so the pod starts without them and
-  Homepage runs with no login.
+  `secretKeyRef`, `optional: true`), so the pod starts and is Ready without
+  them. Login is **always on**: `HOMEPAGE_AUTH_ENABLED=true` is set even
+  before `homepage-oidc` exists (ADR-013 §4, §5). On k3d, Homepage v2.4.0
+  returned **307** to `/auth/signin` for unauthenticated `/` and
+  `/api/services` both with and without `homepage-oidc`. The dashboard is
+  not reachable without a login at any point.
 - Kubernetes resolves `secretKeyRef` env **only when the container starts**.
   When `homepage-oidc` is created later, the running pod keeps the empty
-  values. Unless something restarts the pod, the dashboard (with cluster-wide
-  `pods get/list` discovery, ADR-013 §3) stays visible to the whole tailnet
-  without a login.
+  `HOMEPAGE_OIDC_CLIENT_ID` / `HOMEPAGE_OIDC_CLIENT_SECRET`. Until something
+  restarts the pod, Homepage shows its sign-in page but **sign-in cannot
+  complete**, because it has no OIDC client to talk to Pocket ID with. The
+  exact symptom (error page, a redirect to Pocket ID with an empty
+  `client_id`, or no redirect at all) is **to be verified on k3d**. The
+  result is a dashboard that nobody can log into, not an exposed one.
 
-A manual `kubectl rollout restart` is easy to forget, and the failure is
-silent: the dashboard keeps working, just without auth. Terraform cannot
+A manual `kubectl rollout restart` is easy to forget, and nothing in the
+cluster flags the failure: the pod is Ready, Argo shows Synced/Healthy, and
+unauthenticated requests get the same 307 as when OIDC works. It shows up
+only when someone tries to log in. Terraform cannot
 safely trigger the restart, because the Deployment is owned by Argo CD with
 `selfHeal: true` (ADR-002). A Terraform change to the pod template would be
 reverted, or would need Terraform and Argo to co-own the object.
@@ -140,7 +149,8 @@ Facts this ADR relies on (checked 2026-10-19):
    (Context) nor the operator's timing guarantees that Reloader is running
    when the second apply creates `homepage-oidc`. A fast operator can run
    apply #2 while Reloader is still pulling its image. In that case, a plain
-   `reloadOnCreate` drops the event, and Homepage stays without login. With
+   `reloadOnCreate` drops the event, and Homepage keeps its empty OIDC
+   client config, so sign-in cannot complete. With
    `syncAfterRestart`, Reloader treats the Secrets that exist at startup as
    created and reloads the opted-in workloads that reference them. The cost is
    that Homepage may roll once whenever the Reloader pod restarts. Homepage is
@@ -233,9 +243,10 @@ Facts this ADR relies on (checked 2026-10-19):
 ### Manual `kubectl rollout restart deploy/homepage` after the second apply
 
 - Pros: Nothing to install.
-- Cons: A step that is easy to forget, and the failure is silent: Homepage
-  keeps serving, without login, to the whole tailnet. It also has to be
-  repeated on every DR rebuild and every rotation.
+- Cons: A step that is easy to forget, and the failure is easy to miss:
+  Homepage stays Ready and keeps showing a sign-in page, but sign-in cannot
+  complete until the pod restarts. It also has to be repeated on every DR
+  rebuild and every rotation.
 - Rejected. Kept only as break-glass (Consequences).
 
 ### Mount `homepage-oidc` as a volume instead of env
@@ -281,8 +292,11 @@ Facts this ADR relies on (checked 2026-10-19):
 - After a reload, the live pod template carries
   `reloader.stakater.com/last-reloaded-from`, which is not in Git. Argo
   ignores it (Decision 5). `argocd app diff` stays clean.
-- The no-login window from ADR-013 now ends automatically when apply #2
-  creates `homepage-oidc`. It is no longer "until someone restarts the pod".
+- The window from ADR-013 in which Homepage serves only a sign-in page that
+  cannot complete now ends automatically when apply #2 creates
+  `homepage-oidc` and Reloader rolls the pod. It is no longer "until someone
+  restarts the pod". Login stays on throughout; there is no unauthenticated
+  window to close.
 - With `syncAfterRestart`, a Reloader restart can roll Homepage once (to be
   verified). The impact is a few seconds of dashboard downtime.
 - Scoped RBAC: a namespace listed in `reloader.namespaces` that does not
@@ -315,16 +329,25 @@ ADR-013.
    `kubectl -n homepage create secret generic homepage-oidc --from-literal=client_id=test --from-literal=client_secret=test`.
    Within about 60 s a **new** Homepage pod is Running without manual action,
    the Reloader log shows the reload, and the Deployment pod template has
-   `reloader.stakater.com/last-reloaded-from`. The env no longer resolves
-   empty: unauthenticated `/` now redirects to the login page. A real Pocket
-   ID login is not testable on k3d (no Pocket ID there).
+   `reloader.stakater.com/last-reloaded-from`. A 307 alone proves nothing
+   here: Homepage returns 307 to `/auth/signin` both with and without
+   `homepage-oidc` (Context). Check the client config of the new pod instead:
+   `kubectl -n homepage exec deploy/homepage -- printenv HOMEPAGE_OIDC_CLIENT_ID`
+   prints `test` (it printed nothing on the old pod), and
+   `kubectl -n homepage exec deploy/homepage -- sh -c 'test -n "$HOMEPAGE_OIDC_CLIENT_SECRET" && echo set'`
+   prints `set`. Also record what the sign-in step does on the new pod (for
+   example the `Location` header when starting the `homepage-oidc` provider
+   flow); with no Pocket ID on k3d it may fail at issuer discovery, which is
+   expected. The exact endpoint and response are to be verified on k3d. A
+   real Pocket ID login is not testable on k3d (no Pocket ID there).
 3. After step 2, and again after a forced `argocd app sync app-homepage`
    (or a no-op Git change), `app-homepage` stays **Synced/Healthy**, the
    annotation is still present, and no second rollout happens.
-4. Missed-event path: delete `homepage-oidc` and restart Homepage (back to no
-   login). Disable auto-sync on `platform-reloader`, scale it to 0, create the
-   Secret, then scale it to 1. Homepage rolls once
-   (`syncAfterRestart`). Then delete the Reloader pod once more and record
+4. Missed-event path: delete `homepage-oidc` and restart Homepage (back to an
+   empty `HOMEPAGE_OIDC_CLIENT_ID`). Disable auto-sync on `platform-reloader`,
+   scale it to 0, create the Secret, then scale it to 1. Homepage rolls once
+   (`syncAfterRestart`) and the new pod passes the client-config check from
+   step 2. Then delete the Reloader pod once more and record
    whether Homepage rolls again with an unchanged Secret. Write the result
    into Consequences.
 5. If step 3 shows Argo stripping the annotation on sync, add
@@ -336,5 +359,9 @@ ADR-013.
    Decision 2. Adjust the numbers in the ADR if not.
 
 Prod/DR acceptance (after merge, with the operator's approval) is the same as
-step 2 with the real second apply (`pocketid_oidc_enabled = true`). Homepage
-must redirect to Pocket ID with no manual restart.
+step 2 with the real second apply (`pocketid_oidc_enabled = true`). With no
+manual restart, the new Homepage pod has a non-empty OIDC client id, starting
+sign-in returns a redirect whose `Location` is the Pocket ID authorize URL
+with the Homepage client's `client_id` (the value in `homepage-oidc`), and a
+user in `homepage-users` completes the login (ADR-013 Acceptance 3). A 307 to
+`/auth/signin` alone is not evidence that OIDC works.
