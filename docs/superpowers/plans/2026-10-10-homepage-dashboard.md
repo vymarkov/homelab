@@ -1193,6 +1193,8 @@ EOF
 
 ### Task 6: Enable the app and check acceptance
 
+Keep `app-homepage` `enabled: "false"` in Git until Terraform has been applied with `homepage_enabled=true` (namespace, `homepage-public`, Ingress, `Secret/homepage-oidc`). Flipping it to `"true"` in the same merge as the first enable of that TF flag races Argo and leaves the app Degraded. Homelab sequence: TF apply, then a follow-up commit that sets `enabled: "true"`.
+
 **Files:**
 - Modify: `argocd/config/features.yaml` (`app-homepage` `enabled`)
 - Modify: `scripts/check-homepage-manifests.sh` (expect `enabled: "true"`)

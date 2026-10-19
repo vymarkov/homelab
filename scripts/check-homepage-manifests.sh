@@ -74,7 +74,7 @@ if grep -E '^[[:space:]]*HOMEPAGE_AUTH_SECRET: [^E]' "$dir/sopssecret-homepage-a
   exit 1
 fi
 
-yq -e '.[] | select(.name == "app-homepage") | .enabled == "true"' argocd/config/features.yaml >/dev/null
+yq -e '.[] | select(.name == "app-homepage") | .enabled == "false"' argocd/config/features.yaml >/dev/null
 yq -e '.[] | select(.name == "app-homepage") | .wave == "10"' argocd/config/features.yaml >/dev/null
 yq -e '.[] | select(.name == "app-homepage") | .sourceKind == "directory"' argocd/config/features.yaml >/dev/null
 yq -e '.[] | select(.name == "app-homepage") | .sourcePath == "argocd/apps/homepage"' argocd/config/features.yaml >/dev/null

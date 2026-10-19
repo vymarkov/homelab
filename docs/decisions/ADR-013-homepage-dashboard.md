@@ -83,6 +83,7 @@ annotations = merge(local.tailscale_ingress_annotations, local.homepage_annotati
 
 ### 4. Homepage deployment and ingress
 
+- Rollout order: `homepage_enabled=true` in Terraform first (namespace, `homepage-public`, Tailscale Ingress, and — with `pocketid_oidc_enabled` — `Secret/homepage-oidc`). Only then set `app-homepage` `enabled: "true"` in `argocd/config/features.yaml`. The Git entry stays `"false"` until that apply; enabling it first leaves the Application Degraded (`createNamespace: "false"`, missing ConfigMap/Secret).
 - Argo CD app at wave 10 (after Pocket ID at 5), deployed from official manifests under `apps/homepage/` (no unofficial chart), image tag pinned, 1 replica.
 - Host: Tailscale Ingress `homepage` created in Terraform (`homepage.tf`), same pattern as Pocket ID / Coder, so Ingress, OIDC client and URL live together. `HOMEPAGE_EXTERNAL_URL=https://homepage.<tailnet>.ts.net`, `HOMEPAGE_ALLOWED_HOSTS=homepage.<tailnet>.ts.net,$(MY_POD_IP):3000`.
 - `services.yaml`, `bookmarks.yaml`, and `widgets.yaml` are empty lists. This repo has no committed TrueNAS UI URL or router URL; do not invent one. A later edit can add a bookmark when a real href exists.

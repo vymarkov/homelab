@@ -179,9 +179,10 @@
   wave: "10"
 
 # Homepage dashboard (ADR-013). Terraform owns ns + Tailscale Ingress +
-# homepage-public / homepage-oidc. Enable after those exist (wave 10, after Pocket ID).
+# homepage-public / homepage-oidc. Keep enabled: "false" until
+# homepage_enabled=true has been applied (wave 10, after Pocket ID).
 - name: app-homepage
-  enabled: "true"
+  enabled: "false"
   autoSync: "true"
   sourceKind: directory
   sourcePath: argocd/apps/homepage
