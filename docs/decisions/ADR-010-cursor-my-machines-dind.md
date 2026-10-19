@@ -13,6 +13,8 @@ Feature `/usr/local/share/docker-init.sh` (no Dev Container CLI); persist
 `/var/lib/docker` (+ `/var/lib/containerd`); namespace PSA `privileged`;
 reject bare `dockerd --data-root` / `.cursor/start-docker.sh`)
 
+Decision 4 (replica bounds / HPA) is superseded by [ADR-014](ADR-014-cursor-agents-remove-hpa.md) once accepted.
+
 ## Date
 
 2026-09-30

@@ -7,8 +7,7 @@ module "cursor_self_hosted_agents" {
   config = {
     enabled                     = var.cursor_self_hosted_agents_config.enabled
     mode                        = var.cursor_self_hosted_agents_config.mode
-    replicas_min                = var.cursor_self_hosted_agents_config.replicas_min
-    replicas_max                = var.cursor_self_hosted_agents_config.replicas_max
+    replicas                    = var.cursor_self_hosted_agents_config.replicas
     image                       = var.cursor_self_hosted_agents_config.image
     workspace_repo_url          = var.cursor_self_hosted_agents_config.workspace_repo_url
     dotfiles_repo_url           = var.cursor_self_hosted_agents_config.dotfiles_repo_url

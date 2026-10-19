@@ -6,7 +6,7 @@ Terraform module for Cursor My Machines self-hosted workers with Docker-in-Docke
 
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|----------|
-| `config` | Configuration knobs (mode, replicas, image, namespace, PVC) | `object` | See below | no |
+| `config` | Configuration knobs (mode, fixed replica count, image, namespace, PVC, extra env) | `object` | See below | no |
 | `cursor_api_key` | Personal Cursor API key for My Machines worker authentication | `string` | `""` | yes (when enabled) |
 | `env` | Environment identifier; used in the StatefulSet and pod name | `string` | — | yes |
 | `github_pat` | GitHub PAT for private git clone and GHCR pull | `string` | `""` | yes (when enabled) |
@@ -18,8 +18,7 @@ Terraform module for Cursor My Machines self-hosted workers with Docker-in-Docke
 |-------|-------------|---------|
 | `enabled` | Deploy gate — `false` = no resources | `false` |
 | `mode` | Must be `"my_machines"` (v1 only) | `"my_machines"` |
-| `replicas_min` | Minimum replicas | `1` |
-| `replicas_max` | Maximum replicas | `1` |
+| `replicas` | Fixed number of worker pods (one My Machines registration and one PVC each). No autoscaling. | `1` |
 | `image` | Worker container image | `ghcr.io/vymarkov/k8s-homelab/devcontainer:master` |
 | `workspace_repo_url` | k8s-homelab repo clone URL | `https://github.com/vymarkov/k8s-homelab.git` |
 | `dotfiles_repo_url` | Dotfiles repo clone URL | `https://github.com/vymarkov/dotfiles.git` |
@@ -77,6 +76,21 @@ The init container `mkdir -p`s the PVC subPath and `chown`s it to `1000:1000`
 (kubelet also creates missing subPaths as root). Dev Container named-volume
 persistence of `~/.cursor` does not apply in this pod.
 
+## Scaling
+
+The worker count is fixed: set `config.replicas` (a whole number) and apply.
+There is no HorizontalPodAutoscaler (ADR-014). CPU is not a useful signal for
+long-lived agent sessions, and scale-in removes whichever ordinal is highest,
+even mid-session.
+
+- Scale-down removes the highest ordinals first. Their PVCs are retained, and
+  a later scale-up re-attaches them (see PVC Garbage Collection).
+- The pod has no `preStop` unregister hook, so a removed ordinal can stay
+  listed in My Machines as offline until Cursor expires it.
+- `replicas = 0` pauses the workers and keeps the namespace, Secrets and
+  PVCs. `enabled = false` instead destroys the namespace, and the PVCs
+  (worker checkouts and Docker graphs) go with it.
+
 ## Deploy gate
 
 Resources are created only when **all** of these are true:
@@ -96,6 +110,7 @@ non-blocking `enabled_incomplete` output so operators see the condition.
 | `enabled_incomplete` | Non-blocking signal: enabled but secrets missing |
 | `namespace` | Worker namespace name |
 | `machine_names` | List of My Machines machine names |
+| `replicas` | Replica count set on the worker StatefulSet (`0` when the deploy gate is closed) |
 
 ## PVC Garbage Collection
 
