@@ -83,7 +83,7 @@ annotations = merge(local.tailscale_ingress_annotations, local.homepage_annotati
 
 ### 4. Homepage deployment and ingress
 
-- Rollout: `homepage_enabled` defaults to `true` in `terraform/`, `terraform-dr/`, and `examples/complete`, and `app-homepage` is `enabled: "true"` in Git so the first apply deploys the dashboard. `Secret/homepage-oidc` is created only when `pocketid_oidc_enabled` is also true; Deployment `secretKeyRef`s to that Secret are `optional: true` so the pod starts with an empty client id until the second apply.
+- Rollout: `homepage_enabled` defaults to `true` in `terraform/`, `terraform-dr/`, and `examples/complete`, and `app-homepage` is `enabled: "true"` in Git so the first apply deploys the Homepage pod. `Secret/homepage-oidc` is created only when `pocketid_oidc_enabled` is also true; Deployment `secretKeyRef`s to that Secret are `optional: true` so the pod is Ready with an empty client id. `HOMEPAGE_AUTH_ENABLED` stays `true` even then. k3d with Homepage v2.4.0 showed the pod Ready but unusable: unauthenticated `/api/services` (and `/`) return **307** to `/auth/signin` until apply 2 creates `homepage-oidc` and Reloader restarts the pod.
 - Argo CD app at wave 10 (after Pocket ID at 5), deployed from official manifests under `apps/homepage/` (no unofficial chart), image tag pinned, 1 replica.
 - Host: Tailscale Ingress `homepage` created in Terraform (`homepage.tf`), same pattern as Pocket ID / Coder, so Ingress, OIDC client and URL live together. `HOMEPAGE_EXTERNAL_URL=https://homepage.<tailnet>.ts.net`, `HOMEPAGE_ALLOWED_HOSTS=homepage.<tailnet>.ts.net,$(MY_POD_IP):3000`.
 - `services.yaml`, `bookmarks.yaml`, and `widgets.yaml` are empty lists. This repo has no committed TrueNAS UI URL or router URL; do not invent one. A later edit can add a bookmark when a real href exists.
@@ -92,7 +92,7 @@ annotations = merge(local.tailscale_ingress_annotations, local.homepage_annotati
 
 - Terraform creates `pocketid_client.homepage` (callback `https://homepage.<tailnet>.ts.net/api/auth/callback/homepage-oidc`) and group `homepage-users` restricted on the client; the client secret is seeded into a Kubernetes Secret by Terraform at create time (as ADR-012/ADR-005 do for Pocket ID clients).
 - `HOMEPAGE_AUTH_SECRET` (≥32 chars) in a SopsSecret. No widget is configured, so the secret has no widget API keys.
-- Env: `HOMEPAGE_AUTH_ENABLED=true`, `HOMEPAGE_OIDC_ISSUER`, `HOMEPAGE_OIDC_CLIENT_ID`, `HOMEPAGE_OIDC_CLIENT_SECRET` (from Secret), `HOMEPAGE_OIDC_AUTO_LOGIN=true`; scope stays default `openid email profile`.
+- Env: `HOMEPAGE_AUTH_ENABLED=true` always (including before `homepage-oidc` exists), `HOMEPAGE_OIDC_ISSUER`, `HOMEPAGE_OIDC_CLIENT_ID`, `HOMEPAGE_OIDC_CLIENT_SECRET` (from Secret), `HOMEPAGE_OIDC_AUTO_LOGIN=true`; scope stays default `openid email profile`. An empty OIDC client id does **not** open the dashboard; v2.4.0 still serves only `/auth/signin`.
 - Homepage does no claim filtering; access control is the Pocket ID group only.
 
 ## Consequences
@@ -100,8 +100,8 @@ annotations = merge(local.tailscale_ingress_annotations, local.homepage_annotati
 - + No new platform component; every link and annotation visible in Git; no drift suppression.
 - − Helm-only reach for automatic injection; Terraform Ingresses edited by hand.
 - Kyverno remains the deferred alternative.
-- Between the first `terraform apply` (Homepage up, `pocketid_oidc_enabled` still false) and the second apply with `pocketid_oidc_enabled`, the dashboard and the Kubernetes pod list are visible to the whole tailnet without login. That risk is accepted so the first apply is useful before Pocket ID exists.
-- Bootstrap: apply 1 deploys Homepage without auth (`homepage_enabled` default true, Argo `app-homepage` enabled, OIDC refs optional). Argo deploys Pocket ID. Apply 2 with `pocketid_oidc_enabled` creates the client and `Secret/homepage-oidc`. Do not rely on ApplicationSet sync-waves to order Reloader vs Homepage (no Progressive Syncs). [ADR-015](ADR-015-stakater-reloader.md) Reloader (`syncAfterRestart`) restarts Homepage when that Secret exists or appears; a manual rollout is break-glass only.
+- After apply 1 the Homepage pod is Ready (`optional` OIDC refs) but login stays on (`HOMEPAGE_AUTH_ENABLED=true`). k3d (Homepage v2.4.0) returned **307** to `/auth/signin` for unauthenticated `/` and `/api/services`; the dashboard and pod list are **not** reachable without OIDC. The gap until apply 2 is an unusable sign-in page, not unauthenticated exposure.
+- Bootstrap: apply 1 deploys a Ready Homepage that only serves `/auth/signin` (`homepage_enabled` default true, Argo `app-homepage` enabled, OIDC refs optional, auth still enabled). Argo deploys Pocket ID. Apply 2 with `pocketid_oidc_enabled` creates the client and `Secret/homepage-oidc`. Do not rely on ApplicationSet sync-waves to order Reloader vs Homepage (no Progressive Syncs). [ADR-015](ADR-015-stakater-reloader.md) Reloader (`syncAfterRestart`) restarts Homepage when that Secret exists or appears so OIDC env is picked up; a manual rollout is break-glass only.
 
 ## Acceptance
 
