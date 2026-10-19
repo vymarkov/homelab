@@ -340,13 +340,27 @@ Facts this ADR relies on (checked 2026-10-19):
 - `ignoreConfigMaps: true` means ConfigMap edits (for example
   `homepage-public`) still need a manual restart. The `homepage` ConfigMap
   files are mounted with `subPath`, so kubelet does not refresh them either.
-- **Open: rollout order.** After merge, `app-homepage`
-  (`createNamespace: false`) and the Reloader Role in `homepage` can sync
-  before Terraform creates the `homepage` namespace, and the generated
-  Applications have no `syncPolicy.retry`. Whether to add
-  `syncPolicy.retry` (and for which apps, with what limit) or to require
-  Terraform apply before merge is **pending Vitaly's decision**. This ADR
-  does not decide it.
+- **Rollout order (decided 2026-10-19, Vitaly): Terraform apply before
+  merge, no `syncPolicy.retry`.** After merge, `app-homepage`
+  (`createNamespace: false`) and the Reloader Role in `homepage` need the
+  `homepage` namespace, which Terraform creates. On an existing cluster the
+  operator runs `terraform apply` (namespace, `homepage-public`, Ingress)
+  **before** merging the PR that enables Homepage, so the first Argo sync
+  finds the namespace. The generated Applications keep no `retry`, and Git
+  does not change. Rejected: `syncPolicy.retry` for all generated apps, and
+  retry behind a `features.yaml` flag. Both work, but they add a sync-policy
+  change to every app (or a flag to remember) for a one-time ordering step.
+  - The cost is a manual step that is easy to skip. If the PR is merged
+    first, `app-homepage` and `platform-reloader` fail to sync because the
+    namespace is missing. Recovery: run `terraform apply`, then sync both
+    apps by hand. Automated sync may not retry a failed sync for the same
+    revision, so do not wait for it.
+  - On a fresh cluster (bootstrap, DR rebuild) the merge has already
+    happened, and the first `terraform apply` creates both the `homepage`
+    namespace and the root app-of-apps. Whether the root app always waits
+    for the namespace (an explicit `depends_on`) has to be checked in the
+    implementation. Otherwise the recovery above applies to the first
+    bootstrap as well.
 
 ## Acceptance
 
