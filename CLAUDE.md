@@ -42,7 +42,7 @@ set inside a `devbox shell`:
    roots use a `pg` backend (Neon). `backend.tf` is intentionally empty (`backend "pg" {}`);
    the connection string comes only from the `PG_CONN_STR` env var. Never put `conn_str`
    in `backend.tf`. For Neon, append `?sslmode=require&options=endpoint%3D<endpoint-id>`
-   to the URL. `terraform-dev/` uses a local backend and does **not** need `PG_CONN_STR`.
+   to the URL. `examples/complete/` uses a local backend and does **not** need `PG_CONN_STR`.
 3. Decrypt secrets: `./scripts/decrypt_secrets.sh` — produces `terraform/terraform.tfvars`
    and `terraform-dr/terraform.tfvars` (both gitignored). Encrypt back with
    `./scripts/encrypt_secrets.sh`.
@@ -59,15 +59,16 @@ terraform -chdir=terraform fmt && terraform -chdir=terraform validate
 # Single-target plan/apply
 terraform -chdir=terraform plan -target=helm_release.linkding
 
-# Local Kubernetes (k3d) and terraform-dev (local state). See docs/k3d-dev-cluster.md
+# Local Kubernetes (k3d) and examples/complete (local state). See docs/k3d-dev-cluster.md
 just k3d-up
 eval "$(just k3d-env)"
-terraform -chdir=terraform-dev init
-terraform -chdir=terraform-dev plan
-just k3d-down
+terraform -chdir=examples/complete init
+terraform -chdir=examples/complete plan -var='argocd_root_app_enabled=false'
+just destroy
 
 # Edit encrypted secrets in place
 sops terraform/terraform.enc.tfvars
+sops examples/complete/secrets.enc.yaml
 
 # justfile (guards gh CLI version against devbox.json)
 just check-gh-version
@@ -82,7 +83,7 @@ Bootstrap ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
 `terraform apply` installs platform and (by default) the Argo CD root Application
 (`argocd_root_app_enabled`). Break-glass: `kubectl apply -f argocd/root-app.yaml`.
 Greenfield: keep `argocd_root_app_enabled` and `tailscale_dnsconfig_enabled`
-false until those Helm releases exist. Sequence: `docs/terraform-dev-bootstrap.md`.
+false until those Helm releases exist. Sequence: `examples/complete/README.md`.
 Platform operators (incl. sops-secrets-operator) stay in Terraform; Argo CD owns apps.
 
 - **`terraform/`** — the single source of infrastructure. Each component is one file
@@ -95,15 +96,15 @@ Platform operators (incl. sops-secrets-operator) stay in Terraform; Argo CD owns
   with its own `pg` backend and tfvars. It exists to spin up a disposable cluster from
   backups and verify disaster recovery. Changing a variable in `terraform/variables.tf`
   usually requires wiring it through `terraform-dr/main.tf` too.
-- **`terraform-dev/`** — the same module wrapper for the **local k3d** cluster.
+- **`examples/complete/`** — the same module wrapper for the **local k3d** cluster.
   Uses a local state file so `plan`/`apply` cannot touch production or DR Neon
   state. See `docs/k3d-dev-cluster.md`. Wire new module variables through
-  `terraform-dev/main.tf` when they should be testable locally.
+  `examples/complete/main.tf` when they should be testable locally.
 - **`argocd/`** — ArgoCD app manifests and ApplicationSet toggles. ArgoCD itself is
   deployed via `terraform/argocd.tf`. Keep TF-owned platform chart entries
   `enabled: "false"` (or remove them) — see ADR-003.
 - **`hetzner/hetzner-cluster.yaml`** — `hetzner-k3s` cluster definition.
-- **`justfile`** — local Kubernetes cluster recipes (`just k3d-up`, k3s in Docker via k3d). See `docs/k3d-dev-cluster.md`.
+- **`justfile`** — root helpers + `import` of `examples/complete/justfile` (`just k3d-up`, provision, destroy). See `docs/k3d-dev-cluster.md`.
 - **`nixos-config/`** — NixOS node configs.
 - **`.github/workflows/dr-test.yaml`** — on push to `master`, creates an ephemeral Hetzner
   k3s cluster, applies `terraform-dr/`, validates resources, then destroys everything.
@@ -123,12 +124,12 @@ Platform operators (incl. sops-secrets-operator) stay in Terraform; Argo CD owns
 To add a component: create `terraform/<component>.tf`, add `<component>_enabled` to
 `variables.tf`, declare its namespace in `locals`, gate all resources on the variable,
 wire the variable through `terraform-dr/main.tf` if it should participate in DR tests,
-and through `terraform-dev/main.tf` if it should be testable on the local k3d cluster.
+and through `examples/complete/main.tf` if it should be testable on the local k3d cluster.
 
 ## Never
 
 - Commit `.env`, `terraform/terraform.tfvars`, `terraform-dr/terraform.tfvars`,
-  `terraform-dev/terraform.tfvars`, kubeconfigs, or any decrypted secret. Only the
-  `.enc.tfvars` files are safe to commit.
+  kubeconfigs, or any decrypted secret. Encrypted `.enc.tfvars` and
+  `examples/complete/secrets.enc.yaml` are safe to commit.
 - Put `conn_str` in `backend.tf` (use `PG_CONN_STR`).
 - Run terraform outside devbox.

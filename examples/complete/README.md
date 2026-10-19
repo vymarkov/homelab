@@ -1,0 +1,136 @@
+# examples/complete — k3d bootstrap with SOPS secrets
+
+Local-state wrapper around `terraform/` for the k3d cluster. Sensitive
+inputs come from `secrets.enc.yaml` via the **carlpett/sops** provider (no
+plaintext `terraform.tfvars`). Non-secret defaults live in `main.tf`;
+override knobs for greenfield live in `variables.tf`.
+
+This is complementary to [ADR-005](../../docs/decisions/ADR-005-sops-in-cluster.md):
+the SOPS Terraform provider decrypts **Terraform inputs** at plan/apply; the
+in-cluster sops-secrets-operator materializes day-2 Kubernetes Secrets from
+encrypted `SopsSecret` CRs.
+
+Use this root only. `terraform/` and `terraform-dr/` use the Neon `pg` backend.
+
+## Prerequisites
+
+1. Age private key available (`SOPS_AGE_KEY` or `~/.config/sops/age/keys.txt`).
+2. Edit secrets when needed: `sops examples/complete/secrets.enc.yaml`
+3. Cluster: `just k3d-up` then `eval "$(just k3d-env)"` — see
+   [k3d-dev-cluster.md](../../docs/k3d-dev-cluster.md).
+
+```bash
+export KUBECONFIG=/absolute/path/to/kubeconfig
+export KUBE_CONFIG_PATH="$KUBECONFIG"
+kubectl get nodes
+devbox run -- terraform -chdir=examples/complete init
+```
+
+Recipes live in this directory’s `justfile` and are **imported** by the repo
+root `justfile`, so `just k3d-up` / `just provision` / `just destroy` work from
+the repository root.
+
+## Ready defaults
+
+Variable defaults (`variables.tf`) assume a cluster that already has the
+platform CRDs and a Healthy Pocket ID:
+
+| Variable | Default |
+| --- | --- |
+| `argocd_root_app_enabled` | `true` |
+| `pocketid_oidc_enabled` | `true` |
+| `coder_enabled` | `true` |
+| `tailscale_dnsconfig_enabled` | `false` |
+| `coder_template_enabled` | `false` |
+
+Hardcoded in `main.tf`: Tailscale operator, Argo CD (+ UI),
+sops-secrets-operator, `coder_external_auth_enabled = true`, and cursor
+self-hosted agents (`enabled = true`). Those need the nested secrets below.
+
+Bare `plan` / `apply` without `-var` uses the ready defaults. On a **cold**
+cluster that fails plan-time CRD lookups — use Step 1 overrides or
+`just provision`.
+
+Day-2 apps (CNPG, Pocket ID, Coder, Linkding, …) are toggled in
+`argocd/config/features.yaml` after the root Application exists — not as
+extra Terraform enable flags beyond what `main.tf` already sets.
+
+## Secrets (`secrets.enc.yaml`)
+
+Nested keys consumed by `main.tf`:
+
+| Path | Used for |
+| --- | --- |
+| `sops_operator.age_private_key` | In-cluster sops-secrets-operator |
+| `cloudflare.api_token` | Cloudflare provider / tunnel inputs |
+| `tailscale.oauth_client_id` / `oauth_client_secret` | Tailscale operator |
+| `tailscale.network_name` | Tailnet MagicDNS suffix (before `.ts.net`) |
+| `argocd.github_token` | Argo CD repo credentials |
+| `argocd.backup.s3_access_key` / `s3_secret_key` | Argo CD backup (release off by default) |
+| `pocket_id.api_token` | Pocket ID API (≥16 chars whenever Argo CD is enabled, even with OIDC off) |
+| `coder.api_token` / `coder.github_app.*` | Coder API + GitHub external auth |
+| `cursor.api_key` / `github_token` / `github_username` | Cursor self-hosted agents |
+| `cursor.extra_env` | Extra agent env (SOPS); `main.tf` also merges `KUBE_CONFIG_PATH=/workspace/kubeconfig` (file not provisioned) |
+
+## Greenfield flags (CRD chicken-egg)
+
+These flags cannot be `true` on the first plan. `kubernetes_manifest` looks up
+the custom resource kind while planning, and those kinds appear only after
+their Helm releases have been applied:
+
+| Flag | Default | Kind it needs | Installed by |
+| --- | --- | --- | --- |
+| `argocd_root_app_enabled` | `true` — override to `false` on first plan | `Application` (`argoproj.io`) | `helm_release.argocd` |
+| `tailscale_dnsconfig_enabled` | `false` | `DNSConfig` (`tailscale.com`) | `helm_release.tailscale_operator` |
+
+`depends_on` does not fix plan-time CRD lookups. Wire DNSConfig with
+`-var='tailscale_dnsconfig_enabled=true'` only after the operator CRDs exist.
+
+## Step 1 — platform, no custom resources
+
+On a cold cluster, turn off root app, Pocket ID OIDC, and Coder (same overrides
+`just provision` uses before Argo CD is in state):
+
+```bash
+devbox run -- terraform -chdir=examples/complete plan \
+  -var='argocd_root_app_enabled=false' \
+  -var='pocketid_oidc_enabled=false' \
+  -var='coder_enabled=false'
+devbox run -- terraform -chdir=examples/complete apply \
+  -var='argocd_root_app_enabled=false' \
+  -var='pocketid_oidc_enabled=false' \
+  -var='coder_enabled=false'
+```
+
+Or: `just provision` (automated staged applies through full defaults).
+
+CLI login: [argocd-cli-login.md](../../docs/argocd-cli-login.md).
+
+## Step 2 — root Application (and optional DNSConfig)
+
+After `applications.argoproj.io` exists, enable the root app. Keep OIDC and
+Coder off until Pocket ID is Healthy. Optionally enable DNSConfig after
+`dnsconfigs.tailscale.com` exists:
+
+```bash
+devbox run -- terraform -chdir=examples/complete plan \
+  -var='argocd_root_app_enabled=true' \
+  -var='pocketid_oidc_enabled=false' \
+  -var='coder_enabled=false'
+# optional:
+#   -var='tailscale_dnsconfig_enabled=true'
+```
+
+## Step 3 — full defaults (Pocket ID Healthy)
+
+Pocket ID must be Healthy or the OIDC plan fails. Create a passkey account when
+someone needs to sign in: [pocket-id-account.md](../../docs/pocket-id-account.md).
+`coder_template_enabled` stays `false` until you publish templates with the
+Coder CLI after `platform-coder` is Healthy.
+
+```bash
+devbox run -- terraform -chdir=examples/complete plan
+```
+
+That uses the ready defaults (`argocd_root_app_enabled`, `pocketid_oidc_enabled`,
+and `coder_enabled` all `true`).

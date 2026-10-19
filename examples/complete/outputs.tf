@@ -6,5 +6,5 @@ output "argocd_admin_password" {
 
 output "argocd_url" {
   description = "Argo CD UI URL"
-  value       = module.k8s.argocd_url
+  value       = nonsensitive(module.k8s.argocd_url)
 }

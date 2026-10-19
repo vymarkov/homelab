@@ -321,12 +321,11 @@ variable "pocketid_coder_callback_urls" {
 
 # Cursor My Machines self-hosted agents (ADR-010) — keep disabled in DR
 variable "cursor_self_hosted_agents_config" {
-  description = "Cursor self-hosted agents configuration (knobs: mode, replicas, image, namespace, PVC)"
+  description = "Cursor self-hosted agents configuration (knobs: mode, fixed replica count, image, namespace, PVC)"
   type = object({
     enabled            = bool
     mode               = string
-    replicas_min       = number
-    replicas_max       = number
+    replicas           = number
     image              = string
     workspace_repo_url = string
     dotfiles_repo_url  = string
@@ -334,13 +333,14 @@ variable "cursor_self_hosted_agents_config" {
       size          = string
       storage_class = string
     }), null)
-    namespace = optional(string, "cursor-agents")
+    namespace                   = optional(string, "cursor-agents")
+    extra_env                   = optional(map(string), {})
+    extra_env_restart_on_change = optional(bool, true)
   })
   default = {
     enabled            = false
     mode               = "my_machines"
-    replicas_min       = 1
-    replicas_max       = 1
+    replicas           = 1
     image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
     workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
     dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"

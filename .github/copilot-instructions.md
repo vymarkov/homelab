@@ -16,7 +16,7 @@ Build, test, and lint commands
   - Apply: terraform -chdir=terraform apply
   - For the DR/test infra: use terraform-dr directory: terraform -chdir=terraform-dr init|plan|apply
   - Local Kubernetes (k3d, k3s in Docker): just k3d-up, then eval "$(just k3d-env)" (see docs/k3d-dev-cluster.md)
-  - Terraform against that cluster: terraform -chdir=terraform-dev init|plan|apply (local backend; same k3d kubeconfig)
+  - Terraform against that cluster: terraform -chdir=examples/complete init|plan|apply (local backend; same k3d kubeconfig)
   - Format & validate: terraform -chdir=terraform fmt && terraform -chdir=terraform validate
   - Run a single-target plan/apply: terraform -chdir=terraform plan -target=<resource_or_module>
 
@@ -37,12 +37,12 @@ High-level architecture (big picture)
 - Terraform layout:
   - terraform/: primary infrastructure and application provisioning (Argocd, Tailscale, Postgres, etc.)
   - terraform-dr/: disposable DR/test infrastructure used by the DR Test GitHub Action to validate restores from backups
-  - terraform-dev/: local wrapper around terraform/ for the k3d cluster (local state, no Neon)
+  - examples/complete/: local wrapper around terraform/ for the k3d cluster (local state, no Neon; secrets via carlpett/sops + secrets.enc.yaml)
   - justfile: local Kubernetes via `just k3d-up` / `k3d-down` / `k3d-status` / `k3d-env` (see docs/k3d-dev-cluster.md)
 - Networking & access:
   - Tailscale used for private networking between nodes and to set node IPs for k3s
   - Persistent volumes use the cluster StorageClass (local-path on k3s)
-- Secrets: SOPS + age encrypt terraform.tfvars files (terraform/terraform.enc.tfvars and terraform-dr/terraform.enc.tfvars)
+- Secrets: SOPS + age encrypt terraform.tfvars files (terraform/terraform.enc.tfvars and terraform-dr/terraform.enc.tfvars); examples/complete uses secrets.enc.yaml via the SOPS Terraform provider
 - GitOps: argocd/ contains ArgoCD application manifests and scheduled backup manifests
 - Dev environment: devbox.json and .devcontainer describe reproducible developer environments and the devcontainer image build
 

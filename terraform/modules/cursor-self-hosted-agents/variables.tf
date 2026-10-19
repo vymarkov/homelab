@@ -5,12 +5,11 @@
 # Root config object (knobs) — mirrors the root variable shape
 # ---------------------------------------------------------------------------
 variable "config" {
-  description = "Cursor self-hosted agents configuration (knobs: mode, replicas, image, namespace, PVC)"
+  description = "Cursor self-hosted agents configuration (knobs: mode, fixed replica count, image, namespace, PVC, extra env secrets)"
   type = object({
     enabled            = bool
     mode               = string
-    replicas_min       = number
-    replicas_max       = number
+    replicas           = number
     image              = string
     workspace_repo_url = string
     dotfiles_repo_url  = string
@@ -18,13 +17,14 @@ variable "config" {
       size          = string
       storage_class = string
     }), null)
-    namespace = optional(string, "cursor-agents")
+    namespace                   = optional(string, "cursor-agents")
+    extra_env                   = optional(map(string), {})
+    extra_env_restart_on_change = optional(bool, true)
   })
   default = {
     enabled            = false
     mode               = "my_machines"
-    replicas_min       = 1
-    replicas_max       = 1
+    replicas           = 1
     image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
     workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
     dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"

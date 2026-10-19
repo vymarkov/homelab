@@ -26,11 +26,6 @@ crash.*.log
 *.tfvars
 *.tfvars.json
 
-# Step flags only (no secrets). Secrets stay in terraform.tfvars.
-!terraform-dev/step1.tfvars
-!terraform-dev/step2.tfvars
-!terraform-dev/step3.tfvars
-
 # Encrypted tfvars files
 !terraform/*.enc.tfvars
 !terraform-dr/*.enc.tfvars

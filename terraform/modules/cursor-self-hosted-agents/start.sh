@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Cursor My Machines worker bootstrap (ADR-010)
 # Idempotent: clones or fast-forwards workspace + dotfiles, restows dotfiles,
-# then exec's the agent worker in the foreground.
+# pre-builds the Devbox project profile, then exec's the agent worker in the
+# foreground.
 
 set -euo pipefail
 
@@ -68,10 +69,29 @@ if [ -d "${WORKER_DIR}/.git" ]; then
   echo "Fetching workspace (fast-forward)..."
   cd "${WORKER_DIR}"
   git fetch origin
-  git reset --hard "origin/$(git rev-parse --abbrev-ref HEAD)"
+  branch="$(git rev-parse --abbrev-ref HEAD)"
+  if git rev-parse --verify --quiet "refs/remotes/origin/${branch}" >/dev/null; then
+    git reset --hard "origin/${branch}"
+  else
+    echo "origin/${branch} is gone; checking out the default branch..."
+    git remote set-head origin --auto >/dev/null
+    default="$(git symbolic-ref --short refs/remotes/origin/HEAD)"
+    default="${default#origin/}"
+    git checkout -B "${default}" "origin/${default}"
+  fi
 else
   echo "Cloning workspace..."
   clone_into "${WORKER_DIR}" "${WORKER_DIR_URL}"
+fi
+
+# Materialize .devbox profile (packages already in /nix/store).
+if [ -f "${WORKER_DIR}/devbox.json" ] && command -v devbox >/dev/null 2>&1; then
+  echo "Pre-building the Devbox project profile..."
+  (
+    cd "${WORKER_DIR}"
+    [ -f .env ] || cp .env.example .env
+    devbox install
+  ) || echo "WARNING: devbox install failed; bare just/k3d/kubectl may be unavailable until a manual 'devbox run' succeeds"
 fi
 
 # ---------------------------------------------------------------------------

@@ -13,12 +13,12 @@ pass native gRPC. Use `--grpc-web`. Do not use `--plaintext`.
 `suffix` is empty when `env` is `prod`, otherwise `-${env}` (sandbox →
 `argocd-sandbox.<tailnet>.ts.net`). `<tailnet>` is `tailnet_network_name`.
 
-## terraform-dev
+## examples/complete
 
 After step 1 apply (`argocd_enabled` and `argocd_ui_enabled`):
 
 ```bash
-devbox run -- terraform -chdir=terraform-dev output -raw argocd_admin_password
+devbox run -- terraform -chdir=examples/complete output -raw argocd_admin_password
 
 devbox run -- argocd login argocd-sandbox.<tailnet>.ts.net \
   --grpc-web \

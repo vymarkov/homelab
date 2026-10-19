@@ -1,0 +1,92 @@
+# Complete example: consume terraform/ against local k3d with SOPS-encrypted secrets.
+# Non-secret config is literal here. Sensitive values come from secrets.enc.yaml
+
+data "sops_file" "secrets" {
+  source_file = "${path.module}/secrets.enc.yaml"
+}
+
+locals {
+  secrets = yamldecode(data.sops_file.secrets.raw)
+}
+
+module "k8s" {
+  source = "../../terraform"
+
+  env = var.env
+
+  cloudflare_api_token = local.secrets.cloudflare.api_token
+
+  argocd_github_token  = local.secrets.argocd.github_token
+  sops_age_private_key = local.secrets.sops_operator.age_private_key
+  pocketid_api_token   = local.secrets.pocket_id.api_token
+
+  coder_enabled                  = var.coder_enabled
+  coder_template_enabled         = var.coder_template_enabled
+  coder_external_auth_enabled    = true
+  coderd_api_token               = local.secrets.coder.api_token
+  coder_github_app_client_id     = local.secrets.coder.github_app.client_id
+  coder_github_app_client_secret = local.secrets.coder.github_app.client_secret
+  coder_github_app_install_url   = local.secrets.coder.github_app.install_url
+
+  cloudflare_account_id = "placeholder"
+  cloudflare_zone_id    = "placeholder"
+  linkding_hostname     = "linkding.localhost"
+
+  tailnet_network_name            = local.secrets.tailscale.network_name
+  tailscale_operator_enabled      = true
+  tailscale_oauth_client_id       = local.secrets.tailscale.oauth_client_id
+  tailscale_oauth_client_secret   = local.secrets.tailscale.oauth_client_secret
+  tailscale_dnsconfig_enabled     = var.tailscale_dnsconfig_enabled
+  tailscale_nameserver_cluster_ip = "10.96.0.20"
+  tailscale_nameserver_image_tag  = "unstable"
+
+  argocd_restore_from_backup = false
+  argocd_enabled             = true
+  argocd_ui_enabled          = true
+  argocd_root_app_enabled    = var.argocd_root_app_enabled
+  argocd_github_repo_url     = "https://github.com/vymarkov/k8s-homelab.git"
+
+  argocd_backup_enabled       = false
+  argocd_backup_s3_access_key = local.secrets.argocd.backup.s3_access_key
+  argocd_backup_s3_secret_key = local.secrets.argocd.backup.s3_secret_key
+  argocd_backup_s3_bucket     = ""
+  argocd_backup_s3_region     = "us-east-1"
+  argocd_backup_s3_endpoint   = ""
+
+  sops_secrets_operator_enabled = true
+
+  pocketid_oidc_enabled = var.pocketid_oidc_enabled
+  pocketid_immich_callback_urls = [
+    "http://192.168.8.231:30041/auth/login",
+    "app.immich:///oauth-callback",
+  ]
+  pocketid_coder_callback_urls = [
+    "https://coder.tailc64409.ts.net/api/v2/users/oidc/callback",
+  ]
+
+  atuin_enabled           = false
+  atuin_open_registration = true
+
+  cursor_self_hosted_agents_config = {
+    enabled = true
+    mode    = "my_machines"
+    extra_env = merge(
+      local.secrets.cursor.extra_env,
+      { KUBE_CONFIG_PATH = "/workspace/kubeconfig" },
+    )
+    extra_env_restart_on_change = true
+    replicas                    = 1
+    image                       = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
+    workspace_repo_url          = "https://github.com/vymarkov/k8s-homelab.git"
+    dotfiles_repo_url           = "https://github.com/vymarkov/dotfiles.git"
+    pvc = {
+      size          = "50Gi"
+      storage_class = "local-path"
+    }
+    namespace = "cursor-agents"
+  }
+
+  cursor_self_hosted_agents_api_key         = local.secrets.cursor.api_key
+  cursor_self_hosted_agents_github_pat      = local.secrets.cursor.github_token
+  cursor_self_hosted_agents_github_username = local.secrets.cursor.github_username
+}
