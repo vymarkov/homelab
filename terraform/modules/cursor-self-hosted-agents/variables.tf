@@ -5,7 +5,7 @@
 # Root config object (knobs) — mirrors the root variable shape
 # ---------------------------------------------------------------------------
 variable "config" {
-  description = "Cursor self-hosted agents configuration (knobs: mode, replicas, image, namespace, PVC)"
+  description = "Cursor self-hosted agents configuration (knobs: mode, replicas, image, namespace, PVC, extra env secrets)"
   type = object({
     enabled            = bool
     mode               = string
@@ -18,7 +18,9 @@ variable "config" {
       size          = string
       storage_class = string
     }), null)
-    namespace = optional(string, "cursor-agents")
+    namespace                   = optional(string, "cursor-agents")
+    extra_env                   = optional(map(string), {})
+    extra_env_restart_on_change = optional(bool, true)
   })
   default = {
     enabled            = false

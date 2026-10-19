@@ -12,7 +12,7 @@ gh_version := shell("gh version | awk 'NR==1 {print $3}'")
 
 kubeconfig := env_var_or_default("K3D_KUBECONFIG", justfile_directory() + "/kubeconfig")
 
-default_env_name := "dev"
+default_env_name := env("HOSTNAME")
 devpod_workspace_id := if env("DEVPOD", "false") == "true" {
   env("DEVPOD_WORKSPACE_ID", default_env_name)
 } else {
@@ -27,6 +27,8 @@ import 'examples/complete/justfile'
 default:
     @just --list
     @just check-gh-version
+    @echo ""
+    @echo "Current working env: {{environment}}"
 
 [private]
 check-gh-version version=(gh_version):

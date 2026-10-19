@@ -64,11 +64,13 @@ Nested keys consumed by `main.tf`:
 | `sops_operator.age_private_key` | In-cluster sops-secrets-operator |
 | `cloudflare.api_token` | Cloudflare provider / tunnel inputs |
 | `tailscale.oauth_client_id` / `oauth_client_secret` | Tailscale operator |
+| `tailscale.network_name` | Tailnet MagicDNS suffix (before `.ts.net`) |
 | `argocd.github_token` | Argo CD repo credentials |
 | `argocd.backup.s3_access_key` / `s3_secret_key` | Argo CD backup (release off by default) |
 | `pocket_id.api_token` | Pocket ID API (≥16 chars whenever Argo CD is enabled, even with OIDC off) |
 | `coder.api_token` / `coder.github_app.*` | Coder API + GitHub external auth |
 | `cursor.api_key` / `github_token` / `github_username` | Cursor self-hosted agents |
+| `cursor.extra_env` | Extra agent env (SOPS); `main.tf` also merges `KUBE_CONFIG_PATH=/workspace/kubeconfig` (file not provisioned) |
 
 ## Greenfield flags (CRD chicken-egg)
 

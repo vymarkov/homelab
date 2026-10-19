@@ -5,15 +5,17 @@ module "cursor_self_hosted_agents" {
   source = "./modules/cursor-self-hosted-agents"
 
   config = {
-    enabled            = var.cursor_self_hosted_agents_config.enabled
-    mode               = var.cursor_self_hosted_agents_config.mode
-    replicas_min       = var.cursor_self_hosted_agents_config.replicas_min
-    replicas_max       = var.cursor_self_hosted_agents_config.replicas_max
-    image              = var.cursor_self_hosted_agents_config.image
-    workspace_repo_url = var.cursor_self_hosted_agents_config.workspace_repo_url
-    dotfiles_repo_url  = var.cursor_self_hosted_agents_config.dotfiles_repo_url
-    pvc                = var.cursor_self_hosted_agents_config.pvc
-    namespace          = var.cursor_self_hosted_agents_config.namespace
+    enabled                     = var.cursor_self_hosted_agents_config.enabled
+    mode                        = var.cursor_self_hosted_agents_config.mode
+    replicas_min                = var.cursor_self_hosted_agents_config.replicas_min
+    replicas_max                = var.cursor_self_hosted_agents_config.replicas_max
+    image                       = var.cursor_self_hosted_agents_config.image
+    workspace_repo_url          = var.cursor_self_hosted_agents_config.workspace_repo_url
+    dotfiles_repo_url           = var.cursor_self_hosted_agents_config.dotfiles_repo_url
+    pvc                         = var.cursor_self_hosted_agents_config.pvc
+    namespace                   = var.cursor_self_hosted_agents_config.namespace
+    extra_env                   = var.cursor_self_hosted_agents_config.extra_env
+    extra_env_restart_on_change = var.cursor_self_hosted_agents_config.extra_env_restart_on_change
   }
 
   cursor_api_key  = var.cursor_self_hosted_agents_api_key

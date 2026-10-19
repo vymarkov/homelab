@@ -32,7 +32,7 @@ module "k8s" {
   cloudflare_zone_id    = "placeholder"
   linkding_hostname     = "linkding.localhost"
 
-  tailnet_network_name            = var.tailnet_network_name
+  tailnet_network_name            = local.secrets.tailscale.network_name
   tailscale_operator_enabled      = true
   tailscale_oauth_client_id       = local.secrets.tailscale.oauth_client_id
   tailscale_oauth_client_secret   = local.secrets.tailscale.oauth_client_secret
@@ -68,13 +68,18 @@ module "k8s" {
   atuin_open_registration = true
 
   cursor_self_hosted_agents_config = {
-    enabled            = true
-    mode               = "my_machines"
-    replicas_min       = 1
-    replicas_max       = 1
-    image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
-    workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
-    dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"
+    enabled = true
+    mode    = "my_machines"
+    extra_env = merge(
+      local.secrets.cursor.extra_env,
+      { KUBE_CONFIG_PATH = "/workspace/kubeconfig" },
+    )
+    extra_env_restart_on_change = true
+    replicas_min                = 1
+    replicas_max                = 1
+    image                       = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
+    workspace_repo_url          = "https://github.com/vymarkov/k8s-homelab.git"
+    dotfiles_repo_url           = "https://github.com/vymarkov/dotfiles.git"
     pvc = {
       size          = "50Gi"
       storage_class = "local-path"

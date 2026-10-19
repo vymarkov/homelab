@@ -460,6 +460,11 @@ Git extract; DR/dev roots share the same object passthrough.
   requires `moved` before apply.
 - **Tradeoffs vs simpler paths** — heavier than laptop My Machines; you
   own DinD/nodes/secrets unlike managed Cloud Agents; not a Team Pool.
+- **Extra env (2026-10-18):** `config.extra_env` injects additional secrets via
+  Secret `cursor-extra-env` + container `envFrom`. Default
+  `extra_env_restart_on_change = true` hashes the map onto the pod template
+  (`cursor.homelab/extra-env-hash`) so edits roll workers; set false to update
+  the Secret without a rollout.
 
 ### Authentication / edition
 
