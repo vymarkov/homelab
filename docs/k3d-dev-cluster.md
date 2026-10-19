@@ -18,6 +18,14 @@ DinD, overlay-backed `/var/lib/docker`) cannot mount overlayfs, so the default
 k3s overlayfs snapshotter never becomes ready. Native is slower and uses more
 disk; it is the snapshotter that actually boots here.
 
+`just k3d-up` also passes `--disable=servicelb`. k3s ServiceLB (klipper-lb /
+`svclb-*`) decides nft vs iptables-legacy with `lsmod | grep nf_tables`. On a
+Talos nested kernel nftables is built-in, `lsmod` is empty, klipper picks
+legacy, and `iptables -t filter` fails with `Table does not exist`. Traefik
+still runs; LoadBalancer ExternalIPs stay pending. Use k3d port mappings
+(`-p "8080:80@loadbalancer"`) if you need host ingress. Use NodePort or
+ClusterIP for in-cluster access.
+
 ## Order of operations
 
 1. **Docker is available** — `docker info` succeeds.

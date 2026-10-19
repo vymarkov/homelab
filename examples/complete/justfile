@@ -7,6 +7,8 @@ secrets_file := tf_chdir / "secrets.enc.yaml"
 
 # Create the local k3d cluster and write its kubeconfig (repo root).
 # native snapshotter: nested Docker (Cloud Agent / DinD) cannot mount overlayfs.
+# disable servicelb: klipper-lb treats missing lsmod nf_tables as iptables-legacy;
+# this Talos kernel is nft-only, so svclb CrashLoopBackOff. k3d's proxy is the LB.
 [group('k3d')]
 k3d-up:
     #!/usr/bin/env bash
@@ -19,6 +21,7 @@ k3d-up:
       --kubeconfig-switch-context=false \
       --k3s-arg '--snapshotter=native@server:*' \
       --k3s-arg '--snapshotter=native@agent:*' \
+      --k3s-arg '--disable=servicelb@server:*' \
       --wait
     {{k3d}} kubeconfig get "$name" >"$kubeconfig"
     chmod 600 "$kubeconfig"
