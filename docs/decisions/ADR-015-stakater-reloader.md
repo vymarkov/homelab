@@ -371,8 +371,14 @@ Facts this ADR relies on (checked 2026-10-19):
     `count = var.homepage_enabled ? 1 : 0`, so with Homepage off the
     entries are empty and change nothing. One change in the shared module
     covers `terraform/`, `terraform-dr/` and `examples/complete`. Adding
-    `depends_on` should not replace the root app on existing clusters;
-    implementation confirms on k3d that `terraform plan` shows no changes. Rejected: manual recovery only, because DR rebuild is
+    `depends_on` does not change or replace the root app on existing
+    clusters. Verified 2026-10-20 (Coder, k3d, `examples/complete`, commit
+    `99c536a`): the full plan does not list `argocd_root`, and its other
+    diff (three Homepage OIDC resources never applied to the k3d state, plus
+    a refresh error reaching Pocket ID) is unrelated to this change and
+    predates it. A targeted `plan -refresh=false` for `argocd_root`,
+    `kubernetes_namespace_v1.homepage` and `homepage_public` returned
+    `No changes` (exit 0). Rejected: manual recovery only, because DR rebuild is
     where a manual step is easiest to miss.
   - Cost: the root app now depends on one app's bootstrap resources. Any
     future app whose namespace Terraform creates and whose Argo app uses
