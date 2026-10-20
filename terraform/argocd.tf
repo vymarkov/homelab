@@ -201,6 +201,8 @@ resource "kubernetes_manifest" "argocd_root" {
   depends_on = [
     helm_release.argocd,
     kubernetes_secret_v1.argocd_repo_homelab,
+    kubernetes_namespace_v1.homepage,
+    kubernetes_config_map_v1.homepage_public,
   ]
 }
 
