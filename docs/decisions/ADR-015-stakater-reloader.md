@@ -356,11 +356,33 @@ Facts this ADR relies on (checked 2026-10-19):
     apps by hand. Automated sync may not retry a failed sync for the same
     revision, so do not wait for it.
   - On a fresh cluster (bootstrap, DR rebuild) the merge has already
-    happened, and the first `terraform apply` creates both the `homepage`
-    namespace and the root app-of-apps. Whether the root app always waits
-    for the namespace (an explicit `depends_on`) has to be checked in the
-    implementation. Otherwise the recovery above applies to the first
-    bootstrap as well.
+    happened, and one `terraform apply` creates both the `homepage`
+    namespace and the root app-of-apps. Verified 2026-10-19 (Code Checker,
+    Coder): `kubernetes_manifest.argocd_root` (`terraform/argocd.tf`)
+    depended only on `helm_release.argocd` and
+    `kubernetes_secret_v1.argocd_repo_homelab`, with no direct or transitive
+    dependency on `terraform/homepage.tf`. `terraform-dr/` and
+    `examples/complete` call the same module and add none. So the race was
+    real.
+  - **Decided 2026-10-20 (Vitaly): add an explicit `depends_on`.**
+    `kubernetes_manifest.argocd_root` gets
+    `kubernetes_namespace_v1.homepage` and
+    `kubernetes_config_map_v1.homepage_public` in its `depends_on`. Both use
+    `count = var.homepage_enabled ? 1 : 0`, so with Homepage off the
+    entries are empty and change nothing. One change in the shared module
+    covers `terraform/`, `terraform-dr/` and `examples/complete`. Adding
+    `depends_on` should not replace the root app on existing clusters;
+    implementation confirms on k3d that `terraform plan` shows no changes. Rejected: manual recovery only, because DR rebuild is
+    where a manual step is easiest to miss.
+  - Cost: the root app now depends on one app's bootstrap resources. Any
+    future app whose namespace Terraform creates and whose Argo app uses
+    `createNamespace: false` must add its namespace to this `depends_on`
+    list too. Revisit (for example with a single bootstrap-namespaces
+    resource or local list) if that list grows beyond a few entries.
+  - Still open by design: with `homepage_enabled = false`,
+    `platform-reloader` keeps `namespaces: ["homepage"]` and fails to sync
+    its Role in `homepage` (Decision 6). Turn Reloader off, or change its
+    `namespaces`, together with Homepage.
 
 ## Acceptance
 
