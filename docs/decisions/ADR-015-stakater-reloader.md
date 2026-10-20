@@ -355,36 +355,27 @@ Facts this ADR relies on (checked 2026-10-19):
     namespace is missing. Recovery: run `terraform apply`, then sync both
     apps by hand. Automated sync may not retry a failed sync for the same
     revision, so do not wait for it.
-  - On a fresh cluster (bootstrap, DR rebuild) the merge has already
-    happened, and one `terraform apply` creates both the `homepage`
-    namespace and the root app-of-apps. Verified 2026-10-19 (Code Checker,
-    Coder): `kubernetes_manifest.argocd_root` (`terraform/argocd.tf`)
-    depended only on `helm_release.argocd` and
-    `kubernetes_secret_v1.argocd_repo_homelab`, with no direct or transitive
-    dependency on `terraform/homepage.tf`. `terraform-dr/` and
-    `examples/complete` call the same module and add none. So the race was
-    real.
-  - **Decided 2026-10-20 (Vitaly): add an explicit `depends_on`.**
-    `kubernetes_manifest.argocd_root` gets
-    `kubernetes_namespace_v1.homepage` and
-    `kubernetes_config_map_v1.homepage_public` in its `depends_on`. Both use
-    `count = var.homepage_enabled ? 1 : 0`, so with Homepage off the
-    entries are empty and change nothing. One change in the shared module
-    covers `terraform/`, `terraform-dr/` and `examples/complete`. Adding
-    `depends_on` does not change or replace the root app on existing
-    clusters. Verified 2026-10-20 (Coder, k3d, `examples/complete`, commit
-    `99c536a`): the full plan does not list `argocd_root`, and its other
-    diff (three Homepage OIDC resources never applied to the k3d state, plus
-    a refresh error reaching Pocket ID) is unrelated to this change and
-    predates it. A targeted `plan -refresh=false` for `argocd_root`,
-    `kubernetes_namespace_v1.homepage` and `homepage_public` returned
-    `No changes` (exit 0). Rejected: manual recovery only, because DR rebuild is
-    where a manual step is easiest to miss.
-  - Cost: the root app now depends on one app's bootstrap resources. Any
-    future app whose namespace Terraform creates and whose Argo app uses
-    `createNamespace: false` must add its namespace to this `depends_on`
-    list too. Revisit (for example with a single bootstrap-namespaces
-    resource or local list) if that list grows beyond a few entries.
+  - Fresh cluster (bootstrap, DR rebuild): `kubernetes_manifest.argocd_root`
+    (`terraform/argocd.tf`) depends only on `helm_release.argocd` and
+    `kubernetes_secret_v1.argocd_repo_homelab`, with no dependency on
+    `terraform/homepage.tf` (checked 2026-10-19 by Code Checker and Coder;
+    `terraform-dr/` and `examples/complete` use the same module). This was
+    first read as a real race, but see the next point.
+  - **Decided 2026-10-20 (Vitaly): no `depends_on` on the root app.**
+    A fresh k3d run on 2026-10-20 (Coder) showed that greenfield is always
+    two applies: `kubernetes_manifest.argocd_root` needs the Argo CD
+    `Application` CRD at plan time, so the first apply runs with
+    `argocd_root_app_enabled = false` (see `examples/complete/README.md`,
+    `just provision`). The `homepage` namespace and `homepage-public` are
+    created in that first apply, before the root app exists. Once the root
+    app exists, Terraform ordering no longer matters, because Argo syncs
+    from Git on its own; that case is covered by the "Terraform apply before
+    merge" rule above. An explicit `depends_on` would only help when the
+    namespace and the root app are created in the same apply (for example a
+    first step with `homepage_enabled = false`, or a `-target` run). That
+    is too narrow to justify coupling the root app to one app's
+    resources. The briefly added `depends_on` (`99c536a`) was reverted.
+    If that narrow case happens, the recovery above applies.
   - Still open by design: with `homepage_enabled = false`,
     `platform-reloader` keeps `namespaces: ["homepage"]` and fails to sync
     its Role in `homepage` (Decision 6). Turn Reloader off, or change its
