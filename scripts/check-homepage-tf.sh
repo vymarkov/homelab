@@ -35,6 +35,8 @@ grep -q 'resource "kubernetes_namespace_v1" "homepage"' terraform/homepage.tf
 grep -q 'name      = "homepage-public"' terraform/homepage.tf
 grep -q 'HOMEPAGE_OIDC_ISSUER  = local.pocket_id_app_url' terraform/homepage.tf
 grep -q 'HOMEPAGE_ALLOWED_HOST' terraform/homepage.tf
+grep -q 'output "homepage_url"' terraform/homepage.tf
+grep -q 'value       = local.homepage_url' terraform/homepage.tf
 # Always-on: no count on the three Homepage K8s resources (moved blocks ok).
 if awk '/^resource "kubernetes_namespace_v1" "homepage"/,/^}/' terraform/homepage.tf | grep -q 'count'; then
   echo "homepage namespace must not use count" >&2

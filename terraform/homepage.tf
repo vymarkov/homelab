@@ -80,3 +80,8 @@ resource "kubernetes_ingress_v1" "homepage_tailscale" {
 
   depends_on = [kubernetes_config_map_v1.homepage_public]
 }
+
+output "homepage_url" {
+  description = "Homepage public URL (Tailscale MagicDNS)"
+  value       = local.homepage_url
+}
