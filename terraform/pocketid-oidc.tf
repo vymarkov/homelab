@@ -108,14 +108,14 @@ resource "pocketid_client" "argocd" {
 }
 
 resource "pocketid_group" "homepage_users" {
-  count = var.pocketid_oidc_enabled && var.homepage_enabled ? 1 : 0
+  count = var.pocketid_oidc_enabled ? 1 : 0
 
   name          = "homepage-users"
   friendly_name = "Homepage users"
 }
 
 resource "pocketid_client" "homepage" {
-  count = var.pocketid_oidc_enabled && var.homepage_enabled ? 1 : 0
+  count = var.pocketid_oidc_enabled ? 1 : 0
 
   name         = "Homepage"
   client_id    = "homepage"
@@ -130,11 +130,11 @@ resource "pocketid_client" "homepage" {
 # client secret only at create time, so Terraform seeds it. The Homepage
 # Deployment reads secretKeyRef homepage-oidc keys client_id / client_secret.
 resource "kubernetes_secret_v1" "homepage_oidc" {
-  count = var.pocketid_oidc_enabled && var.homepage_enabled ? 1 : 0
+  count = var.pocketid_oidc_enabled ? 1 : 0
 
   metadata {
     name      = "homepage-oidc"
-    namespace = kubernetes_namespace_v1.homepage[0].metadata[0].name
+    namespace = kubernetes_namespace_v1.homepage.metadata[0].name
   }
 
   data = {

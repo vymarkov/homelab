@@ -144,13 +144,6 @@ variable "coder_enabled" {
   default     = false
 }
 
-# Homepage (ADR-013) — TF owns namespace + Tailscale Ingress + public URL ConfigMap only.
-variable "homepage_enabled" {
-  description = "Enable Homepage namespace, homepage-public ConfigMap, and Tailscale Ingress (workload stays Argo)"
-  type        = bool
-  default     = true
-}
-
 variable "coder_template_enabled" {
   description = "Publish Coder kubernetes template via coderd (requires Healthy platform-coder + coderd_api_token)"
   type        = bool

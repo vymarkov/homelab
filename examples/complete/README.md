@@ -40,7 +40,6 @@ platform CRDs and a Healthy Pocket ID:
 | `argocd_root_app_enabled` | `true` |
 | `pocketid_oidc_enabled` | `true` |
 | `coder_enabled` | `true` |
-| `homepage_enabled` | `true` |
 | `tailscale_dnsconfig_enabled` | `false` |
 | `coder_template_enabled` | `false` |
 

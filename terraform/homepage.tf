@@ -1,7 +1,7 @@
-# Homepage public URL (ADR-013). Workload stays Argo Application app-homepage.
-# Ingress is Terraform-owned, same as Pocket ID and Coder, and is not itself
-# a discovered tile. The namespace is shared with that Argo app, same as
-# kubernetes_namespace_v1.coder.
+# Homepage public URL (ADR-013). Always deployed. Workload stays Argo
+# Application app-homepage. Ingress is Terraform-owned, same as Pocket ID and
+# Coder, and is not itself a discovered tile. The namespace is shared with that
+# Argo app, same as kubernetes_namespace_v1.coder.
 
 locals {
   homepage_namespace = "homepage"
@@ -11,20 +11,32 @@ locals {
   homepage_port      = 3000
 }
 
-resource "kubernetes_namespace_v1" "homepage" {
-  count = var.homepage_enabled ? 1 : 0
+# Was count-gated; always-on now. Keep addresses stable if state has [0].
+moved {
+  from = kubernetes_namespace_v1.homepage[0]
+  to   = kubernetes_namespace_v1.homepage
+}
 
+moved {
+  from = kubernetes_config_map_v1.homepage_public[0]
+  to   = kubernetes_config_map_v1.homepage_public
+}
+
+moved {
+  from = kubernetes_ingress_v1.homepage_tailscale[0]
+  to   = kubernetes_ingress_v1.homepage_tailscale
+}
+
+resource "kubernetes_namespace_v1" "homepage" {
   metadata {
     name = local.homepage_namespace
   }
 }
 
 resource "kubernetes_config_map_v1" "homepage_public" {
-  count = var.homepage_enabled ? 1 : 0
-
   metadata {
     name      = "homepage-public"
-    namespace = kubernetes_namespace_v1.homepage[0].metadata[0].name
+    namespace = kubernetes_namespace_v1.homepage.metadata[0].name
   }
 
   data = {
@@ -35,11 +47,9 @@ resource "kubernetes_config_map_v1" "homepage_public" {
 }
 
 resource "kubernetes_ingress_v1" "homepage_tailscale" {
-  count = var.homepage_enabled ? 1 : 0
-
   metadata {
     name        = "homepage"
-    namespace   = kubernetes_namespace_v1.homepage[0].metadata[0].name
+    namespace   = kubernetes_namespace_v1.homepage.metadata[0].name
     annotations = local.tailscale_ingress_annotations
   }
 

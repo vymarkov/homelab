@@ -32,7 +32,6 @@ module "k8s" {
 
   atuin_enabled                  = var.atuin_enabled
   coder_enabled                  = var.coder_enabled
-  homepage_enabled               = var.homepage_enabled
   coder_template_enabled         = var.coder_template_enabled
   coderd_api_token               = var.coderd_api_token
   coder_external_auth_enabled    = var.coder_external_auth_enabled

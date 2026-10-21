@@ -24,17 +24,30 @@ if grep -n 'gethomepage.dev' terraform/argocd.tf terraform/atuin.tf terraform/li
   exit 1
 fi
 
-grep -q 'variable "homepage_enabled"' terraform/variables.tf
-grep -q 'variable "homepage_enabled"' examples/complete/variables.tf
-grep -q 'variable "homepage_enabled"' terraform-dr/variables.tf
-awk '/variable "homepage_enabled"/,/^}/' terraform/variables.tf | grep -q 'default     = true'
-awk '/variable "homepage_enabled"/,/^}/' terraform-dr/variables.tf | grep -q 'default     = true'
-awk '/variable "homepage_enabled"/,/^}/' examples/complete/variables.tf | grep -q 'default     = true'
-grep -q 'homepage_enabled *= var.homepage_enabled' examples/complete/main.tf
-grep -q 'homepage_enabled *= var.homepage_enabled' terraform-dr/main.tf
+if grep -n 'homepage_enabled' terraform/variables.tf terraform/homepage.tf \
+  terraform/pocketid-oidc.tf examples/complete/variables.tf examples/complete/main.tf \
+  terraform-dr/variables.tf terraform-dr/main.tf; then
+  echo "homepage_enabled was removed; Homepage is always deployed" >&2
+  exit 1
+fi
+
+grep -q 'resource "kubernetes_namespace_v1" "homepage"' terraform/homepage.tf
 grep -q 'name      = "homepage-public"' terraform/homepage.tf
 grep -q 'HOMEPAGE_OIDC_ISSUER  = local.pocket_id_app_url' terraform/homepage.tf
 grep -q 'HOMEPAGE_ALLOWED_HOST' terraform/homepage.tf
+# Always-on: no count on the three Homepage K8s resources (moved blocks ok).
+if awk '/^resource "kubernetes_namespace_v1" "homepage"/,/^}/' terraform/homepage.tf | grep -q 'count'; then
+  echo "homepage namespace must not use count" >&2
+  exit 1
+fi
+if awk '/^resource "kubernetes_config_map_v1" "homepage_public"/,/^}/' terraform/homepage.tf | grep -q 'count'; then
+  echo "homepage-public ConfigMap must not use count" >&2
+  exit 1
+fi
+if awk '/^resource "kubernetes_ingress_v1" "homepage_tailscale"/,/^}/' terraform/homepage.tf | grep -q 'count'; then
+  echo "homepage Ingress must not use count" >&2
+  exit 1
+fi
 if grep -n 'HOMEPAGE_ALLOWED_HOSTS' terraform/homepage.tf; then
   echo "pod IP expansion belongs on the Deployment, not the ConfigMap" >&2
   exit 1
@@ -52,7 +65,10 @@ awk '/resource "pocketid_client" "homepage"/,/^}/' terraform/pocketid-oidc.tf | 
 awk '/resource "pocketid_client" "homepage"/,/^}/' terraform/pocketid-oidc.tf | grep -q 'is_public    = false'
 grep -q 'api/auth/callback/homepage-oidc' terraform/pocketid-oidc.tf
 grep -q 'resource "kubernetes_secret_v1" "homepage_oidc"' terraform/pocketid-oidc.tf
-grep -q 'count = var.pocketid_oidc_enabled && var.homepage_enabled ? 1 : 0' terraform/pocketid-oidc.tf
+grep -q 'count = var.pocketid_oidc_enabled ? 1 : 0' terraform/pocketid-oidc.tf
+# Homepage OIDC trio must not reintroduce homepage_enabled (covered above); assert group count shape.
+awk '/resource "pocketid_group" "homepage_users"/,/^}/' terraform/pocketid-oidc.tf | grep -q 'count = var.pocketid_oidc_enabled ? 1 : 0'
+awk '/resource "kubernetes_secret_v1" "homepage_oidc"/,/^}/' terraform/pocketid-oidc.tf | grep -q 'count = var.pocketid_oidc_enabled ? 1 : 0'
 grep -q 'homepage-users' docs/oidc-pocket-id.md
 grep -q 'api/auth/callback/homepage-oidc' docs/oidc-pocket-id.md
 

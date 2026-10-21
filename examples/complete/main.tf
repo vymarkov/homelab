@@ -21,7 +21,6 @@ module "k8s" {
   pocketid_api_token   = local.secrets.pocket_id.api_token
 
   coder_enabled                  = var.coder_enabled
-  homepage_enabled               = var.homepage_enabled
   coder_template_enabled         = var.coder_template_enabled
   coder_external_auth_enabled    = true
   coderd_api_token               = local.secrets.coder.api_token
@@ -76,7 +75,7 @@ module "k8s" {
       { KUBE_CONFIG_PATH = "/workspace/kubeconfig" },
     )
     extra_env_restart_on_change = true
-    replicas                    = 1
+    replicas                    = 0
     image                       = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
     workspace_repo_url          = "https://github.com/vymarkov/k8s-homelab.git"
     dotfiles_repo_url           = "https://github.com/vymarkov/dotfiles.git"

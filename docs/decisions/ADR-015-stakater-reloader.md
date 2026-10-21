@@ -11,9 +11,10 @@ Proposed
 ## Context
 
 [ADR-013](ADR-013-homepage-dashboard.md) (PR #42) makes Homepage mandatory
-from the **first** `terraform apply`: `homepage_enabled` defaults to `true`
-in `terraform/` and `terraform-dr/`, and `app-homepage` is `enabled: "true"`
-in `argocd/config/features.yaml`. The OIDC credentials cannot exist that
+from the **first** `terraform apply`: Terraform always creates the
+`homepage` namespace / Ingress / `homepage-public` ConfigMap (no enable
+toggle), and `app-homepage` is `enabled: "true"` in
+`argocd/config/features.yaml`. The OIDC credentials cannot exist that
 early:
 
 - `pocketid_client.homepage` and `Secret/homepage-oidc` (`client_id`,
@@ -370,16 +371,14 @@ Facts this ADR relies on (checked 2026-10-19):
     created in that first apply, before the root app exists. Once the root
     app exists, Terraform ordering no longer matters, because Argo syncs
     from Git on its own; that case is covered by the "Terraform apply before
-    merge" rule above. An explicit `depends_on` would only help when the
-    namespace and the root app are created in the same apply (for example a
-    first step with `homepage_enabled = false`, or a `-target` run). That
-    is too narrow to justify coupling the root app to one app's
-    resources. The briefly added `depends_on` (`99c536a`) was reverted.
-    If that narrow case happens, the recovery above applies.
-  - Still open by design: with `homepage_enabled = false`,
-    `platform-reloader` keeps `namespaces: ["homepage"]` and fails to sync
-    its Role in `homepage` (Decision 6). Turn Reloader off, or change its
-    `namespaces`, together with Homepage.
+    merge" rule above. An explicit `depends_on` would only help for a
+    narrow `-target` apply that creates the root app without Homepage —
+    too narrow to justify coupling the root app to one app's resources.
+    The briefly added `depends_on` (`99c536a`) was reverted. If that
+    narrow case happens, the recovery above applies.
+  - Homepage has no Terraform disable toggle. To stop Reloader watching
+    `homepage`, turn Reloader off or change its `namespaces` in Git
+    (Decision 6) together with disabling `app-homepage`.
 
 ## Acceptance
 
