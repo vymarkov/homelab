@@ -77,21 +77,44 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
    **10**, **one replica**. No Terraform `helm_release`, no
    `kubernetes_manifest`.
 2. **Own minimal image**, source in **`backstage/`** in this repo (scaffolded
-   with `@backstage/create-app` 0.9.3). Changes against the scaffold, and no
-   others:
-   1. add `@backstage/plugin-auth-backend-module-oidc-provider` to the backend;
-   2. add a frontend module with the OIDC API ref and sign-in page
+   with `@backstage/create-app` 0.9.3), cut down to **catalog + OIDC sign-in
+   + app shell**:
+   1. add `@backstage/plugin-auth-backend-module-oidc-provider` to the backend
+      and a frontend module with the OIDC API ref and sign-in page
       ("Sign in using Pocket ID");
-   3. remove `@backstage/plugin-auth-backend-module-guest-provider` (guest
-      sign-in is **off**) and the Kubernetes plugin (backend + frontend; no
-      clusters are configured, and it would need RBAC);
-   4. `app-config.production.yaml` reads every host, URL and secret from env.
+   2. **what remains** — backend: `app-backend`, `auth-backend` + the OIDC
+      module, `catalog-backend` + `catalog-backend-module-logs` (logs
+      catalog-info.yaml errors). Frontend: `frontend-defaults`, `catalog`
+      (at `/`), `org` (User page), `user-settings` (settings page and
+      **sign-out**), the nav module;
+   3. **removed** from the scaffold: guest auth provider (guest sign-in is
+      **off**) and the unused GitHub auth provider dependency; **MCP actions**;
+      **scaffolder** with its **GitHub module**, notifications module and the
+      catalog Template model; **proxy-backend**; **permission-backend with the
+      allow-all policy**; search (+ pg engine and collators); TechDocs;
+      Kubernetes; notifications; signals; user-settings-backend; frontend
+      home, api-docs, catalog-graph, catalog-import, app-visualizer, auth
+      (consent page for the MCP client flow);
+   4. **no permission policy**: `permission.enabled: false`. Backstage then
+      allows every action to every signed-in user, which is exactly what the
+      removed allow-all policy did. That is accepted while `backstage-users`
+      is one person (see Risks);
+   5. `app-config.yaml` (dev) drops `auth.providers.guest` and the blocks of
+      removed plugins; `app-config.production.yaml` reads every host, URL and
+      secret from env.
+   If a removal breaks `yarn tsc`, the build or start-up, that one package is
+   put back and named here and in Consequences before merge.
    GitHub Actions (`.github/workflows/backstage-image.yml`, modelled on
    ADR-011's `devcontainer-prebuild.yml` but one amd64 job, since the nodes
-   are x86) builds and pushes **`ghcr.io/vymarkov/backstage:sha-<7>`** with
-   `GITHUB_TOKEN`. The tag is immutable. Values pin one `sha-*` tag; `latest`
-   is never deployed. The package is **public** (decided by Vitaly,
-   2026-10-21; the image holds no secrets), so no pull secret is needed.
+   are x86) builds on **same-repo `pull_request`** and on **push to `master`**,
+   both filtered to `backstage/**` and the workflow file. It pushes
+   **`ghcr.io/vymarkov/backstage:sha-<7>`** (PR head SHA on PRs, commit SHA
+   on master) with `GITHUB_TOKEN`. Tags are immutable; values pin one real
+   `sha-*` tag (never a placeholder, never `latest`). The package is
+   **public** (decided by Vitaly, 2026-10-21; the image holds no secrets), so
+   no pull secret is needed. **Prerequisite:** GitHub Actions jobs do not run
+   on this account today (open runner/Actions issue), so no image can be
+   built until that is fixed.
 3. **UI login = Pocket ID OIDC only.** Terraform Layer 3
    (`terraform/pocketid-oidc.tf`) creates group **`backstage-users`** and
    client **`backstage`** (callback
@@ -101,12 +124,18 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
    for OIDC client secrets. Sign-in resolver
    **`emailMatchingUserEntityProfileEmail`**: only users with a `User` entity
    in the catalog whose email matches can sign in. Pocket ID refuses
-   non-members of `backstage-users` before that. Backstage pods reach Pocket
-   ID the same way Coder pods do: through the Tailscale Ingress hairpin plus
-   the `ts.net` DNS forward (`docs/coder-platform.md`).
+   non-members of `backstage-users` before that. Backstage pods are expected
+   to reach Pocket ID the same way Coder pods do: through the Tailscale
+   Ingress hairpin plus the `ts.net` DNS forward (`docs/coder-platform.md`);
+   on k3d this is still an open question (below).
 4. **Postgres = shared CNPG cluster `postgresql`**, managed role
-   **`backstage` with `createdb: true`** (Vitaly's choice), password from a
-   `SopsSecret`. Backstage creates its own `backstage_plugin_*` databases.
+   **`backstage` with `createdb: true`** (Vitaly's choice) and
+   **`connectionLimit: 40`** (enforces the pool budget on the shared cluster,
+   `max_connections` 100), password from a `SopsSecret`. Backstage creates
+   its own `backstage_plugin_*` databases (3 with the image above: `app`,
+   `auth`, `catalog`). The role and its SopsSecret land in the **same
+   commit** that enables Backstage (Deploy order), so CNPG never carries a
+   role whose Secret is not coming.
    **This deviates** from the one-`Database`-CR-per-app pattern
    (atuin / pocketid / coder). Why: Backstage creates one database per plugin
    by itself, and the plugin list changes with the image. One CR per plugin
@@ -120,7 +149,8 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
    discovery. That file holds the `Component` `k8s-homelab`, the `User`
    `vymarkov` (email **vitaly@lazyorange.xyz**, the same as in Pocket ID)
    and two `metadata.links`: **Open in Coder** (template `kubernetes`,
-   parameter `git_repo`) and **Open in Codespaces**. The repo is private, so
+   parameter `git_repo`, as in `coder/templates/kubernetes/`; the live name
+   and route are open questions below) and **Open in Codespaces**. The repo is private, so
    `integrations.github` uses a **fine-grained PAT**: repository
    `vymarkov/k8s-homelab` only, **Contents: read** (plus the mandatory
    Metadata: read). The PAT is stored in a `SopsSecret`. No GitHub App:
@@ -129,32 +159,42 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
 6. **Secrets**: `SopsSecret` for the DB role password, the DB password copy
    in `backstage`, `AUTH_SESSION_SECRET` and the GitHub PAT. The only
    Terraform-seeded Secret is `backstage-oidc` (Decision §3).
-7. **Exposure**: Terraform-owned `kubernetes_ingress_v1` (class
+7. **Exposure**: Terraform-owned namespace (as `terraform/coder.tf` does for
+   `coder`) and `kubernetes_ingress_v1` (class
    `tailscale`, `local.tailscale_ingress_annotations`), host
    **`backstage${ts_suffix}`**. A Terraform `backstage-public` ConfigMap
    carries `BACKSTAGE_BASE_URL` and the Pocket ID metadata URL, so Git
    values stay the same on every cluster (Coder `coder-public` pattern).
    The chart ingress stays disabled. Everything is gated by
-   `var.backstage_enabled` (default `false`).
+   `var.backstage_enabled` (default `false`). If PR #42 (ADR-013 Homepage)
+   lands first, the Ingress uses
+   `merge(local.tailscale_ingress_annotations, local.homepage_annotations["backstage"])`
+   with a `backstage` entry in `locals.tf`, like `coder` and `argocd`.
 8. **Test on k3d only, on Vitaly's own machine** (worker
-   `homelab-cursor-agent-prod-0`), never on a cloud machine. Prod sees
-   nothing until the PR merges and `backstage_enabled = true` is applied.
+   `homelab-cursor-agent-prod-0`), never on a cloud machine. This needs the
+   pending k3d sandbox rebuild with `--snapshotter=native`. Prod sees
+   nothing until the implementation PR merges, `backstage_enabled = true` is
+   applied, and then the enable commit lands.
 
 ### Deploy order
 
 ```mermaid
 flowchart TB
-  tf["TF: namespace + backstage-public + Ingress (backstage_enabled)"] --> l3["TF Layer 3: backstage-users + client backstage + Secret backstage-oidc"]
-  idp["5 Pocket ID Healthy"] --> l3
-  role["0 CNPG role backstage CREATEDB + 4 role SopsSecret"] --> app
-  sec["5 app-backstage-secrets (session, DB password, GitHub PAT)"] --> app
-  l3 --> app["10 app-backstage (Helm 2.10.2, image sha-*)"]
-  img["CI: ghcr.io/vymarkov/backstage:sha-*"] --> app
+  img["CI on PR / master: ghcr.io/vymarkov/backstage:sha-*"] --> pr
+  pr["Implementation PR merged: entries present, enabled false; no CNPG role"] --> tf
+  tf["terraform apply, backstage_enabled = true: namespace + backstage-public + Ingress"] --> l3["TF Layer 3: backstage-users + client backstage + Secret backstage-oidc"]
+  idp["Pocket ID Healthy"] --> l3
+  l3 --> en["Enable commit: CNPG role backstage + role SopsSecret + all three entries enabled + master image tag"]
+  en --> app["wave 0 role, 4 role Secret, 5 app secrets, 10 app-backstage"]
 ```
 
-Waves are a convention (ADR-006). Hard order: keep `app-backstage`
-`enabled: "false"` until the role, the secrets and `Secret/backstage-oidc`
-exist.
+Waves are a convention (ADR-006). Hard rules: every entry stays
+`enabled: "false"` until `terraform apply` has created the namespace and
+`Secret/backstage-oidc` (the ADR-015 "Terraform apply before merge" rule),
+and the CNPG role is only added by the enable commit, together with its
+SopsSecret. Inside that one sync, CNPG may log a missing Secret for one
+reconcile until `app-backstage-db-role` syncs (seconds); it retries on its
+own (`cnpg.io/reload`).
 
 ## Alternatives Considered
 
@@ -221,6 +261,19 @@ and one Ingress.
 - The catalog file is the same on every cluster, so its Coder link points at
   the prod Coder host even on k3d.
 - PAT expiry breaks catalog refresh (the UI keeps the last good data).
+- No permission policy: every signed-in user can do every action (refresh
+  or unregister entities). Fine while `backstage-users` is only Vitaly; a
+  real policy is needed before adding anyone.
+- `connectionLimit: 40` caps the role. If a stage 2 plugin pushes the pool
+  above it, Backstage logs connection errors; raise the limit in the same
+  change. Optional hardening, not adopted: turn `createdb` off after the
+  first healthy start and on again only for upgrades that add plugins.
+- The image cannot be built while GitHub Actions does not run jobs on the
+  account (open issue); that blocks Phase A and everything after it.
+- **Backups:** CNPG backups are cluster-wide and off today
+  (`backups.enabled: false`). Once they are enabled, the
+  `backstage_plugin_*` databases are covered with no extra work. Until then
+  Backstage data is rebuilt from Git plus sign-in.
 
 ### Authentication / OIDC
 
@@ -245,13 +298,24 @@ and one Ingress.
   2024-03).
 - **GitHub discovery** for more repos (`catalog-backend-module-github`).
 
+### Open questions (checked during implementation, spec §8)
+
+- k3d pods resolve `*.ts.net`: the CoreDNS forward is TF-owned only on Talos.
+- The live Coder template is named `kubernetes`, and the legacy
+  `/templates/<name>/workspace` route (no org in the path) still works.
+- CNPG `pg_hba` accepts non-TLS password logins from pods.
+- Every removal in Decision 2 still builds and starts (notably dropping the
+  frontend `auth` plugin and `permission-backend`).
+
 ## Implementation notes
 
-Spec: `docs/superpowers/specs/2026-10-21-backstage-design.md`.
+Spec: `docs/superpowers/specs/2026-10-21-backstage-design.md`. This ADR and
+the spec land in a docs-only PR (#47); the implementation is a separate PR.
 
 | Phase | Work | Done when |
 | --- | --- | --- |
-| A | `backstage/` app + CI workflow | `ghcr.io/vymarkov/backstage:sha-*` exists |
-| B | TF: `backstage.tf`, variable, Layer 3 client; CNPG role; SopsSecrets; `features.yaml` entries `enabled: "false"`; `catalog-info.yaml` | PR green, nothing enabled |
-| C | k3d on `homelab-cursor-agent-prod-0`: apply `examples/complete`, point Argo at a throwaway test branch (spec §6) | Acceptance checks pass |
-| D | Merge (Vitaly's approval), prod `backstage_enabled = true`, flip `enabled: "true"` | Same checks on prod |
+| 0 | GitHub Actions runs jobs on the account again | a workflow run completes |
+| A | `backstage/` app + CI workflow (implementation PR) | PR run pushed `ghcr.io/vymarkov/backstage:sha-<PR head>` |
+| B | Same PR: TF `backstage.tf`, variable, Layer 3 client; app SopsSecret; `features.yaml` entries `app-backstage-secrets` + `app-backstage`, `enabled: "false"`; `catalog-info.yaml`; values pin the PR-built tag. **No** CNPG role, role SopsSecret or `app-backstage-db-role` | PR green, nothing enabled, no `sha-XXXXXXX` |
+| C | k3d on `homelab-cursor-agent-prod-0`: apply `examples/complete`, point Argo at a throwaway branch = PR branch + the enable commit (spec §6) | Acceptance checks pass |
+| D | Merge (Vitaly's approval); master push rebuilds the image; prod `terraform apply` with `backstage_enabled = true`; then the enable commit (role + role SopsSecret + entries on + master-built tag) | Same checks on prod |
