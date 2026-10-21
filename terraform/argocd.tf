@@ -211,7 +211,7 @@ resource "kubernetes_ingress_v1" "argocd_tailscale" {
   metadata {
     name        = "argocd"
     namespace   = "argocd"
-    annotations = local.tailscale_ingress_annotations
+    annotations = merge(local.tailscale_ingress_annotations, local.homepage_annotations["argocd"])
   }
 
   spec {

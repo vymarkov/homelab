@@ -79,7 +79,7 @@ resource "kubernetes_ingress_v1" "coder_tailscale" {
   metadata {
     name        = "coder"
     namespace   = kubernetes_namespace_v1.coder[0].metadata[0].name
-    annotations = local.tailscale_ingress_annotations
+    annotations = merge(local.tailscale_ingress_annotations, local.homepage_annotations["coder"])
   }
 
   spec {
