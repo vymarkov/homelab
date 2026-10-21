@@ -8,18 +8,24 @@ grep -q 'homepage_annotations\["pocket-id"\]' terraform/pocket-id.tf
 grep -q 'merge(local.tailscale_ingress_annotations, local.homepage_annotations\["pocket-id"\])' terraform/pocket-id.tf
 grep -q 'homepage_annotations\["coder"\]' terraform/coder.tf
 grep -q 'merge(local.tailscale_ingress_annotations, local.homepage_annotations\["coder"\])' terraform/coder.tf
+grep -q 'homepage_annotations\["argocd"\]' terraform/argocd.tf
+grep -q 'merge(local.tailscale_ingress_annotations, local.homepage_annotations\["argocd"\])' terraform/argocd.tf
 grep -q 'gethomepage.dev/pod-selector' terraform/locals.tf
 grep -q 'app.kubernetes.io/instance=platform-pocket-id' terraform/locals.tf
 grep -q 'app.kubernetes.io/instance=platform-coder' terraform/locals.tf
+grep -q 'app.kubernetes.io/name=argocd-server' terraform/locals.tf
 grep -q 'pocket-id\${local.ts_suffix}' terraform/locals.tf
 grep -q 'coder\${local.ts_suffix}' terraform/locals.tf
+grep -q 'argocd\${local.ts_suffix}' terraform/locals.tf
 
-if grep -n 'ignore_changes' terraform/pocket-id.tf terraform/coder.tf; then
-  echo "Ingress resources must not ignore annotation drift" >&2
-  exit 1
-fi
+for f in terraform/pocket-id.tf terraform/coder.tf terraform/argocd.tf; do
+  if awk '/resource "kubernetes_ingress_v1"/,/^}/' "$f" | grep -q 'ignore_changes'; then
+    echo "Ingress resources must not ignore annotation drift ($f)" >&2
+    exit 1
+  fi
+done
 
-if grep -n 'gethomepage.dev' terraform/argocd.tf terraform/atuin.tf terraform/linkding.tf; then
+if grep -n 'gethomepage.dev' terraform/atuin.tf terraform/linkding.tf; then
   echo "homepage annotations leaked onto an Ingress this ADR does not list" >&2
   exit 1
 fi

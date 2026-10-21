@@ -67,13 +67,13 @@ Reach: Helm apps only. Directory (plain YAML) apps and charts without an ingress
 
 ### 2. Terraform-managed Ingresses
 
-`pocket-id.tf`, `coder.tf` (and any Ingress found in the audit):
+`pocket-id.tf`, `coder.tf`, `argocd.tf` (and any Ingress found in the audit):
 
 ```hcl
 annotations = merge(local.tailscale_ingress_annotations, local.homepage_annotations["pocket-id"])
 ```
 
-`local.homepage_annotations` defined once in `locals.tf`, with explicit `href` and `pod-selector` (TF Ingress names don't match release labels). No `ignore_changes`.
+`local.homepage_annotations` defined once in `locals.tf`, with explicit `href` and `pod-selector` (TF Ingress names don't match release labels). Argo CD uses `app.kubernetes.io/name=argocd-server` (Helm release name is `argocd`, not `platform-argocd`). No `ignore_changes`.
 
 ### 3. Discovery rules
 
@@ -105,7 +105,7 @@ annotations = merge(local.tailscale_ingress_annotations, local.homepage_annotati
 
 ## Acceptance
 
-1. `kubectl get ingress -A -o jsonpath='{range .items[*]}{.metadata.annotations["gethomepage.dev/enabled"]}:{.metadata.name}{"\n"}{end}' | grep true` returns exactly the Atuin, Pocket ID and Coder Ingresses; each has `href` and `pod-selector`.
+1. `kubectl get ingress -A -o jsonpath='{range .items[*]}{.metadata.annotations["gethomepage.dev/enabled"]}:{.metadata.name}{"\n"}{end}' | grep true` returns exactly the Atuin, Pocket ID, Coder, and Argo CD Ingresses; each has `href` and `pod-selector`.
 2. Each tile's link opens the correct service; each tile shows pod status.
 3. User in `homepage-users` logs in via Pocket ID; a Pocket ID user outside the group is denied.
 4. `kubectl get deploy homepage -o yaml` contains no secret literals in `env` (only `secretKeyRef` / `envFrom`).

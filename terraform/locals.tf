@@ -29,5 +29,14 @@ locals {
       "gethomepage.dev/href"         = "https://coder${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
       "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=platform-coder"
     }
+    argocd = {
+      "gethomepage.dev/enabled"      = "true"
+      "gethomepage.dev/name"         = "Argo CD"
+      "gethomepage.dev/group"        = "Platform"
+      "gethomepage.dev/icon"         = "argo-cd.png"
+      "gethomepage.dev/description"  = "GitOps continuous delivery"
+      "gethomepage.dev/href"         = "https://argocd${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+      "gethomepage.dev/pod-selector" = "app.kubernetes.io/name=argocd-server"
+    }
   }
 }
