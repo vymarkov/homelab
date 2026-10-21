@@ -18,5 +18,8 @@ data:
   settings.yaml: |
     title: Homelab
   docker.yaml: ""
+  # Skeleton file Homepage copies on boot if missing; empty stub so we do not
+  # need a writable /app/config (and we do not use Proxmox widgets).
+  proxmox.yaml: ""
   custom.css: ""
   custom.js: ""

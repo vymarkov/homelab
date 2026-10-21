@@ -41,6 +41,11 @@ yq -e 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] |
 yq -e 'select(.kind == "Deployment") | .spec.template.spec.serviceAccountName == "homepage"' "$dir/deployment.yaml" >/dev/null
 yq -e 'select(.kind == "Deployment") | .metadata.annotations["secret.reloader.stakater.com/reload"] == "homepage-oidc"' "$dir/deployment.yaml" >/dev/null
 
+# Homepage copies skeleton files into /app/config when missing; subPath mounts
+# must cover every skeleton file (including unused proxmox.yaml).
+yq -e 'select(.kind == "ConfigMap" and .metadata.name == "homepage") | .data | has("proxmox.yaml")' "$dir/configmap.yaml" >/dev/null
+yq -e 'select(.kind == "Deployment") | .spec.template.spec.containers[0].volumeMounts[] | select(.mountPath == "/app/config/proxmox.yaml") | .subPath == "proxmox.yaml"' "$dir/deployment.yaml" >/dev/null
+
 mode=$(yq -r 'select(.kind == "ConfigMap" and .metadata.name == "homepage") | .data["kubernetes.yaml"]' "$dir/configmap.yaml")
 printf '%s\n' "$mode" | grep -q 'mode: cluster'
 printf '%s\n' "$mode" | grep -q 'ingress: true'
