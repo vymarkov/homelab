@@ -14,9 +14,27 @@ data:
   bookmarks.yaml: |
     []
   widgets.yaml: |
-    []
+    # Open-Meteo — no API key (https://gethomepage.dev/widgets/info/openmeteo/).
+    - openmeteo:
+        label: Viseu
+        latitude: 40.6566
+        longitude: -7.9122
+        timezone: Europe/Lisbon
+        units: metric
+        cache: 10
+        format:
+          maximumFractionDigits: 1
   settings.yaml: |
     title: Homelab
+    theme: dark
+    color: slate
+    headerStyle: boxed
+    # Same art as Homepage demo screenshots: Alena Aenami — "Serenity"
+    # (ArtStation CDN; identified in gethomepage/homepage#2039). Light dim;
+    # no cardBlur (incompatible with background brightness). Inventory empty (ADR-013).
+    background:
+      image: https://cdnb.artstation.com/p/assets/images/images/065/778/947/large/alena-aenami-serenity-1k.jpg
+      brightness: 80
   docker.yaml: ""
   # Skeleton file Homepage copies on boot if missing; empty stub so we do not
   # need a writable /app/config (and we do not use Proxmox widgets).

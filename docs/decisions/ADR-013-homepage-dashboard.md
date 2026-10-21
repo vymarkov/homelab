@@ -91,7 +91,7 @@ annotations = merge(local.tailscale_ingress_annotations, local.homepage_annotati
 ### 5. Auth and secrets
 
 - Terraform creates `pocketid_client.homepage` (callback `https://homepage.<tailnet>.ts.net/api/auth/callback/homepage-oidc`) and group `homepage-users` restricted on the client; the client secret is seeded into a Kubernetes Secret by Terraform at create time (as ADR-012/ADR-005 do for Pocket ID clients).
-- `HOMEPAGE_AUTH_SECRET` (≥32 chars) in a SopsSecret. No widget is configured, so the secret has no widget API keys.
+- `HOMEPAGE_AUTH_SECRET` (≥32 chars) in a SopsSecret. Weather uses Open-Meteo (no API key); do not put third-party weather keys in ConfigMap YAML.
 - Env: `HOMEPAGE_AUTH_ENABLED=true` always (including before `homepage-oidc` exists), `HOMEPAGE_OIDC_ISSUER`, `HOMEPAGE_OIDC_CLIENT_ID`, `HOMEPAGE_OIDC_CLIENT_SECRET` (from Secret), `HOMEPAGE_OIDC_AUTO_LOGIN=true`; scope stays default `openid email profile`. An empty OIDC client id does **not** open the dashboard; v2.4.0 still serves only `/auth/signin`.
 - Homepage does no claim filtering; access control is the Pocket ID group only.
 

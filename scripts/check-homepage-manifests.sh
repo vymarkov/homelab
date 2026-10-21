@@ -57,7 +57,13 @@ fi
 services=$(yq -r '.data["services.yaml"]' "$dir/configmap.yaml")
 printf '%s\n' "$services" | grep -qxF '[]'
 widgets=$(yq -r '.data["widgets.yaml"]' "$dir/configmap.yaml")
-printf '%s\n' "$widgets" | grep -qxF '[]'
+printf '%s\n' "$widgets" | grep -q 'openmeteo:'
+printf '%s\n' "$widgets" | grep -q 'label: Viseu'
+printf '%s\n' "$widgets" | grep -q 'Europe/Lisbon'
+if grep -n 'openweathermap\|HOMEPAGE_VAR_OPENWEATHERMAP\|homepage-openweathermap' "$dir/configmap.yaml" "$dir/deployment.yaml"; then
+  echo "OpenWeatherMap requires an API key; use openmeteo instead" >&2
+  exit 1
+fi
 bookmarks=$(yq -r '.data["bookmarks.yaml"]' "$dir/configmap.yaml")
 printf '%s\n' "$bookmarks" | grep -qxF '[]'
 if printf '%s\n' "$bookmarks" | grep -qi 'router\|truenas.example.com\|href:'; then
