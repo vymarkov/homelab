@@ -185,6 +185,13 @@ variable "coder_github_app_install_url" {
   default     = ""
 }
 
+# Backstage (ADR-018) — TF owns namespace + backstage-public ConfigMap + Tailscale Ingress.
+variable "backstage_enabled" {
+  description = "Enable Backstage namespace, backstage-public ConfigMap, and Tailscale Ingress (Helm stays Argo app-backstage)"
+  type        = bool
+  default     = false
+}
+
 variable "atuin_open_registration" {
   description = "Allow open registration on Atuin server (set to false to manage users manually)"
   type        = bool

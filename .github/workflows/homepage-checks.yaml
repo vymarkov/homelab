@@ -11,6 +11,7 @@ on:
       - terraform/**
       - examples/**
       - scripts/check-homepage-*
+      - scripts/check-backstage.sh
       - scripts/homepage-appset-render/**
       - .github/workflows/homepage-checks.yaml
   pull_request:
@@ -20,6 +21,7 @@ on:
       - terraform/**
       - examples/**
       - scripts/check-homepage-*
+      - scripts/check-backstage.sh
       - scripts/homepage-appset-render/**
       - .github/workflows/homepage-checks.yaml
 
@@ -51,3 +53,6 @@ jobs:
           ./scripts/check-homepage-appset.sh
           ./scripts/check-homepage-tf.sh
           ./scripts/check-homepage-manifests.sh
+
+      - name: Backstage rollout guards (ADR-018)
+        run: ./scripts/check-backstage.sh

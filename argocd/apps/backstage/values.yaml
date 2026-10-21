@@ -1,0 +1,63 @@
+# Backstage (ADR-018). Argo Application app-backstage, chart backstage 2.10.2.
+# URL + OIDC metadata from TF ConfigMap backstage-public; OIDC client from
+# TF Secret backstage-oidc; DB password, session secret, GitHub PAT from
+# SopsSecret backstage-env. Tailscale Ingress is Terraform-owned.
+# No Reloader (ADR-015 scope is homepage only): every Secret exists before the
+# first sync; after a rotation run `kubectl -n backstage rollout restart deploy/backstage`.
+# Argo's release name is the Application name (app-backstage); pin the
+# Service name so the TF Ingress (local.backstage_service) matches.
+fullnameOverride: backstage
+backstage:
+  replicas: 1
+  # One pod at a time: plugin migrations run on start-up.
+  strategy:
+    type: Recreate
+  image:
+    registry: ghcr.io
+    repository: vymarkov/backstage
+    # Placeholder. The enable commit sets the tag CI pushed from master
+    # (ADR-018 Deploy order); `rg 'sha-XXXXXXX'` must find nothing then.
+    tag: sha-XXXXXXX
+  # The chart replaces the image CMD with these args, so the image's
+  # app-config files must be listed again (the chart then appends its
+  # app-config-from-configmap.yaml from `appConfig` below).
+  args:
+    - --config
+    - app-config.yaml
+    - --config
+    - app-config.production.yaml
+  extraEnvVarsCM:
+    - backstage-public
+  extraEnvVarsSecrets:
+    - backstage-env
+  extraEnvVars:
+    - name: AUTH_OIDC_CLIENT_ID
+      valueFrom:
+        secretKeyRef: { name: backstage-oidc, key: client_id }
+    - name: AUTH_OIDC_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef: { name: backstage-oidc, key: client_secret }
+  # Estimate for one user, not measured: Node backend ~300-500 MiB RSS.
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { cpu: "1", memory: 1Gi }
+  # First start runs migrations for the three plugin databases.
+  startupProbe:
+    httpGet: { path: /.backstage/health/v1/liveness, port: 7007 }
+    periodSeconds: 10
+    failureThreshold: 30
+  # Rendered into a ConfigMap and passed as the last --config, so it wins.
+  # The k3d throwaway branch changes `master` here to its own name.
+  appConfig:
+    catalog:
+      locations:
+        - type: url
+          target: https://github.com/vymarkov/k8s-homelab/blob/master/catalog-info.yaml
+          rules:
+            - allow: [Component, User]
+ingress:
+  enabled: false
+postgresql:
+  enabled: false
+service:
+  type: ClusterIP

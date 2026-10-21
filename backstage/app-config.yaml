@@ -1,0 +1,73 @@
+# Local development defaults (`yarn start`). Production overrides are in
+# app-config.production.yaml; the Helm chart adds its own file last (ADR-018).
+app:
+  title: Homelab Backstage
+  baseUrl: http://localhost:3000
+
+  # Enable all packages by default, this will discover packages from packages/app/package.json
+  packages: all
+
+  extensions:
+    # The catalog is the landing page (no Home plugin in this image).
+    - page:catalog:
+        config:
+          path: /
+
+organization:
+  name: k8s-homelab
+
+backend:
+  baseUrl: http://localhost:7007
+  listen:
+    port: 7007
+  csp:
+    connect-src: ["'self'", 'http:', 'https:']
+  cors:
+    origin: http://localhost:3000
+    methods: [GET, HEAD, PATCH, POST, PUT, DELETE]
+    credentials: true
+  # Local development only; production uses CNPG (app-config.production.yaml).
+  database:
+    client: better-sqlite3
+    connection: ':memory:'
+
+integrations:
+  github:
+    - host: github.com
+      # Fine-grained PAT, Contents: read on vymarkov/k8s-homelab (ADR-018 §5).
+      token: ${GITHUB_TOKEN}
+
+# No guest provider: sign-in is Pocket ID only, also in development.
+# Set AUTH_OIDC_* and AUTH_SESSION_SECRET in the shell to sign in locally.
+auth:
+  environment: development
+  session:
+    secret: ${AUTH_SESSION_SECRET}
+  providers:
+    oidc:
+      development:
+        metadataUrl: ${AUTH_OIDC_METADATA_URL}
+        clientId: ${AUTH_OIDC_CLIENT_ID}
+        clientSecret: ${AUTH_OIDC_CLIENT_SECRET}
+        prompt: auto
+        signIn:
+          resolvers:
+            - resolver: emailMatchingUserEntityProfileEmail
+
+catalog:
+  rules:
+    - allow: [Component, System, API, Resource, Location]
+  locations:
+    # Local example data, file locations are relative to the backend process, typically `packages/backend`
+    - type: file
+      target: ../../examples/entities.yaml
+
+    # Local example organizational data
+    - type: file
+      target: ../../examples/org.yaml
+      rules:
+        - allow: [User, Group]
+
+# No permission policy module in this image (ADR-018 Decision 2.4).
+permission:
+  enabled: false

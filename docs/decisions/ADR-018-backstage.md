@@ -26,8 +26,9 @@ GitOps / secrets / IdP order: **ADR-002** / **ADR-003** / **ADR-005** /
 
 ### Backstage facts (checked 2026-10-21)
 
-- Release **v1.56.1** (2026-10-21); `@backstage/create-app` **0.9.3** scaffolds
-  apps on the **new frontend system** and the **new backend system**.
+- Release **v1.56.1** (2026-10-21). `@backstage/create-app` **0.9.3**
+  (published 2026-10-20) scaffolds Backstage **1.56.0** (`backstage.json`) on
+  the **new frontend system** and the **new backend system**.
 - Official Helm chart `backstage` **2.10.2** (2026-09-22), repo
   `https://backstage.github.io/charts` (also
   `oci://ghcr.io/backstage/charts/backstage`). License Apache-2.0.
@@ -94,27 +95,37 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
       allow-all policy**; search (+ pg engine and collators); TechDocs;
       Kubernetes; notifications; signals; user-settings-backend; frontend
       home, api-docs, catalog-graph, catalog-import, app-visualizer, auth
-      (consent page for the MCP client flow);
+      (consent page for the MCP client flow); the guest-based Playwright e2e
+      test, the scaffold's own `catalog-info.yaml` and `examples/template/`.
+      `better-sqlite3` moves to devDependencies (dev config only);
    4. **no permission policy**: `permission.enabled: false`. Backstage then
       allows every action to every signed-in user, which is exactly what the
       removed allow-all policy did. That is accepted while `backstage-users`
       is one person (see Risks);
-   5. `app-config.yaml` (dev) drops `auth.providers.guest` and the blocks of
-      removed plugins; `app-config.production.yaml` reads every host, URL and
-      secret from env.
+   5. `app-config.yaml` (dev) replaces `auth.providers.guest` with the same
+      OIDC provider (env-driven) and drops the blocks of removed plugins;
+      `app-config.production.yaml` reads every host, URL and secret from env.
+   6. **Multi-stage `backstage/Dockerfile`** (Backstage docs), replacing the
+      scaffold's host-build `packages/backend/Dockerfile`: the image builds
+      with Docker alone, so CI and a local build for k3d run the same steps.
    If a removal breaks `yarn tsc`, the build or start-up, that one package is
    put back and named here and in Consequences before merge.
    GitHub Actions (`.github/workflows/backstage-image.yml`, modelled on
    ADR-011's `devcontainer-prebuild.yml` but one amd64 job, since the nodes
-   are x86) builds on **same-repo `pull_request`** and on **push to `master`**,
-   both filtered to `backstage/**` and the workflow file. It pushes
-   **`ghcr.io/vymarkov/backstage:sha-<7>`** (PR head SHA on PRs, commit SHA
-   on master) with `GITHUB_TOKEN`. Tags are immutable; values pin one real
-   `sha-*` tag (never a placeholder, never `latest`). The package is
+   are x86) runs on **`pull_request`** and on **push to `master`**, both
+   filtered to `backstage/**` and the workflow file. **PR runs only build**
+   (type-check, bundle, image) and never push, so unreviewed code and
+   Dependabot PRs never reach the public package. **Only a push to `master`
+   pushes** **`ghcr.io/vymarkov/backstage:sha-<7>`** (commit SHA on master)
+   with `GITHUB_TOKEN`. GHCR tags are mutable; our workflow never reuses a
+   `sha-*` tag, so treating them as immutable is a convention, not a registry
+   guarantee. Values pin one real `sha-*` tag before the app is enabled
+   (never `latest`). The package is
    **public** (decided by Vitaly, 2026-10-21; the image holds no secrets), so
    no pull secret is needed. **Prerequisite:** GitHub Actions jobs do not run
    on this account today (open runner/Actions issue), so no image can be
-   built until that is fixed.
+   pushed until that is fixed. The k3d test does not wait for it: it builds
+   the image locally and loads it with `k3d image import` (Decision 8).
 3. **UI login = Pocket ID OIDC only.** Terraform Layer 3
    (`terraform/pocketid-oidc.tf`) creates group **`backstage-users`** and
    client **`backstage`** (callback
@@ -158,7 +169,10 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
    (ADR-009) has other permissions and stays separate.
 6. **Secrets**: `SopsSecret` for the DB role password, the DB password copy
    in `backstage`, `AUTH_SESSION_SECRET` and the GitHub PAT. The only
-   Terraform-seeded Secret is `backstage-oidc` (Decision §3).
+   Terraform-seeded Secret is `backstage-oidc` (Decision §3). The password
+   and session secret are random and were encrypted straight from a pipe;
+   the PAT is an encrypted placeholder that Vitaly replaces with
+   `sops set --value-stdin` before the k3d test (spec §4.6).
 7. **Exposure**: Terraform-owned namespace (as `terraform/coder.tf` does for
    `coder`) and `kubernetes_ingress_v1` (class
    `tailscale`, `local.tailscale_ingress_annotations`), host
@@ -166,22 +180,29 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
    carries `BACKSTAGE_BASE_URL` and the Pocket ID metadata URL, so Git
    values stay the same on every cluster (Coder `coder-public` pattern).
    The chart ingress stays disabled. Everything is gated by
-   `var.backstage_enabled` (default `false`). If PR #42 (ADR-013 Homepage)
-   lands first, the Ingress uses
+   `var.backstage_enabled` (default `false`). The Ingress carries the
+   Homepage tile (ADR-013, merged in #42):
    `merge(local.tailscale_ingress_annotations, local.homepage_annotations["backstage"])`
-   with a `backstage` entry in `locals.tf`, like `coder` and `argocd`.
+   with a `backstage` entry in `locals.tf` (group `Platform`), like `coder`
+   and `argocd`. **No Reloader** (ADR-015 stays scoped to `homepage`): every
+   Secret and the ConfigMap exist before the first sync (Deploy order), so
+   nothing appears late; after a secret rotation run
+   `kubectl -n backstage rollout restart deploy/backstage`.
 8. **Test on k3d only, on Vitaly's own machine** (worker
    `homelab-cursor-agent-prod-0`), never on a cloud machine. This needs the
-   pending k3d sandbox rebuild with `--snapshotter=native`. Prod sees
-   nothing until the implementation PR merges, `backstage_enabled = true` is
-   applied, and then the enable commit lands.
+   pending k3d sandbox rebuild with `--snapshotter=native`. The image is
+   built there (`just backstage-image`) and loaded into `homelab-sandbox`
+   (`just backstage-k3d-import`), because PR runs do not push. Prod sees
+   nothing until the PR merges, `backstage_enabled = true` is applied, and
+   then the enable commit lands.
 
 ### Deploy order
 
 ```mermaid
 flowchart TB
-  img["CI on PR / master: ghcr.io/vymarkov/backstage:sha-*"] --> pr
-  pr["Implementation PR merged: entries present, enabled false; no CNPG role"] --> tf
+  pr["PR #47 merged: entries present, enabled false; no CNPG role; tag placeholder"] --> img
+  pr --> tf
+  img["CI on master push: ghcr.io/vymarkov/backstage:sha-*"] --> en
   tf["terraform apply, backstage_enabled = true: namespace + backstage-public + Ingress"] --> l3["TF Layer 3: backstage-users + client backstage + Secret backstage-oidc"]
   idp["Pocket ID Healthy"] --> l3
   l3 --> en["Enable commit: CNPG role backstage + role SopsSecret + all three entries enabled + master image tag"]
@@ -193,8 +214,15 @@ Waves are a convention (ADR-006). Hard rules: every entry stays
 `Secret/backstage-oidc` (the ADR-015 "Terraform apply before merge" rule),
 and the CNPG role is only added by the enable commit, together with its
 SopsSecret. Inside that one sync, CNPG may log a missing Secret for one
-reconcile until `app-backstage-db-role` syncs (seconds); it retries on its
-own (`cnpg.io/reload`).
+reconcile until `app-backstage-db-role` syncs (seconds); CNPG's reconcile
+loop retries on its own. (The `cnpg.io/reload` label on the Secret only
+makes CNPG pick up later password changes.)
+`argocd/apps/backstage/values.yaml` carries the placeholder tag
+`sha-XXXXXXX` on `master` until the enable commit: PR runs do not push, so
+no real tag exists before the merge. It is inert while `app-backstage` is
+disabled, and `scripts/check-backstage.sh` (CI, `homepage-checks.yaml`)
+fails when `app-backstage` is enabled without a real `sha-*` tag, without
+the CNPG role, or with the role and its SopsSecret apart.
 
 ## Alternatives Considered
 
@@ -262,14 +290,18 @@ and one Ingress.
   the prod Coder host even on k3d.
 - PAT expiry breaks catalog refresh (the UI keeps the last good data).
 - No permission policy: every signed-in user can do every action (refresh
-  or unregister entities). Fine while `backstage-users` is only Vitaly; a
-  real policy is needed before adding anyone.
+  or unregister entities, register new catalog locations through the API).
+  Impact is small (repo-scoped PAT, location rules allow only
+  `Component`/`User`, Pocket ID group gate). Fine while `backstage-users` is
+  only Vitaly; a real policy is needed before adding anyone.
 - `connectionLimit: 40` caps the role. If a stage 2 plugin pushes the pool
   above it, Backstage logs connection errors; raise the limit in the same
   change. Optional hardening, not adopted: turn `createdb` off after the
   first healthy start and on again only for upgrades that add plugins.
-- The image cannot be built while GitHub Actions does not run jobs on the
-  account (open issue); that blocks Phase A and everything after it.
+- No image can be pushed while GitHub Actions does not run jobs on the
+  account (open issue); that blocks Phase D (prod), not the k3d test.
+- `app-config.yaml` (dev) now needs `AUTH_OIDC_*` and `AUTH_SESSION_SECRET`
+  for `yarn start`: there is no guest login, also in development.
 - **Backups:** CNPG backups are cluster-wide and off today
   (`backups.enabled: false`). Once they are enabled, the
   `backstage_plugin_*` databases are covered with no extra work. Until then
@@ -304,18 +336,19 @@ and one Ingress.
 - The live Coder template is named `kubernetes`, and the legacy
   `/templates/<name>/workspace` route (no org in the path) still works.
 - CNPG `pg_hba` accepts non-TLS password logins from pods.
-- Every removal in Decision 2 still builds and starts (notably dropping the
-  frontend `auth` plugin and `permission-backend`).
+- The multi-stage `docker build` itself (not run yet; `yarn install
+  --immutable`, `yarn tsc`, the backend build, the unit test and a local
+  backend start were run on Node 24.22.1, spec §8).
 
 ## Implementation notes
 
-Spec: `docs/superpowers/specs/2026-10-21-backstage-design.md`. This ADR and
-the spec land in a docs-only PR (#47); the implementation is a separate PR.
+Spec: `docs/superpowers/specs/2026-10-21-backstage-design.md`. Vitaly
+decided (2026-10-21) to carry the implementation in the same PR #47, so it
+holds this ADR, the spec and the code; the enable commit follows the merge.
 
 | Phase | Work | Done when |
 | --- | --- | --- |
-| 0 | GitHub Actions runs jobs on the account again | a workflow run completes |
-| A | `backstage/` app + CI workflow (implementation PR) | PR run pushed `ghcr.io/vymarkov/backstage:sha-<PR head>` |
-| B | Same PR: TF `backstage.tf`, variable, Layer 3 client; app SopsSecret; `features.yaml` entries `app-backstage-secrets` + `app-backstage`, `enabled: "false"`; `catalog-info.yaml`; values pin the PR-built tag. **No** CNPG role, role SopsSecret or `app-backstage-db-role` | PR green, nothing enabled, no `sha-XXXXXXX` |
-| C | k3d on `homelab-cursor-agent-prod-0`: apply `examples/complete`, point Argo at a throwaway branch = PR branch + the enable commit (spec §6) | Acceptance checks pass |
-| D | Merge (Vitaly's approval); master push rebuilds the image; prod `terraform apply` with `backstage_enabled = true`; then the enable commit (role + role SopsSecret + entries on + master-built tag) | Same checks on prod |
+| A | PR #47: `backstage/` app + multi-stage Dockerfile + CI workflow + just recipes | `yarn tsc` / backend build pass; PR CI build green once Actions runs |
+| B | Same PR: TF `backstage.tf`, variable, Layer 3 client, Homepage tile; app SopsSecret; `features.yaml` entries `app-backstage-secrets` + `app-backstage`, `enabled: "false"`; `catalog-info.yaml`; `scripts/check-backstage.sh`. **No** CNPG role, role SopsSecret or `app-backstage-db-role` | `fmt`/`validate`/check scripts pass, nothing enabled |
+| C | k3d on `homelab-cursor-agent-prod-0`: local image + `k3d image import`, `just provision`, Argo on a throwaway branch = PR branch + the enable commit with the local tag (spec §6) | Acceptance checks pass |
+| D | Merge (Vitaly's approval); GitHub Actions runs again; master push pushes the image; prod `terraform apply` with `backstage_enabled = true`; then the enable commit (role + role SopsSecret + entries on + master-built tag) | Same checks on prod |

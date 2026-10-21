@@ -9,7 +9,7 @@ workload is Argo CD (`platform-pocket-id`) on shared CNPG PostgreSQL.
 | Piece | Location |
 | --- | --- |
 | Namespace + ConfigMap `pocket-id-public` + Ingress + `STATIC_API_KEY` Secret | `terraform/pocket-id.tf` (when `argocd_enabled`) |
-| OIDC clients (Immich, Coder, Argo CD, Homepage) via trozz/pocketid | `terraform/pocketid-oidc.tf` (when `pocketid_oidc_enabled`) |
+| OIDC clients (Immich, Coder, Argo CD, Homepage, Backstage) via trozz/pocketid | `terraform/pocketid-oidc.tf` (when `pocketid_oidc_enabled`) |
 | Database CR + role `SopsSecret` | `argocd/pocket-id/` |
 | CNPG managed role | `argocd/platform/cnpg-cluster/values.yaml` (`pocketid`) |
 | App secrets (`DB_CONNECTION_STRING`, `ENCRYPTION_KEY`) | `argocd/apps/pocket-id/secrets/` |
@@ -114,6 +114,14 @@ filesystem mirror / `TF_CLI_CONFIG_FILE` required.
    namespace / Ingress / `app-homepage` are always deployed; this apply only
    adds login. Reloader (ADR-015) restarts the Homepage pod when
    `homepage-oidc` appears.
+8. **Backstage (ADR-018):** with `backstage_enabled=true`, the same apply
+   creates group **backstage-users**, client **backstage** (PKCE,
+   confidential) and cluster `Secret/backstage-oidc` in namespace
+   `backstage` (TF-managed). Callback is
+   `{backstage URL}/api/auth/oidc/handler/frame` (`local.backstage_url`).
+   Add the human user to **backstage-users** and mark the email
+   **verified**: Backstage drops the email unless `email_verified` is true,
+   and its resolver matches that email to a catalog `User` entity.
 
 Rotate `STATIC_API_KEY`: put a new UUID in `.env` → `terraform apply` → restart
 the Pocket ID pod.
@@ -122,7 +130,7 @@ the Pocket ID pod.
 exists, delete it in the Pocket ID UI, then apply so Terraform creates it and
 receives a `client_secret`. Import does not return `client_secret`, and the
 Helm release rejects an empty client secret (Argo CD login breaks). Do not
-`terraform import` `argocd`, `coder`, or `homepage`.
+`terraform import` `argocd`, `coder`, `homepage`, or `backstage`.
 
 **Provider migration:** If state still references
 `registry.terraform.io/irashack/pocketid` (temporary fork), run:
