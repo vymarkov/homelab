@@ -1,10 +1,13 @@
 # ADR-018: Backstage app image (backstage/, multi-stage Dockerfile).
-# pull_request: build only (type-check + bundle + image), never pushes, so
-#   unreviewed code and Dependabot PRs never publish the public package.
-# push to master: build and push ghcr.io/vymarkov/backstage:sha-<7>.
+# pull_request -> job `build`: build only (type-check + bundle + image), never
+#   pushes and has no packages scope, so unreviewed code and Dependabot PRs
+#   never publish the public package.
+# push to master -> job `publish`: build and push
+#   ghcr.io/vymarkov/backstage:sha-<7>; the only job with packages: write.
 # Tags follow the sha-* rule of devcontainer-prebuild.yml; never `latest`.
 # shortcut: amd64 only; the Talos and Hetzner nodes are x86. Add a native
 # arm64 job (ADR-011 matrix) only if a node turns out to be arm64.
+# Actions are pinned by tag, like the repo's other workflows.
 name: Build Backstage image
 
 on:
@@ -21,12 +24,36 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   build:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: backstage
+          platforms: linux/amd64
+          push: false
+          tags: ghcr.io/vymarkov/backstage:pr-${{ github.event.pull_request.number }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  publish:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -37,25 +64,23 @@ jobs:
       # GITHUB_TOKEN is enough: Actions creates the package on first push
       # (the ADR-011 GHCR_TOKEN workaround is for a PAT-created package).
       - name: Log into ghcr.io
-        if: github.event_name == 'push'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # On pull_request GITHUB_SHA is the test merge commit; the tag is only
-      # pushed from master, where it is the commit on master.
+      # On push GITHUB_SHA is the commit on master.
       - name: Image tag
         id: meta
         run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
-      - name: Build (and push on master) image
+      - name: Build and push image
         uses: docker/build-push-action@v6
         with:
           context: backstage
           platforms: linux/amd64
-          push: ${{ github.event_name == 'push' }}
+          push: true
           tags: ghcr.io/vymarkov/backstage:${{ steps.meta.outputs.tag }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

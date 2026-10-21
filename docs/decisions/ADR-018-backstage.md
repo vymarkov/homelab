@@ -114,12 +114,13 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
    ADR-011's `devcontainer-prebuild.yml` but one amd64 job, since the nodes
    are x86) runs on **`pull_request`** and on **push to `master`**, both
    filtered to `backstage/**` and the workflow file. **PR runs only build**
-   (type-check, bundle, image) and never push, so unreviewed code and
-   Dependabot PRs never reach the public package. **Only a push to `master`
-   pushes** **`ghcr.io/vymarkov/backstage:sha-<7>`** (commit SHA on master)
-   with `GITHUB_TOKEN`. GHCR tags are mutable; our workflow never reuses a
-   `sha-*` tag, so treating them as immutable is a convention, not a registry
-   guarantee. Values pin one real `sha-*` tag before the app is enabled
+   (job `build`: type-check, bundle, image) and never push, so unreviewed
+   code and Dependabot PRs never reach the public package. **Only a push to
+   `master` pushes** **`ghcr.io/vymarkov/backstage:sha-<7>`** (job
+   `publish`, commit SHA on master) with `GITHUB_TOKEN`; `packages: write`
+   is granted to that job only, the workflow default is `contents: read`.
+   GHCR tags are mutable; our workflow never reuses a `sha-*` tag, so
+   treating them as immutable is a convention, not a registry guarantee. Values pin one real `sha-*` tag before the app is enabled
    (never `latest`). The package is
    **public** (decided by Vitaly, 2026-10-21; the image holds no secrets), so
    no pull secret is needed. **Prerequisite:** GitHub Actions jobs do not run
@@ -190,8 +191,10 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
    `kubectl -n backstage rollout restart deploy/backstage`.
 8. **Test on k3d only, on Vitaly's own machine** (worker
    `homelab-cursor-agent-prod-0`), never on a cloud machine. This needs the
-   pending k3d sandbox rebuild with `--snapshotter=native`. The image is
-   built there (`just backstage-image`) and loaded into `homelab-sandbox`
+   pending k3d sandbox rebuild with `--snapshotter=native`. **The first k3d
+   step is `just backstage-image`**: the Docker build has never run (not in
+   CI, not on the box), so it is the first thing to prove; record its result
+   in PR #47. The image is then loaded into `homelab-sandbox`
    (`just backstage-k3d-import`), because PR runs do not push. Prod sees
    nothing until the PR merges, `backstage_enabled = true` is applied, and
    then the enable commit lands.
@@ -205,7 +208,7 @@ flowchart TB
   img["CI on master push: ghcr.io/vymarkov/backstage:sha-*"] --> en
   tf["terraform apply, backstage_enabled = true: namespace + backstage-public + Ingress"] --> l3["TF Layer 3: backstage-users + client backstage + Secret backstage-oidc"]
   idp["Pocket ID Healthy"] --> l3
-  l3 --> en["Enable commit: CNPG role backstage + role SopsSecret + all three entries enabled + master image tag"]
+  l3 --> en["Enable PR, local check-backstage ok: CNPG role backstage + role SopsSecret + all three entries enabled + master image tag"]
   en --> app["wave 0 role, 4 role Secret, 5 app secrets, 10 app-backstage"]
 ```
 
@@ -221,8 +224,18 @@ makes CNPG pick up later password changes.)
 `sha-XXXXXXX` on `master` until the enable commit: PR runs do not push, so
 no real tag exists before the merge. It is inert while `app-backstage` is
 disabled, and `scripts/check-backstage.sh` (CI, `homepage-checks.yaml`)
-fails when `app-backstage` is enabled without a real `sha-*` tag, without
-the CNPG role, or with the role and its SopsSecret apart.
+fails when `app-backstage` is enabled without a real `sha-*` tag, with the
+`GITHUB_TOKEN` placeholder, without the CNPG role, or with the role and its
+SopsSecret apart.
+
+**The enable commit lands via a PR**, never as a direct push to `master`,
+and merges only with Vitaly's approval. The guard can only block that PR
+from Actions, and GitHub Actions does not run jobs on this account today.
+**Until Actions runs again, run `just backstage-check`
+(`./scripts/check-backstage.sh`) locally on the enable PR head before
+merging it**; it must print `ok`, and the output goes into the PR. Once
+Actions runs, `check-homepage` (which runs the guard) gates the PR; making
+it a required check in branch protection is Vitaly's call.
 
 ## Alternatives Considered
 
@@ -344,11 +357,12 @@ and one Ingress.
 
 Spec: `docs/superpowers/specs/2026-10-21-backstage-design.md`. Vitaly
 decided (2026-10-21) to carry the implementation in the same PR #47, so it
-holds this ADR, the spec and the code; the enable commit follows the merge.
+holds this ADR, the spec and the code; the enable commit follows the merge
+as its own PR.
 
 | Phase | Work | Done when |
 | --- | --- | --- |
 | A | PR #47: `backstage/` app + multi-stage Dockerfile + CI workflow + just recipes | `yarn tsc` / backend build pass; PR CI build green once Actions runs |
 | B | Same PR: TF `backstage.tf`, variable, Layer 3 client, Homepage tile; app SopsSecret; `features.yaml` entries `app-backstage-secrets` + `app-backstage`, `enabled: "false"`; `catalog-info.yaml`; `scripts/check-backstage.sh`. **No** CNPG role, role SopsSecret or `app-backstage-db-role` | `fmt`/`validate`/check scripts pass, nothing enabled |
-| C | k3d on `homelab-cursor-agent-prod-0`: local image + `k3d image import`, `just provision`, Argo on a throwaway branch = PR branch + the enable commit with the local tag (spec §6) | Acceptance checks pass |
-| D | Merge (Vitaly's approval); GitHub Actions runs again; master push pushes the image; prod `terraform apply` with `backstage_enabled = true`; then the enable commit (role + role SopsSecret + entries on + master-built tag) | Same checks on prod |
+| C | k3d on `homelab-cursor-agent-prod-0`: first `just backstage-image` (the Docker build's first run; result recorded in PR #47), then `just backstage-k3d-import`, `just provision`, Argo on a throwaway branch = PR branch + the enable commit with the local tag (spec §6) | Image builds; acceptance checks pass |
+| D | Merge (Vitaly's approval); GitHub Actions runs again; master push pushes the image; prod `terraform apply` with `backstage_enabled = true`; then the enable PR (role + role SopsSecret + entries on + master-built tag), merged after `just backstage-check` prints `ok` locally (while Actions is down) and Vitaly approves | Same checks on prod |

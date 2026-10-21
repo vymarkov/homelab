@@ -6,6 +6,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 features=argocd/config/features.yaml
 values=argocd/apps/backstage/values.yaml
+app_secret=argocd/apps/backstage/secrets/sopssecret-backstage.enc.yaml
 role_secret=argocd/backstage/sopssecret-postgresql-backstage-role.enc.yaml
 
 enabled() {
@@ -32,16 +33,27 @@ elif [[ -f "$role_secret" ]]; then
   exit 1
 fi
 
-# Enabled app: role present and a real image tag.
+# GITHUB_TOKEN placeholder, detected without decrypting: AES-GCM keeps the
+# plaintext length. REPLACE_ME_fine_grained_PAT is 27 bytes; real GitHub
+# tokens are 40 (ghp_) or 93 (github_pat_) bytes.
+pat_len=$(yq -r '.spec.secretTemplates[0].stringData.GITHUB_TOKEN' "$app_secret" |
+  sed -E 's/^ENC\[AES256_GCM,data:([^,]*),.*/\1/' | base64 -d | wc -c)
+pat_placeholder=false
+(( pat_len < 40 )) && pat_placeholder=true
+
+# Enabled app: role present, a real image tag and a real PAT.
 if enabled app-backstage; then
   [[ "$role" == "1" ]] || { echo "app-backstage enabled without CNPG role backstage" >&2; exit 1; }
   enabled app-backstage-secrets || { echo "app-backstage enabled without app-backstage-secrets" >&2; exit 1; }
   tag=$(yq -r '.backstage.image.tag' "$values")
   [[ "$tag" =~ ^sha-[0-9a-f]{7}$ ]] || { echo "app-backstage enabled with image tag '$tag'" >&2; exit 1; }
+  [[ "$pat_placeholder" == false ]] || { echo "app-backstage enabled with the GITHUB_TOKEN placeholder in $app_secret" >&2; exit 1; }
+elif [[ "$pat_placeholder" == true ]]; then
+  echo "note: GITHUB_TOKEN in $app_secret is still the placeholder (replace before k3d, spec §4.6)" >&2
 fi
 
 # Service name the TF Ingress points at.
 yq -e '.fullnameOverride == "backstage"' "$values" >/dev/null
-grep -q 'backstage_service   = "backstage"' terraform/backstage.tf
+grep -Eq 'backstage_service[[:space:]]+=[[:space:]]+"backstage"' terraform/backstage.tf
 
 echo "ok"

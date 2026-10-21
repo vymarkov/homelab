@@ -11,7 +11,7 @@
   here), ADR-016 (reserved: `gitops_revision`), ADR-018 (decision record)
 - **Process:** superpowers `brainstorming` → this spec → implementation in
   the same PR #47 (Vitaly, 2026-10-21) with `terraform-skill` and
-  `ponytail-review`; Code Reviewer reviews; enable commit after merge (§3, §5)
+  `ponytail-review`; Code Reviewer reviews; enable PR after merge (§3, §5)
 
 ## 1. Goal
 
@@ -66,8 +66,9 @@ spec is sized for more.
 | 13 | `justfile` (`import 'backstage/justfile'`) | changed |
 | 14 | `docs/oidc-pocket-id.md` (Backstage client) | changed |
 
-**Enable commit** (after merge and prod `terraform apply`; the same content,
-with the locally built tag, is what the k3d throwaway branch adds, §6):
+**Enable commit** (its own PR after merge and prod `terraform apply`; the
+same content, with the locally built tag, is what the k3d throwaway branch
+adds, §6):
 
 | # | File | Change |
 | --- | --- | --- |
@@ -77,7 +78,10 @@ with the locally built tag, is what the k3d throwaway branch adds, §6):
 | E4 | `argocd/apps/backstage/values.yaml` | `tag` → image pushed from `master` |
 
 The role (E1) and its Secret (E2) never exist apart on `master`;
-`scripts/check-backstage.sh` enforces it.
+`scripts/check-backstage.sh` enforces it. It also fails when `app-backstage`
+is enabled with a non-`sha-[0-9a-f]{7}` tag or with the `GITHUB_TOKEN`
+placeholder (checked from the ciphertext length, AES-GCM keeps the plaintext
+length, so no decryption), and `just backstage-check` runs it.
 
 `terraform-dr/` is **not** wired: `backstage_enabled` defaults to `false`, and
 DR does not need a portal.
@@ -153,22 +157,27 @@ Scope: catalog + OIDC sign-in + app shell. Edits, and nothing else:
    `just backstage-image [tag]` builds `ghcr.io/vymarkov/backstage:<tag>`
    (default `sha-<HEAD 7>`, refuses a dirty `backstage/`), and
    `just backstage-k3d-import [tag]` runs `k3d image import` into
-   `$K3D_CLUSTER_NAME` (default `homelab-sandbox`).
+   `$K3D_CLUSTER_NAME` (default `homelab-sandbox`), and `just
+   backstage-check` runs `scripts/check-backstage.sh` (§5 step 6).
 
 ### 4.2 Image workflow (`.github/workflows/backstage-image.yml`)
 
 - Triggers: `pull_request` and `push` to `master`, both on
   `backstage/**` and the workflow file. No `workflow_dispatch` (only usable
   once the file is on the default branch).
-- **PR runs build and never push** (no registry login): unreviewed code and
-  Dependabot PRs (read-only token) never publish the public package, and
-  fork PRs need no special case.
-- **Push to `master`** logs in with `GITHUB_TOKEN` and pushes
+- Two jobs. Workflow-level `permissions: contents: read`; only `publish`
+  adds `packages: write`.
+- **PR runs (job `build`) build and never push** (no registry login, no
+  packages scope): unreviewed code and Dependabot PRs (read-only token) never
+  publish the public package, and fork PRs need no special case.
+- **Push to `master` (job `publish`)** logs in with `GITHUB_TOKEN` and pushes
   `ghcr.io/vymarkov/backstage:sha-<7>` (`GITHUB_SHA` on master). Never
   `latest`. GHCR tags are mutable; the workflow never reuses a `sha-*` tag,
   so "immutable" is a convention. A `values.yaml`-only change does not match
   the paths filter, so bumping the tag does not rebuild.
-- `shortcut:` amd64 only (Talos and Hetzner nodes are x86).
+- `shortcut:` amd64 only (Talos and Hetzner nodes are x86). Actions are
+  pinned by tag and base images are not pinned by digest, like the repo's
+  other workflows and images.
 - `GITHUB_TOKEN` is enough because Actions creates the package (the
   ADR-011 `GHCR_TOKEN` workaround exists only because that package was first
   pushed by a user PAT). Package visibility: **public** (Vitaly,
@@ -195,6 +204,9 @@ app.kubernetes.io/instance=app-backstage`, the chart's pod label).
 
 `examples/complete/main.tf`: `backstage_enabled = true` next to the Coder
 flags (k3d only; prod and DR keep the default `false` until §5 step 4).
+Accepted cost: every k3d `just provision` creates the Backstage Ingress, so
+the tailnet gets one more device (`backstage-sandbox`), even when Backstage
+is not being tested.
 
 The namespace is TF-owned as in `terraform/coder.tf` (the AGENTS.md "no
 `kubernetes_namespace` for Helm-managed namespaces" rule has the same Coder
@@ -236,10 +248,14 @@ drift of the limit; check 1 (§6) reads it from Postgres.
 
 Both are encrypted with the repo's `.sops.yaml` rule for
 `argocd/.+\.enc\.yaml$` (age recipient `age1szps…k05rd`,
-`encrypted_regex: ^(data|stringData)$`). Both files were generated together
-with one random `openssl rand -base64 32` password (and a random
-`AUTH_SESSION_SECRET`) piped straight into `sops encrypt`; no plaintext was
-written to disk.
+`encrypted_regex: ^(data|stringData)$`). No plaintext is ever written to
+disk: `POSTGRES_PASSWORD` (`openssl rand -base64 32`) and
+`AUTH_SESSION_SECRET` were piped straight into `sops encrypt` for the PR
+file. The role file is **not in PR #47**: the enable commit creates it from
+the coder role skeleton (`argocd/coder/sopssecret-postgresql-coder-role.enc.yaml`
+shape, `password` empty), encrypts it, and then fills `password` from
+`backstage-env` with the `sops set` copy command below, so both hold the
+same password.
 
 - `argocd/apps/backstage/secrets/sopssecret-backstage.enc.yaml` (PR #47,
   namespace `backstage`): Secret `backstage-env` with `POSTGRES_PASSWORD`,
@@ -256,13 +272,15 @@ written to disk.
   ```
 
 - `argocd/backstage/sopssecret-postgresql-backstage-role.enc.yaml` (enable
-  commit only, namespace `postgresql`, same shape as the coder role:
+  commit only, created as above; namespace `postgresql`, same shape as the
+  coder role:
   `kubernetes.io/basic-auth`, label `cnpg.io/reload: "true"`, `username:
   backstage`, `password`).
 
 The DB password lives in two SopsSecrets because they are in two namespaces
-(Coder does the same). After a rotation, copy it from one file to the other
-without a decrypted file in the working tree (needs sops ≥ 3.10):
+(Coder does the same). When creating the role file, and after a rotation,
+copy it from one file to the other without a decrypted file in the working
+tree (needs sops ≥ 3.10):
 
 ```bash
 sops -d --extract '["spec"]["secretTemplates"][0]["stringData"]["POSTGRES_PASSWORD"]' \
@@ -328,9 +346,13 @@ three to `"true"`.
    comes before step 6 (ADR-015 "Terraform apply before merge").
 5. Add Vitaly to `backstage-users` in Pocket ID and mark his email
    **verified** (admin UI, user edit; DTO field `emailVerified`).
-6. **Enable commit** (§3 E1–E4, Vitaly's approval): role + role SopsSecret
-   + `app-backstage-db-role` + all three entries on + the master tag from
-   step 3. `scripts/check-backstage.sh` must print `ok`. On sync, CNPG may
+6. **Enable PR** (§3 E1–E4): role + role SopsSecret + `app-backstage-db-role`
+   + all three entries on + the master tag from step 3. Never a direct push
+   to `master`. **Until GitHub Actions runs jobs again, run
+   `just backstage-check` (`./scripts/check-backstage.sh`) locally on the PR
+   head before merging**; it must print `ok`, and its output goes into the
+   PR. After that, the PR's `check-homepage` run is the gate. Merge only with
+   Vitaly's explicit approval. On sync, CNPG may
    log one missing-Secret reconcile for the role until
    `app-backstage-db-role` syncs (seconds); its reconcile loop retries.
 
@@ -338,13 +360,28 @@ three to `"true"`.
 
 Where: k3d inside `homelab-cursor-agent-prod-0`. Never a cloud agent.
 
+Pocket ID sign-in on k3d is **open (Vitaly decides)**; both options stand:
+
+- **A. Sign-in on k3d:** run pre-step 7 and checks 6–8 on k3d. OIDC
+  (hairpin DNS to `pocket-id-sandbox`, `email_verified`, the email
+  resolver) is the riskiest part, so it is proved before merge.
+- **B. Defer sign-in to prod:** with Vitaly's explicit OK, skip pre-step 7
+  and checks 6–8 on k3d; they run for the first time on prod after §5
+  step 6.
+
 Pre-steps:
 
-1. The k3d sandbox must first be recreated with `--snapshotter=native`
+1. **First: `just backstage-image`** on a clean checkout of the PR head.
+   The multi-stage Docker build has never run (not in CI, not on the box:
+   backend bundle, `yarn workspaces focus --production` with the 3-day npm
+   age gate), so it is the first thing proved. Record the result (pass, or
+   the failing step) in PR #47. Tag `sha-<PR head 7>`; build before
+   pre-step 6, which moves `HEAD`. No cluster needed.
+2. The k3d sandbox must first be recreated with `--snapshotter=native`
    (pending decision and separate PR).
-2. Vitaly replaces the PAT placeholder (§4.6) in PR #47 itself (the value
+3. Vitaly replaces the PAT placeholder (§4.6) in PR #47 itself (the value
    stays encrypted), so k3d, `master` and prod read the same file.
-3. `just k3d-up` → `eval "$(just k3d-env)"` → `just provision`.
+4. `just k3d-up` → `eval "$(just k3d-env)"` → `just provision`.
    `examples/complete` applies `backstage_enabled = true`; the recipe's
    staged applies (Argo first, then root app, then Pocket ID Layer 3 once
    `platform-pocket-id` is Healthy) create the namespace, ConfigMap and
@@ -355,20 +392,20 @@ Pre-steps:
    `…kubernetes_ingress_v1.backstage_tailscale[0]`,
    `…pocketid_group.backstage_users[0]`, `…pocketid_client.backstage[0]`,
    `…kubernetes_secret_v1.backstage_oidc[0]`.
-4. Image, on a clean checkout of the PR head (before step 5, which moves
-   `HEAD`): `just backstage-image` then `just backstage-k3d-import` (tag
-   `sha-<PR head 7>`; the default `IfNotPresent` pull policy for a non-`latest` tag means no GHCR
-   pull).
-5. Argo on k3d reads `master` `HEAD`. Until ADR-016 (`gitops_revision`)
+5. `just backstage-k3d-import <tag from pre-step 1>` loads that image into
+   `homelab-sandbox` (pass the tag: pre-step 3 may have moved `HEAD`). The
+   default `IfNotPresent` pull policy for a non-`latest` tag means no GHCR
+   pull. Rerun it whenever the cluster is recreated.
+6. Argo on k3d reads `master` `HEAD`. Until ADR-016 (`gitops_revision`)
    exists, create throwaway branch `archy/adr-018-k3d` = PR branch + the
    enable commit (§3 E1–E3) + E4 with the **locally built** tag + the
    catalog location in `argocd/apps/backstage/values.yaml` pointed at that
    branch. Turn off auto-sync on `root`, then patch ApplicationSet
    `homelab` (git generator `revision` and both template `targetRevision`s)
    to that branch. Delete the branch after.
-6. Sandbox Pocket ID (`pocket-id-sandbox`): user A in `backstage-users` with
-   email verified and equal to the `User` entity email; user B not in the
-   group.
+7. Sandbox Pocket ID (`pocket-id-sandbox`, option A only): user A in
+   `backstage-users` with email verified and equal to the `User` entity
+   email; user B not in the group.
 
 Checks (each must pass):
 
@@ -385,9 +422,10 @@ Checks (each must pass):
 | 9 | Catalog | Catalog page | `k8s-homelab` Component, owner `vymarkov` |
 | 10 | Links | open both links on the entity page | Coder create page for template `kubernetes` with `git_repo` filled; `codespaces.new` page for the repo |
 | 11 | Homepage tile | Homepage `Platform` group | `Backstage` tile, link works, pod status shown |
-| 12 | Offline guards | `./scripts/check-backstage.sh` on the throwaway branch | `ok` |
+| 12 | Offline guards | `just backstage-check` on the throwaway branch | `ok` |
 
-Rerun 2, 3, 6–11 on prod after §5 step 6.
+Checks 6–8 apply under option A only. Rerun 2, 3, 6–11 on prod after §5
+step 6.
 
 ## 7. Out of scope
 
@@ -432,6 +470,9 @@ Still open (k3d, §6):
    `coderd_template` is commented out in `terraform/coder-workspaces.tf`).
 4. Coder's legacy `/templates/<name>/workspace` route still works (no org
    in the path).
-5. The multi-stage `docker build` (§4.1.6) on the worker.
-6. GitHub Actions on the account runs jobs again (prod prerequisite, §5
-   step 0).
+5. The multi-stage `docker build` (§4.1.6) on the worker (§6 pre-step 1).
+6. Pocket ID sign-in on k3d (§6 option A) or deferred to prod (option B):
+   Vitaly decides.
+7. GitHub Actions on the account runs jobs again (prod prerequisite, §5
+   step 0). Until then the enable PR is gated by a local
+   `just backstage-check` (§5 step 6).

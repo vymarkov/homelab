@@ -24,3 +24,10 @@ backstage-k3d-import tag=(backstage_tag):
     set -euo pipefail
     name={{quote(env_var_or_default("K3D_CLUSTER_NAME", "homelab-sandbox"))}}
     {{k3d}} image import {{backstage_image}}:{{tag}} -c "$name"
+
+# Required before merging the enable PR while GitHub Actions does not run
+# jobs (ADR-018 Deploy order).
+# Run the offline ADR-018 rollout guards (scripts/check-backstage.sh).
+[group('backstage')]
+backstage-check:
+    {{bash}} {{quote(justfile_directory() / "scripts/check-backstage.sh")}}
