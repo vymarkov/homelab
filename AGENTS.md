@@ -123,12 +123,17 @@ Shared namespaces ([ADR-019](docs/decisions/ADR-019-shared-platform-namespaces.m
 new apps go into `platform-apps` (apps people open) or `platform-system`
 (things other apps depend on). Terraform owns both in `terraform/namespaces.tf`
 with no `count`, no flag and no `prevent_destroy`. Reference them as
-`kubernetes_namespace_v1.platform_apps.metadata[0].name`, never by literal.
+`kubernetes_namespace_v1.platform_apps.metadata[0].name`, never by literal or
+`local.platform_*_namespace` (exception to Namespace naming below: the local
+carries no dependency, so create/destroy order breaks).
 Argo entries there set `createNamespace: "false"`, a dedicated
 `serviceAccount.name: <app>`, and name and reference only `<app>` / `<app>-*`
 objects. Run `just platform-namespaces-check` before merging such a change.
 A shared namespace has no runtime Secret isolation: any pod in it can mount
 any Secret in it, so review plus that guard is the wall.
+Operators whose CRs carry finalizers never go there; each gets its own
+`<operator>-system` namespace (a Terraform-managed one is added to the
+namespaces' `depends_on`), so destroy does not hang or cycle.
 
 ### Namespace naming
 Declare all namespace names in a `locals` block and reference `local.*_namespace`

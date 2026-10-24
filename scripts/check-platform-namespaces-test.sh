@@ -88,5 +88,10 @@ check fail "count on a shared namespace" 'sed -i "/^resource \"kubernetes_namesp
 check fail "literal namespace outside namespaces.tf" 'sed -i "s/kubernetes_namespace_v1.platform_apps.metadata\[0\].name/\"platform-apps\"/" terraform/demo.tf'
 check fail "Terraform object owned by no entry" 'sed -i "s/\"demo-public\"/\"stray\"/" terraform/demo.tf'
 check fail "two Terraform resources, same name" 'sed "s/demo_public/demo_public2/" terraform/demo.tf >terraform/demo2.tf'
+check fail "nested extraEnvVarsSecrets of another app" "yq -i '.backstage.extraEnvVarsSecrets = [\"other-env\"]' $v"
+check fail "nested extraAppConfig of another app" "yq -i '.backstage.extraAppConfig = [{\"filename\": \"a.yaml\", \"configMapRef\": \"other-config\"}]' $v"
+check fail "object via local.platform_apps_namespace" 'sed -i "s/kubernetes_namespace_v1.platform_apps.metadata\[0\].name/local.platform_apps_namespace/" terraform/demo.tf'
+check fail "directory entry installs a CRD" 'printf "apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\nmetadata: {name: demo-things}\n" >argocd/apps/demo/secrets/crd.yaml'
+check fail "operator chart in a shared namespace" 'yq -i ".[1].chart = \"demo-operator\"" argocd/config/features.yaml'
 
 echo "ok"

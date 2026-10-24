@@ -2,11 +2,28 @@
 # ADR-019 guard for the shared platform-apps / platform-system namespaces.
 # Offline (yq v4 + grep/awk), no cluster. Prints "ok" or lists every problem.
 # Usage: scripts/check-platform-namespaces.sh [repo-root]
+#   repo-root defaults to the parent of this script's directory.
+#
+# Reads only these files, relative to repo-root:
+#  - argocd/config/features.yaml: entries whose namespace is platform-apps or
+#    platform-system; fields name, namespace, createNamespace, sourceKind,
+#    chart, sourcePath, valuesPath, valueFile.
+#  - sourceKind helm: <valuesPath>/<valueFile> only (no chart render).
+#  - any other sourceKind: every *.yaml / *.yml under <sourcePath>, recursively
+#    (*.enc.yaml included; SOPS leaves metadata and secretTemplates names clear).
+#  - terraform/namespaces.tf; terraform/**/*.tf (rule 1 literals); top-level
+#    terraform/*.tf (resources whose metadata.namespace is
+#    kubernetes_namespace_v1.platform_*.metadata[0].name or
+#    local.platform_*_namespace).
+# References (rule 4) are found by a recursive walk of every map in a file, so
+# nested values (backstage.extraEnvVarsSecrets, extraAppConfig) count.
 #
 # Rules (spec 2026-10-24-shared-platform-namespaces-design.md §4.3):
 #  1. kubernetes_namespace_v1.platform_apps / platform_system live only in
 #     terraform/namespaces.tf, without count/for_each; the literal names
-#     appear nowhere else under terraform/.
+#     appear nowhere else under terraform/. Terraform objects in a shared
+#     namespace reference the resource, not local.platform_*_namespace (the
+#     local carries no dependency, so create and destroy order break).
 #  2. features.yaml entries in a shared namespace set createNamespace: "false";
 #     their directory manifests set no other metadata.namespace.
 #  3. Names an app creates are <app> or <app>-*. App key = entry name minus
@@ -20,6 +37,9 @@
 #     RBAC does not stop a pod from mounting any Secret in its namespace.
 #  5. No name is used by two app keys in one namespace, or by two Terraform
 #     resources of one type; no app key starts with "<other-key>-".
+#  6. No operator in a shared namespace (ADR-019 §1): no directory manifest of
+#     kind CustomResourceDefinition, no "operator" in the entry name or chart.
+#     Heuristic only; a chart such as cloudnative-pg still needs review.
 set -euo pipefail
 
 root=${1:-$(cd "$(dirname "$0")/.." && pwd)}
@@ -55,11 +75,13 @@ fi
 
 # --- rules 2-4: features.yaml entries in shared namespaces ---
 keys=""
-while IFS='|' read -r entry ns create kind spath vpath vfile; do
+while IFS='|' read -r entry ns create kind chart spath vpath vfile; do
   [[ -n "$entry" ]] || continue
   key=${entry#app-}; key=${key#platform-}; key=${key%-secrets}
   keys+="$ns $key"$'\n'
   [[ "$create" == "false" ]] || err "$features: $entry: namespace $ns needs createNamespace: \"false\""
+  [[ "$entry $chart" != *operator* ]] ||
+    err "$features: $entry: operators go in their own <operator>-system namespace, not $ns (ADR-019 §1)"
 
   owned=() refs=()
   if [[ "$kind" == helm ]]; then
@@ -77,6 +99,9 @@ while IFS='|' read -r entry ns create kind spath vpath vfile; do
     while read -r other; do
       [[ -z "$other" ]] || err "$entry: manifest sets metadata.namespace $other; drop it or use $ns"
     done < <(yq ea -N ".metadata.namespace | select(tag == \"!!str\" and . != \"$ns\")" "${files[@]}")
+    if [[ -n "$(yq ea -N 'select(.kind == "CustomResourceDefinition") | .metadata.name' "${files[@]}")" ]]; then
+      err "$entry: installs a CustomResourceDefinition; operators go in their own <operator>-system namespace (ADR-019 §1)"
+    fi
   fi
 
   for n in "${owned[@]}"; do
@@ -88,7 +113,7 @@ while IFS='|' read -r entry ns create kind spath vpath vfile; do
       err "$entry ($ns): references '$n'; only $key or $key-* (not another app's object)"
   done
 done < <(yq -r '.[] | select((.namespace // "") | test("^platform-(apps|system)$")) |
-  [.name, .namespace, (.createNamespace // ""), (.sourceKind // ""), (.sourcePath // ""), (.valuesPath // ""), (.valueFile // "")] | join("|")' "$features")
+  [.name, .namespace, (.createNamespace // ""), (.sourceKind // ""), (.chart // ""), (.sourcePath // ""), (.valuesPath // ""), (.valueFile // "")] | join("|")' "$features")
 
 keys=$(sort -u <<<"$keys")
 while read -r ns a; do
@@ -101,7 +126,9 @@ while read -r ns a; do
 done <<<"$keys"
 
 # --- rule 3 for Terraform objects in a shared namespace (top-level metadata only) ---
-while IFS=$'\t' read -r loc type ns name; do
+while IFS=$'\t' read -r loc type ns name via; do
+  [[ "$via" != local ]] ||
+    err "$loc: $type uses local.${ns//-/_}_namespace; use kubernetes_namespace_v1.${ns//-/_}.metadata[0].name (dependency order)"
   if [[ "$name" != \"*\" ]]; then
     err "$loc: $type in $ns needs a literal metadata name (got: $name)"
     continue
@@ -128,9 +155,10 @@ done < <(awk '
   inres && meta && nm == "" && /^[[:space:]]*name[[:space:]]*=/ { v = $0; sub(/^[^=]*=[[:space:]]*/, "", v); nm = v }
   inres && meta && ns == "" && /^[[:space:]]*namespace[[:space:]]*=/ { v = $0; sub(/^[^=]*=[[:space:]]*/, "", v); ns = v }
   inres && /^}/ {
-    if (match(ns, /kubernetes_namespace_v1\.platform_(apps|system)/)) {
-      n = substr(ns, RSTART + 24, RLENGTH - 24); gsub(/_/, "-", n)
-      print loc "\t" type "\t" n "\t" nm
+    if (match(ns, /(kubernetes_namespace_v1\.|local\.)platform_(apps|system)/)) {
+      n = substr(ns, RSTART, RLENGTH); via = (n ~ /^local/) ? "local" : "resource"
+      sub(/^.*platform_/, "platform-", n)
+      print loc "\t" type "\t" n "\t" nm "\t" via
     }
     inres = 0
   }' terraform/*.tf)
