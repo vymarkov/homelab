@@ -13,10 +13,9 @@ production or `terraform-dr/` Neon `pg` backends.
 
 k3s ships the local-path StorageClass. Persistent volumes use that class.
 
-`just k3d-up` passes `--snapshotter=native` to k3s. Nested Docker (Cloud Agent
-DinD, overlay-backed `/var/lib/docker`) cannot mount overlayfs, so the default
-k3s overlayfs snapshotter never becomes ready. Native is slower and uses more
-disk; it is the snapshotter that actually boots here.
+On the `vfs` storage driver (Cursor workers / nested Docker that cannot mount
+overlayfs), `just k3d-up` passes `--snapshotter=native` to k3s. Native is
+slower and uses more disk; overlayfs stays the default when Docker is not vfs.
 
 `just k3d-up` also passes `--disable=servicelb`. k3s ServiceLB (klipper-lb /
 `svclb-*`) decides nft vs iptables-legacy with `lsmod | grep nf_tables`. On a
@@ -35,6 +34,7 @@ out (`ImagePullBackOff`).
 
 1. **Docker is available** — `docker info` succeeds.
 2. **`just k3d-up` finishes** — it writes the kubeconfig and exits 0.
+   On the `vfs` storage driver (Cursor workers) k3s gets `--snapshotter=native`.
 3. **Point the shell at the cluster:** `eval "$(just k3d-env)"`, then
    `kubectl get nodes`. Helm and Kubernetes providers read `KUBE_CONFIG_PATH`,
    which `k3d-env` exports alongside `KUBECONFIG`.

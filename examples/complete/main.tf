@@ -75,8 +75,7 @@ module "k8s" {
       { KUBE_CONFIG_PATH = "/workspace/kubeconfig" },
     )
     extra_env_restart_on_change = true
-    replicas_min                = 1
-    replicas_max                = 1
+    replicas                    = 0
     image                       = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
     workspace_repo_url          = "https://github.com/vymarkov/k8s-homelab.git"
     dotfiles_repo_url           = "https://github.com/vymarkov/dotfiles.git"

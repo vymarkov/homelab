@@ -7,4 +7,36 @@ locals {
   tailscale_ingress_annotations = {
     "tailscale.com/experimental-forward-cluster-traffic-via-ingress" = "true"
   }
+
+  # ADR-013. Keys are the Tailscale Ingress names. Atuin is not here:
+  # atuin_enabled stays false and the live Ingress is the app-template chart.
+  homepage_annotations = {
+    pocket-id = {
+      "gethomepage.dev/enabled"      = "true"
+      "gethomepage.dev/name"         = "Pocket ID"
+      "gethomepage.dev/group"        = "Identity"
+      "gethomepage.dev/icon"         = "pocket-id.png"
+      "gethomepage.dev/description"  = "Lab identity provider"
+      "gethomepage.dev/href"         = "https://pocket-id${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+      "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=platform-pocket-id"
+    }
+    coder = {
+      "gethomepage.dev/enabled"      = "true"
+      "gethomepage.dev/name"         = "Coder"
+      "gethomepage.dev/group"        = "Dev"
+      "gethomepage.dev/icon"         = "coder.png"
+      "gethomepage.dev/description"  = "Dev environments"
+      "gethomepage.dev/href"         = "https://coder${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+      "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=platform-coder"
+    }
+    argocd = {
+      "gethomepage.dev/enabled"      = "true"
+      "gethomepage.dev/name"         = "Argo CD"
+      "gethomepage.dev/group"        = "Platform"
+      "gethomepage.dev/icon"         = "argo-cd.png"
+      "gethomepage.dev/description"  = "GitOps continuous delivery"
+      "gethomepage.dev/href"         = "https://argocd${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+      "gethomepage.dev/pod-selector" = "app.kubernetes.io/name=argocd-server"
+    }
+  }
 }

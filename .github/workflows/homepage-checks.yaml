@@ -1,0 +1,53 @@
+# Offline Homepage (ADR-013) checks. No secrets, no kube cluster.
+# Tools: actions/setup-go (no unverified curl), Go-installed yq, setup-terraform.
+# Does not use devbox; scripts expect go and yq on PATH.
+name: Homepage checks
+
+on:
+  push:
+    paths:
+      - argocd/**
+      - argocd/config/features.yaml
+      - terraform/**
+      - examples/**
+      - scripts/check-homepage-*
+      - scripts/homepage-appset-render/**
+      - .github/workflows/homepage-checks.yaml
+  pull_request:
+    paths:
+      - argocd/**
+      - argocd/config/features.yaml
+      - terraform/**
+      - examples/**
+      - scripts/check-homepage-*
+      - scripts/homepage-appset-render/**
+      - .github/workflows/homepage-checks.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  check-homepage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: scripts/homepage-appset-render/go.mod
+          cache-dependency-path: scripts/homepage-appset-render/go.sum
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.0
+          terraform_wrapper: false
+
+      - name: Install yq
+        run: go install github.com/mikefarah/yq/v4@v4.45.4
+
+      - name: Homepage check scripts
+        run: |
+          ./scripts/check-homepage-appset.sh
+          ./scripts/check-homepage-tf.sh
+          ./scripts/check-homepage-manifests.sh
