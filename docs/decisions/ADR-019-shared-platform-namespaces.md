@@ -16,10 +16,12 @@ Terraform writes the OIDC Secret, the `*-public` ConfigMap and the Tailscale
 Ingress into the app namespace before Argo's first sync. So the namespace must
 exist at apply time. When Argo owned it, we hit the bootstrap race fixed in PR #42.
 
-The prod cluster (`admin@homelab-talos`, Talos v1.14.0, k8s v1.36.0) runs only
-flannel (`ghcr.io/siderolabs/flannel:0.28.9`). Flannel does not enforce
-NetworkPolicy. k3s/k3d enforces it with embedded kube-router, so a k3d test says
-nothing about prod. Checked read-only on 2026-10-24.
+The prod cluster (`admin@homelab-talos`) runs only flannel, which does not
+enforce NetworkPolicy (confirmed by Vitaly). Versions observed 2026-10-24 via
+`kubectl get nodes -o wide` / `kubectl get ds -n kube-system -o wide`
+(read-only): Talos v1.14.0, k8s v1.36.0, `ghcr.io/siderolabs/flannel:0.28.9`.
+k3s/k3d enforces NetworkPolicy with embedded kube-router, so a k3d test says
+nothing about prod.
 
 ## Decision
 
@@ -35,20 +37,39 @@ nothing about prod. Checked read-only on 2026-10-24.
    always created, with no `count` and no flag. So a per-app flag (for example
    `backstage_enabled = false`) never deletes them. Only a full destroy
    deletes them, which is intended. Argo entries in these namespaces set
-   `createNamespace: "false"`.
-3. **Isolation inside a shared namespace.**
-   - Each app has its own ServiceAccount, with `automountServiceAccountToken: false`
-     unless the app calls the Kubernetes API.
-   - No app gets a Role that can `get`/`list` Secrets.
+   `createNamespace: "false"`. The names are locals
+   (`platform_apps_namespace`, `platform_system_namespace`), per AGENTS.md.
+   **Destroy order:** a CR with a finalizer must be deleted while its
+   operator still runs, or the namespace stays `Terminating` and the destroy
+   times out. Both namespaces `depends_on` the operator releases
+   (`helm_release.argocd`, `sops_secrets_operator`, `tailscale_operator`), so
+   Terraform deletes the namespaces (and the CRs in them) first. An app that
+   puts a new operator's CRs here adds that release to the list. No
+   `prevent_destroy`, no `terraform state rm`.
+3. **Separation inside a shared namespace (review-time, not runtime).**
+   - Each app sets `serviceAccount.name: <app>` explicitly, so nothing runs as
+     `default`, with `automountServiceAccountToken: false` unless the app
+     calls the Kubernetes API.
+   - No app gets a Role that can `get`/`list`/`watch` Secrets.
    - Every app resource (Secret, ConfigMap, ServiceAccount, Service, Ingress) is
-     named `<app>` or `<app>-*`.
-   - `scripts/check-platform-namespaces.sh` (CI) fails on a name collision between apps.
+     named `<app>` or `<app>-*`, and every Secret/ConfigMap an app references
+     (`secretKeyRef`, `configMapKeyRef`, `envFrom`, `volumes[].secret`,
+     `imagePullSecrets`, chart `extraEnvVarsSecrets` / `extraAppConfig`) is
+     `<app>` or `<app>-*`.
+   - `scripts/check-platform-namespaces.sh` enforces these rules offline.
+     GitHub Actions runs no jobs on this account, so the gate is
+     `just platform-namespaces-check` (guard plus negative self-test), run
+     before every merge that touches a shared namespace; the CI step is a
+     second copy for when Actions works.
 4. **NetworkPolicy is written but off.** Default-deny ingress per shared
    namespace plus a per-app allow, behind `network_policies_enabled = false`.
-   It is turned on by a separate CNI ADR.
+   It is turned on by a separate CNI ADR. Once on, default-deny on
+   `platform-system` blocks every consumer in other namespaces, and Homepage
+   `siteMonitor` probes to in-cluster URLs. That ADR must list those allows.
 5. **First consumer: Backstage (PR #47)** goes straight into `platform-apps`.
-   `kubernetes_namespace_v1.backstage` is removed. This ADR's namespaces land
-   before #47 or inside it.
+   `kubernetes_namespace_v1.backstage` and the `backstage_namespace` local are
+   removed, and ADR-018 is updated. This ADR's namespaces land on `master`
+   first; #47 merges `master` and then moves Backstage.
 
 ## Alternatives Considered
 
@@ -83,22 +104,37 @@ from deleting a shared namespace. **Rejected.**
 
 ### Risks
 
-- **Weaker isolation.** Apps share one namespace, and nothing on prod blocks
-  pod-to-pod traffic. Per-app ServiceAccounts, no Secret-reading Roles and the
-  name guard are the only walls until the CNI ADR.
+- **No runtime Secret isolation on prod.** RBAC does not control Secret
+  *mounts*: any Pod in a shared namespace can `secretKeyRef`, `envFrom` or
+  mount any Secret there, whatever its ServiceAccount, and Argo's controller
+  creates those Pods. Nothing on prod blocks pod-to-pod traffic either
+  (flannel). The only walls are review and the guard, which checks names and
+  references in Git, not what runs. Per-app ServiceAccounts and no
+  Secret-reading Roles only stop API reads. Do not put an app here whose
+  Secrets must stay hidden from the other apps; give it its own namespace.
+- **Guard gaps.** It reads Helm values and directory manifests named in
+  `features.yaml`, plus `metadata` blocks in `terraform/*.tf`. It does not
+  render charts, parse `kubernetes_manifest`, or see secrets a chart
+  references by its own defaults.
 - A full destroy (`just destroy`, the DR destroy step) deletes both namespaces
   and everything in them. That is intended; `just destroy` works as before.
-- AGENTS.md says no `kubernetes_namespace_v1` for Helm-managed namespaces, and
-  Coder is the exception. These two namespaces become a second exception.
-  Update AGENTS.md.
+  If a finalizer-bearing CR's operator is not in the namespaces' `depends_on`,
+  the namespace hangs in `Terminating`, the destroy times out, and DR's
+  `continue-on-error` hides it. Spec §6 check 6 runs after Backstage is synced
+  to catch this.
+- AGENTS.md says no `kubernetes_namespace` for Helm-managed namespaces unless
+  shared by several releases. Terraform already owns eight on `master`
+  (`postgresql`, `sops`, `argocd-backup`, `cursor-agents`, `pocket-id`,
+  `homepage`, `coder`, `coder-workspaces`). The Don'ts bullet gets a pointer
+  to these and to this ADR.
 
 ## Implementation notes
 
 | Phase | What | Where |
 |-------|------|-------|
-| 1 | `namespaces.tf`, `network-policies.tf` (off), the guard script and its CI step, AGENTS.md | this ADR's PR, or PR #47 |
-| 2 | Backstage moves to `platform-apps`, ADR-018 text updated | PR #47 |
-| 3 | k3d verification (spec §6) | `homelab-sandbox` on `homelab-cursor-agent-prod-0/1/2` |
+| 1 | `namespaces.tf` (with `depends_on`), `network-policies.tf` (off), the guard, its self-test, `just platform-namespaces-check`, the CI step, AGENTS.md. Done when `just platform-namespaces-check` prints `ok` and k3d checks 1, 2, 5, 7, 8, 6 pass | PR on `master` |
+| 2 | Backstage moves to `platform-apps` (namespace resource dropped, own ServiceAccount, allow policy), ADR-018 text updated | PR #47, after merging `master` |
+| 3 | k3d verification (spec §6), check 6 after check 3 | `homelab-sandbox` on `homelab-cursor-agent-prod-0/1/2` |
 
 Out of scope:
 - moving existing apps;
