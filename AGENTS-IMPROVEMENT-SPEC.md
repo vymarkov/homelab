@@ -108,7 +108,7 @@ A real hook should source `.env` or print the actual setup steps.
 reminder if it is missing, or sources it via `direnv`.
 
 ### 6. README documents a `mozilla/sops-action@v1` that does not exist
-**File:** `README.md`, line ~130  
+**File:** `docs/sops-age-secrets.md` (moved from `README.md`), section "GitHub Actions Setup"  
 The `mozilla/sops-action` GitHub Action does not exist under that name/org.
 The correct action is `getsops/sops-action` or manual installation.  
 **Fix:** Replace with the correct action reference or remove the alternative
@@ -124,7 +124,7 @@ block.
 |---|------|--------|
 | 1 | `terraform/tailscale.tf` | Replace `count = 0` with `count = var.tailscale_operator_enabled ? 1 : 0` |
 | 2 | `terraform/providers.tf` | Remove the `/home/brucewayne/…` commented path |
-| 3 | `README.md` | Fix the `mozilla/sops-action` reference |
+| 3 | `docs/sops-age-secrets.md` | Fix the `mozilla/sops-action` reference |
 
 ### P1 — Clarity fixes (mislead agents)
 
