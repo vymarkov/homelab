@@ -32,9 +32,10 @@ nothing about prod. Checked read-only on 2026-10-24.
      Coder has the `platform-` prefix but is a human-facing app.
    - Existing apps stay where they are.
 2. **Terraform owns both namespaces** in `terraform/namespaces.tf`. They are
-   always created: no `count`, no flag, `lifecycle { prevent_destroy = true }`.
-   Argo entries in these namespaces set `createNamespace: "false"`. A per-app
-   flag (for example `backstage_enabled = false`) never deletes a shared namespace.
+   always created, with no `count` and no flag. So a per-app flag (for example
+   `backstage_enabled = false`) never deletes them. Only a full destroy
+   deletes them, which is intended. Argo entries in these namespaces set
+   `createNamespace: "false"`.
 3. **Isolation inside a shared namespace.**
    - Each app has its own ServiceAccount, with `automountServiceAccountToken: false`
      unless the app calls the Kubernetes API.
@@ -66,6 +67,12 @@ ConfigMap and the Ingress. This brings back the PR #42 race. **Rejected.**
 Flannel on prod ignores it. It would look like isolation without being
 isolation, and only k3d would test it. **Rejected** until the CNI ADR.
 
+### `lifecycle { prevent_destroy = true }` on the namespaces
+
+It fails every destroy plan of the root module. That breaks `just destroy`
+and the `dr-test.yaml` destroy step. No count is enough to stop a per-app flag
+from deleting a shared namespace. **Rejected.**
+
 ## Consequences
 
 ### Positive
@@ -79,13 +86,8 @@ isolation, and only k3d would test it. **Rejected** until the CNI ADR.
 - **Weaker isolation.** Apps share one namespace, and nothing on prod blocks
   pod-to-pod traffic. Per-app ServiceAccounts, no Secret-reading Roles and the
   name guard are the only walls until the CNI ADR.
-- **`prevent_destroy` blocks every destroy plan of the root module**, not just
-  the namespaces. It breaks `just destroy` (`examples/complete`, which runs
-  `apply -destroy`) and the "Terraform destroy" step in
-  `.github/workflows/dr-test.yaml` (`terraform-dr`). In DR the step fails quietly
-  (`continue-on-error`) and leaves stale remote state. Both must first run
-  `terraform state rm` on the two namespaces, then destroy as before. Sandbox
-  teardown otherwise is `k3d cluster delete`.
+- A full destroy (`just destroy`, the DR destroy step) deletes both namespaces
+  and everything in them. That is intended; `just destroy` works as before.
 - AGENTS.md says no `kubernetes_namespace_v1` for Helm-managed namespaces, and
   Coder is the exception. These two namespaces become a second exception.
   Update AGENTS.md.
@@ -94,7 +96,7 @@ isolation, and only k3d would test it. **Rejected** until the CNI ADR.
 
 | Phase | What | Where |
 |-------|------|-------|
-| 1 | `namespaces.tf`, `network-policies.tf` (off), the guard script and its CI step, the destroy fixes, AGENTS.md | this ADR's PR, or PR #47 |
+| 1 | `namespaces.tf`, `network-policies.tf` (off), the guard script and its CI step, AGENTS.md | this ADR's PR, or PR #47 |
 | 2 | Backstage moves to `platform-apps`, ADR-018 text updated | PR #47 |
 | 3 | k3d verification (spec §6) | `homelab-sandbox` on `homelab-cursor-agent-prod-0/1/2` |
 

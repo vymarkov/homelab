@@ -24,7 +24,7 @@ New apps go into one of two shared namespaces that Terraform owns:
 
 | File | Change |
 |------|--------|
-| `terraform/namespaces.tf` | new: two namespaces, no count, `prevent_destroy` |
+| `terraform/namespaces.tf` | new: two namespaces, no count, no flag |
 | `terraform/network-policies.tf` | new: policies behind `var.network_policies_enabled` |
 | `terraform/variables.tf` | `network_policies_enabled` (bool, default `false`) |
 | `terraform/backstage.tf` | drop the namespace resource and `backstage_namespace`, use `platform_apps` |
@@ -33,7 +33,6 @@ New apps go into one of two shared namespaces that Terraform owns:
 | `argocd/apps/backstage/values.yaml` | ServiceAccount block; `kubectl -n backstage` in comments becomes `-n platform-apps` |
 | `scripts/check-platform-namespaces.sh` | new guard |
 | `.github/workflows/homepage-checks.yaml` | run the guard; add it, `terraform/**` and `argocd/config/features.yaml` to `paths` |
-| `examples/complete/justfile`, `.github/workflows/dr-test.yaml` | `state rm` the namespaces before destroy |
 | `AGENTS.md`, `docs/decisions/ADR-018-backstage.md` | namespace exception; Backstage namespace |
 
 ## 4. Design
@@ -41,15 +40,14 @@ New apps go into one of two shared namespaces that Terraform owns:
 ### 4.1 Namespaces
 
 ```hcl
-# ADR-019: shared namespaces. Always on. Never add count or for_each here.
+# ADR-019: shared namespaces. Always on. Never add count or for_each here,
+# so no per-app flag can delete them. Only a full destroy removes them.
 resource "kubernetes_namespace_v1" "platform_apps" {
   metadata { name = "platform-apps" }
-  lifecycle { prevent_destroy = true }
 }
 
 resource "kubernetes_namespace_v1" "platform_system" {
   metadata { name = "platform-system" }
-  lifecycle { prevent_destroy = true }
 }
 ```
 
@@ -75,7 +73,7 @@ The reference also orders the apply: namespace first, then the Secret, ConfigMap
 
 It works offline from Git (yq, grep) and prints `ok`. It fails when any of these is true:
 1. `kubernetes_namespace_v1` for either namespace is outside `terraform/namespaces.tf`,
-   or that file has `count`/`for_each`, or it has fewer than two `prevent_destroy = true`.
+   or that file has `count`/`for_each`.
 2. A `features.yaml` entry with namespace `platform-apps` or `platform-system`
    lacks `createNamespace: "false"`.
 3. An entry's resource name is not `<app>` or `<app>-*`. The app key is the
@@ -106,16 +104,6 @@ All resources in `terraform/network-policies.tf` have
 Egress stays open. Backstage reaches Pocket ID through the tailnet and also
 talks to GitHub, so egress rules belong in the CNI ADR.
 
-### 4.6 Destroy paths
-
-`prevent_destroy` fails the whole destroy plan. Before destroy:
-```sh
-terraform state rm 'module.k8s.kubernetes_namespace_v1.platform_apps' \
-                   'module.k8s.kubernetes_namespace_v1.platform_system'
-```
-This goes in `just destroy` (before `apply -destroy`) and in the dr-test.yaml
-"Terraform destroy" step. The namespaces then go away with the cluster.
-
 ## 5. Rollout
 
 1. Phase 1 merges (alone or inside #47). Prod apply creates the two empty
@@ -134,6 +122,7 @@ Run on `homelab-sandbox`, on workers `homelab-cursor-agent-prod-0/1/2` only.
 | 3 | Argo syncs `app-backstage*` | pod Ready in `platform-apps`; Pocket ID login works |
 | 4 | `kubectl -n platform-apps get deploy backstage -o jsonpath='{.spec.template.spec.serviceAccountName}'`, then `kubectl auth can-i get secrets --as=system:serviceaccount:platform-apps:backstage -n platform-apps` | `backstage`, then `no` |
 | 5 | Copy an entry under a second app key with the same resource name, run the guard | guard fails; after reverting, prints `ok` |
+| 6 | `just destroy` (recipe in `examples/complete/justfile`), unchanged | exits 0; both namespaces deleted with the rest; cluster gone |
 
 Check 4 reads the Deployment's ServiceAccount first, because `can-i` also says
 `no` for a ServiceAccount that does not exist.
