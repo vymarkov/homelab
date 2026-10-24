@@ -255,7 +255,8 @@ Agent rules:
 ## Cluster provisioning
 
 The homelab cluster is created with `hetzner-k3s` using `hetzner/hetzner-cluster.yaml`.
-Worker nodes join via Tailscale (see README for the full join procedure).
+Worker nodes join via Tailscale (see [docs/k3s-node-setup.md](docs/k3s-node-setup.md#adding-a-k3s-worker-node-ubuntu-2404)
+for the full join procedure).
 
 Local Kubernetes is k3d: `just k3d-up` ([docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md)).
 Apply Terraform against it through `examples/complete/` (local backend). Do not
