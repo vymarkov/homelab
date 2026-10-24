@@ -72,11 +72,8 @@ nothing about prod.
      (`secretKeyRef`, `configMapKeyRef`, `envFrom`, `volumes[].secret`,
      `imagePullSecrets`, chart `extraEnvVarsSecrets` / `extraAppConfig`) is
      `<app>` or `<app>-*`.
-   - `scripts/check-platform-namespaces.sh` enforces these rules offline.
-     GitHub Actions runs no jobs on this account, so the gate is
-     `just platform-namespaces-check` (guard plus negative self-test), run
-     before every merge that touches a shared namespace; the CI step is a
-     second copy for when Actions works.
+   - Review enforces these rules with the checklist in AGENTS.md; no script
+     or CI step checks them (see Alternatives, offline guard script).
 4. **NetworkPolicy is written but off.** Default-deny ingress per shared
    namespace plus a per-app allow, behind `network_policies_enabled = false`.
    It is turned on by a separate CNI ADR. Once on, default-deny on
@@ -120,6 +117,12 @@ It fails every destroy plan of the root module. That breaks `just destroy`
 and the `dr-test.yaml` destroy step. No count is enough to stop a per-app flag
 from deleting a shared namespace. **Rejected.**
 
+### Offline guard script (`just` recipe plus CI step)
+
+Considered and dropped on 2026-10-24: a bash guard with a self-test is too much
+code for the current number of apps here (one, Backstage). The review
+checklist in AGENTS.md replaces it. **Rejected** for now.
+
 ## Consequences
 
 ### Positive
@@ -134,18 +137,14 @@ from deleting a shared namespace. **Rejected.**
   *mounts*: any Pod in a shared namespace can `secretKeyRef`, `envFrom` or
   mount any Secret there, whatever its ServiceAccount, and Argo's controller
   creates those Pods. Nothing on prod blocks pod-to-pod traffic either
-  (flannel). The only walls are review and the guard, which checks names and
-  references in Git, not what runs. Per-app ServiceAccounts and no
-  Secret-reading Roles only stop API reads. Do not put an app here whose
+  (flannel). The only wall is review, which checks names and references in
+  Git, not what runs. Per-app ServiceAccounts and no Secret-reading Roles
+  only stop API reads. Do not put an app here whose
   Secrets must stay hidden from the other apps; give it its own namespace.
-- **Guard gaps.** It reads `argocd/config/features.yaml`, each shared entry's
-  `<valuesPath>/<valueFile>` (Helm) or every `*.yaml`/`*.yml` under
-  `sourcePath` (directory, `*.enc.yaml` included), and `terraform/*.tf`. It
-  does not render charts, parse `kubernetes_manifest`, or see secrets a chart
-  references by its own defaults. Its operator check is a heuristic (a CRD
-  manifest, or `operator` in the entry or chart name); a chart that installs
-  an operator under another name (for example `cloudnative-pg`) passes, so
-  review applies the §1 operator rule.
+- **Review is the only check (known risk).** Nothing enforces the §1 and §3
+  rules automatically. A missed foreign `secretKeyRef`, a name clash, or an
+  operator chart under another name (for example `cloudnative-pg`) reaches
+  the cluster. Accepted while few apps live here.
 - A full destroy (`just destroy`, the DR destroy step) deletes both namespaces
   and everything in them. That is intended; `just destroy` works as before.
   If a finalizer-bearing CR's operator is neither in the namespaces'
@@ -165,7 +164,7 @@ from deleting a shared namespace. **Rejected.**
 
 | Phase | What | Where |
 |-------|------|-------|
-| 1 | `namespaces.tf` (with `depends_on`), `network-policies.tf` (off), the guard, its self-test, `just platform-namespaces-check`, the CI step, AGENTS.md. Done when `just platform-namespaces-check` prints `ok` and k3d checks 1, 2, 5, 7, 8, 6 pass | PR on `master` |
+| 1 | `namespaces.tf` (with `depends_on`), `network-policies.tf` (off), AGENTS.md (rules and review checklist). Done when k3d checks 1, 2, 7, 8, 6 pass | PR on `master` |
 | 2 | Backstage moves to `platform-apps` (namespace resource dropped, own ServiceAccount, allow policy), `examples/complete` passes `backstage_enabled` through (check 2), ADR-018 text updated | PR #47, after merging `master` |
 | 3 | k3d verification (spec §6), check 6 after check 3 | `homelab-sandbox` on `homelab-cursor-agent-prod-0/1/2` |
 

@@ -20,7 +20,6 @@ New apps go into one of two shared namespaces that Terraform owns:
 | Backstage resources | `backstage-public` (ConfigMap), `backstage-oidc`, `backstage-env` (Secrets), Service + Ingress `backstage`. All already prefixed |
 | Backstage ServiceAccount | not set in `values.yaml`, so the pod uses the chart default |
 | CNI on prod | flannel only, so NetworkPolicy is not enforced |
-| CI | GitHub Actions runs no jobs on this account; local `just` recipes are the real gate |
 
 ## 3. Files
 
@@ -35,10 +34,7 @@ New apps go into one of two shared namespaces that Terraform owns:
 | `argocd/config/features.yaml` | `app-backstage-secrets`, `app-backstage`: `namespace: platform-apps` |
 | `argocd/apps/backstage/values.yaml` | ServiceAccount block; `kubectl -n backstage` in comments becomes `-n platform-apps` |
 | `argocd/apps/backstage/secrets/sopssecret-backstage.enc.yaml` | `metadata.namespace: platform-apps`, set by Vitaly with `sops set` (the MAC covers the whole file) |
-| `scripts/check-platform-namespaces.sh`, `scripts/check-platform-namespaces-test.sh` | new guard and its negative self-test |
-| `justfile` | `just platform-namespaces-check`: self-test, then guard |
-| `.github/workflows/homepage-checks.yaml` | run both scripts; add `scripts/check-platform-namespaces*` to `paths` (`terraform/**` and `argocd/config/features.yaml` are already there) |
-| `AGENTS.md` | shared-namespace rules and the Don'ts exception |
+| `AGENTS.md` | shared-namespace rules, the review checklist (§4.3) and the Don'ts exception |
 | `docs/decisions/ADR-018-backstage.md`, its spec, `docs/oidc-pocket-id.md` | Backstage namespace is `platform-apps` |
 
 ## 4. Design
@@ -92,67 +88,19 @@ A new Terraform-managed operator lives in `<operator>-system` and is added to
   `backstage` namespace was never applied there. A k3d sandbox that has it is
   rebuilt (`just destroy` + `just provision`).
 
-### 4.3 Name guard: `scripts/check-platform-namespaces.sh`
+### 4.3 Review checklist (no guard)
 
-It works offline from Git (yq, grep, awk) and prints `ok`. It reads only:
-- `argocd/config/features.yaml`: entries whose `namespace` is a shared one,
-  fields `name`, `namespace`, `createNamespace`, `sourceKind`, `chart`,
-  `sourcePath`, `valuesPath`, `valueFile`;
-- Helm entries: `<valuesPath>/<valueFile>` (no chart render, no other values);
-- other entries: every `*.yaml` / `*.yml` under `sourcePath`, recursively,
-  `*.enc.yaml` included (SOPS leaves `metadata` and `secretTemplates[].name`
-  in clear);
-- `terraform/namespaces.tf`; `terraform/**/*.tf` for literal names; top-level
-  `terraform/*.tf` for resources whose `metadata.namespace` is
-  `kubernetes_namespace_v1.platform_*.metadata[0].name` or
-  `local.platform_*_namespace` (the second fails rule 1).
-References are found by a recursive walk of every map in the file, so nested
-values such as `backstage.extraEnvVarsSecrets` and `backstage.extraAppConfig`
-count.
-
-Run it as `just platform-namespaces-check`, which first runs
-`scripts/check-platform-namespaces-test.sh` (fixture, one negative case per
-rule). It fails when any of these is true:
-1. `kubernetes_namespace_v1` for either namespace is outside `terraform/namespaces.tf`,
-   or that file has `count`/`for_each`, or a literal name is used elsewhere, or
-   a Terraform object uses `local.platform_*_namespace` instead of the resource
-   (the local carries no dependency, so create and destroy order break).
-2. A `features.yaml` entry with namespace `platform-apps` or `platform-system`
-   lacks `createNamespace: "false"`, a Helm entry lacks `serviceAccount.name`,
-   or a directory manifest pins another `metadata.namespace`.
-3. An entry's resource name is not `<app>` or `<app>-*`. The app key is the
-   entry name minus `app-`/`platform-` and minus `-secrets`
-   (`app-backstage-secrets` → `backstage`). The names checked are:
-   - `fullnameOverride` and `serviceAccount.name` in the Helm values;
-   - `metadata.name` and SopsSecret `secretTemplates[].name` under a
-     directory entry's path;
-   - `metadata { name }` of Terraform resources in a shared namespace. These
-     must match the key of some entry in that namespace (the file name does
-     not count: `backstage-oidc` lives in `pocketid-oidc.tf`).
-4. A Secret or ConfigMap that the entry references is not `<app>` or
-   `<app>-*` (`kube-root-ca.crt` is allowed): `secretKeyRef`, `configMapKeyRef`,
-   `envFrom[].secretRef` / `configMapRef`, `volumes[].secret.secretName`,
-   `volumes[].configMap`, `imagePullSecrets`, `serviceAccountName`, chart
-   `extraEnvVarsSecrets` / `extraEnvVarsCM` / `extraAppConfig[].configMapRef`,
-   `existingSecret` / `existingConfigMap`.
-5. The same name is used twice in one namespace by different app keys, or by
-   two Terraform resources of the same type. One app key that is a prefix of
-   another (`foo` and `foo-bar`) also fails, because names would be ambiguous.
-6. A shared entry looks like an operator: a directory manifest of kind
-   `CustomResourceDefinition`, or `operator` in the entry name or `chart`.
-   This is a heuristic; review applies ADR-019 §1 (for example, the chart
-   `cloudnative-pg` is an operator without the word).
-
-The guard sees Git, not the cluster: it does not render charts, parse
-`kubernetes_manifest` or read chart defaults. The `default-deny-ingress`
-policies belong to no app and are exempt from rule 3.
+No script or CI step enforces ADR-019 §1-§3 or §4.1 above; review
+does, with the checklist in AGENTS.md (Namespace creation). An offline guard
+script was dropped on 2026-10-24 as too much code for the current number of
+apps (ADR-019, Alternatives).
 
 ### 4.4 RBAC
 
 No Role or RoleBinding in a shared namespace may grant `get`/`list`/`watch` on
 `secrets`. The Backstage chart creates no Role, and check 4 below proves the result.
 This only limits API reads. Mounts are not RBAC-controlled (ADR-019 Risks),
-so rule 4 of the guard is the only check on them.
+so review (§4.3) is the only check on them.
 
 ### 4.5 NetworkPolicy (off)
 
@@ -169,14 +117,13 @@ namespaces and for Homepage `siteMonitor` probes to in-cluster URLs.
 
 ## 5. Rollout
 
-1. Phase 1 merges on `master` after `just platform-namespaces-check` prints
-   `ok` and k3d checks 1, 2, 5, 7, 8, 6 pass. Prod apply creates the two empty
-   namespaces and changes nothing else.
+1. Phase 1 merges on `master` after k3d checks 1, 2, 7, 8, 6 pass. Prod
+   apply creates the two empty namespaces and changes nothing else.
 2. #47 merges `master`, then moves Backstage: drops
    `kubernetes_namespace_v1.backstage` and the `backstage_namespace` local,
    adds the ServiceAccount and the allow policy, Vitaly sets the SopsSecret
    namespace with `sops set`, and ADR-018, its spec and `docs/oidc-pocket-id.md`
-   say `platform-apps`. Then k3d checks 1, 5, 7, 8, 3, 4, 6 run.
+   say `platform-apps`. Then k3d checks 1, 7, 8, 3, 4, 6 run.
 3. A later app follows the rule. It adds no namespace code.
 
 ## 6. Verification (k3d)
@@ -185,7 +132,7 @@ Run on `homelab-sandbox`, on workers `homelab-cursor-agent-prod-0/1/2` only.
 
 Each PR has a `TEST-PLAN.sh` that runs these checks and prints PASS/FAIL. It
 aborts unless the kube context is `k3d-homelab-sandbox` on a local API
-endpoint. Phase 1 runs 1, 2, 5, 7, 8, (9), 6; #47 runs 1, 2, 5, 7, 8, 3, 4, (9), 6.
+endpoint. Phase 1 runs 1, 2, 7, 8, (9), 6; #47 runs 1, 2, 7, 8, 3, 4, (9), 6.
 
 | # | Check | Pass |
 |---|-------|------|
@@ -193,7 +140,7 @@ endpoint. Phase 1 runs 1, 2, 5, 7, 8, (9), 6; #47 runs 1, 2, 5, 7, 8, 3, 4, (9),
 | 2 | Per-app flag off, `terraform plan` in `examples/complete`. Phase 1: `-var coder_enabled=false` (no app lives in a shared namespace on `master` yet, so this only shows that a flag never reaches the namespaces). #47: `-var backstage_enabled=false`, which #47 passes through `examples/complete` (the real risk: an app *inside* `platform-apps`) | phase 1: changes, none to `kubernetes_namespace_v1.platform_apps` / `platform_system`. #47: Backstage's Terraform objects (ConfigMap `backstage-public`, Tailscale Ingress) are deleted, the namespaces are not |
 | 3 | Argo syncs `app-backstage*` | both Applications Synced/Healthy; deploy Available in `platform-apps`; Pocket ID login works (manual) |
 | 4 | `kubectl -n platform-apps get deploy backstage -o jsonpath='{.spec.template.spec.serviceAccountName}'`, `kubectl -n platform-apps get sa backstage`, then `kubectl auth can-i get\|list\|watch secrets --as=system:serviceaccount:platform-apps:backstage -n platform-apps` | `backstage`; SA exists with `automountServiceAccountToken: false`; `no` ×3 |
-| 5 | `just platform-namespaces-check` | self-test passes (every negative case fails as expected: duplicate name, prefix key, foreign `secretKeyRef` / `envFrom` / secret volume / `imagePullSecrets` / `extraEnvVarsSecrets`, missing `serviceAccount.name`, missing or `"true"` `createNamespace`, `count` on a namespace, literal namespace, unowned TF object, TF object via `local.platform_apps_namespace`, nested `backstage.extraEnvVarsSecrets` / `extraAppConfig`, CRD manifest, `operator` chart); guard prints `ok` on the tree |
+| 5 | Removed: the offline guard was dropped on 2026-10-24 (ADR-019, Alternatives) | — |
 | 7 | Argo does not own the namespaces | both in Terraform state; no `argocd.argoproj.io/*` or `app.kubernetes.io/instance` label/annotation on them; every Application targeting them has `CreateNamespace=false` |
 | 8 | `platform-system` after apply | only `serviceaccount/default` and `configmap/kube-root-ca.crt` |
 | 9 | Optional, **k3d only, not prod evidence**: apply with `-var network_policies_enabled=true`, curl from pods | phase 1: a test pod in `platform-apps` is reachable before, blocked after. #47: Backstage 7007 refused from `default`, served from `tailscale-system`. Flag back off afterwards |
