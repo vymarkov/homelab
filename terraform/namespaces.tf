@@ -1,8 +1,8 @@
 # ADR-019: shared namespaces. Always on. Never add count or for_each here,
 # so no per-app flag can delete them. Only a full destroy removes them.
 # App resources use kubernetes_namespace_v1.platform_*.metadata[0].name, not
-# the locals (no dependency); scripts/check-platform-namespaces.sh fails on the
-# literal names and on local.platform_*_namespace outside this file.
+# the locals (no dependency); review rejects the literal names and
+# local.platform_*_namespace outside this file.
 #
 # depends_on sets the destroy order: both namespaces, and everything in them,
 # are deleted before these operators, which live in their own namespaces

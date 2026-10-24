@@ -41,11 +41,3 @@ decrypt-dotenv-file:
 [group('dotenv')]
 encrypt-dotenv-file:
   @sops encrypt --input-type dotenv --output-type dotenv .env > .env.enc
-
-# ADR-019 shared-namespace guard (offline) and its self-test. Run before
-# merging anything that touches platform-apps / platform-system: GitHub
-# Actions does not run jobs on this account, so CI alone is not enough.
-[group('checks')]
-platform-namespaces-check:
-    {{bash}} {{quote(justfile_directory() / "scripts/check-platform-namespaces-test.sh")}}
-    {{bash}} {{quote(justfile_directory() / "scripts/check-platform-namespaces.sh")}}

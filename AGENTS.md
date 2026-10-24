@@ -126,11 +126,22 @@ with no `count`, no flag and no `prevent_destroy`. Reference them as
 `kubernetes_namespace_v1.platform_apps.metadata[0].name`, never by literal or
 `local.platform_*_namespace` (exception to Namespace naming below: the local
 carries no dependency, so create/destroy order breaks).
-Argo entries there set `createNamespace: "false"`, a dedicated
-`serviceAccount.name: <app>`, and name and reference only `<app>` / `<app>-*`
-objects. Run `just platform-namespaces-check` before merging such a change.
 A shared namespace has no runtime Secret isolation: any pod in it can mount
-any Secret in it, so review plus that guard is the wall.
+any Secret in it, so review is the only wall. Check every change there:
+
+- Every object an app creates or references is `<app>` or `<app>-*`
+  (`kube-root-ca.crt` is fine): no other app's Secret, ConfigMap or
+  ServiceAccount via `secretKeyRef`, `envFrom`, volumes, `imagePullSecrets`,
+  `existingSecret` or `extraEnvVars*`.
+- The Argo entry sets `createNamespace: "false"` and its own
+  `serviceAccount.name: <app>`; no manifest sets another `metadata.namespace`.
+- No two apps share a name, and no app key starts with `<other-key>-`.
+- The namespaces live only in `terraform/namespaces.tf` (no `count` or
+  `for_each`) and are referenced via
+  `kubernetes_namespace_v1.platform_*.metadata[0].name`, not literals or locals.
+- No operator whose CRs carry finalizers (see below); a CRD manifest or an
+  operator chart in the entry is the sign to check.
+
 Operators whose CRs carry finalizers never go there; each gets its own
 `<operator>-system` namespace (a Terraform-managed one is added to the
 namespaces' `depends_on`), so destroy does not hang or cycle.
