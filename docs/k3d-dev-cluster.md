@@ -17,6 +17,7 @@ k3s ships the local-path StorageClass. Persistent volumes use that class.
 
 1. **Docker is available** — `docker info` succeeds.
 2. **`just k3d-up` finishes** — it writes the kubeconfig and exits 0.
+   On the `vfs` storage driver (Cursor workers) k3s gets `--snapshotter=native`.
 3. **Point the shell at the cluster:** `eval "$(just k3d-env)"`, then
    `kubectl get nodes`. Helm and Kubernetes providers read `KUBE_CONFIG_PATH`,
    which `k3d-env` exports alongside `KUBECONFIG`.
