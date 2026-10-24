@@ -119,6 +119,17 @@ Use `create_namespace = true` on `helm_release`. Do **not** create a separate
 `kubernetes_namespace` resource unless the namespace is shared by multiple
 releases or requires special labels/annotations.
 
+Shared namespaces ([ADR-019](docs/decisions/ADR-019-shared-platform-namespaces.md)):
+new apps go into `platform-apps` (apps people open) or `platform-system`
+(things other apps depend on). Terraform owns both in `terraform/namespaces.tf`
+with no `count`, no flag and no `prevent_destroy`. Reference them as
+`kubernetes_namespace_v1.platform_apps.metadata[0].name`, never by literal.
+Argo entries there set `createNamespace: "false"`, a dedicated
+`serviceAccount.name: <app>`, and name and reference only `<app>` / `<app>-*`
+objects. Run `just platform-namespaces-check` before merging such a change.
+A shared namespace has no runtime Secret isolation: any pod in it can mount
+any Secret in it, so review plus that guard is the wall.
+
 ### Namespace naming
 Declare all namespace names in a `locals` block and reference `local.*_namespace`
 throughout. Never hardcode namespace strings in multiple places.
@@ -406,6 +417,9 @@ When writing or updating an ADR for an app that needs authentication:
 - Do not apply `terraform/` (production Neon backend) against the local k3d cluster; use `examples/complete/`.
 - Do not hardcode `count = 0` or `count = 1` — use the enable variable.
 - Do not create `kubernetes_namespace` resources for Helm-managed namespaces.
+  Exceptions: namespaces Terraform writes into before Argo syncs (for example
+  `coder`, `homepage`, `pocket-id`) and the shared `platform-apps` /
+  `platform-system` (ADR-019, `terraform/namespaces.tf` only).
 - Do not put `conn_str` in `backend.tf`.
 - Do not run `terraform` outside `devbox shell` — tool versions will differ.
 - Do not add Mullvad exit node IPs to `tailscale_acl` without verifying they

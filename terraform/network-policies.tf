@@ -1,0 +1,35 @@
+# ADR-019 §4.5: NetworkPolicy for the shared namespaces, off until the CNI ADR.
+# Prod (Talos + flannel) does not enforce NetworkPolicy; k3d (kube-router) does.
+# Ingress only; egress stays open. Per-app allow rules live here too and also
+# need that app's flag (for example backstage_enabled).
+# Before turning it on, the CNI ADR must add allow rules for whatever reaches
+# these pods directly: platform-system consumers in other namespaces and
+# Homepage siteMonitor probes to in-cluster URLs.
+
+resource "kubernetes_network_policy_v1" "platform_apps_default_deny_ingress" {
+  count = var.network_policies_enabled ? 1 : 0
+
+  metadata {
+    name      = "default-deny-ingress"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  spec {
+    pod_selector {}
+    policy_types = ["Ingress"]
+  }
+}
+
+resource "kubernetes_network_policy_v1" "platform_system_default_deny_ingress" {
+  count = var.network_policies_enabled ? 1 : 0
+
+  metadata {
+    name      = "default-deny-ingress"
+    namespace = kubernetes_namespace_v1.platform_system.metadata[0].name
+  }
+
+  spec {
+    pod_selector {}
+    policy_types = ["Ingress"]
+  }
+}

@@ -11,6 +11,7 @@ on:
       - terraform/**
       - examples/**
       - scripts/check-homepage-*
+      - scripts/check-platform-namespaces*
       - scripts/homepage-appset-render/**
       - .github/workflows/homepage-checks.yaml
   pull_request:
@@ -20,6 +21,7 @@ on:
       - terraform/**
       - examples/**
       - scripts/check-homepage-*
+      - scripts/check-platform-namespaces*
       - scripts/homepage-appset-render/**
       - .github/workflows/homepage-checks.yaml
 
@@ -51,3 +53,8 @@ jobs:
           ./scripts/check-homepage-appset.sh
           ./scripts/check-homepage-tf.sh
           ./scripts/check-homepage-manifests.sh
+
+      - name: Shared namespace guard (ADR-019)
+        run: |
+          ./scripts/check-platform-namespaces-test.sh
+          ./scripts/check-platform-namespaces.sh
