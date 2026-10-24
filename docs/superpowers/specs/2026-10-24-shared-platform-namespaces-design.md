@@ -14,7 +14,8 @@ New apps go into one of two shared namespaces that Terraform owns:
 
 | Item | Now |
 |------|-----|
-| Namespaces | one per app. Terraform owns eight on `master`: `postgresql`, `sops`, `argocd-backup`, `cursor-agents`, `pocket-id`, `homepage`, `coder`, `coder-workspaces`. Argo creates the rest |
+| Namespaces | one per app. Terraform owns eight on `master`: `postgresql`, `sops`, `argocd` (`kubernetes_namespace_v1.argocd_backup`, `local.argocd_backup_namespace`), `cursor-agents` (`var.cursor_self_hosted_agents_config.namespace`, default), `pocket-id`, `homepage`, `coder`, `coder-workspaces`. Argo creates the rest |
+| Operators | each in its own namespace: `argocd`, `sops`, `tailscale-system` (Terraform `helm_release`; SOPS can also be Argo `platform-sops-secrets-operator`), `cnpg-system` (Argo `platform-cnpg-operator`) |
 | Backstage (#47) | `kubernetes_namespace_v1.backstage` with `count = var.backstage_enabled`, namespace `backstage` |
 | Backstage resources | `backstage-public` (ConfigMap), `backstage-oidc`, `backstage-env` (Secrets), Service + Ingress `backstage`. All already prefixed |
 | Backstage ServiceAccount | not set in `values.yaml`, so the pod uses the chart default |
@@ -25,7 +26,7 @@ New apps go into one of two shared namespaces that Terraform owns:
 
 | File | Change |
 |------|--------|
-| `terraform/namespaces.tf` | new: two namespaces (names in locals), no count, no flag, `depends_on` the operator releases |
+| `terraform/namespaces.tf` | new: two namespaces (names in locals), no count, no flag, `depends_on` the Terraform operator releases in other namespaces |
 | `terraform/network-policies.tf` | new: policies behind `var.network_policies_enabled` |
 | `terraform/variables.tf` | `network_policies_enabled` (bool, default `false`) |
 | `examples/complete/main.tf`, `variables.tf` | pass `network_policies_enabled` through (default `false`), for check 9 |
@@ -54,8 +55,8 @@ locals {
 
 resource "kubernetes_namespace_v1" "platform_apps" {
   metadata { name = local.platform_apps_namespace }
-  # Destroy order: namespaces (and the CRs in them) go before the operators
-  # that own those CRs' finalizers.
+  # Destroy order: namespaces (and the CRs in them) go before the operators,
+  # which run in their own namespaces (ADR-019 §1), never in these.
   depends_on = [helm_release.argocd, helm_release.sops_secrets_operator, helm_release.tailscale_operator]
 }
 # platform_system: same shape.
@@ -65,8 +66,13 @@ App resources use `namespace = kubernetes_namespace_v1.platform_apps.metadata[0]
 The reference also orders the apply: namespace first, then the Secret, ConfigMap and Ingress.
 On destroy, Terraform deletes dependents first. So the namespaces are emptied
 while Argo CD, the SOPS operator (owns the SopsSecrets) and the Tailscale
-operator (puts a finalizer on its Ingresses) still run. An app that puts another
-operator's CRs here (for example a CNPG `Cluster`) adds that release to `depends_on`.
+operator (puts a finalizer on its Ingresses) still run. Argo-managed operators
+(CNPG in `cnpg-system`) are covered by `helm_release.argocd`. Operators with
+finalizer CRs never run in a shared namespace (ADR-019 §1): installed there,
+their release would reference `platform_system` while `platform_system`
+`depends_on` it (a cycle), and they would be deleted together with their CRs.
+A new Terraform-managed operator lives in `<operator>-system` and is added to
+`depends_on` when its CRs live here.
 
 ### 4.2 Backstage
 
@@ -88,12 +94,29 @@ operator's CRs here (for example a CNPG `Cluster`) adds that release to `depends
 
 ### 4.3 Name guard: `scripts/check-platform-namespaces.sh`
 
-It works offline from Git (yq, grep, awk) and prints `ok`. Run it as
-`just platform-namespaces-check`, which first runs
+It works offline from Git (yq, grep, awk) and prints `ok`. It reads only:
+- `argocd/config/features.yaml`: entries whose `namespace` is a shared one,
+  fields `name`, `namespace`, `createNamespace`, `sourceKind`, `chart`,
+  `sourcePath`, `valuesPath`, `valueFile`;
+- Helm entries: `<valuesPath>/<valueFile>` (no chart render, no other values);
+- other entries: every `*.yaml` / `*.yml` under `sourcePath`, recursively,
+  `*.enc.yaml` included (SOPS leaves `metadata` and `secretTemplates[].name`
+  in clear);
+- `terraform/namespaces.tf`; `terraform/**/*.tf` for literal names; top-level
+  `terraform/*.tf` for resources whose `metadata.namespace` is
+  `kubernetes_namespace_v1.platform_*.metadata[0].name` or
+  `local.platform_*_namespace` (the second fails rule 1).
+References are found by a recursive walk of every map in the file, so nested
+values such as `backstage.extraEnvVarsSecrets` and `backstage.extraAppConfig`
+count.
+
+Run it as `just platform-namespaces-check`, which first runs
 `scripts/check-platform-namespaces-test.sh` (fixture, one negative case per
 rule). It fails when any of these is true:
 1. `kubernetes_namespace_v1` for either namespace is outside `terraform/namespaces.tf`,
-   or that file has `count`/`for_each`.
+   or that file has `count`/`for_each`, or a literal name is used elsewhere, or
+   a Terraform object uses `local.platform_*_namespace` instead of the resource
+   (the local carries no dependency, so create and destroy order break).
 2. A `features.yaml` entry with namespace `platform-apps` or `platform-system`
    lacks `createNamespace: "false"`, a Helm entry lacks `serviceAccount.name`,
    or a directory manifest pins another `metadata.namespace`.
@@ -115,6 +138,10 @@ rule). It fails when any of these is true:
 5. The same name is used twice in one namespace by different app keys, or by
    two Terraform resources of the same type. One app key that is a prefix of
    another (`foo` and `foo-bar`) also fails, because names would be ambiguous.
+6. A shared entry looks like an operator: a directory manifest of kind
+   `CustomResourceDefinition`, or `operator` in the entry name or `chart`.
+   This is a heuristic; review applies ADR-019 §1 (for example, the chart
+   `cloudnative-pg` is an operator without the word).
 
 The guard sees Git, not the cluster: it does not render charts, parse
 `kubernetes_manifest` or read chart defaults. The `default-deny-ingress`
@@ -158,15 +185,15 @@ Run on `homelab-sandbox`, on workers `homelab-cursor-agent-prod-0/1/2` only.
 
 Each PR has a `TEST-PLAN.sh` that runs these checks and prints PASS/FAIL. It
 aborts unless the kube context is `k3d-homelab-sandbox` on a local API
-endpoint. Phase 1 runs 1, 2, 5, 7, 8, (9), 6; #47 runs 1, 5, 7, 8, 3, 4, (9), 6.
+endpoint. Phase 1 runs 1, 2, 5, 7, 8, (9), 6; #47 runs 1, 2, 5, 7, 8, 3, 4, (9), 6.
 
 | # | Check | Pass |
 |---|-------|------|
 | 1 | Fresh cluster, `just provision`, then `plan -detailed-exitcode` | both namespaces Active; plan shows 0 changes |
-| 2 | `terraform plan -var coder_enabled=false` in `examples/complete` (`coder_enabled` is declared there; `backstage_enabled` is hard-coded `true`) | the plan has changes, none of them to `kubernetes_namespace_v1.platform_apps` / `platform_system` |
+| 2 | Per-app flag off, `terraform plan` in `examples/complete`. Phase 1: `-var coder_enabled=false` (no app lives in a shared namespace on `master` yet, so this only shows that a flag never reaches the namespaces). #47: `-var backstage_enabled=false`, which #47 passes through `examples/complete` (the real risk: an app *inside* `platform-apps`) | phase 1: changes, none to `kubernetes_namespace_v1.platform_apps` / `platform_system`. #47: Backstage's Terraform objects (ConfigMap `backstage-public`, Tailscale Ingress) are deleted, the namespaces are not |
 | 3 | Argo syncs `app-backstage*` | both Applications Synced/Healthy; deploy Available in `platform-apps`; Pocket ID login works (manual) |
 | 4 | `kubectl -n platform-apps get deploy backstage -o jsonpath='{.spec.template.spec.serviceAccountName}'`, `kubectl -n platform-apps get sa backstage`, then `kubectl auth can-i get\|list\|watch secrets --as=system:serviceaccount:platform-apps:backstage -n platform-apps` | `backstage`; SA exists with `automountServiceAccountToken: false`; `no` ×3 |
-| 5 | `just platform-namespaces-check` | self-test passes (every negative case fails as expected: duplicate name, prefix key, foreign `secretKeyRef` / `envFrom` / secret volume / `imagePullSecrets` / `extraEnvVarsSecrets`, missing `serviceAccount.name`, missing or `"true"` `createNamespace`, `count` on a namespace, literal namespace, unowned TF object); guard prints `ok` on the tree |
+| 5 | `just platform-namespaces-check` | self-test passes (every negative case fails as expected: duplicate name, prefix key, foreign `secretKeyRef` / `envFrom` / secret volume / `imagePullSecrets` / `extraEnvVarsSecrets`, missing `serviceAccount.name`, missing or `"true"` `createNamespace`, `count` on a namespace, literal namespace, unowned TF object, TF object via `local.platform_apps_namespace`, nested `backstage.extraEnvVarsSecrets` / `extraAppConfig`, CRD manifest, `operator` chart); guard prints `ok` on the tree |
 | 7 | Argo does not own the namespaces | both in Terraform state; no `argocd.argoproj.io/*` or `app.kubernetes.io/instance` label/annotation on them; every Application targeting them has `CreateNamespace=false` |
 | 8 | `platform-system` after apply | only `serviceaccount/default` and `configmap/kube-root-ca.crt` |
 | 9 | Optional, **k3d only, not prod evidence**: apply with `-var network_policies_enabled=true`, curl from pods | phase 1: a test pod in `platform-apps` is reachable before, blocked after. #47: Backstage 7007 refused from `default`, served from `tailscale-system`. Flag back off afterwards |

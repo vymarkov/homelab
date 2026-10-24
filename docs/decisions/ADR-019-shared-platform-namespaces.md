@@ -27,7 +27,18 @@ nothing about prod.
 
 1. **Placement rule, new apps only.**
    - `platform-system`: things other apps depend on (IdP such as Pocket ID,
-     operators, controllers, databases).
+     controllers without finalizer-bearing CRs, databases).
+   - **Operators whose CRs carry finalizers never go into either shared
+     namespace.** Each gets its own `<operator>-system` namespace (for
+     example `cnpg-system`, `tailscale-system`). Two reasons:
+     - Terraform: a release installed into `platform-system` references
+       `kubernetes_namespace_v1.platform_system`, while that namespace
+       `depends_on` the release (§2), which is a dependency cycle. Using the
+       string local instead avoids the cycle but drops the ordering.
+     - Destroy: an operator deleted together with its finalizer CRs (same
+       namespace) cannot clear those finalizers, so the namespace stays
+       `Terminating`.
+     Its CRs may live in a shared namespace; the operator itself does not.
    - `platform-apps`: apps people open in a browser (Backstage, Homepage-like,
      Linkding-like).
    - The Argo name prefix (`app-*` / `platform-*`) is not the criterion.
@@ -41,11 +52,16 @@ nothing about prod.
    (`platform_apps_namespace`, `platform_system_namespace`), per AGENTS.md.
    **Destroy order:** a CR with a finalizer must be deleted while its
    operator still runs, or the namespace stays `Terminating` and the destroy
-   times out. Both namespaces `depends_on` the operator releases
-   (`helm_release.argocd`, `sops_secrets_operator`, `tailscale_operator`), so
-   Terraform deletes the namespaces (and the CRs in them) first. An app that
-   puts a new operator's CRs here adds that release to the list. No
-   `prevent_destroy`, no `terraform state rm`.
+   times out. Both namespaces `depends_on` the Terraform releases of the
+   operators that live in *other* namespaces (`helm_release.argocd` in
+   `argocd`, `sops_secrets_operator` in `sops`, `tailscale_operator` in
+   `tailscale-system`), so Terraform deletes the shared namespaces (and the
+   CRs in them) first. Argo-managed operators (for example
+   `platform-cnpg-operator` in `cnpg-system`) have no Terraform release; they
+   are covered by `helm_release.argocd`, because the shared namespaces go
+   while Argo CD and everything it runs are still up. A new Terraform-managed
+   operator (in its own namespace, §1) whose CRs live here is added to the
+   list. No `prevent_destroy`, no `terraform state rm`.
 3. **Separation inside a shared namespace (review-time, not runtime).**
    - Each app sets `serviceAccount.name: <app>` explicitly, so nothing runs as
      `default`, with `automountServiceAccountToken: false` unless the app
@@ -88,6 +104,16 @@ ConfigMap and the Ingress. This brings back the PR #42 race. **Rejected.**
 Flannel on prod ignores it. It would look like isolation without being
 isolation, and only k3d would test it. **Rejected** until the CNI ADR.
 
+### No operators or controllers in shared namespaces at all (option b)
+
+Safe, but stricter than needed: a controller without finalizer CRs has no
+destroy problem and would get its own namespace for nothing. **Rejected.**
+
+### Operators in `platform-system`, without `depends_on` (option c)
+
+No cycle, but nothing orders the destroy, and the operator dies with its CRs, so
+the namespace hangs in `Terminating`. **Rejected.**
+
 ### `lifecycle { prevent_destroy = true }` on the namespaces
 
 It fails every destroy plan of the root module. That breaks `just destroy`
@@ -112,28 +138,35 @@ from deleting a shared namespace. **Rejected.**
   references in Git, not what runs. Per-app ServiceAccounts and no
   Secret-reading Roles only stop API reads. Do not put an app here whose
   Secrets must stay hidden from the other apps; give it its own namespace.
-- **Guard gaps.** It reads Helm values and directory manifests named in
-  `features.yaml`, plus `metadata` blocks in `terraform/*.tf`. It does not
-  render charts, parse `kubernetes_manifest`, or see secrets a chart
-  references by its own defaults.
+- **Guard gaps.** It reads `argocd/config/features.yaml`, each shared entry's
+  `<valuesPath>/<valueFile>` (Helm) or every `*.yaml`/`*.yml` under
+  `sourcePath` (directory, `*.enc.yaml` included), and `terraform/*.tf`. It
+  does not render charts, parse `kubernetes_manifest`, or see secrets a chart
+  references by its own defaults. Its operator check is a heuristic (a CRD
+  manifest, or `operator` in the entry or chart name); a chart that installs
+  an operator under another name (for example `cloudnative-pg`) passes, so
+  review applies the §1 operator rule.
 - A full destroy (`just destroy`, the DR destroy step) deletes both namespaces
   and everything in them. That is intended; `just destroy` works as before.
-  If a finalizer-bearing CR's operator is not in the namespaces' `depends_on`,
-  the namespace hangs in `Terminating`, the destroy times out, and DR's
+  If a finalizer-bearing CR's operator is neither in the namespaces'
+  `depends_on` nor Argo-managed, or runs in a shared namespace against §1, the
+  namespace hangs in `Terminating`, the destroy times out, and DR's
   `continue-on-error` hides it. Spec §6 check 6 runs after Backstage is synced
   to catch this.
 - AGENTS.md says no `kubernetes_namespace` for Helm-managed namespaces unless
-  shared by several releases. Terraform already owns eight on `master`
-  (`postgresql`, `sops`, `argocd-backup`, `cursor-agents`, `pocket-id`,
-  `homepage`, `coder`, `coder-workspaces`). The Don'ts bullet gets a pointer
-  to these and to this ADR.
+  shared by several releases. Terraform already owns eight on `master`:
+  `postgresql`, `sops`, `argocd` (`kubernetes_namespace_v1.argocd_backup`,
+  `local.argocd_backup_namespace = "argocd"`), `cursor-agents` (the module's
+  `var.cursor_self_hosted_agents_config.namespace`, default
+  `"cursor-agents"`), `pocket-id`, `homepage`, `coder`, `coder-workspaces`.
+  The Don'ts bullet gets a pointer to these and to this ADR.
 
 ## Implementation notes
 
 | Phase | What | Where |
 |-------|------|-------|
 | 1 | `namespaces.tf` (with `depends_on`), `network-policies.tf` (off), the guard, its self-test, `just platform-namespaces-check`, the CI step, AGENTS.md. Done when `just platform-namespaces-check` prints `ok` and k3d checks 1, 2, 5, 7, 8, 6 pass | PR on `master` |
-| 2 | Backstage moves to `platform-apps` (namespace resource dropped, own ServiceAccount, allow policy), ADR-018 text updated | PR #47, after merging `master` |
+| 2 | Backstage moves to `platform-apps` (namespace resource dropped, own ServiceAccount, allow policy), `examples/complete` passes `backstage_enabled` through (check 2), ADR-018 text updated | PR #47, after merging `master` |
 | 3 | k3d verification (spec §6), check 6 after check 3 | `homelab-sandbox` on `homelab-cursor-agent-prod-0/1/2` |
 
 Out of scope:
