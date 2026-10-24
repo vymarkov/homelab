@@ -1,6 +1,7 @@
-# Build image for Cursor Cloud Agents, GitHub Copilot Agent, DevPod, etc.
-# Image: ghcr.io/vymarkov/k8s-homelab (NOT the Coder …/devcontainer path — see
-# .github/workflows/devcontainer-prebuild.yml / ADR-011).
+# Build image for GitHub Copilot Agent, DevPod, etc.
+# Image: ghcr.io/vymarkov/k8s-homelab (NOT the Coder / Cursor Cloud
+# …/devcontainer path — see .github/workflows/devcontainer-prebuild.yml,
+# .cursor/environment.json, and ADR-011).
 # Bake source: .devcontainer/devcontainer.build.json (thin default is image-only).
 name: Build DevContainer (DevPod / Cursor)
 

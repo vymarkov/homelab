@@ -49,8 +49,7 @@ resource "pocketid_client" "coder" {
   is_public    = false
   pkce_enabled = true
 
-  callback_urls = var.pocketid_coder_callback_urls
-
+  callback_urls       = ["${local.coder_access_url}/api/v2/users/oidc/callback"]
   allowed_user_groups = [pocketid_group.coder_users[0].id]
 }
 
@@ -82,4 +81,66 @@ output "pocketid_coder_client_secret" {
   description = "Pocket ID OIDC client secret for Coder (only set at create; sensitive). Prefer Secret/coder-oidc over this output."
   value       = var.pocketid_oidc_enabled ? pocketid_client.coder[0].client_secret : null
   sensitive   = true
+}
+
+resource "pocketid_group" "argocd_admins" {
+  count = var.pocketid_oidc_enabled && var.argocd_enabled ? 1 : 0
+
+  name          = "argocd-admins"
+  friendly_name = "Argo CD admins"
+}
+
+resource "pocketid_client" "argocd" {
+  count = var.pocketid_oidc_enabled && var.argocd_enabled ? 1 : 0
+
+  name         = "Argo CD"
+  client_id    = "argocd"
+  is_public    = false
+  pkce_enabled = true
+
+  callback_urls = [
+    "${local.argocd_url}/auth/callback",
+    "http://localhost:8085/auth/callback",
+  ]
+  logout_callback_urls = [local.argocd_url]
+
+  allowed_user_groups = [pocketid_group.argocd_admins[0].id]
+}
+
+resource "pocketid_group" "homepage_users" {
+  count = var.pocketid_oidc_enabled ? 1 : 0
+
+  name          = "homepage-users"
+  friendly_name = "Homepage users"
+}
+
+resource "pocketid_client" "homepage" {
+  count = var.pocketid_oidc_enabled ? 1 : 0
+
+  name         = "Homepage"
+  client_id    = "homepage"
+  is_public    = false
+  pkce_enabled = true
+
+  callback_urls       = ["${local.homepage_url}/api/auth/callback/homepage-oidc"]
+  allowed_user_groups = [pocketid_group.homepage_users[0].id]
+}
+
+# ADR-005 exception, same as Secret/coder-oidc: the provider returns the
+# client secret only at create time, so Terraform seeds it. The Homepage
+# Deployment reads secretKeyRef homepage-oidc keys client_id / client_secret.
+resource "kubernetes_secret_v1" "homepage_oidc" {
+  count = var.pocketid_oidc_enabled ? 1 : 0
+
+  metadata {
+    name      = "homepage-oidc"
+    namespace = kubernetes_namespace_v1.homepage.metadata[0].name
+  }
+
+  data = {
+    client_id     = pocketid_client.homepage[0].id
+    client_secret = pocketid_client.homepage[0].client_secret
+  }
+
+  depends_on = [pocketid_client.homepage]
 }

@@ -43,6 +43,12 @@ spec:
         syncOptions:
           - CreateNamespace=true
   templatePatch: |
+    {{- $createNamespace := "true" }}
+    {{- if hasKey . "createNamespace" }}
+    {{- if eq .createNamespace "false" }}
+    {{- $createNamespace = "false" }}
+    {{- end }}
+    {{- end }}
     spec:
       {{- if eq .sourceKind "helm" }}
       sources:
@@ -54,6 +60,19 @@ spec:
           helm:
             valueFiles:
               - $values/{{ .valuesPath }}/{{ .valueFile }}
+            {{- if and (eq .chart "app-template") (hasKey . "homepage") }}
+            valuesObject:
+              ingress:
+                main:
+                  annotations:
+                    gethomepage.dev/enabled: "true"
+                    gethomepage.dev/name: {{ .homepage.name | toJson }}
+                    gethomepage.dev/group: {{ .homepage.group | toJson }}
+                    gethomepage.dev/icon: {{ .homepage.icon | toJson }}
+                    gethomepage.dev/description: {{ .homepage.description | toJson }}
+                    gethomepage.dev/href: {{ .homepage.href | toJson }}
+                    gethomepage.dev/pod-selector: {{ .homepage.podSelector | toJson }}
+            {{- end }}
         - repoURL: https://github.com/vymarkov/k8s-homelab.git
           targetRevision: HEAD
           ref: values
@@ -69,16 +88,29 @@ spec:
           prune: true
           selfHeal: true
         syncOptions:
-          - CreateNamespace=true
+          - CreateNamespace={{ $createNamespace }}
           {{- if eq .sourceKind "helm" }}
           - ServerSideApply=true
           {{- end }}
       {{- end }}
-      {{- if eq .name "platform-cnpg-cluster-helm" }}
-      # CNPG operator fills/defaults many Cluster.spec fields after apply.
-      # Do NOT ignore all of .spec.managed — roles are Git-owned via Helm
-      # values (cluster.roles). Only ignore operator-defaulted role fields.
+      # One list: Reloader (ADR-015) for every app, plus CNPG extras below.
       ignoreDifferences:
+        - group: apps
+          kind: Deployment
+          jsonPointers:
+            - /spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from
+        - group: apps
+          kind: StatefulSet
+          jsonPointers:
+            - /spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from
+        - group: apps
+          kind: DaemonSet
+          jsonPointers:
+            - /spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from
+      {{- if eq .name "platform-cnpg-cluster-helm" }}
+        # CNPG operator fills/defaults many Cluster.spec fields after apply.
+        # Do NOT ignore all of .spec.managed — roles are Git-owned via Helm
+        # values (cluster.roles). Only ignore operator-defaulted role fields.
         - group: postgresql.cnpg.io
           kind: Cluster
           jqPathExpressions:

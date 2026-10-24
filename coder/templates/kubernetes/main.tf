@@ -35,7 +35,7 @@ variable "namespace" {
 
 variable "storage_class_name" {
   type        = string
-  description = "StorageClass for the home PVC. ADR-008: local-path (not Longhorn). TrueNAS NFS is a later successor."
+  description = "StorageClass for the home PVC. ADR-008: local-path. TrueNAS NFS is a later successor."
   default     = "local-path"
 }
 

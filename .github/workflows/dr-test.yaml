@@ -1,8 +1,8 @@
 name: DR Test - Kubernetes Cluster from Backups
 
-# on:
-#   push:
-#     branches: [master]
+on:
+  # push:
+  #   branches: [master]
   workflow_dispatch:
     inputs:
       keep_cluster:
@@ -115,12 +115,6 @@ jobs:
           KUBE_CONFIG_PATH: ${{ env.CI_KUBECONFIG }}
           # TF_CLI_CONFIG_FILE from Install pocketid provider mirror (GITHUB_ENV)
         run: |
-          echo "Marking Longhorn as deleting confirmation flag"
-          if kubectl -n longhorn-system get lhs deleting-confirmation-flag; then
-            kubectl -n longhorn-system patch -p '{"value": "true"}' --type=merge lhs deleting-confirmation-flag
-          else
-            echo "Longhorn deleting confirmation flag not found"
-          fi
           echo "Destroying Terraform resources"
           terraform destroy -auto-approve -var-file=terraform.tfvars
         continue-on-error: true

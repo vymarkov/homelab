@@ -13,8 +13,8 @@ amended 2026-09-21: root Application applied by Terraform)
 
 ADR-002 established GitOps-first delivery: Terraform keeps a **minimal**
 bootstrap set; Argo CD owns day-2 apps **and** (after bootstrap) operators and
-CRs. Scaffolding under `argocd/` already lists platform Helm charts (Longhorn,
-CNPG operator, **sops-secrets-operator**) as ApplicationSet candidates.
+CRs. Scaffolding under `argocd/` already lists platform Helm charts (CNPG
+operator, **sops-secrets-operator**) as ApplicationSet candidates.
 
 Operational goal for a fresh or recovered cluster:
 
@@ -75,7 +75,6 @@ ADR-002.
    Owned by Terraform (enable flags), including at minimum:
    - Argo CD
    - Tailscale Operator (beside `tailscale_oauth_client`)
-   - Longhorn (if used as cluster storage)
    - CloudNativePG **operator** (always Terraform)
    - Shared CNPG **Cluster**: stay in Terraform until an explicit migration;
      app-owned CRs (`Database`, ScheduledBackup under `argocd/`) are Argo
@@ -87,7 +86,7 @@ ADR-002.
 
 3. **Apps = Argo CD only**  
    ApplicationSet + `argocd/config/features.yaml` manage application workloads
-   and app-owned CRs (e.g. Atuin/Plex/Transmission/Linkding, app Databases). Prefer
+   and app-owned CRs (e.g. Atuin/Linkding, app Databases). Prefer
    Git toggles for apps; do not reintroduce those as long-lived Terraform
    `helm_release`s once migrated. **Argo CD backup** (Secret + CronJob + RBAC) is
    **Terraform platform** (`argocd_backup_enabled` in `terraform/argocd-backup.tf`),
@@ -109,7 +108,7 @@ ADR-002.
    `features.yaml`. Prefer **removing** ApplicationSet entries for those
    charts once TF owns them; until then keep `enabled: "false"` and treat
    `argocd/platform/<name>/` as **values reference only**. Never enable
-   `platform-sops-secrets-operator` or `platform-longhorn` in Argo while
+   `platform-sops-secrets-operator` in Argo while
    Terraform manages the release.
 
    **Amendment (2026-09-18):** `platform-cnpg-operator` is **enabled in Argo**
@@ -136,7 +135,7 @@ ADR-002.
 7. **Relationship to ADR-002**  
    - **Keeps:** GitOps for apps; ApplicationSet + features toggles;
      `preserveResourcesOnDeletion`; cloud APIs in Terraform; Argo Helm in TF.
-   - **Changes:** Platform operators (SOPS, Longhorn Helm, and other platform
+   - **Changes:** Platform operators (SOPS and other platform
      Helm called out above) stay in Terraform for the bootstrap UX, instead
      of moving to Argo as ADR-002 originally suggested. **Exception:** CNPG
      operator is Argo-owned (see amendment above). Root Application is
@@ -151,7 +150,6 @@ flowchart TB
   subgraph cmd1 ["terraform apply"]
     oauth[Tailscale OAuth]
     ts[Tailscale Operator]
-    lh[Longhorn]
     age[Secret sops-age-key-file]
     sops[sops-secrets-operator]
     argo[Argo CD Helm]
@@ -233,8 +231,7 @@ flowchart TB
 - [x] Add `terraform/` Helm + Secret for sops-secrets-operator (`*_enabled` flag)
       — **blocks** secret decryption before apps
 - [ ] Prefer removing (or clearly marking reference-only) ApplicationSet entries
-      for TF-owned platform charts (`platform-sops-secrets-operator`,
-      `platform-longhorn`)
+      for TF-owned platform charts (`platform-sops-secrets-operator`)
 - [x] Move CNPG operator to Argo (`platform-cnpg-operator` enabled; remove TF
       `helm_release.cloudnative_pg`)
 - [x] Update `docs/sops-age-key-bootstrap.md` to prefer TF seeding; kubectl as

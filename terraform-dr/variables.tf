@@ -79,55 +79,6 @@ variable "tailscale_nameserver_image_tag" {
   default     = "unstable"
 }
 
-variable "longhorn_enabled" {
-  description = "Enable Longhorn distributed storage deployment"
-  type        = bool
-  default     = false
-}
-
-variable "longhorn_ui_enabled" {
-  description = "Enable Tailscale ingress for Longhorn UI"
-  type        = bool
-  default     = false
-}
-
-# Application Workloads
-variable "plex_enabled" {
-  description = "Enable Plex Media Server deployment"
-  type        = bool
-  default     = false
-}
-
-variable "plex_claim_token" {
-  description = "Plex claim token from https://plex.tv/claim (valid for 4 minutes)"
-  type        = string
-  sensitive   = true
-  default     = ""
-}
-
-variable "plex_media_storage_size" {
-  description = "Size of the media PVC"
-  type        = string
-  default     = "100Gi"
-}
-
-variable "transmission_enabled" {
-  description = "Enable Transmission torrent client deployment"
-  type        = bool
-  default     = false
-}
-
-variable "transmission_download_dir" {
-  description = "Download directory within media mount for Transmission"
-  type        = string
-  default     = "/media/downloads"
-}
-
-variable "transmission_exit_node" {
-  description = "Tailscale exit node hostname or IP for Transmission traffic"
-  type        = string
-}
-
 # PostgreSQL variables
 variable "cloudnative_pg_enabled" {
   description = "Enable CloudNativePG operator and PostgreSQL cluster deployment"
@@ -145,45 +96,6 @@ variable "postgresql_database_name" {
   description = "Name of the default database to create"
   type        = string
   default     = "app"
-}
-
-# Longhorn S3 backup variables
-variable "longhorn_backup_enabled" {
-  description = "Enable S3 backup for Longhorn volumes"
-  type        = bool
-  default     = false
-}
-
-variable "longhorn_backup_s3_endpoint" {
-  description = "S3 endpoint URL for Longhorn backups (e.g., https://s3.us-east-1.amazonaws.com)"
-  type        = string
-  default     = ""
-}
-
-variable "longhorn_backup_s3_bucket" {
-  description = "S3 bucket name for Longhorn backups"
-  type        = string
-  default     = ""
-}
-
-variable "longhorn_backup_s3_region" {
-  description = "S3 region for Longhorn backups"
-  type        = string
-  default     = "us-east-1"
-}
-
-variable "longhorn_backup_s3_access_key" {
-  description = "S3 access key for Longhorn backups"
-  type        = string
-  sensitive   = true
-  default     = ""
-}
-
-variable "longhorn_backup_s3_secret_key" {
-  description = "S3 secret key for Longhorn backups"
-  type        = string
-  sensitive   = true
-  default     = ""
 }
 
 # PostgreSQL CNPG backup variables
@@ -308,38 +220,6 @@ variable "argocd_github_repo_url" {
   default     = "https://github.com/vymarkov/k8s-homelab.git"
 }
 
-variable "argocd_dex_github_enabled" {
-  description = "Enable Argo CD SSO via bundled Dex + GitHub OAuth App (ADR-004)"
-  type        = bool
-  default     = false
-}
-
-variable "argocd_dex_github_client_id" {
-  description = "GitHub OAuth App client ID for Argo CD Dex (manual OAuth App prereq)"
-  type        = string
-  sensitive   = true
-  default     = ""
-}
-
-variable "argocd_dex_github_client_secret" {
-  description = "GitHub OAuth App client secret for Argo CD Dex. Stored in state."
-  type        = string
-  sensitive   = true
-  default     = ""
-}
-
-variable "argocd_dex_github_org" {
-  description = "Optional GitHub org name for Dex connector filter; empty = no org filter"
-  type        = string
-  default     = ""
-}
-
-variable "argocd_dex_github_admins" {
-  description = "GitHub usernames granted Argo CD role:admin via Dex SSO"
-  type        = list(string)
-  default     = []
-}
-
 # Argo CD backup/recovery (S3) - used by Argo CD Operator ArgoCDExport/import
 variable "argocd_backup_enabled" {
   description = "Enable Argo CD backup/recovery resources (Secret, ArgoCDExport for S3)"
@@ -439,3 +319,55 @@ variable "pocketid_coder_callback_urls" {
   ]
 }
 
+# Cursor My Machines self-hosted agents (ADR-010) — keep disabled in DR
+variable "cursor_self_hosted_agents_config" {
+  description = "Cursor self-hosted agents configuration (knobs: mode, fixed replica count, image, namespace, PVC)"
+  type = object({
+    enabled            = bool
+    mode               = string
+    replicas           = number
+    image              = string
+    workspace_repo_url = string
+    dotfiles_repo_url  = string
+    pvc = optional(object({
+      size          = string
+      storage_class = string
+    }), null)
+    namespace                   = optional(string, "cursor-agents")
+    extra_env                   = optional(map(string), {})
+    extra_env_restart_on_change = optional(bool, true)
+  })
+  default = {
+    enabled            = false
+    mode               = "my_machines"
+    replicas           = 1
+    image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
+    workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
+    dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"
+    pvc = {
+      size          = "50Gi"
+      storage_class = "local-path"
+    }
+    namespace = "cursor-agents"
+  }
+}
+
+variable "cursor_self_hosted_agents_api_key" {
+  description = "Personal Cursor API key for My Machines worker authentication (SOPS tfvars)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "cursor_self_hosted_agents_github_pat" {
+  description = "GitHub PAT for private git clone (k8s-homelab + dotfiles) and GHCR pull; needs Contents + read:packages (SOPS tfvars)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "cursor_self_hosted_agents_github_username" {
+  description = "GitHub username for GHCR docker login (with github_pat)"
+  type        = string
+  default     = ""
+}

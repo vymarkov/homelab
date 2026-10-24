@@ -13,6 +13,8 @@ Feature `/usr/local/share/docker-init.sh` (no Dev Container CLI); persist
 `/var/lib/docker` (+ `/var/lib/containerd`); namespace PSA `privileged`;
 reject bare `dockerd --data-root` / `.cursor/start-docker.sh`)
 
+Decision 4 (replica bounds / HPA) is superseded by [ADR-014](ADR-014-cursor-agents-remove-hpa.md) once accepted.
+
 ## Date
 
 2026-09-30
@@ -91,7 +93,7 @@ packaged as `terraform/modules/cursor-self-hosted-agents`.
      `count` the module away).
    - **No** Argo Application / `features.yaml` entry.
    - Wire the object variable through **`terraform/`**,
-     **`terraform-dev/`**, and **`terraform-dr/`** (DR tfvars keep workers
+     **`examples/complete/`**, and **`terraform-dr/`** (DR tfvars keep workers
      off via `enabled = false` and/or empty secrets).
    - **Extract later:** flip to private Git `source` (HTTPS + token) only
      when a **non-homelab** consumer needs the module without vendoring
@@ -192,16 +194,18 @@ packaged as `terraform/modules/cursor-self-hosted-agents`.
    - Start script (args): assume Docker already up (optional re-check
      `docker info`); clone/fetch workspace + dotfiles; stow as `node`;
      `agent worker start` in the foreground. Prefer `preStop` →
-     `agent worker stop`. **Not Longhorn.** **No SSH.**
+     `agent worker stop`. **No SSH.**
 
 7. **Identity:** `--name "homelab-${HOSTNAME}"` (STS hostname
-   `<name>-<ordinal>`). Same ordinal restart **reuses** name + PVC.
-   Scale-down → unregister. Scale-up reuses ordinal ids / **retained**
-   PVCs (default STS retain — see Risks).
+    `<name>-<ordinal>`). StatefulSet name is `cursor-agent-${env}` for
+    every `env`, including `prod`. Pod name is `cursor-agent-${env}-<ordinal>`.
+    Same ordinal restart **reuses** name + PVC. Scale-down → unregister.
+    Scale-up reuses ordinal ids / **retained** PVCs (default STS retain —
+    see Risks). Replacing the set (e.g. changing `env`) creates a new PVC
+    and leaves the previous `workspace-cursor-agent-*` claim in the namespace.
 
 8. **Bootstrap (start script, idempotent):** same PAT for both clones.
-   Mirror [`.cursor/install.sh`](../../.cursor/install.sh) §9 for
-   dotfiles:
+   Mirror the dotfiles block in [`.cursor/install.sh`](../../.cursor/install.sh):
    1. Clone/fetch **`https://github.com/vymarkov/k8s-homelab.git`**
       (overridable) into PVC `workspace/` → `--worker-dir`.
    2. Clone/fetch **`https://github.com/vymarkov/dotfiles.git`**
@@ -219,7 +223,7 @@ packaged as `terraform/modules/cursor-self-hosted-agents`.
 
 10. **Out of scope:** Argo worker app; Team Pools; Coder Relay;
     claim-queue HPA; multi-repo `--worker-dir` lists (dotfiles = bootstrap
-    only); SSH; Longhorn; dedicated worker image; shared PVC across
+    only); SSH; dedicated worker image; shared PVC across
     replicas; separate workspace vs Docker PVCs; Nix/flake-only
     dotfiles path; Coder-style DinD sidecar for this Pod; **Dev Container
     CLI** to start the worker; bare `dockerd --data-root` / reinvented DinD
@@ -260,7 +264,7 @@ ADR provisions.
 | 5 | Workspace | PVC `workspace/` is a git checkout whose remote is the configured k8s-homelab URL |
 | 6 | Dotfiles | PVC `dotfiles/` clone; `setup.sh`/`install.sh` ran as `node`; stow links under `/home/node` |
 | 7 | Module | Resources owned by `module.cursor_self_hosted_agents` (or equivalent); path `source` under `terraform/modules/cursor-self-hosted-agents` |
-| 8 | Wrappers | Object passed through `terraform-dev` and `terraform-dr` |
+| 8 | Wrappers | Object passed through `examples/complete` and `terraform-dr` |
 
 ## Alternatives Considered
 
@@ -366,10 +370,6 @@ ENTRYPOINT), `dockerd` never starts even though DinD is baked in.
 
 **Rejected** — My Machines is the product choice.
 
-### Longhorn PVCs
-
-**Rejected** — explicit `local-path` (ADR-008 style).
-
 ### SSH deploy key for clone
 
 **Rejected for v1** — always HTTPS + PAT.
@@ -431,7 +431,6 @@ Git extract; DR/dev roots share the same object passthrough.
 - **Disk cost scales with max** — **1 × max** volumes (checkout +
   dotfiles + Docker layers).
 - **CPU HPA is a blunt instrument** — not “agent waiting for a machine.”
-- **Not Longhorn** — do not apply AGENTS.md Longhorn PVC pin here.
 - **Clone credentials** — PAT must cover **homelab + dotfiles**; rotate
   with apply.
 - **Fat privileged image** — full Coder `:master` float; pin `sha-*` if
@@ -449,7 +448,7 @@ Git extract; DR/dev roots share the same object passthrough.
 - **`enabled` vs secrets** — operators must understand both; enabled
   alone does not deploy; compensate silent no-op with output/`check`.
 - **Shared platform state blast radius** — workers live in the same Neon
-  `terraform/` state as Argo/Longhorn/etc. First enable: review a plan
+  `terraform/` state as Argo and the other platform releases. First enable: review a plan
   artifact (prefer targeting
   `module.cursor_self_hosted_agents` when practical). DR tfvars must keep
   the object off so CI never provisions privileged DinD.
@@ -463,6 +462,11 @@ Git extract; DR/dev roots share the same object passthrough.
   requires `moved` before apply.
 - **Tradeoffs vs simpler paths** — heavier than laptop My Machines; you
   own DinD/nodes/secrets unlike managed Cloud Agents; not a Team Pool.
+- **Extra env (2026-10-18):** `config.extra_env` injects additional secrets via
+  Secret `cursor-extra-env` + container `envFrom`. Default
+  `extra_env_restart_on_change = true` hashes the map onto the pod template
+  (`cursor.homelab/extra-env-hash`) so edits roll workers; set false to update
+  the Secret without a rollout.
 
 ### Authentication / edition
 
@@ -483,7 +487,7 @@ Git extract; DR/dev roots share the same object passthrough.
 | Team Pools | Deferred until Enterprise |
 | GitOps | **None** — Terraform only |
 | Module path | `terraform/modules/cursor-self-hosted-agents` (local `source`) |
-| Wrappers | `terraform/` + `terraform-dev/` + `terraform-dr/` |
+| Wrappers | `terraform/` + `examples/complete/` + `terraform-dr/` |
 | Extract trigger | Non-homelab consumer needs private Git `source` |
 | Runtime floor | Terraform **1.15** (devbox); kubernetes provider from root |
 
@@ -520,18 +524,18 @@ providers configured only at composition roots (`terraform/`, wrappers).
 ### Workload
 
 5. STS container: `command = ["/usr/local/share/docker-init.sh"]`,
-   `args = [<start script>]`. Volume mounts: PVC (or subPaths) at
-   `/var/lib/docker` and `/var/lib/containerd`; workspace + dotfiles mounts
-   for bootstrap. Start script: (1) optional `docker info` assert,
-   (2) clone/fetch workspace + dotfiles, (3) dotfiles setup as `node`,
-   (4) foreground `agent worker start`; `preStop` unregister;
-   machine name `homelab-${HOSTNAME}`.
+    `args = [<start script>]`. Volume mounts: PVC (or subPaths) at
+    `/var/lib/docker` and `/var/lib/containerd`; workspace + dotfiles mounts
+    for bootstrap. Start script: (1) optional `docker info` assert,
+    (2) clone/fetch workspace + dotfiles, (3) dotfiles setup as `node`,
+    (4) foreground `agent worker start`; `preStop` unregister;
+    machine name `homelab-${HOSTNAME}` (registered name stays unchanged).
 6. Document PVC GC /
    `persistentVolumeClaimRetentionPolicy` on scale-down (cluster ≥ 1.27).
 
 ### Wiring + validation
 
-7. Pass object through **`terraform-dev/main.tf`** and
+7. Pass object through **`examples/complete/main.tf`** and
    **`terraform-dr/main.tf`**; DR tfvars leave workers disabled (CI must
    not create privileged DinD).
 8. Validate before merge / before prod enable:

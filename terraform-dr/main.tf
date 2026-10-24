@@ -19,18 +19,6 @@ module "k8s" {
   tailscale_oauth_client_id       = var.tailscale_oauth_client_id
   tailscale_oauth_client_secret   = var.tailscale_oauth_client_secret
 
-  # Transmission configuration
-  transmission_exit_node = var.transmission_exit_node
-
-  # Longhorn backup configuratio
-  # FIXME: deploy it as ArgoCD application instead of using Terraform
-  longhorn_backup_enabled       = false
-  longhorn_backup_s3_region     = var.longhorn_backup_s3_region
-  longhorn_backup_s3_bucket     = var.longhorn_backup_s3_bucket
-  longhorn_backup_s3_access_key = var.longhorn_backup_s3_access_key
-  longhorn_backup_s3_secret_key = var.longhorn_backup_s3_secret_key
-  longhorn_backup_s3_endpoint   = var.longhorn_backup_s3_endpoint
-
   # PostgreSQL backup configuration
   postgresql_backup_enabled       = var.postgresql_backup_enabled
   postgresql_backup_s3_endpoint   = var.postgresql_backup_s3_endpoint
@@ -39,7 +27,6 @@ module "k8s" {
   postgresql_backup_s3_secret_key = var.postgresql_backup_s3_secret_key
 
   # Component enable/disable flags
-  longhorn_enabled       = var.longhorn_enabled
   cloudnative_pg_enabled = var.cloudnative_pg_enabled
   # s3_validation_enabled  = var.s3_validation_enabled
 
@@ -58,12 +45,6 @@ module "k8s" {
 
   argocd_github_token    = var.argocd_github_token
   argocd_github_repo_url = var.argocd_github_repo_url
-
-  argocd_dex_github_enabled       = var.argocd_dex_github_enabled
-  argocd_dex_github_client_id     = var.argocd_dex_github_client_id
-  argocd_dex_github_client_secret = var.argocd_dex_github_client_secret
-  argocd_dex_github_org           = var.argocd_dex_github_org
-  argocd_dex_github_admins        = var.argocd_dex_github_admins
 
   # ArgoCD backup configuration
   argocd_backup_enabled        = var.argocd_backup_enabled
@@ -84,4 +65,10 @@ module "k8s" {
   pocketid_api_token            = var.pocketid_api_token
   pocketid_immich_callback_urls = var.pocketid_immich_callback_urls
   pocketid_coder_callback_urls  = var.pocketid_coder_callback_urls
+
+  # Cursor My Machines self-hosted agents (ADR-010) — disabled in DR
+  cursor_self_hosted_agents_config          = var.cursor_self_hosted_agents_config
+  cursor_self_hosted_agents_api_key         = var.cursor_self_hosted_agents_api_key
+  cursor_self_hosted_agents_github_pat      = var.cursor_self_hosted_agents_github_pat
+  cursor_self_hosted_agents_github_username = var.cursor_self_hosted_agents_github_username
 }

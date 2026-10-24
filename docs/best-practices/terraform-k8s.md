@@ -57,72 +57,6 @@ Creating a namespace separately is acceptable when:
 
 ---
 
-## PVC Workload Scheduling
-
-**Helm releases that require PVCs must be scheduled on nodes where Longhorn is running.**
-
-When a Helm chart creates or uses Persistent Volume Claims (PVCs), the pods must be scheduled on nodes that have Longhorn storage available. This ensures the PVCs can be provisioned and mounted correctly.
-
-### Why this matters
-
-1. **Storage availability**: Longhorn replicas are only available on nodes running the Longhorn engine. Pods scheduled elsewhere cannot access their volumes.
-2. **Data locality**: Scheduling workloads on Longhorn nodes improves I/O performance by keeping data close to the compute.
-3. **Failure prevention**: Pods will enter `Pending` state indefinitely if scheduled on nodes without access to the storage backend.
-
-### Implementation
-
-Use node selectors or affinity rules to ensure PVC-dependent workloads run on Longhorn nodes:
-
-```hcl
-resource "helm_release" "my_stateful_app" {
-  name             = "my-stateful-app"
-  namespace        = "my-stateful-app"
-  create_namespace = true
-  repository       = "https://charts.example.com"
-  chart            = "my-stateful-app"
-
-  # Schedule on Longhorn nodes
-  set {
-    name  = "nodeSelector.node\\.longhorn\\.io/create-default-disk"
-    value = "true"
-  }
-}
-```
-
-### Alternative: Using Affinity
-
-For more complex scheduling requirements, use pod affinity:
-
-```hcl
-values = [yamlencode({
-  affinity = {
-    nodeAffinity = {
-      requiredDuringSchedulingIgnoredDuringExecution = {
-        nodeSelectorTerms = [{
-          matchExpressions = [{
-            key      = "node.longhorn.io/create-default-disk"
-            operator = "In"
-            values   = ["true"]
-          }]
-        }]
-      }
-    }
-  }
-})]
-```
-
-### How to identify Longhorn nodes
-
-Longhorn nodes are typically labeled with:
-- `node.longhorn.io/create-default-disk=true`
-
-Verify available nodes with:
-```bash
-kubectl get nodes -l node.longhorn.io/create-default-disk=true
-```
-
----
-
 ## Helm Release Enable/Disable Variables
 
 **Every `helm_release` resource must be controllable via a Terraform variable.**
@@ -141,14 +75,8 @@ Helm releases should be enabled or disabled using a boolean variable with the `c
 Use the pattern `<component>_enabled` for the variable name:
 
 ```hcl
-variable "longhorn_enabled" {
-  description = "Enable Longhorn distributed storage deployment"
-  type        = bool
-  default     = false
-}
-
-variable "transmission_enabled" {
-  description = "Enable Transmission torrent client deployment"
+variable "linkding_enabled" {
+  description = "Enable Linkding deployment"
   type        = bool
   default     = false
 }
@@ -159,12 +87,12 @@ variable "transmission_enabled" {
 Hardcoding `count = 0` or `count = 1` directly in the resource:
 
 ```hcl
-resource "helm_release" "transmission" {
+resource "helm_release" "linkding" {
   count = 0  # Disabled - bad practice!
 
-  name       = "transmission"
-  repository = "https://bjw-s-labs.github.io/helm-charts"
-  chart      = "app-template"
+  name       = "linkding"
+  repository = "https://charts.pascaliske.dev"
+  chart      = "linkding"
   # ...
 }
 ```
@@ -174,12 +102,12 @@ resource "helm_release" "transmission" {
 Use a variable with the ternary operator:
 
 ```hcl
-resource "helm_release" "transmission" {
-  count = var.transmission_enabled ? 1 : 0
+resource "helm_release" "linkding" {
+  count = var.linkding_enabled ? 1 : 0
 
-  name       = "transmission"
-  repository = "https://bjw-s-labs.github.io/helm-charts"
-  chart      = "app-template"
+  name       = "linkding"
+  repository = "https://charts.pascaliske.dev"
+  chart      = "linkding"
   # ...
 }
 ```
@@ -189,36 +117,26 @@ resource "helm_release" "transmission" {
 When a Helm release has dependent resources (ingresses, secrets, PVCs), they must use the same enable variable:
 
 ```hcl
-resource "helm_release" "transmission" {
-  count = var.transmission_enabled ? 1 : 0
+resource "helm_release" "linkding" {
+  count = var.linkding_enabled ? 1 : 0
 
-  name       = "transmission"
-  repository = "https://bjw-s-labs.github.io/helm-charts"
-  chart      = "app-template"
-  namespace  = "media"
+  name       = "linkding"
+  repository = "https://charts.pascaliske.dev"
+  chart      = "linkding"
+  namespace  = "linkding"
   # ...
 }
 
-resource "kubernetes_ingress_v1" "transmission_tailscale" {
-  count = var.transmission_enabled ? 1 : 0
+resource "kubernetes_ingress_v1" "linkding" {
+  count = var.linkding_enabled ? 1 : 0
 
   metadata {
-    name      = "transmission"
-    namespace = "media"
+    name      = "linkding"
+    namespace = "linkding"
   }
   # ...
 
-  depends_on = [helm_release.transmission]
-}
-
-resource "kubernetes_persistent_volume_claim_v1" "transmission_config" {
-  count = var.transmission_enabled ? 1 : 0
-
-  metadata {
-    name      = "transmission-config"
-    namespace = "media"
-  }
-  # ...
+  depends_on = [helm_release.linkding]
 }
 ```
 
@@ -318,10 +236,8 @@ Use the pattern `<component>_namespace` for the local value name:
 
 ```hcl
 locals {
-  transmission_namespace = "media"
-  plex_namespace         = "media"
+  linkding_namespace     = "linkding"
   postgresql_namespace   = "database"
-  longhorn_namespace     = "longhorn-system"
 }
 ```
 
@@ -335,12 +251,7 @@ locals {
   database_namespace = "database"
 }
 
-resource "helm_release" "transmission" {
-  namespace = local.media_namespace
-  # ...
-}
-
-resource "helm_release" "plex" {
+resource "helm_release" "linkding" {
   namespace = local.media_namespace
   # ...
 }

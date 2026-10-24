@@ -28,7 +28,7 @@ fi
 DOCKERD_BIN="$(command -v dockerd || true)"
 if [[ -z "$DOCKERD_BIN" ]]; then
   log "dockerd is not installed."
-  log "  Cloud Agent / Linux: run bash .cursor/install.sh (apt docker.io)."
+  log "  Cloud Agent: dockerd comes from ghcr.io/vymarkov/k8s-homelab/devcontainer (not install.sh)."
   log "  DevContainer: use docker-outside-of-docker (host sock) and wait-for-docker.sh."
   log "  Host macOS/Windows: start Docker Desktop — this script cannot launch it."
   exit 1

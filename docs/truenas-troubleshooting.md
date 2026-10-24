@@ -1,6 +1,6 @@
 # Troubleshooting TrueNAS apps with `midclt`
 
-This NAS runs Plex/qBittorrent/Transmission/etc. as TrueNAS SCALE "apps" (Docker Compose
+This NAS runs Plex/qBittorrent/etc. as TrueNAS SCALE "apps" (Docker Compose
 stacks managed by `middlewared`). `midclt` (see `AGENTS.md` for auth basics) is a JSON-RPC
 client, not a shell — there is no direct `ssh`/`docker` access from this repo's environment.
 Everything below works purely through `midclt call <method> <args...>`.

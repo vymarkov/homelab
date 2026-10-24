@@ -155,7 +155,7 @@ devbox run -- terraform -chdir=terraform-talos destroy
   install to disk via `talos_machine_configuration_apply`.
 - Schematic default includes `siderolabs/qemu-guest-agent` (required for Proxmox guest agent).
 - v1 topology is **1 CP + 3 workers** with no VIP; HA can be added later.
-- CNI is Talos default (Flannel). Cilium / Longhorn / Tailscale are out of scope for v1.
+- CNI is Talos default (Flannel). Cilium / Tailscale are out of scope for v1.
 
 ### CoreDNS + Tailscale MagicDNS (`ts.net`)
 

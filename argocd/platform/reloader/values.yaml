@@ -1,0 +1,16 @@
+# Stakater Reloader (ADR-015). Chart 2.2.18 / app v1.4.22.
+# Opt-in Secret reloads only; scoped to the homepage namespace (no ClusterRole).
+reloader:
+  autoReloadAll: false          # opt-in only; no reloader.stakater.com/auto everywhere
+  reloadOnCreate: true          # homepage-oidc is *created* on the 2nd apply
+  reloadOnDelete: false
+  syncAfterRestart: true        # see ADR-015 Decision 4
+  reloadStrategy: annotations   # GitOps-safe; see ADR-015 Decision 5
+  ignoreConfigMaps: true        # only Secrets are needed today
+  watchGlobally: false
+  namespaces: ["homepage"]      # scoped RBAC: Role+RoleBinding per ns, no ClusterRole
+  readOnlyRootFileSystem: true
+  deployment:
+    resources:
+      requests: { cpu: 10m, memory: 64Mi }
+      limits:   { memory: 128Mi }

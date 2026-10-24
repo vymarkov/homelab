@@ -1,9 +1,11 @@
 FROM mcr.microsoft.com/devcontainers/typescript-node:26-bookworm
 
 # Flakes (github:… packages in devbox.json) + no sandbox (single-user store in build).
+# Empty build-users-group so uid 0 can build; this image has no nixbld group.
 RUN mkdir -p /etc/nix && printf '%s\n' \
   'experimental-features = nix-command flakes' \
   'sandbox = false' \
+  'build-users-group =' \
   > /etc/nix/nix.conf
 
 RUN curl -fsSL https://get.jetify.com/devbox >> install_devbox.sh &&\
@@ -14,8 +16,8 @@ ENV DEVBOX_USE_VERSION=0.13.6
 
 ENV EGET_VERSION=1.3.4 \
     JUST_VERSION=1.40.0 \
-    GH_VERSION=2.69.0 \
     STARSHIP_VERSION=1.27.0 \
+    GH_VERSION=2.92.0 \
     DIRENV_VERSION=2.37.1
 
 # Install Devbox CLI as root; Nix + package bake run as node (single-user store).
@@ -28,7 +30,7 @@ ENV HOME=/home/node \
     USER=node \
     DEVBOX_NO_PROMPT=1
 
-# Single-user Nix (same model as .cursor/install.sh). Creates /nix owned by node.
+# Single-user Nix. Creates /nix owned by node. install.sh only sources this profile.
 RUN set -eux; \
   curl -fsSL https://nixos.org/nix/install -o /tmp/nix-install.sh; \
   sh /tmp/nix-install.sh --no-daemon; \
@@ -98,3 +100,10 @@ RUN set -eux; \
     su -s /bin/bash node -c 'direnv hook bash' >> /home/node/.bashrc; \
     su -s /bin/bash node -c 'direnv hook zsh' >> /home/node/.zshrc; \
     chown node:node /home/node/.bashrc /home/node/.zshrc
+
+# Non-interactive shells never source .bashrc; ENV puts the Devbox profile on PATH.
+# The profile dir may be missing until devbox install; a missing PATH entry is harmless.
+ENV PATH="/workspace/.devbox/nix/profile/default/bin:${PATH}"
+
+USER node
+WORKDIR /home/node

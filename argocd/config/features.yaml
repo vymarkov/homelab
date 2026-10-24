@@ -5,6 +5,9 @@
 #   enabled, autoSync, namespace, wave, sourceKind (directory|helm)
 # directory: sourcePath
 # helm: chartRepo, chart, chartVersion (optional ""), valuesPath, valueFile
+# optional homepage on chart app-template: name, group, icon, description, href, podSelector
+#   -> ingress.main.annotations (ADR-013). Ignored on other charts and on directory apps.
+# optional createNamespace: "false" when Terraform owns the namespace (default: create)
 #
 # Keep helm apps enabled: "false" until values.yaml exists and operators
 # have validated argocd app diff (no prune of live TF releases).
@@ -64,19 +67,6 @@
   namespace: sops
   wave: "-15"
 
-# Longhorn Helm → terraform/ (ADR-003). Do not enable.
-- name: platform-longhorn
-  enabled: "false"
-  autoSync: "false"
-  sourceKind: helm
-  chartRepo: https://charts.longhorn.io
-  chart: longhorn
-  chartVersion: ""
-  valuesPath: argocd/platform/longhorn
-  valueFile: values.yaml
-  namespace: longhorn-system
-  wave: "-10"
-
 # CNPG operator — Argo CD (GitOps). Do not also enable terraform helm_release.cloudnative_pg.
 - name: platform-cnpg-operator
   enabled: "true"
@@ -88,6 +78,22 @@
   valuesPath: argocd/platform/cnpg-operator
   valueFile: values.yaml
   namespace: cnpg-system
+  wave: "-5"
+
+# Stakater Reloader (ADR-015). Opt-in restarts on Secret create/update.
+# No CRDs; Argo-owned. Annotation strategy so selfHeal does not revert reloads.
+# Wave is for readability only: ApplicationSet has no Progressive Syncs, so
+# waves do not order generated Applications.
+- name: platform-reloader
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://stakater.github.io/stakater-charts
+  chart: reloader
+  chartVersion: "2.2.18"
+  valuesPath: argocd/platform/reloader
+  valueFile: values.yaml
+  namespace: reloader
   wave: "-5"
 
 # CNPG Cluster chart — Argo owns this release. Do not also enable
@@ -116,30 +122,6 @@
   namespace: linkding
   wave: "10"
 
-- name: app-plex
-  enabled: "false"
-  autoSync: "false"
-  sourceKind: helm
-  chartRepo: https://charts.gabe565.com
-  chart: plex
-  chartVersion: ""
-  valuesPath: argocd/apps/plex
-  valueFile: values.yaml
-  namespace: plex
-  wave: "10"
-
-- name: app-transmission
-  enabled: "false"
-  autoSync: "false"
-  sourceKind: helm
-  chartRepo: https://bjw-s-labs.github.io/helm-charts
-  chart: app-template
-  chartVersion: "4.6.2"
-  valuesPath: argocd/apps/transmission
-  valueFile: values.yaml
-  namespace: media
-  wave: "10"
-
 - name: app-atuin
   enabled: "true"
   autoSync: "true"
@@ -151,6 +133,13 @@
   valueFile: values.yaml
   namespace: atuin
   wave: "10"
+  homepage:
+    name: Atuin
+    group: Tools
+    icon: atuin.png
+    description: Shell history sync
+    href: https://atuin.tailc64409.ts.net
+    podSelector: app.kubernetes.io/instance=app-atuin
 
 # Pocket ID secrets (ADR-006). Enable with/after database; before IdP workload.
 - name: platform-pocket-id-secrets
@@ -189,6 +178,7 @@
   sourceKind: directory
   sourcePath: argocd/apps/coder/secrets
   namespace: coder
+  createNamespace: "false"
   wave: "5"
 
 - name: platform-coder
@@ -201,4 +191,17 @@
   valuesPath: argocd/apps/coder
   valueFile: values.yaml
   namespace: coder
+  createNamespace: "false"
+  wave: "10"
+
+# Homepage dashboard (ADR-013). Terraform owns ns + Tailscale Ingress +
+# homepage-public. homepage-oidc is created later with pocketid_oidc_enabled;
+# OIDC env refs are optional so the pod starts without that Secret (wave 10).
+- name: app-homepage
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/apps/homepage
+  namespace: homepage
+  createNamespace: "false"
   wave: "10"

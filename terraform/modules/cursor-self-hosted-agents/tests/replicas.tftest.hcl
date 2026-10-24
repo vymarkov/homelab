@@ -1,0 +1,90 @@
+# Plan-only checks with a mocked kubernetes provider (no cluster needed).
+# Run from this module directory: terraform init -backend=false && terraform test
+
+mock_provider "kubernetes" {}
+
+variables {
+  env             = "sandbox"
+  cursor_api_key  = "test-cursor-key"
+  github_pat      = "test-pat"
+  github_username = "test-user"
+  config = {
+    enabled            = true
+    mode               = "my_machines"
+    replicas           = 2
+    image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
+    workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
+    dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"
+  }
+}
+
+run "fixed_replicas_when_deployed" {
+  command = plan
+
+  module {
+    source = "./tests/harness"
+  }
+
+  assert {
+    condition     = output.deploy
+    error_message = "Deploy gate should pass with all secrets set."
+  }
+
+  assert {
+    condition     = jsonencode(output.machine_names) == jsonencode(["homelab-cursor-agent-sandbox-0", "homelab-cursor-agent-sandbox-1"])
+    error_message = "machine_names must list one name per configured replica."
+  }
+
+  assert {
+    condition     = output.replicas == 2
+    error_message = "StatefulSet spec.replicas must equal config.replicas (no HPA-managed null)."
+  }
+}
+
+run "disabled_creates_nothing" {
+  command = plan
+
+  module {
+    source = "./tests/harness"
+  }
+
+  variables {
+    config = {
+      enabled            = false
+      mode               = "my_machines"
+      replicas           = 1
+      image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
+      workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
+      dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"
+    }
+  }
+
+  assert {
+    condition     = !output.deploy && length(output.machine_names) == 0 && output.replicas == 0
+    error_message = "enabled = false must not deploy workers."
+  }
+}
+
+run "zero_replicas_pauses_workers" {
+  command = plan
+
+  module {
+    source = "./tests/harness"
+  }
+
+  variables {
+    config = {
+      enabled            = true
+      mode               = "my_machines"
+      replicas           = 0
+      image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
+      workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
+      dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"
+    }
+  }
+
+  assert {
+    condition     = output.deploy && output.replicas == 0 && length(output.machine_names) == 0
+    error_message = "replicas = 0 must keep the namespace/StatefulSet (and PVCs) but run no pods."
+  }
+}

@@ -20,17 +20,16 @@ GitOps shape is already fixed by **ADR-002**: Argo ApplicationSet +
 `argocd/config/features.yaml` toggles (`enabled`, `autoSync`, `sourcePath`,
 `namespace`, `wave`), with `argocd.argoproj.io/sync-wave` set from `wave`.
 **ADR-003** splits bootstrap: Terraform owns chicken-egg platform (Argo CD,
-Tailscale, Longhorn, sops-secrets-operator); Argo owns CNPG operator/cluster
+Tailscale, sops-secrets-operator); Argo owns CNPG operator/cluster
 and day-2 apps. Sync waves on **master** today:
 
 | Wave | Role (current) |
 | --- | --- |
-| `-10` | storage — `platform-longhorn` (TF-owned; keep `enabled: "false"` in features) |
 | `-5` | operators — `platform-cnpg-operator` (Argo) |
 | `0` | data plane — `platform-cnpg-cluster` / `platform-cnpg-cluster-helm` (Argo) |
 | `4` | identity data — Pocket ID `Database` / role (convention) |
 | `5` | identity IdP — `platform-pocket-id` (+ secrets); also other app DBs (e.g. Atuin) |
-| `10` | apps — Atuin, Linkding, Plex, Transmission, … |
+| `10` | apps — Atuin, Linkding, … |
 
 Argo CD export/backup CronJob is **not** an ApplicationSet app; it is Terraform
 platform (`argocd_backup_enabled`).
@@ -125,7 +124,6 @@ mandatory deploy order** — not the concrete chart pin or ingress hostname.
 5. **Sync-wave scheme (convention):**
 
    ```text
-   -10  storage (Longhorn; TF-owned)
    -5   operators (CNPG)
     0   data plane (CNPG cluster)
     4   identity data — Pocket ID Database/role Application(s)

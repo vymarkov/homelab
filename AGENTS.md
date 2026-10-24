@@ -11,12 +11,12 @@ Secrets are encrypted with SOPS + age.
 ```
 terraform/        # Helm releases and Kubernetes resources via Terraform
 terraform-dr/     # Disposable DR/test wrapper (Neon pg backend, Hetzner CI)
-terraform-dev/    # Local wrapper for Talos docker cluster (local state)
+examples/complete/    # Local wrapper for the k3d cluster (local state)
 argocd/           # ArgoCD application manifests
 hetzner/          # hetzner-k3s cluster config
-talos/            # Local/dev Talos cluster config (talosctl docker)
 nixos-config/     # NixOS node configuration
-scripts/          # SOPS helpers and talos_cluster.sh
+justfile          # Root helpers; imports examples/complete/justfile (k3d + provision)
+scripts/          # SOPS helpers
 devbox.json       # Pinned tool versions (terraform, kubectl, helm, sops, age, …)
 ```
 
@@ -26,40 +26,40 @@ All tools are pinned in `devbox.json`. Always run commands inside `devbox shell`
 or prefix with `devbox run --`.
 
 Key tools: `terraform 1.15.0`, `kubectl 1.33.3`, `helm 3.19.1`, `sops 3.11.0`,
-`age 1.3.1`, `argocd 3.1.9`, `talosctl 1.13.4`, `k9s`, `kubectx`, `yq`,
-`docker-client 27.4.1`.
+`age 1.3.1`, `argocd 3.1.9`, `k3d 5.9.0`, `talosctl 1.13.4`, `k9s`, `kubectx`,
+`yq`, `docker-client 27.4.1`.
 
 `docker-client` is the CLI (talks to `/var/run/docker.sock`). The engine is
 started by the documented environment, not by `devbox` itself:
 
 - **DevContainer** — docker-outside-of-docker (host / Coder sidecar `docker.sock`).
   `wait-for-docker.sh` blocks until `docker info` works.
-- **Cloud Agent** — `install.sh` apt-installs `docker.io`; `start-docker.sh`
+- **Cloud Agent** — `.cursor/environment.json` uses the thin Dev Container
+  image `ghcr.io/vymarkov/k8s-homelab/devcontainer:master` (user `node`).
+  That image already has the devbox toolchain and DinD `dockerd`.
+  `install.sh` refreshes devbox and dotfiles; `start-docker.sh`
   (environment.json `start`) launches `dockerd` with `setsid --fork` (no
-  systemd) and waits for `docker info`. Privileged Ubuntu VMs can run this;
-  if `start` is skipped, run `bash .cursor/start-docker.sh`.
+  systemd) and waits for `docker info`. If `start` is skipped, run
+  `bash .cursor/start-docker.sh`.
 - **Host macOS/Windows** — start Docker Desktop yourself. `start-docker.sh`
   cannot launch Desktop; it no-ops if `docker info` already works.
 
-`talosctl` drives the disposable local Talos cluster used for **Terraform
-development** via `terraform-dev/` (see Cluster provisioning). It depends on
-`docker-client` since that cluster runs as Docker containers.
+`k3d` is the local Kubernetes cluster (`just k3d-up`). It runs
+k3s in Docker, same distro as the homelab, and is the target for
+`examples/complete/`. `talosctl` is for the Proxmox Talos cluster
+(`terraform-talos/`).
 
 ## Local Kubernetes testing
 
-Two local cluster paths — pick by purpose:
+Pick the cluster by purpose:
 
 | Purpose | Tool | Notes |
 | --- | --- | --- |
-| Argo CD / GitOps manifest smoke tests (ApplicationSet, `features.yaml`, sync) | **`k3d` (default)** | Short-lived: create → apply/test → delete |
-| Iterate on Terraform against a live API | **Talos** via `./scripts/talos_cluster.sh` + `terraform-dev/` | See [docs/talos-dev-cluster.md](docs/talos-dev-cluster.md) |
+| `kubectl`, Helm, Argo CD smoke tests, Terraform via `examples/complete/` | **`k3d`** via `just k3d-up` | [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md) |
 | Production-like homelab | **k3s** (`hetzner-k3s`) | Not for disposable agent testing |
 
 Rules for agents:
 
-- For validating `argocd/` wiring, **use k3d by default**. Do not use kind
-  unless k3d cannot run. Do not spin up Talos only to test Argo YAML.
-- Prefer short-lived k3d clusters; do not leave orphans on shared machines.
 - GitOps under test: `argocd/root-app.yaml` → `argocd/bootstrap/` (ApplicationSet)
   → `argocd/config/features.yaml` (`enabled` / `sourcePath`). Private GitHub
   from inside the cluster may need a git mirror or repo credentials; CNPG CRs
@@ -140,16 +140,6 @@ resource "helm_release" "my_app" {
 All dependent resources (ingresses, secrets, PVCs) must use the same variable.
 Use `[0]` index or splat when referencing counted resources.
 
-### PVC workload scheduling
-Workloads that use PVCs must be scheduled on Longhorn nodes:
-```hcl
-set {
-  name  = "nodeSelector.node\\.longhorn\\.io/create-default-disk"
-  value = "true"
-}
-```
-Verify Longhorn nodes: `kubectl get nodes -l node.longhorn.io/create-default-disk=true`
-
 ### Variable naming
 - Component toggle: `<component>_enabled` (bool, default `false`)
 - Namespace local: `<component>_namespace`
@@ -162,36 +152,35 @@ Verify Longhorn nodes: `kubectl get nodes -l node.longhorn.io/create-default-dis
 3. Declare namespace in a `locals {}` block inside the new file.
 4. Gate all resources with `count = var.<component>_enabled ? 1 : 0`.
 5. Use `create_namespace = true` on the `helm_release`.
-6. Add node selector if the workload uses PVCs.
-7. Update `TODO.md` to mark the item done.
-8. Wire the variable through `terraform-dr/main.tf` if it should participate in DR tests, and through `terraform-dev/main.tf` if it should be testable on the local Talos cluster.
+6. Update `TODO.md` to mark the item done.
+7. Wire the variable through `terraform-dr/main.tf` if it should participate in DR tests, and through `examples/complete/main.tf` if it should be testable on the local k3d cluster.
 
 ## ArgoCD applications
 
 Bootstrap ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
 
-1. `terraform apply` — **platform** (Argo CD, Tailscale, Longhorn,
+1. `terraform apply` — **platform** (Argo CD, Tailscale,
    sops-secrets-operator + age key Secret, bootstrap Secrets, cloud APIs) and,
    when `argocd_root_app_enabled` (default `true`), the **root** Application
    from `argocd/root-app.yaml` via `kubernetes_manifest.argocd_root`
 2. Break-glass: `kubectl apply -f argocd/root-app.yaml` if the TF flag is off
 
-Greenfield: `kubernetes_manifest` needs Application CRDs at plan time — apply
-Helm first (`-target=…helm_release.argocd` or `argocd_root_app_enabled=false`),
-then full `terraform apply`.
+Greenfield: `kubernetes_manifest` needs CRDs at plan time. On `examples/complete/`,
+keep `argocd_root_app_enabled` and `tailscale_dnsconfig_enabled` false, apply,
+then set them true. Sequence: [examples/complete/README.md](examples/complete/README.md).
 
 Day-2 apps are toggled in Git (ADR-002, amended by ADR-003 for platform ownership):
 
 - `argocd/root-app.yaml` → syncs `argocd/bootstrap/` (ApplicationSet only)
 - `argocd/config/features.yaml` — `enabled` / `autoSync` / `sourcePath` / `wave`
 - Workload paths under `argocd/` (and stubs under `argocd/apps/stubs/`)
-- Keep TF-owned platform chart entries (`platform-sops-secrets-operator`,
-  `platform-longhorn`) `enabled: "false"` while Terraform owns those Helm
-  releases. CNPG operator is Argo-owned (`platform-cnpg-operator` enabled).
+- Keep TF-owned platform chart entries (`platform-sops-secrets-operator`)
+  `enabled: "false"` while Terraform owns those Helm releases. CNPG operator
+  is Argo-owned (`platform-cnpg-operator` enabled).
 
 Prefer flipping `enabled` in `features.yaml` over deleting Application files.
 Disabling an app preserves cluster resources (`preserveResourcesOnDeletion`);
-full uninstall (e.g. Longhorn) is a separate explicit step.
+full uninstall is a separate explicit step.
 
 Do **not** reintroduce **day-2 apps** as Terraform `kubernetes_manifest` (CRD
 chicken-egg on first apply; ADR-003). The **root** Application is the allowed
@@ -201,13 +190,14 @@ via the SOPS Secrets Operator; do not put plaintext passwords in Argo Helm
 values. `features.yaml` will gain operator (and optional secrets-path) entries
 in implement PRs; schema stays the same.
 
-### Argo CD SSO (Dex + GitHub)
+### Argo CD SSO (Pocket ID)
 
-See [ADR-004](docs/decisions/ADR-004-argocd-dex-github-sso.md). Create a GitHub
-OAuth App (callback `https://argocd.<tailnet>.ts.net/api/dex/callback`), put
-client ID/secret in SOPS tfvars, set `argocd_dex_github_enabled = true` and
-`argocd_dex_github_admins = ["<github-username>"]`, then `terraform apply`.
-Local `admin` remains break-glass. OAuth Apps cannot be created via Terraform.
+See [ADR-012](docs/decisions/ADR-012-argocd-pocket-id-oidc.md). Argo CD talks
+to Pocket ID directly (`oidc.config`). Dex is off. Group `argocd-admins` and
+client `argocd` are created when `pocketid_oidc_enabled` is true after the
+IdP is Healthy. Callback is `https://argocd.<tailnet>.ts.net/auth/callback`.
+Add the human user to `argocd-admins` in the Pocket ID UI. Local `admin`
+remains break-glass. `argocd_github_token` only clones the repo.
 
 ### Argo CD MCP (Cursor)
 
@@ -251,9 +241,9 @@ differ: do not assume the homelab k3s layout matches Talos, k3d, or CI.
 
 ### Known cases (expand when new ones appear)
 
-| Resource / feature | Needs ahead of time | Homelab k3s (hint) | Talos local / Proxmox (hint) | Notes |
+| Resource / feature | Needs ahead of time | Homelab k3s / k3d (hint) | Proxmox Talos (hint) | Notes |
 | --- | --- | --- | --- | --- |
-| **HPA** (CPU/memory) | **metrics-server** (or another `metrics.k8s.io` provider); container **CPU/memory requests** on the target Pods | Often bundled — still confirm with `kubectl top nodes` / `kubectl get apiservice v1beta1.metrics.k8s.io` | **Not** installed by default in this repo’s Talos paths | HPA controller is built-in; without metrics it stays inactive / `FailedGetResourceMetric`. Fixed `replicas` (no HPA) does **not** need metrics-server. Owning metrics-server via TF (manual enable, default off, no live detect) is a **follow-up** implement/ADR — not defined here. |
+| **HPA** (CPU/memory) | **metrics-server** (or another `metrics.k8s.io` provider); container **CPU/memory requests** on the target Pods | Often bundled with k3s (homelab and k3d) — still confirm with `kubectl top nodes` / `kubectl get apiservice v1beta1.metrics.k8s.io` | **Not** installed by default on `terraform-talos/` | HPA controller is built-in; without metrics it stays inactive / `FailedGetResourceMetric`. Fixed `replicas` (no HPA) does **not** need metrics-server. Owning metrics-server via TF (manual enable, default off, no live detect) is a **follow-up** implement/ADR — not defined here. |
 
 Agent rules:
 
@@ -265,23 +255,18 @@ Agent rules:
 ## Cluster provisioning
 
 The homelab cluster is created with `hetzner-k3s` using `hetzner/hetzner-cluster.yaml`.
-Worker nodes join via Tailscale (see README for the full join procedure).
-NixOS nodes are excluded from Longhorn — label only non-NixOS nodes with
-`longhorn.io/node=true` and `node.longhorn.io/create-default-disk=true`.
+Worker nodes join via Tailscale (see [docs/k3s-node-setup.md](docs/k3s-node-setup.md#adding-a-k3s-worker-node-ubuntu-2404)
+for the full join procedure).
 
-To iterate on Terraform locally, create a disposable Talos cluster with
-`./scripts/talos_cluster.sh up` and apply `terraform-dev/` (local backend).
-See [docs/talos-dev-cluster.md](docs/talos-dev-cluster.md). Do not point
-`terraform/` (production `pg` backend) at that cluster.
+Local Kubernetes is k3d: `just k3d-up` ([docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md)).
+Apply Terraform against it through `examples/complete/` (local backend). Do not
+point `terraform/` (production `pg` backend) at that cluster.
 
-**Order matters:** Docker up → `./scripts/talos_cluster.sh up` must finish
-completely (nodes `Ready`) → `eval "$(./scripts/talos_cluster.sh env)"` →
-only then `terraform -chdir=terraform-dev init/plan/apply`. Never run any
-`terraform-dev` command before `up`/`status` shows `Ready` nodes, and never
-run `terraform/` (production Neon `pg` backend) against this cluster. See
-the "Order of operations" section in
-[docs/talos-dev-cluster.md](docs/talos-dev-cluster.md) for the full
-sequence including teardown order.
+**Order matters:** Docker up → `just k3d-up` must finish → `eval "$(just k3d-env)"`
+→ `kubectl get nodes` shows `Ready` → only then
+`terraform -chdir=examples/complete init/plan/apply`. Never run `terraform/`
+(production Neon `pg` backend) against this cluster. See
+[docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md).
 
 ## GitHub Actions
 
@@ -418,7 +403,7 @@ When writing or updating an ADR for an app that needs authentication:
 ## What NOT to do
 
 - Do not commit `.env`, `terraform.tfvars`, or any decrypted secrets.
-- Do not apply `terraform/` (production Neon backend) against the local Talos cluster; use `terraform-dev/`.
+- Do not apply `terraform/` (production Neon backend) against the local k3d cluster; use `examples/complete/`.
 - Do not hardcode `count = 0` or `count = 1` — use the enable variable.
 - Do not create `kubernetes_namespace` resources for Helm-managed namespaces.
 - Do not put `conn_str` in `backend.tf`.
@@ -426,8 +411,8 @@ When writing or updating an ADR for an app that needs authentication:
 - Do not add Mullvad exit node IPs to `tailscale_acl` without verifying they
   are still active nodes in the tailnet.
 - Do not authenticate to TrueNAS with `ws://` when using user-linked API keys.
-- Do not use kind as the default disposable cluster for Argo/GitOps tests —
-  use **k3d** (see Local Kubernetes testing). Talos remains for `terraform-dev/` only.
+- Do not use kind for a local cluster. Use **k3d**
+  (`just k3d-up`) for kubectl and `examples/complete/`.
 - Do not assume HPA (or other cluster-dep-backed APIs) work from distro hints
   alone — follow **Cluster prerequisites for Kubernetes resources** (verify on
   the target kubecontext; check every new/enabled resource type, not only

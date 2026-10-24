@@ -20,7 +20,7 @@ deferred the first workspace template. Operators need:
 - Templates published as infrastructure-as-code (not ad-hoc `coder templates
 push`)
 - Codespace-sized home disks, chosen at create time, with a hard ceiling
-- A non-Longhorn storage backend for those PVCs
+- local-path for those PVCs
 
 Use `coder/coder` inside the template; use `coder/coderd` to publish it.
 
@@ -44,7 +44,7 @@ namespace/disk/RBAC baseline and the privileged-pod amend for the sidecar.
 4. **Home disk (create parameter):** `coder_parameter` at create — default/min
    **64** Gi, max **128** Gi, `mutable = false`. Mount at agent home
    (`/home/coder`) for the nested DinD template (ADR-009).
-5. **Storage:** Explicit `storage_class_name = "local-path"`. No Longhorn.
+5. **Storage:** Explicit `storage_class_name = "local-path"`.
    TrueNAS NFS is a later successor.
 6. **In-cluster auth:** `use_kubeconfig = false`; namespace fixed to
    `coder-workspaces`.
@@ -71,7 +71,7 @@ Templates are Coder API objects, not ApplicationSet apps. **Rejected.**
 
 Mixes control plane and user workloads. **Rejected.**
 
-### Longhorn PVCs for workspace home disks
+### A replicated StorageClass for workspace home disks
 
 **Rejected.** `local-path` now; TrueNAS NFS later.
 
@@ -84,8 +84,8 @@ privileged DinD sidecar is the accepted path for ADR-009.
 
 **Risks:** `coderd` token in state/SOPS; apply before Coder Healthy fails;
 `local-path` pins a workspace to one node until NFS; 128 Gi × N stresses
-node disk; must set `storage_class_name` explicitly so a Longhorn default SC
-cannot bind; **privileged workspace enlarges blast radius** (DinD sidecar) —
+node disk; must set `storage_class_name` explicitly so the cluster default
+cannot bind a different class; **privileged workspace enlarges blast radius** (DinD sidecar) —
 keep the namespace unshared and operators few.
 
 ## Implementation notes

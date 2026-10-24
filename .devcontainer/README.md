@@ -96,7 +96,8 @@ And these tools via **Devbox** (from `devbox.json`):
 - **sops** + **age** - Secret encryption/decryption
 - **Argo CD CLI** - GitOps continuous delivery
 - **yq** - YAML processor
-- **talosctl** - Local Talos cluster (`scripts/talos_cluster.sh`)
+- **k3d** - Local Kubernetes cluster (`just k3d-up`)
+- **talosctl** - Proxmox Talos cluster (`terraform-talos/`)
 - **docker-client** - Docker CLI (talks to the DinD daemon below)
 - **PostgreSQL client** - For Terraform pg backend
 
@@ -142,11 +143,22 @@ scripts/encrypt_secrets.sh
 
 ## Cursor Cloud Agents
 
-The Cursor Agent CLI is installed by `ghcr.io/vymarkov/devcontainer-features/cursor-agent` (requires `zyedidia-eget`). Config/auth under `~/.cursor` is persisted across rebuilds.
+`.cursor/environment.json` uses the same registry image as the thin Dev
+Container: `ghcr.io/vymarkov/k8s-homelab/devcontainer:master`, as user `node`.
+`install` still runs `.cursor/install.sh` (devbox refresh + dotfiles). `start`
+runs `.cursor/start-docker.sh` because a Build does not keep `dockerd` running.
 
-To use Cursor Cloud Agents with this devcontainer, set `CURSOR_API_KEY` in your environment before starting the container. The agent will start automatically via `postAttachCommand` on the thin config.
+The package is private. The Cloud Agent builder needs pull access to
+`ghcr.io/vymarkov/k8s-homelab/devcontainer` (same Packages read as a local
+`docker login ghcr.io`).
 
-Cursor Cloud / DevPod consumers of the older image name `ghcr.io/vymarkov/k8s-homelab` are unchanged (separate workflow). Coder uses `ghcr.io/vymarkov/k8s-homelab/devcontainer:*`.
+The Cursor Agent CLI is installed in that image by
+`ghcr.io/vymarkov/devcontainer-features/cursor-agent` (requires `zyedidia-eget`).
+Config/auth under `~/.cursor` is persisted across Dev Container rebuilds via a
+named volume; Cloud Agent Builds snapshot disk instead.
+
+DevPod / Copilot still consume `ghcr.io/vymarkov/k8s-homelab` (separate
+workflow). Coder uses `ghcr.io/vymarkov/k8s-homelab/devcontainer:*`.
 
 ## Troubleshooting
 

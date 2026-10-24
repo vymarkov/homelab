@@ -1,6 +1,6 @@
 # PostgreSQL deployment using CloudNativePG operator
-# Uses Longhorn storage and Tailscale for private network access
-# Backup to S3 is optional and controlled via longhorn_backup_enabled variable
+# Uses the cluster default StorageClass (local-path on k3s) and Tailscale
+# Backup to S3 is optional and controlled via postgresql_backup_enabled
 
 # CloudNativePG operator Helm release lives in Argo CD
 # (argocd/config/features.yaml → platform-cnpg-operator). Do not reintroduce
@@ -102,23 +102,7 @@ resource "helm_release" "postgresql_cluster" {
 
     storage = {
       size         = var.postgresql_storage_size
-      storageClass = "longhorn"
-    }
-
-    # Schedule PostgreSQL on nodes where Longhorn is running
-    # Nodes must be labeled with: kubectl label node <node-name> longhorn.io/node=true
-    affinity = {
-      nodeAffinity = {
-        requiredDuringSchedulingIgnoredDuringExecution = {
-          nodeSelectorTerms = [{
-            matchExpressions = [{
-              key      = "longhorn.io/node"
-              operator = "In"
-              values   = ["true"]
-            }]
-          }]
-        }
-      }
+      storageClass = "local-path"
     }
 
     superuserSecret = {
@@ -185,7 +169,6 @@ resource "helm_release" "postgresql_cluster" {
 
   # Operator CRDs come from Argo platform-cnpg-operator (must be synced first).
   depends_on = [
-    helm_release.longhorn,
     kubernetes_secret_v1.postgresql_superuser,
     kubernetes_secret_v1.postgresql_app
   ]

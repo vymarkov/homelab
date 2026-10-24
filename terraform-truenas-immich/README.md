@@ -16,7 +16,7 @@ too, so a `scsi5` appearing live (attached in the UI) can never be read as
 "detach it" on a future plan/apply. See "Attach scsi5" below.
 
 This root is independent of `terraform/` (Hetzner k3s), `terraform-dr/`
-(DR Neon + Hetzner), and `terraform-dev/` (local Talos wrapper). State uses
+(DR Neon + Hetzner), and `examples/complete/` (local k3d wrapper). State uses
 the same `pg` backend mechanism with **`schema_name = terraform_truenas_immich`**
 so it never writes the production `terraform_remote` schema.
 
