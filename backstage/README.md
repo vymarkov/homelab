@@ -17,4 +17,11 @@ yarn build:backend
 Local image + k3d import: `just backstage-image` and
 `just backstage-k3d-import` from the repo root.
 
+Render the Argo Helm values against chart 2.10.2 with
+`just backstage-helm-template`. Do **not** run
+`helm template … backstage --repo …` from the repo root: Helm treats the
+local `backstage/` app directory as the chart and fails with
+`Chart.yaml file is missing`. Pull the chart to a temp dir (or use the
+just recipe) instead.
+
 Upgrades: `yarn backstage-cli versions:bump`, then rebuild.

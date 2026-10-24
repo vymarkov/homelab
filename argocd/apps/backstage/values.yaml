@@ -18,6 +18,9 @@ backstage:
     # Placeholder. The enable commit sets the tag CI pushed from master
     # (ADR-018 Deploy order); `rg 'sha-XXXXXXX'` must find nothing then.
     tag: sha-XXXXXXX
+    # Explicit: chart default is ""; non-latest would still default to
+    # IfNotPresent, but k3d local import (just backstage-k3d-import) needs it.
+    pullPolicy: IfNotPresent
   # The chart replaces the image CMD with these args, so the image's
   # app-config files must be listed again (the chart then appends its
   # app-config-from-configmap.yaml from `appConfig` below).

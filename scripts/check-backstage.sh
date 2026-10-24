@@ -52,8 +52,23 @@ elif [[ "$pat_placeholder" == true ]]; then
   echo "note: GITHUB_TOKEN in $app_secret is still the placeholder (replace before k3d, spec §4.6)" >&2
 fi
 
-# Service name the TF Ingress points at.
+# App POSTGRES_PASSWORD must equal the CNPG role password (spec §4.6). Needs
+# sops + age key; CI without a key skips. Mismatch → auth failed in the pod.
+if [[ -f "$role_secret" ]] && command -v sops >/dev/null; then
+  if app_pw=$(sops -d --extract '["spec"]["secretTemplates"][0]["stringData"]["POSTGRES_PASSWORD"]' "$app_secret" 2>/dev/null) &&
+    role_pw=$(sops -d --extract '["spec"]["secretTemplates"][0]["stringData"]["password"]' "$role_secret" 2>/dev/null); then
+    if [[ "$app_pw" != "$role_pw" ]]; then
+      echo "POSTGRES_PASSWORD in $app_secret != password in $role_secret" >&2
+      exit 1
+    fi
+  elif enabled app-backstage; then
+    echo "note: could not decrypt to verify POSTGRES_PASSWORD match (age key?)" >&2
+  fi
+fi
+
+# Service name the TF Ingress points at; image pull policy for k3d import.
 yq -e '.fullnameOverride == "backstage"' "$values" >/dev/null
+yq -e '.backstage.image.pullPolicy == "IfNotPresent"' "$values" >/dev/null
 grep -Eq 'backstage_service[[:space:]]+=[[:space:]]+"backstage"' terraform/backstage.tf
 
 echo "ok"

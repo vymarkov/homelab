@@ -291,21 +291,26 @@ sops -d --extract '["spec"]["secretTemplates"][0]["stringData"]["POSTGRES_PASSWO
 ```
 
 A mismatch shows up as `password authentication failed` in the pod log.
+`scripts/check-backstage.sh` compares the two values when both files exist
+and sops can decrypt (age key present); CI without a key skips the compare.
 
 ### 4.7 Helm values (`argocd/apps/backstage/values.yaml`)
 
 `fullnameOverride: backstage` (Service `backstage:7007` = TF Ingress
 backend); `replicas: 1`; `strategy: Recreate` (one pod at a time, since
 plugin migrations run on start-up); image `ghcr.io/vymarkov/backstage`, tag
-placeholder `sha-XXXXXXX` until the enable commit; `args` re-list both image
-config files (the chart replaces the CMD and appends its
+placeholder `sha-XXXXXXX` until the enable commit, `pullPolicy:
+IfNotPresent` (k3d local import); `args` re-list both image config files
+(the chart replaces the CMD and appends its
 `app-config-from-configmap.yaml`); `extraEnvVarsCM: [backstage-public]`;
 `extraEnvVarsSecrets: [backstage-env]`; `AUTH_OIDC_CLIENT_ID` / `_SECRET`
 from `Secret/backstage-oidc` (not optional: the pod waits for Layer 3);
 requests 100m / 512Mi, limits 1 CPU / 1Gi (estimate); startup probe on
 `/.backstage/health/v1/liveness`, 30 × 10 s; `appConfig.catalog.locations`
 = the repo's `catalog-info.yaml` on `master` (rules `Component`, `User`);
-chart ingress and bundled PostgreSQL off.
+chart ingress and bundled PostgreSQL off. To render values locally use
+`just backstage-helm-template` (do not `helm template backstage --repo …`
+from the repo root: the app directory shadows the chart name).
 
 No Reloader: ADR-015 stays scoped to `homepage`. Every Secret and the
 ConfigMap exist before the first sync (§5), so nothing appears late. After

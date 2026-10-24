@@ -31,3 +31,16 @@ backstage-k3d-import tag=(backstage_tag):
 [group('backstage')]
 backstage-check:
     {{bash}} {{quote(justfile_directory() / "scripts/check-backstage.sh")}}
+
+# Render Argo values against upstream chart 2.10.2. Pulls to a temp dir:
+# a local folder named `backstage/` is the app, not the Helm chart.
+[group('backstage')]
+backstage-helm-template:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    root={{quote(justfile_directory())}}
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    helm pull backstage --repo https://backstage.github.io/charts --version 2.10.2 -d "$tmp"
+    helm template app-backstage "$tmp"/backstage-2.10.2.tgz \
+      -f "$root"/argocd/apps/backstage/values.yaml
