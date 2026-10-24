@@ -1,6 +1,6 @@
 # ADR-013: Homepage (gethomepage.dev) as lab dashboard, explicit Ingress annotations
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-10-10
 - Deciders: Vitaly Markov
 - Related: ADR-002 (ApplicationSet + `features.yaml`), ADR-005 (SOPS operator), ADR-006 (Pocket ID as lab IdP), ADR-012
