@@ -55,6 +55,8 @@ module "k8s" {
 
   sops_secrets_operator_enabled = true
 
+  network_policies_enabled = var.network_policies_enabled
+
   pocketid_oidc_enabled = var.pocketid_oidc_enabled
   pocketid_immich_callback_urls = [
     "http://192.168.8.231:30041/auth/login",
