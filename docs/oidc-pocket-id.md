@@ -116,8 +116,8 @@ filesystem mirror / `TF_CLI_CONFIG_FILE` required.
    `homepage-oidc` appears.
 8. **Backstage (ADR-018):** with `backstage_enabled=true`, the same apply
    creates group **backstage-users**, client **backstage** (PKCE,
-   confidential) and cluster `Secret/backstage-oidc` in namespace
-   `backstage` (TF-managed). Callback is
+   confidential) and cluster `Secret/backstage-oidc` in the shared namespace
+   `platform-apps` (TF-managed, ADR-019). Callback is
    `{backstage URL}/api/auth/oidc/handler/frame` (`local.backstage_url`).
    Add the human user to **backstage-users** and mark the email
    **verified**: Backstage drops the email unless `email_verified` is true,

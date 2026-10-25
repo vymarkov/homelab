@@ -1,23 +1,14 @@
-# Backstage public URL surface (ADR-018). Terraform owns the namespace,
-# ConfigMap backstage-public and the Tailscale Ingress; the workload (Helm)
-# stays Argo Application app-backstage. The namespace is TF-owned as in
-# terraform/coder.tf, because Secret/backstage-oidc (pocketid-oidc.tf) must
-# land in it before Argo syncs.
+# Backstage public URL surface (ADR-018). Terraform owns ConfigMap
+# backstage-public and the Tailscale Ingress; the workload (Helm) stays Argo
+# Application app-backstage. All of it lives in the shared namespace
+# platform-apps (ADR-019, terraform/namespaces.tf), which exists before Argo
+# syncs, so Secret/backstage-oidc (pocketid-oidc.tf) lands there first.
 
 locals {
-  backstage_namespace = "backstage"
-  backstage_ts_host   = "backstage${local.ts_suffix}"
-  backstage_url       = "https://${local.backstage_ts_host}.${var.tailnet_network_name}.ts.net"
-  backstage_service   = "backstage" # = fullnameOverride in argocd/apps/backstage/values.yaml
-  backstage_port      = 7007
-}
-
-resource "kubernetes_namespace_v1" "backstage" {
-  count = var.backstage_enabled ? 1 : 0
-
-  metadata {
-    name = local.backstage_namespace
-  }
+  backstage_ts_host = "backstage${local.ts_suffix}"
+  backstage_url     = "https://${local.backstage_ts_host}.${var.tailnet_network_name}.ts.net"
+  backstage_service = "backstage" # = fullnameOverride in argocd/apps/backstage/values.yaml
+  backstage_port    = 7007
 }
 
 resource "kubernetes_config_map_v1" "backstage_public" {
@@ -25,7 +16,7 @@ resource "kubernetes_config_map_v1" "backstage_public" {
 
   metadata {
     name      = "backstage-public"
-    namespace = kubernetes_namespace_v1.backstage[0].metadata[0].name
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
   }
 
   data = {
@@ -40,7 +31,7 @@ resource "kubernetes_ingress_v1" "backstage_tailscale" {
 
   metadata {
     name        = "backstage"
-    namespace   = kubernetes_namespace_v1.backstage[0].metadata[0].name
+    namespace   = kubernetes_namespace_v1.platform_apps.metadata[0].name
     annotations = merge(local.tailscale_ingress_annotations, local.homepage_annotations["backstage"])
   }
 

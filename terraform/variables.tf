@@ -185,9 +185,9 @@ variable "coder_github_app_install_url" {
   default     = ""
 }
 
-# Backstage (ADR-018) — TF owns namespace + backstage-public ConfigMap + Tailscale Ingress.
+# Backstage (ADR-018) — TF owns backstage-public ConfigMap + Tailscale Ingress in platform-apps (ADR-019).
 variable "backstage_enabled" {
-  description = "Enable Backstage namespace, backstage-public ConfigMap, and Tailscale Ingress (Helm stays Argo app-backstage)"
+  description = "Enable the Backstage backstage-public ConfigMap and Tailscale Ingress in platform-apps (Helm stays Argo app-backstage)"
   type        = bool
   default     = false
 }

@@ -188,10 +188,10 @@ Scope: catalog + OIDC sign-in + app shell. Edits, and nothing else:
 ### 4.3 Terraform: `terraform/backstage.tf`, variable, Homepage tile
 
 `variable "backstage_enabled"` (bool, default `false`). `backstage.tf`
-mirrors `coder.tf`: locals `backstage_namespace`, `backstage_ts_host`
+mirrors `coder.tf` without the namespace: locals `backstage_ts_host`
 (`backstage${ts_suffix}`), `backstage_url`, `backstage_service = "backstage"`
 (= `fullnameOverride`), `backstage_port = 7007`; count-gated
-`kubernetes_namespace_v1.backstage`, `kubernetes_config_map_v1.backstage_public`
+`kubernetes_config_map_v1.backstage_public`
 (`BACKSTAGE_BASE_URL`, `AUTH_OIDC_METADATA_URL =
 "${local.pocket_id_app_url}/.well-known/openid-configuration"`) and
 `kubernetes_ingress_v1.backstage_tailscale` (class `tailscale`, TLS host,
@@ -202,16 +202,19 @@ local.homepage_annotations["backstage"])`); output `backstage_url`.
 `Platform`, icon `backstage.png`, href = Backstage URL, `pod-selector =
 app.kubernetes.io/instance=app-backstage`, the chart's pod label).
 
-`examples/complete/main.tf`: `backstage_enabled = true` next to the Coder
-flags (k3d only; prod and DR keep the default `false` until §5 step 4).
+`examples/complete/main.tf`: `backstage_enabled = var.backstage_enabled`
+(default `true`) next to the Coder flags (k3d only; prod and DR keep the
+module default `false` until §5 step 4).
 Accepted cost: every k3d `just provision` creates the Backstage Ingress, so
 the tailnet gets one more device (`backstage-sandbox`), even when Backstage
 is not being tested.
 
-The namespace is TF-owned as in `terraform/coder.tf` (the AGENTS.md "no
-`kubernetes_namespace` for Helm-managed namespaces" rule has the same Coder
-exception: TF must create it first because TF puts the ConfigMap, Ingress
-and OIDC Secret there).
+Backstage lives in the shared namespace `platform-apps` (ADR-019). Terraform
+owns it in `terraform/namespaces.tf`, always on, so `backstage.tf` has no
+namespace resource; the ConfigMap, Ingress and OIDC Secret use
+`kubernetes_namespace_v1.platform_apps.metadata[0].name`. Both Argo entries set
+`createNamespace: "false"`. `values.yaml` sets `serviceAccount: {create: true,
+name: backstage, automountServiceAccountToken: false}`.
 
 ### 4.4 Terraform: Pocket ID Layer 3 (`terraform/pocketid-oidc.tf`)
 
@@ -258,7 +261,7 @@ shape, `password` empty), encrypts it, and then fills `password` from
 same password.
 
 - `argocd/apps/backstage/secrets/sopssecret-backstage.enc.yaml` (PR #47,
-  namespace `backstage`): Secret `backstage-env` with `POSTGRES_PASSWORD`,
+  namespace `platform-apps`): Secret `backstage-env` with `POSTGRES_PASSWORD`,
   `AUTH_SESSION_SECRET`, and `GITHUB_TOKEN` = **placeholder**
   `REPLACE_ME_fine_grained_PAT`. Replace it before the k3d test with a
   fine-grained PAT (repository `vymarkov/k8s-homelab` only, Contents: read,
@@ -314,7 +317,7 @@ from the repo root: the app directory shadows the chart name).
 
 No Reloader: ADR-015 stays scoped to `homepage`. Every Secret and the
 ConfigMap exist before the first sync (§5), so nothing appears late. After
-rotating a secret: `kubectl -n backstage rollout restart deploy/backstage`.
+rotating a secret: `kubectl -n platform-apps rollout restart deploy/backstage`.
 
 ### 4.8 `catalog-info.yaml` (repo root)
 
@@ -330,8 +333,8 @@ cluster (ADR-018 Consequences).
 
 PR #47: `app-backstage-secrets` (directory, wave 5) and `app-backstage`
 (helm, chart `backstage` `2.10.2` from `https://backstage.github.io/charts`,
-wave 10), both `enabled: "false"` / `autoSync: "false"`,
-`createNamespace: "false"`. Enable commit: add `app-backstage-db-role`
+wave 10), both `enabled: "false"` / `autoSync: "false"`, namespace
+`platform-apps`, `createNamespace: "false"`. Enable commit: add `app-backstage-db-role`
 (directory `argocd/backstage`, namespace `postgresql`, wave 4) and set all
 three to `"true"`.
 
@@ -346,8 +349,9 @@ three to `"true"`.
 3. The master push builds and pushes `sha-<merge commit>`.
 4. **Prod:** Vitaly sets `backstage_enabled = true` in
    `terraform/terraform.enc.tfvars`, runs `terraform plan -out`, reviews it
-   (expected: 3 + 3 creates, nothing else) and applies `terraform/`
-   (namespace, ConfigMap, Ingress, Pocket ID group + client + Secret). This
+   (expected: 2 + 3 creates, nothing else) and applies `terraform/`
+   (ConfigMap, Ingress, Pocket ID group + client + Secret; `platform-apps`
+   already exists from ADR-019). This
    comes before step 6 (ADR-015 "Terraform apply before merge").
 5. Add Vitaly to `backstage-users` in Pocket ID and mark his email
    **verified** (admin UI, user edit; DTO field `emailVerified`).
@@ -389,10 +393,10 @@ Pre-steps:
 4. `just k3d-up` → `eval "$(just k3d-env)"` → `just provision`.
    `examples/complete` applies `backstage_enabled = true`; the recipe's
    staged applies (Argo first, then root app, then Pocket ID Layer 3 once
-   `platform-pocket-id` is Healthy) create the namespace, ConfigMap and
+   `platform-pocket-id` is Healthy) create `platform-apps` (always), the ConfigMap and
    Ingress early and `backstage-users` / client / `Secret/backstage-oidc`
    in the last apply. Expected `terraform` resources:
-   `module.k8s.kubernetes_namespace_v1.backstage[0]`,
+   `module.k8s.kubernetes_namespace_v1.platform_apps` (no count),
    `…kubernetes_config_map_v1.backstage_public[0]`,
    `…kubernetes_ingress_v1.backstage_tailscale[0]`,
    `…pocketid_group.backstage_users[0]`, `…pocketid_client.backstage[0]`,
@@ -418,9 +422,9 @@ Checks (each must pass):
 | --- | --- | --- | --- |
 | 1 | Role exists with CREATEDB and limit | `kubectl -n postgresql exec postgresql-1 -- psql -U postgres -tc "select rolcreatedb, rolconnlimit from pg_roles where rolname='backstage'"` | `t \| 40` |
 | 2 | Apps healthy | `kubectl -n argocd get applications app-backstage app-backstage-secrets app-backstage-db-role platform-cnpg-cluster-helm` | `Synced` / `Healthy` |
-| 3 | Pod ready | `kubectl -n backstage get pods` | `1/1 Running`, 0 restarts after startup |
+| 3 | Pod ready | `kubectl -n platform-apps get pods -l app.kubernetes.io/instance=app-backstage` | `1/1 Running`, 0 restarts after startup |
 | 4 | Plugin databases created | `kubectl -n postgresql exec postgresql-1 -- psql -U postgres -tc "select datname from pg_database where datname like 'backstage_plugin_%'"` | `backstage_plugin_app`, `_auth`, `_catalog` |
-| 5 | Pods reach Pocket ID | `kubectl -n backstage run t --rm -it --image=curlimages/curl --restart=Never -- curl -sS -o /dev/null -w '%{http_code}' https://pocket-id-sandbox.<tailnet>.ts.net/.well-known/openid-configuration` | `200` |
+| 5 | Pods reach Pocket ID | `kubectl -n platform-apps run t --rm -it --image=curlimages/curl --restart=Never -- curl -sS -o /dev/null -w '%{http_code}' https://pocket-id-sandbox.<tailnet>.ts.net/.well-known/openid-configuration` | `200` |
 | 6 | Member signs in | browser → `https://backstage-sandbox.<tailnet>.ts.net` → "Sign in using Pocket ID" as user A | signed in as `user:default/vymarkov` |
 | 7 | Non-member refused | same as user B | Pocket ID "You are not allowed to access this service"; no Backstage session |
 | 8 | No guest | sign-in page; `curl -s -o /dev/null -w '%{http_code}' -X POST https://backstage-sandbox.<tailnet>.ts.net/api/auth/guest/refresh` | only the Pocket ID option; `404` |

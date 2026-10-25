@@ -173,7 +173,7 @@ resource "kubernetes_secret_v1" "backstage_oidc" {
 
   metadata {
     name      = "backstage-oidc"
-    namespace = kubernetes_namespace_v1.backstage[0].metadata[0].name
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
   }
 
   data = {

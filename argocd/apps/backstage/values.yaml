@@ -3,10 +3,16 @@
 # TF Secret backstage-oidc; DB password, session secret, GitHub PAT from
 # SopsSecret backstage-env. Tailscale Ingress is Terraform-owned.
 # No Reloader (ADR-015 scope is homepage only): every Secret exists before the
-# first sync; after a rotation run `kubectl -n backstage rollout restart deploy/backstage`.
+# first sync; after a rotation run `kubectl -n platform-apps rollout restart deploy/backstage`.
 # Argo's release name is the Application name (app-backstage); pin the
 # Service name so the TF Ingress (local.backstage_service) matches.
 fullnameOverride: backstage
+# Own ServiceAccount in the shared namespace (ADR-019), never `default`. No
+# token: Backstage does not call the Kubernetes API, and the chart binds no Role.
+serviceAccount:
+  create: true
+  name: backstage
+  automountServiceAccountToken: false
 backstage:
   replicas: 1
   # One pod at a time: plugin migrations run on start-up.

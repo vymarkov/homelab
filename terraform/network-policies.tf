@@ -33,3 +33,39 @@ resource "kubernetes_network_policy_v1" "platform_system_default_deny_ingress" {
     policy_types = ["Ingress"]
   }
 }
+
+# Backstage is reached only through its Tailscale Ingress, whose proxy pod
+# runs in tailscale-system.
+resource "kubernetes_network_policy_v1" "backstage_allow_ingress" {
+  count = var.network_policies_enabled && var.backstage_enabled ? 1 : 0
+
+  metadata {
+    name      = "backstage-allow-ingress"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  spec {
+    # Pod labels of chart backstage 2.10.2 (release = Argo app name).
+    pod_selector {
+      match_labels = {
+        "app.kubernetes.io/instance"  = "app-backstage"
+        "app.kubernetes.io/component" = "backstage"
+      }
+    }
+    policy_types = ["Ingress"]
+
+    ingress {
+      from {
+        namespace_selector {
+          match_labels = {
+            "kubernetes.io/metadata.name" = "tailscale-system"
+          }
+        }
+      }
+      ports {
+        protocol = "TCP"
+        port     = local.backstage_port
+      }
+    }
+  }
+}

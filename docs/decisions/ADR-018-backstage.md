@@ -74,7 +74,9 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
 
 1. **Argo owns the Backstage Helm release**: chart `backstage` **2.10.2**
    from `https://backstage.github.io/charts`, entry `app-backstage` in
-   `features.yaml`, `sourceKind: helm`, namespace **`backstage`**, wave
+   `features.yaml`, `sourceKind: helm`, shared namespace **`platform-apps`**
+   (ADR-019, `createNamespace: "false"`), own ServiceAccount `backstage`
+   without a token, wave
    **10**, **one replica**. No Terraform `helm_release`, no
    `kubernetes_manifest`.
 2. **Own minimal image**, source in **`backstage/`** in this repo (scaffolded
@@ -169,13 +171,14 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
    GitHub Apps are built for organization repos, and the Coder GitHub App
    (ADR-009) has other permissions and stays separate.
 6. **Secrets**: `SopsSecret` for the DB role password, the DB password copy
-   in `backstage`, `AUTH_SESSION_SECRET` and the GitHub PAT. The only
+   in `platform-apps`, `AUTH_SESSION_SECRET` and the GitHub PAT. The only
    Terraform-seeded Secret is `backstage-oidc` (Decision §3). The password
    and session secret are random and were encrypted straight from a pipe;
    the PAT is an encrypted placeholder that Vitaly replaces with
    `sops set --value-stdin` before the k3d test (spec §4.6).
-7. **Exposure**: Terraform-owned namespace (as `terraform/coder.tf` does for
-   `coder`) and `kubernetes_ingress_v1` (class
+7. **Exposure**: the Terraform-owned shared namespace `platform-apps`
+   (`terraform/namespaces.tf`, ADR-019; no Backstage namespace resource) and
+   `kubernetes_ingress_v1` (class
    `tailscale`, `local.tailscale_ingress_annotations`), host
    **`backstage${ts_suffix}`**. A Terraform `backstage-public` ConfigMap
    carries `BACKSTAGE_BASE_URL` and the Pocket ID metadata URL, so Git
@@ -188,7 +191,7 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
    and `argocd`. **No Reloader** (ADR-015 stays scoped to `homepage`): every
    Secret and the ConfigMap exist before the first sync (Deploy order), so
    nothing appears late; after a secret rotation run
-   `kubectl -n backstage rollout restart deploy/backstage`.
+   `kubectl -n platform-apps rollout restart deploy/backstage`.
 8. **Test on k3d only, on Vitaly's own machine** (worker
    `homelab-cursor-agent-prod-0`), never on a cloud machine. This needs the
    pending k3d sandbox rebuild with `--snapshotter=native`. **The first k3d
@@ -206,15 +209,15 @@ flowchart TB
   pr["PR #47 merged: entries present, enabled false; no CNPG role; tag placeholder"] --> img
   pr --> tf
   img["CI on master push: ghcr.io/vymarkov/backstage:sha-*"] --> en
-  tf["terraform apply, backstage_enabled = true: namespace + backstage-public + Ingress"] --> l3["TF Layer 3: backstage-users + client backstage + Secret backstage-oidc"]
+  tf["terraform apply, backstage_enabled = true: backstage-public + Ingress in platform-apps"] --> l3["TF Layer 3: backstage-users + client backstage + Secret backstage-oidc"]
   idp["Pocket ID Healthy"] --> l3
   l3 --> en["Enable PR, local check-backstage ok: CNPG role backstage + role SopsSecret + all three entries enabled + master image tag"]
   en --> app["wave 0 role, 4 role Secret, 5 app secrets, 10 app-backstage"]
 ```
 
 Waves are a convention (ADR-006). Hard rules: every entry stays
-`enabled: "false"` until `terraform apply` has created the namespace and
-`Secret/backstage-oidc` (the ADR-015 "Terraform apply before merge" rule),
+`enabled: "false"` until `terraform apply` has created the ConfigMap and
+`Secret/backstage-oidc` (the namespace `platform-apps` always exists) (the ADR-015 "Terraform apply before merge" rule),
 and the CNPG role is only added by the enable commit, together with its
 SopsSecret. Inside that one sync, CNPG may log a missing Secret for one
 reconcile until `app-backstage-db-role` syncs (seconds); CNPG's reconcile
