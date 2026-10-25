@@ -337,8 +337,8 @@ and one Ingress.
 - Sign-in fails if Pocket ID does not send `email_verified: true` for the
   user (`EMAILS_VERIFIED` defaults to `false`). The admin must mark the email
   verified on the user.
-- The catalog file is the same on every cluster, so its Coder link points at
-  the prod Coder host even on k3d.
+- The catalog file is static Git, so its Coder link is the prod host on every
+  cluster (see **Why the Coder link is not per-environment**).
 - The token is shared with Argo CD. Its expiry or revocation breaks both
   Argo CD repo access and the Backstage catalog refresh (the UI keeps the
   last good data). After a rotation, `terraform apply` updates both Secrets;
@@ -363,6 +363,30 @@ and one Ingress.
   (`backups.enabled: false`). Once they are enabled, the
   `backstage_plugin_*` databases are covered with no extra work. Until then
   Backstage data is rebuilt from Git plus sign-in.
+
+### Why the Coder link is not per-environment
+
+The catalog file is static Git content. It cannot read env vars; Backstage
+descriptor substitutions only include files and URLs. One **Open in Coder**
+link therefore serves every cluster. Coder workspaces are development
+environments and live only on the prod Coder, so sandbox and DR Backstage
+intentionally open prod Coder.
+
+Alternatives considered and **rejected**:
+
+- **Official `@coder/backstage-plugin-coder`.** It supports only the legacy
+  frontend system (new-frontend migration PR #149 closed unmerged, issue
+  #154 closed `not_planned`). It needs a backend proxy plus per-user Coder
+  auth / an OAuth app per environment, and it has no Open-in-Coder button.
+  This lab's Backstage 1.56 is new-frontend only.
+- **Terraform-generated ConfigMap Component** carrying
+  `local.coder_access_url`. It works, but it splits the entity between Git
+  and Terraform.
+- **A small custom new-frontend extension** that reads `coder.accessUrl`
+  from config. Revisit this if more Coder-enabled components appear.
+
+**Accepted limitation.** Revisit with the custom extension if
+per-environment links become needed.
 
 ### Authentication / OIDC
 

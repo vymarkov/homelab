@@ -434,7 +434,7 @@ Checks (each must pass):
 | 7 | Non-member refused | same as user B | Pocket ID "You are not allowed to access this service"; no Backstage session |
 | 8 | No guest | sign-in page; `curl -s -o /dev/null -w '%{http_code}' -X POST https://backstage-sandbox.<tailnet>.ts.net/api/auth/guest/refresh` | only the Pocket ID option; `404` |
 | 9 | Catalog | Catalog page | `k8s-homelab` Component, owner `vymarkov` |
-| 10 | Links | open both links on the entity page | Coder create page for template `kubernetes` with `git_repo` filled; `codespaces.new` page for the repo |
+| 10 | Links | open both links on the entity page | Coder create page for template `kubernetes` with `git_repo` filled (prod host on every cluster; ADR-018 "Why the Coder link is not per-environment"); `codespaces.new` page for the repo |
 | 11 | Homepage tile | Homepage `Platform` group | `Backstage` tile, link works, pod status shown |
 | 12 | Offline guards | `just backstage-check` on the throwaway branch | `ok` |
 

@@ -6,7 +6,10 @@ metadata:
   name: k8s-homelab
   description: Homelab Kubernetes infrastructure (Terraform, Argo CD, Talos, k3s)
   links:
-    # Prod Coder host on every cluster (ADR-018 Consequences).
+    # Static Git content: catalog-info.yaml cannot read env vars (Backstage
+    # descriptor substitutions only include files/URLs), so one Coder link
+    # serves every cluster. Workspaces live only on prod Coder; sandbox/DR
+    # Backstage therefore open that host on purpose (ADR-018 Consequences).
     - title: Open in Coder
       icon: dashboard
       url: https://coder.tailc64409.ts.net/templates/kubernetes/workspace?param.git_repo=https%3A%2F%2Fgithub.com%2Fvymarkov%2Fk8s-homelab.git&mode=auto
