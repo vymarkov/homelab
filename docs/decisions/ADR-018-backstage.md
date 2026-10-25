@@ -165,17 +165,42 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
    and two `metadata.links`: **Open in Coder** (template `kubernetes`,
    parameter `git_repo`, as in `coder/templates/kubernetes/`; the live name
    and route are open questions below) and **Open in Codespaces**. The repo is private, so
-   `integrations.github` uses a **fine-grained PAT**: repository
-   `vymarkov/k8s-homelab` only, **Contents: read** (plus the mandatory
-   Metadata: read). The PAT is stored in a `SopsSecret`. No GitHub App:
+   `integrations.github` needs a **read-only** token: repository
+   `vymarkov/k8s-homelab`, **Contents: read** (plus the mandatory
+   Metadata: read). **Backstage reuses the Argo CD repo token**
+   `argocd_github_token` (Vitaly, 2026-10-25). It already does exactly this
+   job (Argo CD clones this repo with it; `terraform/variables.tf` documents
+   `contents:read`) and is already in the SOPS tfvars of every cluster: no new
+   token, no new SOPS key, no rotation. Terraform copies it into
+   `Secret/backstage-github` (key `GITHUB_TOKEN`) in `platform-apps`
+   (ADR-019), gated by `backstage_enabled`, with a precondition that the
+   token is not empty. The Cursor agents PAT
+   (`cursor_self_hosted_agents_github_pat`) is **not** reused: it also covers
+   the dotfiles repo, `read:packages` and agent `git push`. The real scope of
+   the Argo CD token cannot be seen from the repo (it is encrypted, and
+   `terraform/argocd.tf` also allows a classic `repo` token). If it is a
+   classic token, replace it with a fine-grained one (this repo only,
+   Contents: read) before prod; one tfvars change updates both Secrets. No GitHub App:
    GitHub Apps are built for organization repos, and the Coder GitHub App
    (ADR-009) has other permissions and stays separate.
 6. **Secrets**: `SopsSecret` for the DB role password, the DB password copy
-   in `platform-apps`, `AUTH_SESSION_SECRET` and the GitHub PAT. The only
-   Terraform-seeded Secret is `backstage-oidc` (Decision §3). The password
-   and session secret are random and were encrypted straight from a pipe;
-   the PAT is an encrypted placeholder that Vitaly replaces with
-   `sops set --value-stdin` before the k3d test (spec §4.6).
+   in `platform-apps` (`backstage-env`) and `AUTH_SESSION_SECRET`. The
+   password and session secret are random and were encrypted straight from a
+   pipe. Two Secrets are Terraform-seeded: `backstage-oidc` (Decision §3) and
+   `backstage-github` (Decision §5). `GITHUB_TOKEN` is **not** in the
+   SopsSecret; `scripts/check-backstage.sh` fails if the key comes back, so
+   the two `envFrom` sources never carry the same key.
+
+   **ADR-005 exception (`backstage-github`).** ADR-005 and AGENTS.md require
+   day-2 app secrets to be `SopsSecret` CRs. `backstage-github` is a
+   documented seed exception of the same kind as
+   `Secret/coder-github-external-auth` (ADR-009, `terraform/coder.tf`): the
+   value is a platform credential Terraform already holds for Argo CD
+   (`argocd_github_token`, offline SOPS tfvars, already in Terraform state),
+   so a second copy in a Git `SopsSecret` would only add a second place to
+   rotate. The exception covers this one Secret and key, always with the
+   value of `argocd_github_token`. A Backstage token with any other value or
+   scope goes back into a `SopsSecret`.
 7. **Exposure**: the Terraform-owned shared namespace `platform-apps`
    (`terraform/namespaces.tf`, ADR-019; no Backstage namespace resource) and
    `kubernetes_ingress_v1` (class
@@ -190,7 +215,8 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
    with a `backstage` entry in `locals.tf` (group `Platform`), like `coder`
    and `argocd`. **No Reloader** (ADR-015 stays scoped to `homepage`): every
    Secret and the ConfigMap exist before the first sync (Deploy order), so
-   nothing appears late; after a secret rotation run
+   nothing appears late; after a secret rotation (including a new
+   `argocd_github_token` and `terraform apply`) run
    `kubectl -n platform-apps rollout restart deploy/backstage`.
 8. **Test on k3d only, on Vitaly's own machine** (worker
    `homelab-cursor-agent-prod-0`), never on a cloud machine. This needs the
@@ -209,15 +235,15 @@ flowchart TB
   pr["PR #47 merged: entries present, enabled false; no CNPG role; tag placeholder"] --> img
   pr --> tf
   img["CI on master push: ghcr.io/vymarkov/backstage:sha-*"] --> en
-  tf["terraform apply, backstage_enabled = true: backstage-public + Ingress in platform-apps"] --> l3["TF Layer 3: backstage-users + client backstage + Secret backstage-oidc"]
+  tf["terraform apply, backstage_enabled = true: backstage-public + Secret backstage-github + Ingress in platform-apps"] --> l3["TF Layer 3: backstage-users + client backstage + Secret backstage-oidc"]
   idp["Pocket ID Healthy"] --> l3
   l3 --> en["Enable PR, local check-backstage ok: CNPG role backstage + role SopsSecret + all three entries enabled + master image tag"]
   en --> app["wave 0 role, 4 role Secret, 5 app secrets, 10 app-backstage"]
 ```
 
 Waves are a convention (ADR-006). Hard rules: every entry stays
-`enabled: "false"` until `terraform apply` has created the ConfigMap and
-`Secret/backstage-oidc` (the namespace `platform-apps` always exists) (the ADR-015 "Terraform apply before merge" rule),
+`enabled: "false"` until `terraform apply` has created `Secret/backstage-github`
+and `Secret/backstage-oidc` (the namespace `platform-apps` always exists) (the ADR-015 "Terraform apply before merge" rule),
 and the CNPG role is only added by the enable commit, together with its
 SopsSecret. Inside that one sync, CNPG may log a missing Secret for one
 reconcile until `app-backstage-db-role` syncs (seconds); CNPG's reconcile
@@ -227,9 +253,10 @@ makes CNPG pick up later password changes.)
 `sha-XXXXXXX` on `master` until the enable commit: PR runs do not push, so
 no real tag exists before the merge. It is inert while `app-backstage` is
 disabled, and `scripts/check-backstage.sh` (CI, `homepage-checks.yaml`)
-fails when `app-backstage` is enabled without a real `sha-*` tag, with the
-`GITHUB_TOKEN` placeholder, without the CNPG role, or with the role and its
-SopsSecret apart.
+fails when `app-backstage` is enabled without a real `sha-*` tag, without
+the CNPG role, or with the role and its SopsSecret apart. It always fails
+when `GITHUB_TOKEN` is in the app SopsSecret or `backstage-github` is
+missing from `extraEnvVarsSecrets`.
 
 **The enable commit lands via a PR**, never as a direct push to `master`,
 and merges only with Vitaly's approval. The guard can only block that PR
@@ -278,6 +305,14 @@ Hosted portals. They cannot reach tailnet-only Coder / Pocket ID without
 their agents, they cost money, and they move data outside the lab.
 **Rejected.**
 
+### Own fine-grained PAT in the app SopsSecret
+
+The first draft: a Backstage-only fine-grained PAT, encrypted in
+`backstage-env`. Least privilege per app, but one more personal token to
+create, store and rotate, for the same read access Argo CD already has.
+**Rejected** by Vitaly (2026-10-25): reuse `argocd_github_token` through
+Terraform (Decision §5).
+
 ### GitHub App instead of a PAT
 
 Higher rate limits and no personal token. But the docs say GitHub Apps are
@@ -304,10 +339,16 @@ and one Ingress.
   verified on the user.
 - The catalog file is the same on every cluster, so its Coder link points at
   the prod Coder host even on k3d.
-- PAT expiry breaks catalog refresh (the UI keeps the last good data).
+- The token is shared with Argo CD. Its expiry or revocation breaks both
+  Argo CD repo access and the Backstage catalog refresh (the UI keeps the
+  last good data). After a rotation, `terraform apply` updates both Secrets;
+  Backstage then needs a rollout restart (no Reloader).
+- `GITHUB_TOKEN` sits in Terraform state (already true for the Argo CD copy)
+  and any pod in `platform-apps` could mount `backstage-github` (ADR-019:
+  review is the only wall).
 - No permission policy: every signed-in user can do every action (refresh
   or unregister entities, register new catalog locations through the API).
-  Impact is small (repo-scoped PAT, location rules allow only
+  Impact is small (read-only repo token, location rules allow only
   `Component`/`User`, Pocket ID group gate). Fine while `backstage-users` is
   only Vitaly; a real policy is needed before adding anyone.
 - `connectionLimit: 40` caps the role. If a stage 2 plugin pushes the pool
@@ -332,6 +373,7 @@ and one Ingress.
 | Callback | `{BACKSTAGE_URL}/api/auth/oidc/handler/frame` where `BACKSTAGE_URL = https://backstage${ts_suffix}.<tailnet>.ts.net` |
 | Issuer / metadata | `https://pocket-id${ts_suffix}.<tailnet>.ts.net/.well-known/openid-configuration` |
 | Cluster Secret | `backstage-oidc` (`client_id` / `client_secret`) via TF |
+| GitHub token | `backstage-github` (`GITHUB_TOKEN` = `argocd_github_token`) via TF |
 | Resolver | `emailMatchingUserEntityProfileEmail` |
 | Guest | off (module removed) |
 
@@ -366,6 +408,6 @@ as its own PR.
 | Phase | Work | Done when |
 | --- | --- | --- |
 | A | PR #47: `backstage/` app + multi-stage Dockerfile + CI workflow + just recipes | `yarn tsc` / backend build pass; PR CI build green once Actions runs |
-| B | Same PR: TF `backstage.tf`, variable, Layer 3 client, Homepage tile; app SopsSecret; `features.yaml` entries `app-backstage-secrets` + `app-backstage`, `enabled: "false"`; `catalog-info.yaml`; `scripts/check-backstage.sh`. **No** CNPG role, role SopsSecret or `app-backstage-db-role` | `fmt`/`validate`/check scripts pass, nothing enabled |
+| B | Same PR: TF `backstage.tf` (incl. `Secret/backstage-github` from `argocd_github_token`), variable, Layer 3 client, Homepage tile; app SopsSecret (no `GITHUB_TOKEN`); `features.yaml` entries `app-backstage-secrets` + `app-backstage`, `enabled: "false"`; `catalog-info.yaml`; `scripts/check-backstage.sh`. **No** CNPG role, role SopsSecret or `app-backstage-db-role` | `fmt`/`validate`/check scripts pass, nothing enabled |
 | C | k3d on `homelab-cursor-agent-prod-0`: first `just backstage-image` (the Docker build's first run; result recorded in PR #47), then `just backstage-k3d-import`, `just provision`, Argo on a throwaway branch = PR branch + the enable commit with the local tag (spec §6) | Image builds; acceptance checks pass |
 | D | Merge (Vitaly's approval); GitHub Actions runs again; master push pushes the image; prod `terraform apply` with `backstage_enabled = true`; then the enable PR (role + role SopsSecret + entries on + master-built tag), merged after `just backstage-check` prints `ok` locally (while Actions is down) and Vitaly approves | Same checks on prod |

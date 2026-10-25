@@ -33,23 +33,20 @@ elif [[ -f "$role_secret" ]]; then
   exit 1
 fi
 
-# GITHUB_TOKEN placeholder, detected without decrypting: AES-GCM keeps the
-# plaintext length. REPLACE_ME_fine_grained_PAT is 27 bytes; real GitHub
-# tokens are 40 (ghp_) or 93 (github_pat_) bytes.
-pat_len=$(yq -r '.spec.secretTemplates[0].stringData.GITHUB_TOKEN' "$app_secret" |
-  sed -E 's/^ENC\[AES256_GCM,data:([^,]*),.*/\1/' | base64 -d | wc -c)
-pat_placeholder=false
-(( pat_len < 40 )) && pat_placeholder=true
+# GITHUB_TOKEN comes only from TF Secret backstage-github (ADR-018 §5); a
+# second copy in the SopsSecret would shadow or be shadowed via envFrom.
+if yq -e '.spec.secretTemplates[].stringData | has("GITHUB_TOKEN")' "$app_secret" >/dev/null 2>&1; then
+  echo "GITHUB_TOKEN must not be in $app_secret (TF Secret backstage-github owns it)" >&2
+  exit 1
+fi
+yq -e '.backstage.extraEnvVarsSecrets[] | select(. == "backstage-github")' "$values" >/dev/null
 
-# Enabled app: role present, a real image tag and a real PAT.
+# Enabled app: role present and a real image tag.
 if enabled app-backstage; then
   [[ "$role" == "1" ]] || { echo "app-backstage enabled without CNPG role backstage" >&2; exit 1; }
   enabled app-backstage-secrets || { echo "app-backstage enabled without app-backstage-secrets" >&2; exit 1; }
   tag=$(yq -r '.backstage.image.tag' "$values")
   [[ "$tag" =~ ^sha-[0-9a-f]{7}$ ]] || { echo "app-backstage enabled with image tag '$tag'" >&2; exit 1; }
-  [[ "$pat_placeholder" == false ]] || { echo "app-backstage enabled with the GITHUB_TOKEN placeholder in $app_secret" >&2; exit 1; }
-elif [[ "$pat_placeholder" == true ]]; then
-  echo "note: GITHUB_TOKEN in $app_secret is still the placeholder (replace before k3d, spec §4.6)" >&2
 fi
 
 # App POSTGRES_PASSWORD must equal the CNPG role password (spec §4.6). Needs

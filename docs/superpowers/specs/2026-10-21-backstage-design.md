@@ -79,9 +79,10 @@ adds, §6):
 
 The role (E1) and its Secret (E2) never exist apart on `master`;
 `scripts/check-backstage.sh` enforces it. It also fails when `app-backstage`
-is enabled with a non-`sha-[0-9a-f]{7}` tag or with the `GITHUB_TOKEN`
-placeholder (checked from the ciphertext length, AES-GCM keeps the plaintext
-length, so no decryption), and `just backstage-check` runs it.
+is enabled with a non-`sha-[0-9a-f]{7}` tag, and always when `GITHUB_TOKEN`
+is in the app SopsSecret (key names are plaintext, so no decryption) or
+`backstage-github` is missing from `extraEnvVarsSecrets`. `just
+backstage-check` runs it.
 
 `terraform-dr/` is **not** wired: `backstage_enabled` defaults to `false`, and
 DR does not need a portal.
@@ -261,18 +262,17 @@ shape, `password` empty), encrypts it, and then fills `password` from
 same password.
 
 - `argocd/apps/backstage/secrets/sopssecret-backstage.enc.yaml` (PR #47,
-  namespace `platform-apps`): Secret `backstage-env` with `POSTGRES_PASSWORD`,
-  `AUTH_SESSION_SECRET`, and `GITHUB_TOKEN` = **placeholder**
-  `REPLACE_ME_fine_grained_PAT`. Replace it before the k3d test with a
-  fine-grained PAT (repository `vymarkov/k8s-homelab` only, Contents: read,
-  Metadata: read), without putting it in argv or shell history:
-
-  ```bash
-  f=argocd/apps/backstage/secrets/sopssecret-backstage.enc.yaml
-  read -rs PAT; printf %s "$PAT" | jq -R . \
-    | sops set --value-stdin "$f" '["spec"]["secretTemplates"][0]["stringData"]["GITHUB_TOKEN"]'
-  unset PAT
-  ```
+  namespace `platform-apps`): Secret `backstage-env` with
+  `POSTGRES_PASSWORD` and `AUTH_SESSION_SECRET`. **No `GITHUB_TOKEN`**
+  (`check-backstage.sh` rejects the key).
+- `GITHUB_TOKEN` comes from `kubernetes_secret_v1.backstage_github` in
+  `terraform/backstage.tf`: Secret `backstage-github` in `platform-apps`,
+  `count = var.backstage_enabled ? 1 : 0`, value `var.argocd_github_token`
+  (the Argo CD repo token, already in the SOPS tfvars; ADR-018 §5), with a
+  precondition that the token is not empty. ADR-005 seed exception like
+  `coder-github-external-auth` (ADR-018 §6). Rotation: change
+  `argocd_github_token` in the tfvars, `terraform apply` (updates the Argo CD
+  repo Secret and `backstage-github`), then restart Backstage.
 
 - `argocd/backstage/sopssecret-postgresql-backstage-role.enc.yaml` (enable
   commit only, created as above; namespace `postgresql`, same shape as the
@@ -306,7 +306,7 @@ placeholder `sha-XXXXXXX` until the enable commit, `pullPolicy:
 IfNotPresent` (k3d local import); `args` re-list both image config files
 (the chart replaces the CMD and appends its
 `app-config-from-configmap.yaml`); `extraEnvVarsCM: [backstage-public]`;
-`extraEnvVarsSecrets: [backstage-env]`; `AUTH_OIDC_CLIENT_ID` / `_SECRET`
+`extraEnvVarsSecrets: [backstage-env, backstage-github]`; `AUTH_OIDC_CLIENT_ID` / `_SECRET`
 from `Secret/backstage-oidc` (not optional: the pod waits for Layer 3);
 requests 100m / 512Mi, limits 1 CPU / 1Gi (estimate); startup probe on
 `/.backstage/health/v1/liveness`, 30 × 10 s; `appConfig.catalog.locations`
@@ -317,7 +317,8 @@ from the repo root: the app directory shadows the chart name).
 
 No Reloader: ADR-015 stays scoped to `homepage`. Every Secret and the
 ConfigMap exist before the first sync (§5), so nothing appears late. After
-rotating a secret: `kubectl -n platform-apps rollout restart deploy/backstage`.
+rotating a secret (including `argocd_github_token` + `terraform apply`):
+`kubectl -n platform-apps rollout restart deploy/backstage`.
 
 ### 4.8 `catalog-info.yaml` (repo root)
 
@@ -345,13 +346,15 @@ three to `"true"`.
    with the locally built tag.
 2. **Merge** PR #47 only with Vitaly's explicit approval in chat. Every entry
    is still `enabled: "false"`; there is no CNPG role; the tag is the
-   placeholder; `GITHUB_TOKEN` holds the real (encrypted) PAT.
+   placeholder; the app SopsSecret has no `GITHUB_TOKEN`.
 3. The master push builds and pushes `sha-<merge commit>`.
 4. **Prod:** Vitaly sets `backstage_enabled = true` in
    `terraform/terraform.enc.tfvars`, runs `terraform plan -out`, reviews it
-   (expected: 2 + 3 creates, nothing else) and applies `terraform/`
-   (ConfigMap, Ingress, Pocket ID group + client + Secret; `platform-apps`
-   already exists from ADR-019). This
+   (expected: the Backstage resources listed in §6 pre-step 4, nothing else;
+   `argocd_github_token` must already be set, the precondition fails
+   otherwise) and applies `terraform/` (ConfigMap,
+   `Secret/backstage-github`, Ingress, Pocket ID group + client + Secret;
+   `platform-apps` already exists from ADR-019). This
    comes before step 6 (ADR-015 "Terraform apply before merge").
 5. Add Vitaly to `backstage-users` in Pocket ID and mark his email
    **verified** (admin UI, user edit; DTO field `emailVerified`).
@@ -388,16 +391,18 @@ Pre-steps:
    pre-step 6, which moves `HEAD`. No cluster needed.
 2. The k3d sandbox must first be recreated with `--snapshotter=native`
    (pending decision and separate PR).
-3. Vitaly replaces the PAT placeholder (§4.6) in PR #47 itself (the value
-   stays encrypted), so k3d, `master` and prod read the same file.
+3. No token step: `examples/complete` already passes `argocd_github_token`
+   (`local.secrets.argocd.github_token`), and Terraform copies it into
+   `Secret/backstage-github` (§4.6).
 4. `just k3d-up` → `eval "$(just k3d-env)"` → `just provision`.
    `examples/complete` applies `backstage_enabled = true`; the recipe's
    staged applies (Argo first, then root app, then Pocket ID Layer 3 once
-   `platform-pocket-id` is Healthy) create `platform-apps` (always), the ConfigMap and
-   Ingress early and `backstage-users` / client / `Secret/backstage-oidc`
+   `platform-pocket-id` is Healthy) create `platform-apps` (always), the ConfigMap,
+   `Secret/backstage-github` and Ingress early and `backstage-users` / client / `Secret/backstage-oidc`
    in the last apply. Expected `terraform` resources:
    `module.k8s.kubernetes_namespace_v1.platform_apps` (no count),
    `…kubernetes_config_map_v1.backstage_public[0]`,
+   `…kubernetes_secret_v1.backstage_github[0]`,
    `…kubernetes_ingress_v1.backstage_tailscale[0]`,
    `…pocketid_group.backstage_users[0]`, `…pocketid_client.backstage[0]`,
    `…kubernetes_secret_v1.backstage_oidc[0]`.

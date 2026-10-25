@@ -1,6 +1,7 @@
 # Backstage (ADR-018). Argo Application app-backstage, chart backstage 2.10.2.
 # URL + OIDC metadata from TF ConfigMap backstage-public; OIDC client from
-# TF Secret backstage-oidc; DB password, session secret, GitHub PAT from
+# TF Secret backstage-oidc; GITHUB_TOKEN from TF Secret backstage-github
+# (reuses argocd_github_token); DB password and session secret from
 # SopsSecret backstage-env. Tailscale Ingress is Terraform-owned.
 # No Reloader (ADR-015 scope is homepage only): every Secret exists before the
 # first sync; after a rotation run `kubectl -n platform-apps rollout restart deploy/backstage`.
@@ -39,6 +40,7 @@ backstage:
     - backstage-public
   extraEnvVarsSecrets:
     - backstage-env
+    - backstage-github
   extraEnvVars:
     - name: AUTH_OIDC_CLIENT_ID
       valueFrom:

@@ -109,6 +109,10 @@ Exceptions (document clearly when they apply):
   seeding remains allowed for **migration only**.
 - **Offline SOPS + age** for `terraform/terraform.enc.tfvars` stays as today
   (not an in-cluster path).
+- **Backstage GitHub token**: TF `Secret/backstage-github` (`platform-apps`,
+  key `GITHUB_TOKEN`) reuses `argocd_github_token` (read-only repo token),
+  same kind as `coder-github-external-auth`; no `GITHUB_TOKEN` in the
+  Backstage SopsSecret ([ADR-018](docs/decisions/ADR-018-backstage.md) §5/§6).
 
 ## Terraform conventions
 
@@ -228,7 +232,9 @@ to Pocket ID directly (`oidc.config`). Dex is off. Group `argocd-admins` and
 client `argocd` are created when `pocketid_oidc_enabled` is true after the
 IdP is Healthy. Callback is `https://argocd.<tailnet>.ts.net/auth/callback`.
 Add the human user to `argocd-admins` in the Pocket ID UI. Local `admin`
-remains break-glass. `argocd_github_token` only clones the repo.
+remains break-glass. `argocd_github_token` only clones the repo; Backstage
+reuses it read-only (`Secret/backstage-github`, ADR-018 §5). Keep it
+fine-grained, Contents: read on this repo only.
 
 ### Argo CD MCP (Cursor)
 
@@ -454,4 +460,5 @@ When writing or updating an ADR for an app that needs authentication:
 - Do not inline day-2 app passwords into Helm values in Git or Terraform —
   use encrypted `SopsSecret` CRs + SOPS Secrets Operator (ADR-005). Exceptions:
   age private key bootstrap (TF/one-shot, never Git); temporary TF seeding only
-  until operator Healthy (Phase B/C); offline `terraform.enc.tfvars` SOPS+age.
+  until operator Healthy (Phase B/C); offline `terraform.enc.tfvars` SOPS+age;
+  TF `Secret/backstage-github` = `argocd_github_token` (ADR-018 §6).

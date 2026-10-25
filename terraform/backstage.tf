@@ -63,6 +63,30 @@ resource "kubernetes_ingress_v1" "backstage_tailscale" {
   depends_on = [kubernetes_config_map_v1.backstage_public]
 }
 
+# ADR-005 bootstrap/seed exception (same as Secret/coder-github-external-auth)
+# — not a Git SopsSecret. Reuses the Argo CD repo token (Vitaly, 2026-10-25):
+# read-only Contents on vymarkov/k8s-homelab (ADR-018 §5). One rotation in the
+# SOPS tfvars updates both Secrets on the next apply; then restart Backstage.
+resource "kubernetes_secret_v1" "backstage_github" {
+  count = var.backstage_enabled ? 1 : 0
+
+  metadata {
+    name      = "backstage-github"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  data = {
+    GITHUB_TOKEN = var.argocd_github_token
+  }
+
+  lifecycle {
+    precondition {
+      condition     = length(var.argocd_github_token) > 0
+      error_message = "backstage_enabled requires argocd_github_token (Backstage reuses it for the private catalog-info.yaml, ADR-018 §5)."
+    }
+  }
+}
+
 output "backstage_url" {
   description = "Backstage base URL (Tailscale MagicDNS)"
   value       = var.backstage_enabled ? local.backstage_url : null
