@@ -22,9 +22,8 @@ backstage:
   image:
     registry: ghcr.io
     repository: vymarkov/backstage
-    # Placeholder. The enable commit sets the tag CI pushed from master
-    # (ADR-018 Deploy order); `rg 'sha-XXXXXXX'` must find nothing then.
-    tag: sha-XXXXXXX
+    # Image CI published from master merge de44643 (ADR-018 Deploy order).
+    tag: sha-de44643
     # Explicit: chart default is ""; non-latest would still default to
     # IfNotPresent, but k3d local import (just backstage-k3d-import) needs it.
     pullPolicy: IfNotPresent

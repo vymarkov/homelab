@@ -2,7 +2,8 @@
 
 - **Date:** 2026-10-21
 - **Status:** design approved by Vitaly on 2026-10-21; implemented in PR #47
-  (nothing enabled, nothing deployed)
+  (disabled); enable commit turns GitOps on (`sha-de44643`; role SopsSecret
+  follows in a later commit)
 - **Repo / base:** `vymarkov/k8s-homelab`, `master` @ `96d393c` (after #42:
   Homepage + Reloader)
 - **Related:** ADR-002, ADR-003, ADR-005, ADR-006, ADR-007 (Coder pattern
@@ -302,7 +303,7 @@ and sops can decrypt (age key present); CI without a key skips the compare.
 `fullnameOverride: backstage` (Service `backstage:7007` = TF Ingress
 backend); `replicas: 1`; `strategy: Recreate` (one pod at a time, since
 plugin migrations run on start-up); image `ghcr.io/vymarkov/backstage`, tag
-placeholder `sha-XXXXXXX` until the enable commit, `pullPolicy:
+`sha-de44643` (enable commit; was placeholder `sha-XXXXXXX` on PR #47), `pullPolicy:
 IfNotPresent` (k3d local import); `args` re-list both image config files
 (the chart replaces the CMD and appends its
 `app-config-from-configmap.yaml`); `extraEnvVarsCM: [backstage-public]`;

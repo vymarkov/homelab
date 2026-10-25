@@ -249,10 +249,9 @@ SopsSecret. Inside that one sync, CNPG may log a missing Secret for one
 reconcile until `app-backstage-db-role` syncs (seconds); CNPG's reconcile
 loop retries on its own. (The `cnpg.io/reload` label on the Secret only
 makes CNPG pick up later password changes.)
-`argocd/apps/backstage/values.yaml` carries the placeholder tag
-`sha-XXXXXXX` on `master` until the enable commit: PR runs do not push, so
-no real tag exists before the merge. It is inert while `app-backstage` is
-disabled, and `scripts/check-backstage.sh` (CI, `homepage-checks.yaml`)
+`argocd/apps/backstage/values.yaml` uses the master-published tag
+`sha-de44643` (CI `publish` for merge `de44643`). The placeholder
+`sha-XXXXXXX` is gone. `scripts/check-backstage.sh` (CI, `homepage-checks.yaml`)
 fails when `app-backstage` is enabled without a real `sha-*` tag, without
 the CNPG role, or with the role and its SopsSecret apart. It always fails
 when `GITHUB_TOKEN` is in the app SopsSecret or `backstage-github` is
