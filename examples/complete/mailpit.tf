@@ -165,7 +165,7 @@ resource "kubernetes_config_map_v1" "pocket_id_smtp" {
     UI_CONFIG_DISABLED                               = "true"
     SMTP_HOST                                        = local.mailpit_smtp_host
     SMTP_PORT                                        = tostring(local.mailpit_smtp_port)
-    SMTP_FROM                                        = "Pocket ID <noreply@mailpit.local>"
+    SMTP_FROM                                        = "noreply@mailpit.local"
     SMTP_TLS                                         = "none"
     EMAIL_ONE_TIME_ACCESS_AS_UNAUTHENTICATED_ENABLED = "true"
     EMAIL_LOGIN_NOTIFICATION_ENABLED                 = "false"

@@ -79,7 +79,7 @@ admin codes with a longer TTL are 12.
    | `UI_CONFIG_DISABLED` | `true` |
    | `SMTP_HOST` | `mailpit.platform-system.svc.cluster.local` |
    | `SMTP_PORT` | `1025` |
-   | `SMTP_FROM` | `Pocket ID <noreply@mailpit.local>` |
+   | `SMTP_FROM` | `noreply@mailpit.local` (v2.15.0 rejects `Name <email>` display form) |
    | `SMTP_TLS` | `none` |
    | `EMAIL_ONE_TIME_ACCESS_AS_UNAUTHENTICATED_ENABLED` | `true` |
    | `EMAIL_LOGIN_NOTIFICATION_ENABLED` | `false` |
