@@ -8,8 +8,8 @@ controllers:
         image:
           repository: ghcr.io/atuinsh/atuin
           tag: 18.24.2
+        # Entrypoint is atuin-server (since v18.12); use start, not server start.
         args:
-          - server
           - start
         env:
           ATUIN_HOST: "0.0.0.0"
