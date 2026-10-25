@@ -16,6 +16,7 @@ ENV DEVBOX_USE_VERSION=0.13.6
 
 ENV EGET_VERSION=1.3.4 \
     JUST_VERSION=1.40.0 \
+    STARSHIP_VERSION=1.27.0 \
     GH_VERSION=2.92.0 \
     DIRENV_VERSION=2.37.1
 
@@ -75,10 +76,13 @@ RUN set -eux; \
     rm -rf /tmp/eget.tar.gz "/tmp/eget-${EGET_VERSION}-linux_${EGET_ARCH}"; \
     eget --version
 
-# Install just, gh via eget at pinned versions (--asset tar.gz for gh to avoid interactive choice)
+# Install just, gh, starship via eget at pinned versions (--asset tar.gz for gh to avoid interactive choice;
+# --asset musl for starship, which ships both gnu and musl tarballs on x86_64)
 RUN mkdir -p /tmp/eget-install && cd /tmp/eget-install && \
     eget casey/just --tag ${JUST_VERSION} --to /usr/local/bin && \
     eget cli/cli --tag v${GH_VERSION} --asset tar.gz --to /usr/local/bin && \
+    eget starship/starship --tag v${STARSHIP_VERSION} --asset musl --to /usr/local/bin && \
+    starship --version && \
     rm -rf /tmp/eget-install
 
 # direnv: do not use christophermacgown Feature — it defaults architecture=amd64 and
