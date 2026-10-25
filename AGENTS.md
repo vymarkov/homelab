@@ -55,7 +55,7 @@ Pick the cluster by purpose:
 
 | Purpose | Tool | Notes |
 | --- | --- | --- |
-| `kubectl`, Helm, Argo CD smoke tests, Terraform via `examples/complete/` | **`k3d`** via `just k3d-up` | [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md) |
+| `kubectl`, Helm, Argo CD smoke tests, Terraform via `examples/complete/` | **`k3d`** via `just k3d-up` | [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md), [docs/ui-checks.md](docs/ui-checks.md) |
 | Production-like homelab | **k3s** (`hetzner-k3s`) | Not for disposable agent testing |
 
 Rules for agents:
