@@ -10,7 +10,6 @@ app:
 backend:
   baseUrl: ${BACKSTAGE_BASE_URL}
   listen:
-    port: 7007
     host: 0.0.0.0
   cors:
     origin: ${BACKSTAGE_BASE_URL}
@@ -24,12 +23,6 @@ backend:
       password: ${POSTGRES_PASSWORD}
     knexConfig:
       pool: { min: 0, max: 3 }
-integrations:
-  github:
-    - host: github.com
-      token: ${GITHUB_TOKEN}
-permission:
-  enabled: false # no policy module; every signed-in user may do everything
 auth:
   environment: production
   session:

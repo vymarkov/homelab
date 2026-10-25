@@ -40,14 +40,13 @@ platform CRDs and a Healthy Pocket ID:
 | `argocd_root_app_enabled` | `true` |
 | `pocketid_oidc_enabled` | `true` |
 | `coder_enabled` | `true` |
+| `backstage_enabled` | `true` |
 | `tailscale_dnsconfig_enabled` | `false` |
 | `coder_template_enabled` | `false` |
 
 Hardcoded in `main.tf`: Tailscale operator, Argo CD (+ UI),
 sops-secrets-operator, `coder_external_auth_enabled = true`,
-`backstage_enabled = true` (ADR-018; k3d only, prod keeps `false`; adds a
-`backstage-sandbox` tailnet device on every provision), and cursor
-self-hosted agents (`enabled = true`). Those need the nested secrets below.
+and cursor self-hosted agents (`enabled = true`). Those need the nested secrets below.
 
 Bare `plan` / `apply` without `-var` uses the ready defaults. On a **cold**
 cluster that fails plan-time CRD lookups — use Step 1 overrides or

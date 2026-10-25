@@ -59,8 +59,6 @@ resource "kubernetes_ingress_v1" "backstage_tailscale" {
       }
     }
   }
-
-  depends_on = [kubernetes_config_map_v1.backstage_public]
 }
 
 # ADR-005 bootstrap/seed exception (same as Secret/coder-github-external-auth)
