@@ -58,9 +58,12 @@ package.
 
 1. Pin: `npx -y @playwright/mcp@0.0.83 --help`
 2. Browser: `npx -y playwright install chromium` (user cache under
-   `~/.cache/ms-playwright`). `--with-deps` needs root for apt; skip it if
-   `sudo` is unavailable — Playwright’s bundled Chromium is enough on this
-   image if the usual headless libs are present.
+   `~/.cache/ms-playwright`). `--with-deps` needs root for apt. On this
+   worker `sudo` is unavailable and headless Chromium fails with missing
+   `libnspr4.so`. Use `mcr.microsoft.com/playwright:v1.56.1-noble` with
+   `--network host` (the worker is on the tailnet; the Cursor cloud box is
+   not). Cursor’s Playwright MCP namespace in this session looks for
+   `/opt/google/chrome/chrome`, which is not installed.
 3. MCP config: committed [`.cursor/mcp.json`](../.cursor/mcp.json) (same
    place as `argocd-mcp`; no secrets):
 
@@ -85,7 +88,10 @@ instead of installing extra packages.
 1. Port-forward Mailpit; `--purge`.
 2. Open the app URL (Homepage auto-redirects to Pocket ID with
    `HOMEPAGE_OIDC_AUTO_LOGIN=true`).
-3. Choose **Email Login**. Enter `vitaly@lazyorange.xyz`.
+3. On Pocket ID, open **Alternative Sign In Methods**, then **Email Login**
+   (not **Login Code**, which expects a code you already have). Enter
+   `vitaly@lazyorange.xyz`. After the “email sent if it exists” screen, click
+   **Enter code**. The code UI is six boxes (or “I have a longer code”).
 4. `scripts/mailpit-otp.sh vitaly@lazyorange.xyz` — stdout is the code only.
 5. Enter the code in the **same** browser session.
 6. Confirm the app dashboard (no 401, no redirect loop).
