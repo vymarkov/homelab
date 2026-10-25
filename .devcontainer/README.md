@@ -179,10 +179,24 @@ workflow). Coder uses `ghcr.io/vymarkov/k8s-homelab/devcontainer:*`.
 - The container runs as the `node` user
 - If you need root access, use `sudo` inside the container
 
+### `nix: command not found` after rebuild
+
+The `k8s-homelab-local` volume mounts over `~/.local` and can hide the
+image-baked Nix profile under `~/.local/state/nix/profiles`. Heal it with:
+
+```bash
+bash .devcontainer/repair-nix-profile.sh
+. "$HOME/.nix-profile/etc/profile.d/nix.sh"
+nix --version
+```
+
+`post-create.sh` runs the same repair automatically.
+
 ### Devbox tools not available
 
 - Ensure direnv is allowed: `direnv allow`
 - Or enter the devbox shell manually: `devbox shell`
+- If `nix` itself is missing, see **`nix: command not found` after rebuild** above.
 
 ### `docker info` fails inside the container
 

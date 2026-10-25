@@ -2,7 +2,9 @@
   "name": "k8s-homelab",
   "image": "ghcr.io/vymarkov/k8s-homelab/devcontainer:master",
 
-  // Persist ~/.local across container rebuilds (caches, tool data, shell history, etc.)
+  // Persist ~/.local across rebuilds (caches, tool data). Hides image-baked
+  // Nix profile under ~/.local/state/nix — repaired by repair-nix-profile.sh
+  // in post-create.
   "mounts": ["source=k8s-homelab-local,target=/home/node/.local,type=volume"],
 
   "customizations": {
