@@ -19,7 +19,7 @@ resource "helm_release" "atuin" {
           main = {
             image = {
               repository = "ghcr.io/atuinsh/atuin"
-              tag        = "v18.11.0"
+              tag        = "18.24.2"
             }
             args = ["server", "start"]
             env = {
