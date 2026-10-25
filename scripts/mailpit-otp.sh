@@ -123,6 +123,7 @@ fi
 
 printf '%s\n' "$code"
 
-if [[ -n "$matched" ]]; then
-  curl -fsS -X DELETE "${mailpit_url}/api/v1/search" --data-urlencode "query=${query}" >/dev/null || true
+if [[ -n "$ids" ]]; then
+  # DELETE /api/v1/search needs query in the URL (-G). Body form-encoding returns 400.
+  curl -fsS -G -X DELETE "${mailpit_url}/api/v1/search" --data-urlencode "query=${query}" >/dev/null
 fi
