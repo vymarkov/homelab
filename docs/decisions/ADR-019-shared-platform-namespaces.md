@@ -67,6 +67,13 @@ nothing about prod.
      `default`, with `automountServiceAccountToken: false` unless the app
      calls the Kubernetes API. Backstage is that exception (ADR-021).
    - No app gets a Role that can `get`/`list`/`watch` Secrets.
+     **Exception (Vitaly, 2026-10-25): Stakater Reloader only.** Reloader
+     lives in `reloader` and, with `watchGlobally: false`, gets a Role in
+     each watched namespace (`homepage`, `platform-apps`). That Role may
+     `get`/`list`/`watch` Secrets and ConfigMaps there so it can restart
+     Backstage when `backstage-kubernetes` / `backstage-clusters` / OIDC or
+     GitHub Secrets appear or rotate (ADR-015, ADR-021). No other controller
+     or app SA in a shared namespace gets Secret read.
    - Every app resource (Secret, ConfigMap, ServiceAccount, Service, Ingress) is
      named `<app>` or `<app>-*`, and every Secret/ConfigMap an app references
      (`secretKeyRef`, `configMapKeyRef`, `envFrom`, `volumes[].secret`,

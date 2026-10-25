@@ -4,8 +4,8 @@
 - Date: 2026-10-25
 - Deciders: Vitaly Markov
 - Related: ADR-018 (Backstage, removed the Kubernetes plugin), ADR-019 (shared `platform-apps`
-  namespace rules), ADR-020 (Headlamp read-only viewer SA; separate draft, not in the repo yet).
-  Follow-up: ADR-022 (Argo CD community plugin; not written yet)
+  namespace rules), ADR-015 (Reloader), ADR-020 (Headlamp read-only viewer SA; separate draft,
+  not in the repo yet). Follow-up: ADR-022 (Argo CD community plugin; not written yet)
 
 ## Context
 
@@ -33,8 +33,9 @@ Requirements (Vitaly, 2026-10-25):
 
 Other constraints:
 - ADR-019 §3: own ServiceAccount, `automountServiceAccountToken: false` "unless the app calls the
-  Kubernetes API"; no Role that can read Secrets; names `<app>` / `<app>-*`; NetworkPolicy
-  behind `network_policies_enabled` (ingress only, egress open).
+  Kubernetes API"; no Role that can read Secrets (Reloader is the documented exception, below);
+  names `<app>` / `<app>-*`; NetworkPolicy behind `network_policies_enabled` (ingress only,
+  egress open).
 - Secrets for Backstage are Terraform `kubernetes_secret_v1` named `backstage-*`, like
   `backstage-github`. Values come from SOPS tfvars and are never printed.
 - `just destroy` must keep working: no `prevent_destroy`, no `terraform state rm`. Test on k3d
@@ -368,14 +369,34 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
      Kubernetes plugin uses the in-cluster client (ADR-021). Terraform binds the read-only
      ClusterRole `backstage-read-only`; no Secrets."
    - `backstage.extraAppConfig: [{ filename: app-config.kubernetes.yaml, configMapRef: backstage-kubernetes }]`.
+     The ConfigMap is **not** optional. Do not split this PR to make it optional.
    - `backstage.extraVolumes: [{ name: backstage-clusters, secret: { secretName: backstage-clusters, optional: true } }]`
      and `extraVolumeMounts: [{ name: backstage-clusters, mountPath: /var/run/secrets/backstage-clusters, readOnly: true }]`.
      `optional: true` lets the pod start when the map is empty and the Secret does not exist.
+   - Reloader annotations on **Deployment metadata** via chart `backstage.annotations` (not
+     `podAnnotations`):
+     `configmap.reloader.stakater.com/reload: "backstage-kubernetes"` and
+     `secret.reloader.stakater.com/reload: "backstage-clusters,backstage-github,backstage-oidc"`.
+     Reloader watches `platform-apps` (ADR-015). It restarts the Deployment **only after a
+     create or change** of a named object (`reloadOnCreate` + later updates). A pod that
+     already started with an unchanged object is not rolled. Token / OIDC / GitHub rotation
+     (`terraform apply` that updates those Secrets) relies on Reloader, not
+     `kubectl rollout restart`.
    - **No `kubernetes:` key in `appConfig`** (F10). The test checks the image's own
      `app-config*.yaml` has none either.
+   - **Production order (Vitaly, 2026-10-25):** first `terraform apply` on prod so
+     ConfigMap `backstage-kubernetes` (and the other TF objects) exist, **then**
+     merge/sync Git. The apply needs Vitaly's explicit permission; agents do not run it.
+     Merge-first would make Argo start Backstage before the required ConfigMap exists
+     (`extraAppConfig` is non-optional). Reloader cannot paper over a missing ConfigMap
+     at first schedule: it only rolls after create/change, and a crash-looping pod still
+     needs the object to exist. Same apply-before-merge idea as ADR-015 for Homepage.
 5. **ADR-019 fit.** `backstage` is the first `platform-apps` app with automount `true`; ADR-019 §3
    allows it ("unless the app calls the Kubernetes API"). ADR-019 gets a one-line note pointing
-   here. Names are `backstage-*`; no RBAC on secrets; its own SA.
+   here. Names are `backstage-*`; its own SA; Backstage's Role/ClusterRole does not read
+   Secrets. Reloader's Role in `platform-apps` **does** `get`/`list`/`watch` Secrets and
+   ConfigMaps — documented ADR-019 exception for Reloader only, so it can restart Backstage
+   when config appears or rotates.
 6. **Catalog** (`catalog-info.yaml`): five Components owned by `user:default/vymarkov`, with
    `backstage.io/kubernetes-label-selector` and `backstage.io/kubernetes-namespace`:
 
@@ -537,8 +558,9 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
   1.53.100).
 - Slow tab when a remote drops packets (F5); first call to a fresh API proxy can time out (F6).
 - Let's Encrypt: frequent k3d recreation can exhaust 5 certs/week for that operator name (F9).
-- `backstage` is an exception to ADR-019's automount default. If ADR-022 is dropped, this ADR is
-  a revert candidate.
+- `backstage` is an exception to ADR-019's automount default. Reloader is a second,
+  documented exception: Secret `list/watch` in `platform-apps` for Reloader only.
+  If ADR-022 is dropped, this ADR is a revert candidate.
 
 ## Follow-up
 

@@ -68,4 +68,11 @@ yq -e '.fullnameOverride == "backstage"' "$values" >/dev/null
 yq -e '.backstage.image.pullPolicy == "IfNotPresent"' "$values" >/dev/null
 grep -Eq 'backstage_service[[:space:]]+=[[:space:]]+"backstage"' terraform/backstage.tf
 
+# Reloader opt-in on Deployment metadata (ADR-015 / ADR-021). Chart key is
+# backstage.annotations, not podAnnotations.
+yq -e '.backstage.annotations["configmap.reloader.stakater.com/reload"] == "backstage-kubernetes"' "$values" >/dev/null
+yq -e '.backstage.annotations["secret.reloader.stakater.com/reload"] == "backstage-clusters,backstage-github,backstage-oidc"' "$values" >/dev/null
+yq -e '.backstage.extraAppConfig[] | select(.configMapRef == "backstage-kubernetes")' "$values" >/dev/null
+yq -e '.backstage.extraVolumes[] | select(.name == "backstage-clusters") | .secret.optional == true' "$values" >/dev/null
+
 echo "ok"

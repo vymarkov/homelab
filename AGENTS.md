@@ -149,6 +149,11 @@ any Secret in it, so review is the only wall. Check every change there:
   `extraManifests`) that grants `get`, `list` or `watch` on `secrets` in the
   shared namespace, with no `resourceNames` limit to the app's own `<app>-*`
   Secrets; a wildcard resource or verb counts too.
+  **Exception (ADR-019, Vitaly 2026-10-25): Stakater Reloader only.**
+  Reloader is not an app in `platform-apps`; its chart Role in that
+  namespace (and `homepage`) may `get`/`list`/`watch` Secrets and ConfigMaps
+  so Backstage restarts when config appears or rotates. Keep
+  `watchGlobally: false`. Do not copy this Role onto another app SA.
 
 Operators whose CRs carry finalizers never go there; each gets its own
 `<operator>-system` namespace (a Terraform-managed one is added to the
