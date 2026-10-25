@@ -141,6 +141,10 @@ any Secret in it, so review is the only wall. Check every change there:
   `kubernetes_namespace_v1.platform_*.metadata[0].name`, not literals or locals.
 - No operator whose CRs carry finalizers (see below); a CRD manifest or an
   operator chart in the entry is the sign to check.
+- No Role or ClusterRole in the entry (including chart RBAC and
+  `extraManifests`) that grants `get`, `list` or `watch` on `secrets` in the
+  shared namespace, with no `resourceNames` limit to the app's own `<app>-*`
+  Secrets; a wildcard resource or verb counts too.
 
 Operators whose CRs carry finalizers never go there; each gets its own
 `<operator>-system` namespace (a Terraform-managed one is added to the
