@@ -422,13 +422,16 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
        stay possible. Remotely, only the five namespaces are readable. Local reads use a pod-bound,
        short-lived token that never leaves the cluster; the remote token is long-lived and travels,
        so it gets the narrower grant.
-   - `helm_release.tailscale_operator`: `apiServerProxyConfig.mode = var.backstage_remote_reader_enabled ? "noauth" : "false"`;
-   - `operatorConfig.hostname = "tailscale-operator${local.ts_suffix}"`, set always: prod stays
-     `tailscale-operator`, a k3d cluster becomes `tailscale-operator-<env>`. This is a stable
-     MagicDNS name, and so a stable cert name (F9). This also renames today's sandbox operator
-     devices (harmless as far as known; to verify). The name only stays free if the previous
-     cluster's devices are gone: ephemeral devices are not available (F11, E1), so Vitaly
-     deletes them by hand before a recreate (Decision 11);
+   - `helm_release.tailscale_operator`: when `backstage_remote_reader_enabled` is true, set
+     `operatorConfig.hostname = "tailscale-operator${local.ts_suffix}"` and
+     `apiServerProxyConfig.mode = "noauth"`. When the flag is false, omit both (`set = null`)
+     so the chart defaults stay (`tailscale-operator`, proxy off). Prod stays
+     `tailscale-operator` (empty `ts_suffix`); a k3d cluster becomes
+     `tailscale-operator-<env>` **only after** Phase 2 is on. That is a stable MagicDNS
+     name, and so a stable cert name (F9). Turning the flag on renames a live operator
+     that still uses the chart default and mints a new cert. The name only stays free if
+     the previous cluster's devices are gone: ephemeral devices are not available
+     (F11, E1), so Vitaly deletes them by hand before a recreate (Decision 11);
    - `output "backstage_remote_reader"` (sensitive) = `{ fqdn = "tailscale-operator${local.ts_suffix}.${var.tailnet_network_name}.ts.net", token = <secret data token> }`.
    - **No new cluster-name variable.** `env` already is the cluster name (`ts_suffix`, F8);
      each k3d cluster gets its own `ENV`.
