@@ -95,7 +95,7 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
       **scaffolder** with its **GitHub module**, notifications module and the
       catalog Template model; **proxy-backend**; **permission-backend with the
       allow-all policy**; search (+ pg engine and collators); TechDocs;
-      Kubernetes; notifications; signals; user-settings-backend; frontend
+      Kubernetes (superseded by ADR-021); notifications; signals; user-settings-backend; frontend
       home, api-docs, catalog-graph, catalog-import, app-visualizer, auth
       (consent page for the MCP client flow); the guest-based Playwright e2e
       test, the scaffold's own `catalog-info.yaml` and `examples/template/`.

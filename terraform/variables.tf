@@ -192,6 +192,23 @@ variable "backstage_enabled" {
   default     = false
 }
 
+variable "backstage_remote_clusters" {
+  description = "Other clusters this Backstage lists (ADR-021). Key = cluster name shown in the tab."
+  type = map(object({
+    fqdn  = string # e.g. tailscale-operator-sbx-b.tailc64409.ts.net
+    token = string # that cluster's backstage-remote-reader token (SOPS tfvars)
+    title = optional(string)
+  }))
+  default   = {}
+  sensitive = true
+}
+
+variable "backstage_remote_reader_enabled" {
+  description = "Expose this cluster's API over the Tailscale operator proxy for other Backstage instances (ADR-021 Phase 2). Off by default."
+  type        = bool
+  default     = false
+}
+
 variable "atuin_open_registration" {
   description = "Allow open registration on Atuin server (set to false to manage users manually)"
   type        = bool

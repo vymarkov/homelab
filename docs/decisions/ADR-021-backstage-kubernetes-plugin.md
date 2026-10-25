@@ -486,7 +486,7 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
 
 **What to delete.**
 - The `values.yaml` comment "Backstage does not call the Kubernetes API" (step 4).
-- ADR-018's removal of the Kubernetes plugin (Decision 1, step 3): mark it superseded by ADR-021.
+- ADR-018's removal of the Kubernetes plugin (Decision 2, step 3): mark it superseded by ADR-021.
 - Deliberately not added: a separate `backstage-k8s-reader` SA/token for local, a
   `BACKSTAGE_K8S_LOCAL_TOKEN` env, a `ca.crt` volume, `BACKSTAGE_CLUSTER_TITLE`, a hub cluster,
   `caData` for remotes (LE is publicly trusted), a separate `cluster_name` variable.

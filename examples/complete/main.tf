@@ -6,7 +6,8 @@ data "sops_file" "secrets" {
 }
 
 locals {
-  secrets = yamldecode(data.sops_file.secrets.raw)
+  secrets                         = yamldecode(data.sops_file.secrets.raw)
+  tailscale_nameserver_cluster_ip = "10.43.0.20"
 }
 
 module "k8s" {
@@ -28,7 +29,9 @@ module "k8s" {
   coder_github_app_client_secret = local.secrets.coder.github_app.client_secret
   coder_github_app_install_url   = local.secrets.coder.github_app.install_url
 
-  backstage_enabled = var.backstage_enabled
+  backstage_enabled               = var.backstage_enabled
+  backstage_remote_clusters       = var.backstage_remote_clusters
+  backstage_remote_reader_enabled = var.backstage_remote_reader_enabled
 
   cloudflare_account_id = "placeholder"
   cloudflare_zone_id    = "placeholder"
@@ -39,7 +42,7 @@ module "k8s" {
   tailscale_oauth_client_id       = local.secrets.tailscale.oauth_client_id
   tailscale_oauth_client_secret   = local.secrets.tailscale.oauth_client_secret
   tailscale_dnsconfig_enabled     = var.tailscale_dnsconfig_enabled
-  tailscale_nameserver_cluster_ip = "10.96.0.20"
+  tailscale_nameserver_cluster_ip = local.tailscale_nameserver_cluster_ip
   tailscale_nameserver_image_tag  = "unstable"
 
   argocd_restore_from_backup = false
@@ -93,4 +96,24 @@ module "k8s" {
   cursor_self_hosted_agents_api_key         = local.secrets.cursor.api_key
   cursor_self_hosted_agents_github_pat      = local.secrets.cursor.github_token
   cursor_self_hosted_agents_github_username = local.secrets.cursor.github_username
+}
+
+# k3s CoreDNS ts.net stub (ADR-021). Talos owns its Corefile in terraform-talos/.
+resource "kubernetes_config_map_v1" "coredns_custom" {
+  count = var.tailscale_dnsconfig_enabled ? 1 : 0
+
+  metadata {
+    name      = "coredns-custom"
+    namespace = "kube-system"
+  }
+
+  data = {
+    "ts.server" = <<-EOT
+      ts.net:53 {
+        errors
+        cache 30
+        forward . ${local.tailscale_nameserver_cluster_ip}
+      }
+    EOT
+  }
 }

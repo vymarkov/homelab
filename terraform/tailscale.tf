@@ -70,6 +70,19 @@ resource "helm_release" "tailscale_operator" {
       value = tailscale_oauth_client.k8s_operator[0].key
     }
   ]
+
+  # hostname always: prod stays tailscale-operator; k3d is tailscale-operator-<env> (ADR-021).
+  # apiServerProxyConfig stays "false" unless Phase 2 remote reader is on.
+  set = [
+    {
+      name  = "operatorConfig.hostname"
+      value = "tailscale-operator${local.ts_suffix}"
+    },
+    {
+      name  = "apiServerProxyConfig.mode"
+      value = var.backstage_remote_reader_enabled ? "noauth" : "false"
+    },
+  ]
 }
 
 # Hairpin Ingress proxies need privileged/sysctler containers. Default PSA

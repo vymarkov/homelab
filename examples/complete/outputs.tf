@@ -13,3 +13,9 @@ output "homepage_url" {
   description = "Homepage UI URL"
   value       = nonsensitive(module.k8s.homepage_url)
 }
+
+output "backstage_remote_reader" {
+  description = "FQDN and token so another k3d cluster's Backstage can reach this API (ADR-021). Never print."
+  value       = module.k8s.backstage_remote_reader
+  sensitive   = true
+}

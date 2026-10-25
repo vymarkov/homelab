@@ -9,6 +9,31 @@ locals {
   backstage_url     = "https://${local.backstage_ts_host}.${var.tailnet_network_name}.ts.net"
   backstage_service = "backstage" # = fullnameOverride in argocd/apps/backstage/values.yaml
   backstage_port    = 7007
+
+  # Keys, FQDNs and titles are not secret; tokens never leave Secret/backstage-clusters.
+  backstage_remotes = nonsensitive({
+    for k, v in var.backstage_remote_clusters : k => { fqdn = v.fqdn, title = v.title }
+  })
+  backstage_k8s_clusters = concat(
+    [{
+      name              = var.env
+      title             = "${var.env} (local)"
+      url               = "https://kubernetes.default.svc" # required, ignored in-cluster (ADR-021 F2)
+      authProvider      = "serviceAccount"                 # no token: in-cluster client
+      skipMetricsLookup = true
+    }],
+    [for name, c in local.backstage_remotes : {
+      name                = name
+      title               = coalesce(c.title, name)
+      url                 = "https://${c.fqdn}"
+      authProvider        = "serviceAccount"
+      serviceAccountToken = { "$file" = "/var/run/secrets/backstage-clusters/${name}" }
+      skipMetricsLookup   = true
+    }],
+  )
+  backstage_remote_reader_namespaces = toset([
+    "argocd", "atuin", "coder", "pocket-id", "platform-apps",
+  ])
 }
 
 resource "kubernetes_config_map_v1" "backstage_public" {
@@ -85,7 +110,193 @@ resource "kubernetes_secret_v1" "backstage_github" {
   }
 }
 
+# ADR-021: read-only in-cluster access for plugin-kubernetes. Never secrets.
+resource "kubernetes_cluster_role_v1" "backstage_read_only" {
+  count = var.backstage_enabled ? 1 : 0
+
+  metadata {
+    name = "backstage-read-only"
+  }
+
+  rule {
+    api_groups = [""]
+    resources  = ["pods", "pods/log", "services"]
+    verbs      = ["get", "list", "watch"]
+  }
+
+  rule {
+    api_groups = ["apps"]
+    resources  = ["deployments", "replicasets", "statefulsets", "daemonsets"]
+    verbs      = ["get", "list", "watch"]
+  }
+
+  rule {
+    api_groups = ["networking.k8s.io"]
+    resources  = ["ingresses"]
+    verbs      = ["get", "list", "watch"]
+  }
+
+  rule {
+    api_groups = ["autoscaling"]
+    resources  = ["horizontalpodautoscalers"]
+    verbs      = ["get", "list", "watch"]
+  }
+
+  rule {
+    api_groups = ["batch"]
+    resources  = ["jobs", "cronjobs"]
+    verbs      = ["get", "list", "watch"]
+  }
+}
+
+resource "kubernetes_cluster_role_binding_v1" "backstage_read_only" {
+  count = var.backstage_enabled ? 1 : 0
+
+  metadata {
+    name = "backstage-read-only"
+  }
+
+  role_ref {
+    api_group = "rbac.authorization.k8s.io"
+    kind      = "ClusterRole"
+    name      = kubernetes_cluster_role_v1.backstage_read_only[0].metadata[0].name
+  }
+
+  subject {
+    kind      = "ServiceAccount"
+    name      = "backstage"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+}
+
+resource "kubernetes_config_map_v1" "backstage_kubernetes" {
+  count = var.backstage_enabled ? 1 : 0
+
+  metadata {
+    name      = "backstage-kubernetes"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  data = {
+    "app-config.kubernetes.yaml" = yamlencode({
+      kubernetes = {
+        serviceLocatorMethod = { type = "multiTenant" }
+        clusterLocatorMethods = [{
+          type     = "config"
+          clusters = local.backstage_k8s_clusters
+        }]
+        objectTypes = [
+          "pods", "services", "deployments", "replicasets", "statefulsets",
+          "daemonsets", "ingresses", "horizontalpodautoscalers", "jobs", "cronjobs",
+        ]
+      }
+    })
+  }
+}
+
+resource "kubernetes_secret_v1" "backstage_clusters" {
+  count = var.backstage_enabled && length(local.backstage_remotes) > 0 ? 1 : 0
+
+  metadata {
+    name      = "backstage-clusters"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  data = { for k, v in var.backstage_remote_clusters : k => v.token }
+}
+
 output "backstage_url" {
   description = "Backstage base URL (Tailscale MagicDNS)"
   value       = var.backstage_enabled ? local.backstage_url : null
+}
+
+# ADR-021 Phase 2 serving side. Off unless backstage_remote_reader_enabled.
+resource "kubernetes_service_account_v1" "backstage_remote_reader" {
+  count = var.backstage_remote_reader_enabled ? 1 : 0
+
+  metadata {
+    name      = "backstage-remote-reader"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  automount_service_account_token = false
+
+  lifecycle {
+    precondition {
+      condition     = var.backstage_enabled && var.tailscale_operator_enabled
+      error_message = "backstage_remote_reader_enabled requires backstage_enabled and tailscale_operator_enabled (ADR-021)."
+    }
+  }
+}
+
+resource "kubernetes_secret_v1" "backstage_remote_reader_token" {
+  count = var.backstage_remote_reader_enabled ? 1 : 0
+
+  metadata {
+    name      = "backstage-remote-reader-token"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+    annotations = {
+      "kubernetes.io/service-account.name" = kubernetes_service_account_v1.backstage_remote_reader[0].metadata[0].name
+    }
+  }
+
+  type = "kubernetes.io/service-account-token"
+}
+
+resource "kubernetes_role_binding_v1" "backstage_remote_reader" {
+  for_each = var.backstage_remote_reader_enabled ? local.backstage_remote_reader_namespaces : toset([])
+
+  metadata {
+    name      = "backstage-remote-reader"
+    namespace = each.key
+  }
+
+  role_ref {
+    api_group = "rbac.authorization.k8s.io"
+    kind      = "ClusterRole"
+    name      = "backstage-read-only"
+  }
+
+  subject {
+    kind      = "ServiceAccount"
+    name      = "backstage-remote-reader"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  depends_on = [kubernetes_cluster_role_v1.backstage_read_only]
+}
+
+# Consumer side: one egress ExternalName Service per remote (ADR-021 N1).
+resource "kubernetes_service_v1" "backstage_k8s_remote" {
+  for_each = var.backstage_enabled ? local.backstage_remotes : {}
+
+  metadata {
+    name      = "backstage-k8s-${each.key}"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+    annotations = {
+      "tailscale.com/tailnet-fqdn" = each.value.fqdn
+    }
+  }
+
+  spec {
+    type          = "ExternalName"
+    external_name = "placeholder"
+  }
+
+  lifecycle {
+    ignore_changes = [spec[0].external_name]
+    precondition {
+      condition     = var.tailscale_operator_enabled && var.tailscale_dnsconfig_enabled
+      error_message = "backstage_remote_clusters requires tailscale_operator_enabled and tailscale_dnsconfig_enabled (ADR-021)."
+    }
+  }
+}
+
+output "backstage_remote_reader" {
+  description = "FQDN and token so other clusters' Backstage can reach this API (ADR-021). Never print."
+  sensitive   = true
+  value = var.backstage_remote_reader_enabled ? {
+    fqdn  = "tailscale-operator${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+    token = kubernetes_secret_v1.backstage_remote_reader_token[0].data["token"]
+  } : null
 }

@@ -43,6 +43,23 @@ variable "backstage_enabled" {
   default     = true
 }
 
+variable "backstage_remote_clusters" {
+  description = "Other clusters this Backstage lists (ADR-021). Empty by default."
+  type = map(object({
+    fqdn  = string
+    token = string
+    title = optional(string)
+  }))
+  default   = {}
+  sensitive = true
+}
+
+variable "backstage_remote_reader_enabled" {
+  description = "Expose this cluster's API over the Tailscale operator proxy (ADR-021 Phase 2)"
+  type        = bool
+  default     = false
+}
+
 variable "network_policies_enabled" {
   description = "ADR-019 NetworkPolicies in platform-apps/platform-system (k3d kube-router enforces them)"
   type        = bool

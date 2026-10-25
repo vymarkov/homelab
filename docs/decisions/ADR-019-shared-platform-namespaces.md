@@ -65,7 +65,7 @@ nothing about prod.
 3. **Separation inside a shared namespace (review-time, not runtime).**
    - Each app sets `serviceAccount.name: <app>` explicitly, so nothing runs as
      `default`, with `automountServiceAccountToken: false` unless the app
-     calls the Kubernetes API.
+     calls the Kubernetes API. Backstage is that exception (ADR-021).
    - No app gets a Role that can `get`/`list`/`watch` Secrets.
    - Every app resource (Secret, ConfigMap, ServiceAccount, Service, Ingress) is
      named `<app>` or `<app>-*`, and every Secret/ConfigMap an app references
