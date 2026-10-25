@@ -1,14 +1,17 @@
 # Production config (ADR-018). Every host, URL and secret comes from env:
 # BACKSTAGE_BASE_URL, AUTH_OIDC_METADATA_URL  <- ConfigMap backstage-public (Terraform)
 # AUTH_OIDC_CLIENT_ID, AUTH_OIDC_CLIENT_SECRET <- Secret backstage-oidc (Terraform)
-# POSTGRES_PASSWORD, AUTH_SESSION_SECRET, GITHUB_TOKEN <- SopsSecret backstage-env
+# POSTGRES_PASSWORD, AUTH_SESSION_SECRET <- SopsSecret backstage-env
+# GITHUB_TOKEN <- Secret backstage-github (Terraform, var.argocd_github_token)
 app:
   # Keep discovery even if this file is loaded without app-config.yaml.
   packages: all
   baseUrl: ${BACKSTAGE_BASE_URL}
 backend:
   baseUrl: ${BACKSTAGE_BASE_URL}
-  listen: ':7007'
+  listen:
+    port: 7007
+    host: 0.0.0.0
   cors:
     origin: ${BACKSTAGE_BASE_URL}
   database:
