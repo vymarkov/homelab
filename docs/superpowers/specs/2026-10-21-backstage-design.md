@@ -370,7 +370,9 @@ three to `"true"`.
 
 ## 6. Verification (k3d, Vitaly's machine only)
 
-Where: k3d inside `homelab-cursor-agent-prod-0`. Never a cloud agent.
+Where: Cursor private worker `homelab-sandbox-101` (environment
+`homelab-sandbox-101`, from DEVPOD env; do not pin `ENV`). k3d cluster
+`homelab-sandbox` only. Never prod or DR.
 
 Pocket ID sign-in on k3d is **open (Vitaly decides)**; both options stand:
 
@@ -381,51 +383,76 @@ Pocket ID sign-in on k3d is **open (Vitaly decides)**; both options stand:
   and checks 6–8 on k3d; they run for the first time on prod after §5
   step 6.
 
+The test runs from a throwaway branch (e.g. `archy/adr-018-k3d`) built on
+the PR head, never on the PR branch itself. It carries test-only edits
+(CNPG role, role SopsSecret, `features.yaml` entries, image tag, catalog
+location, and `targetRevision` in `argocd/root-app.yaml` and
+`argocd/bootstrap/applicationset.yaml`) because Argo CD reads Git, not
+the working tree. The image is built locally and imported into k3d
+(`just backstage-image <tag>`, `just backstage-k3d-import <tag>`); no
+registry pull. The throwaway branch is never merged.
+
+The catalog `url` location must use a slash-free ref (full commit SHA)
+when the test branch name contains `/`. Backstage (`git-url-parse`)
+splits `archy/adr-018-k3d` into ref `archy` and a nested path; GitHub
+returns 404, the User entity is not ingested, and sign-in fails with
+"unable to resolve user identity".
+
+Tests never run destroy (`just destroy` / `just k3d-down`, or deleting
+the cluster / tailnet devices). Tailscale HTTPS certificates come from a
+third-party service that rate-limits per day. Provision runs are kept
+minimal: one `just provision`, then Argo CD rolls updates by image tag /
+location changes plus `kubectl -n platform-apps rollout restart
+deploy/backstage`.
+
 Pre-steps:
 
-1. **First: `just backstage-image`** on a clean checkout of the PR head.
-   The multi-stage Docker build has never run (not in CI, not on the box:
-   backend bundle, `yarn workspaces focus --production` with the 3-day npm
-   age gate), so it is the first thing proved. Record the result (pass, or
-   the failing step) in PR #47. Tag `sha-<PR head 7>`; build before
-   pre-step 6, which moves `HEAD`. No cluster needed.
+1. **First: `just backstage-image <tag>`** on a clean checkout of the PR
+   head. The multi-stage Docker build has never run (not in CI, not on
+   the box: backend bundle, `yarn workspaces focus --production` with the
+   3-day npm age gate), so it is the first thing proved. Record the
+   result (pass, or the failing step) in PR #47. Tag `sha-<PR head 7>`;
+   build before pre-step 6, which moves `HEAD`. No cluster needed.
 2. The k3d sandbox must first be recreated with `--snapshotter=native`
    (pending decision and separate PR).
 3. No token step: `examples/complete` already passes `argocd_github_token`
    (`local.secrets.argocd.github_token`), and Terraform copies it into
    `Secret/backstage-github` (§4.6).
-4. `just k3d-up` → `eval "$(just k3d-env)"` → `just provision`.
-   `examples/complete` applies `backstage_enabled = true`; the recipe's
-   staged applies (Argo first, then root app, then Pocket ID Layer 3 once
-   `platform-pocket-id` is Healthy) create `platform-apps` (always), the ConfigMap,
-   `Secret/backstage-github` and Ingress early and `backstage-users` / client / `Secret/backstage-oidc`
-   in the last apply. Expected `terraform` resources:
+4. `just k3d-up` → `eval "$(just k3d-env)"` → `just provision` (once;
+   later updates are image tag / location + rollout restart, not another
+   provision). `examples/complete` applies `backstage_enabled = true`;
+   the recipe's staged applies (Argo first, then root app, then Pocket ID
+   Layer 3 once `platform-pocket-id` is Healthy) create `platform-apps`
+   (always), the ConfigMap, `Secret/backstage-github` and Ingress early
+   and `backstage-users` / client / `Secret/backstage-oidc` in the last
+   apply. Expected `terraform` resources:
    `module.k8s.kubernetes_namespace_v1.platform_apps` (no count),
    `…kubernetes_config_map_v1.backstage_public[0]`,
    `…kubernetes_secret_v1.backstage_github[0]`,
    `…kubernetes_ingress_v1.backstage_tailscale[0]`,
    `…pocketid_group.backstage_users[0]`, `…pocketid_client.backstage[0]`,
    `…kubernetes_secret_v1.backstage_oidc[0]`.
-5. `just backstage-k3d-import <tag from pre-step 1>` loads that image into
-   `homelab-sandbox` (pass the tag: pre-step 3 may have moved `HEAD`). The
-   default `IfNotPresent` pull policy for a non-`latest` tag means no GHCR
-   pull. Rerun it whenever the cluster is recreated.
-6. Argo on k3d reads `master` `HEAD`. Until ADR-016 (`gitops_revision`)
-   exists, create throwaway branch `archy/adr-018-k3d` = PR branch + the
-   enable commit (§3 E1–E3) + E4 with the **locally built** tag + the
-   catalog location in `argocd/apps/backstage/values.yaml` pointed at that
-   branch. Turn off auto-sync on `root`, then patch ApplicationSet
-   `homelab` (git generator `revision` and both template `targetRevision`s)
-   to that branch. Delete the branch after.
+5. `just backstage-k3d-import <tag>` loads that image into
+   `homelab-sandbox` (pass the tag from pre-step 1). The default
+   `IfNotPresent` pull policy for a non-`latest` tag means no GHCR pull.
+   Rerun it whenever the cluster is recreated.
+6. Until ADR-016 (`gitops_revision`) exists, create the throwaway branch
+   on the PR head (never on the PR branch). Push the test-only edits so
+   Argo can read them. Point the catalog location at a slash-free SHA
+   (see above). Do not merge the branch.
 7. Sandbox Pocket ID (`pocket-id-sandbox`, option A only): user A in
-   `backstage-users` with email verified and equal to the `User` entity
-   email; user B not in the group.
+   `backstage-users`; user B not in the group. Backstage only takes
+   `email` from userinfo when `email_verified` is true. Pocket ID
+   `EMAILS_VERIFIED` only affects new or changed emails and needs
+   `UI_CONFIG_DISABLED=true`, so mark user A's email verified once in
+   the Pocket ID UI. User A's email must equal the `User` entity's
+   `spec.profile.email` in `catalog-info.yaml`.
 
 Checks (each must pass):
 
 | # | Check | Command / action | Expected |
 | --- | --- | --- | --- |
-| 1 | Role exists with CREATEDB and limit | `kubectl -n postgresql exec postgresql-1 -- psql -U postgres -tc "select rolcreatedb, rolconnlimit from pg_roles where rolname='backstage'"` | `t \| 40` |
+| 1 | Role exists with CREATEDB and limit | `kubectl -n postgresql exec postgresql-1 -- psql -U postgres -tc "select rolcreatedb, rolconnlimit from pg_roles where rolname='backstage'"` | `true\|40` |
 | 2 | Apps healthy | `kubectl -n argocd get applications app-backstage app-backstage-secrets app-backstage-db-role platform-cnpg-cluster-helm` | `Synced` / `Healthy` |
 | 3 | Pod ready | `kubectl -n platform-apps get pods -l app.kubernetes.io/instance=app-backstage` | `1/1 Running`, 0 restarts after startup |
 | 4 | Plugin databases created | `kubectl -n postgresql exec postgresql-1 -- psql -U postgres -tc "select datname from pg_database where datname like 'backstage_plugin_%'"` | `backstage_plugin_app`, `_auth`, `_catalog` |
