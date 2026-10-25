@@ -8,12 +8,13 @@
 # Argo's release name is the Application name (app-backstage); pin the
 # Service name so the TF Ingress (local.backstage_service) matches.
 fullnameOverride: backstage
-# Own ServiceAccount in the shared namespace (ADR-019), never `default`. No
-# token: Backstage does not call the Kubernetes API, and the chart binds no Role.
+# Own ServiceAccount in the shared namespace (ADR-019), never `default`.
+# Token mounted: the Kubernetes plugin uses the in-cluster client (ADR-021).
+# Terraform binds the read-only ClusterRole `backstage-read-only`; no Secrets.
 serviceAccount:
   create: true
   name: backstage
-  automountServiceAccountToken: false
+  automountServiceAccountToken: true
 backstage:
   replicas: 1
   # One pod at a time: plugin migrations run on start-up.
@@ -47,6 +48,18 @@ backstage:
     - name: AUTH_OIDC_CLIENT_SECRET
       valueFrom:
         secretKeyRef: { name: backstage-oidc, key: client_secret }
+  extraAppConfig:
+    - filename: app-config.kubernetes.yaml
+      configMapRef: backstage-kubernetes
+  extraVolumes:
+    - name: backstage-clusters
+      secret:
+        secretName: backstage-clusters
+        optional: true
+  extraVolumeMounts:
+    - name: backstage-clusters
+      mountPath: /var/run/secrets/backstage-clusters
+      readOnly: true
   # Estimate for one user, not measured: Node backend ~300-500 MiB RSS.
   resources:
     requests: { cpu: 100m, memory: 512Mi }
