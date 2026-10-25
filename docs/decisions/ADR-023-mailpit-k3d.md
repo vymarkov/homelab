@@ -54,18 +54,31 @@ admin codes with a longer TTL are 12.
    extras). No variable and no resources in `terraform/` or `terraform-talos/`
    or `terraform-dr/`. Prod plan is unchanged.
 2. **`mailpit_enabled`** (bool) in `examples/complete/variables.tf`. Default
-   **true** on that root: the example is k3d-only, ClusterIP, and UI OTP checks
-   are the reason it exists. Override with
-   `TF_VAR_mailpit_enabled=false` if a sandbox must not get a mailbox.
+   **off** (`null` / `false`). Enable flags in this repo default off.
+   `examples/complete/mailpit.tf` **explicitly coalesces unset to true** so
+   the k3d example turns Mailpit on without `TF_VAR`. Pass
+   `-var=mailpit_enabled=false` (or `TF_VAR_mailpit_enabled=false`) to skip.
    `just provision` overwrites `TF_CLI_ARGS` to `-var=env=…` only, so extra
-   flags go through `TF_VAR_*`.
+   flags go through `TF_VAR_*`. Never add this variable to `terraform/`.
 3. **Placement (ADR-019):** Deployment + Service in **`platform-system`**
-   (other apps depend on it). Own ServiceAccount `mailpit`,
+   (other apps depend on it). Mailpit is **not an operator**: no CRDs, no
+   finalizers, no Helm chart. Own ServiceAccount `mailpit`,
    `automountServiceAccountToken: false`. No Ingress, no PVC (Mailpit’s
    default temp DB). Service ClusterIP: SMTP **1025**, HTTP **8025**.
    `MP_MAX_MESSAGES=50`. Image
    `axllent/mailpit:v1.32.0@sha256:0790692be935ea4420d085694f7985b1f692ca6a8771ab0e0bd8ba75ac180498`
-   (linux/amd64, pulled 2026-10-25).
+   (linux/amd64, pulled 2026-10-25). Namespace names come from
+   `module.k8s.platform_system_namespace` and `module.k8s.pocket_id_namespace`
+   (Terraform outputs of the real `kubernetes_namespace_v1` resources) so
+   apply waits on those namespaces.
+   **ADR-019 spec check 8** (`platform-system` after apply = only
+   `serviceaccount/default` and `configmap/kube-root-ca.crt`) still holds on
+   **prod** (`terraform/` never creates Mailpit). On **k3d** with Mailpit
+   on, `platform-system` also has Mailpit’s SA, Deployment, and Service.
+   That is a test-only SMTP catcher, not a new operator in the shared
+   namespace. Check 8 on k3d should allow those three objects when
+   `mailpit_enabled` is on. Moving Mailpit to its own namespace would be a
+   different placement decision.
 4. **NetworkPolicy** only when `mailpit_enabled && network_policies_enabled`:
    allow TCP 1025 from namespace `pocket-id`. The shared default-deny stays
    behind the existing flag in `terraform/network-policies.tf` (still off).
@@ -84,16 +97,22 @@ admin codes with a longer TTL are 12.
    | `EMAIL_ONE_TIME_ACCESS_AS_UNAUTHENTICATED_ENABLED` | `true` |
    | `EMAIL_LOGIN_NOTIFICATION_ENABLED` | `false` |
 
-   No `SMTP_USER` / `SMTP_PASSWORD`. Prod has no ConfigMap; the optional ref
-   is a no-op. **Caveat:** `UI_CONFIG_DISABLED=true` means every Application
-   Configuration setting comes from env or Pocket ID defaults, not the DB UI.
-   On k3d that turns on unauthenticated email login and SMTP as above; other
-   UI knobs (app name, session duration, signup policy, WebAuthn, LDAP, …)
-   revert to v2.15.0 defaults for that pod. Restart the Pocket ID pod after
+   No `SMTP_USER` / `SMTP_PASSWORD`. When `mailpit_enabled` is false the
+   ConfigMap is not created. `envFrom` `optional: true` then injects
+   **nothing**, so prod Pocket ID env (including `UI_CONFIG_DISABLED`) is
+   unchanged. Merging the optional `envFrom` stanza is a one-time pod
+   template change if prod Git did not have it yet; after that, a missing
+   optional ConfigMap does not set SMTP and does not keep restarting Pocket
+   ID. There is no “prod Pocket ID restarts / takes Mailpit SMTP after
+   merge” path. **Caveat (k3d only, ConfigMap present):**
+   `UI_CONFIG_DISABLED=true` means Application Configuration comes from env
+   or Pocket ID defaults, not the DB UI. Restart the Pocket ID pod after
    the ConfigMap appears or changes (`envFrom` is read at start).
-6. **Helper** `scripts/mailpit-otp.sh`: poll Mailpit for `to:<email>` and
-   subject `Login Code`, print only the code, delete the matched messages.
-   `--purge` deletes all messages first.
+6. **Helper** `scripts/mailpit-otp.sh`: `--purge` deletes all messages
+   first. Poll only mails `To:<email>`, subject `Login Code`, Created at or
+   after the poll started, with a `/lc/<code>` link. Print that code, then
+   delete the matched search. Do not extract a 6-char token from older or
+   unrelated mail.
 7. **How to check UIs:** `docs/testing/ui-checks.md`.
 
 Out of scope: Tailscale Ingress or certs for Mailpit; prod SMTP; creating
@@ -105,7 +124,8 @@ Pocket ID users; ADR-021 / Backstage Phase 2.
 - Anyone who can `kubectl port-forward` to Mailpit can read codes. Keep it
   ClusterIP, k3d-only, and delete messages after reading.
 - Pocket ID on k3d ignores UI-saved Application Configuration while the
-  ConfigMap is mounted.
+  ConfigMap is mounted. Prod never mounts it (`mailpit_enabled` default off
+  and no Mailpit in `terraform/`).
 - Argo must sync `argocd/apps/pocket-id/values.yaml` from a Git revision that
   has the optional `envFrom` (throwaway branch when testing an unmerged ADR).
 
@@ -113,9 +133,10 @@ Pocket ID users; ADR-021 / Backstage Phase 2.
 
 1. `terraform fmt -check` / `validate` in `terraform/` and `examples/complete/`.
 2. Plan the prod root (`terraform/`): no Mailpit, no `pocket-id-smtp`.
-3. Plan `examples/complete` with `mailpit_enabled=true` (and with the
-   default): add Deployment/Service/SA/ConfigMap only; no Tailscale operator
-   rename, no Ingress/cert changes.
+3. Plan `examples/complete` with the example coalesce (unset → on) and with
+   `-var=mailpit_enabled=false`: on adds Deployment/Service/SA/ConfigMap
+   only; off adds none; no Tailscale operator rename, no Ingress/cert
+   changes. `terraform/` plan: no Mailpit, no `pocket-id-smtp`.
 4. `shellcheck scripts/mailpit-otp.sh`. Fake a Pocket ID-style mail into a
    local Mailpit and extract both 6-char and 12-char codes.
 5. On k3d `homelab-sandbox` / env `homelab-sandbox-101`: one

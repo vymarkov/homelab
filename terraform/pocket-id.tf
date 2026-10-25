@@ -86,6 +86,11 @@ resource "kubernetes_secret_v1" "pocket_id_static_api" {
   }
 }
 
+output "pocket_id_namespace" {
+  description = "Pocket ID namespace. Null when Argo CD is off. examples/complete pocket-id-smtp uses this so the ConfigMap waits on the namespace."
+  value       = var.argocd_enabled ? kubernetes_namespace_v1.pocket_id[0].metadata[0].name : null
+}
+
 output "pocket_id_app_url" {
   description = "Pocket ID APP_URL / OIDC issuer base (Tailscale MagicDNS)"
   value       = var.argocd_enabled ? local.pocket_id_app_url : null

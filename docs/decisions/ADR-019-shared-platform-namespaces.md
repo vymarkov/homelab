@@ -168,6 +168,14 @@ checklist in AGENTS.md replaces it. **Rejected** for now.
 | 2 | Backstage moves to `platform-apps` (namespace resource dropped, own ServiceAccount, allow policy), `examples/complete` passes `backstage_enabled` through (check 2), ADR-018 text updated | PR #47, after merging `master` |
 | 3 | k3d verification (spec §6), check 6 after check 3 | `homelab-sandbox` on `homelab-cursor-agent-prod-0/1/2` |
 
+**Check 8** (spec: `platform-system` after apply has only
+`serviceaccount/default` and `configmap/kube-root-ca.crt`): still the prod
+expectation. k3d Mailpit (ADR-023) is a test-only, operator-less SMTP
+catcher (`examples/complete`, off by default, coalesced on in that root).
+When it is on, `platform-system` also has Mailpit’s SA, Deployment and
+Service. That does not put an operator or finalizer CRs in the shared
+namespace. Check 8 on k3d with Mailpit on should allow those three objects.
+
 Out of scope:
 - moving existing apps;
 - moving CNPG out of `postgresql` (a data migration with backup, done separately);

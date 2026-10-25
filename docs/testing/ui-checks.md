@@ -35,7 +35,8 @@ already exist in Pocket ID for Email Login to send a code.
 ## Mailpit (ADR-023)
 
 k3d-only SMTP catcher in `platform-system` (ClusterIP, no Ingress). Terraform
-in `examples/complete/` (`mailpit_enabled`, default true on that root).
+in `examples/complete/` (`mailpit_enabled` defaults off; that root coalesces
+unset to true). Pass `-var=mailpit_enabled=false` to skip.
 
 ```bash
 eval "$(just k3d-env)"
@@ -55,13 +56,15 @@ Never print the code. Poll Mailpit; do not assume the mail is already there.
 Node is already on the image (`node`, `npx`). Chromium is **not** a system
 package.
 
-1. Pin: `npx -y @playwright/mcp@0.0.83 --help`
-2. Browser: `npx -y playwright install chromium` (user cache under
-   `~/.cache/ms-playwright`). `--with-deps` needs root for apt. On this
-   worker `sudo` is unavailable and headless Chromium fails with missing
-   `libnspr4.so`. Use `mcr.microsoft.com/playwright:v1.56.1-noble` with
-   `--network host` (the worker is on the tailnet; the Cursor cloud box is
-   not). Cursor’s Playwright MCP namespace in this session looks for
+1. Pin: `npx -y @playwright/mcp@0.0.83 --help` (same pin as
+   [`.cursor/mcp.json`](../../.cursor/mcp.json)).
+2. Browser: `npx -y playwright@1.56.1 install chromium` (user cache under
+   `~/.cache/ms-playwright`). Do not run unpinned `npx playwright install`.
+   `--with-deps` needs root for apt. On this worker `sudo` is unavailable and
+   headless Chromium fails with missing `libnspr4.so`. Use
+   `mcr.microsoft.com/playwright:v1.56.1-noble` with `--network host` (the
+   worker is on the tailnet; the Cursor cloud box is not). Cursor’s
+   Playwright MCP namespace in this session looks for
    `/opt/google/chrome/chrome`, which is not installed.
 3. MCP config: committed [`.cursor/mcp.json`](../../.cursor/mcp.json) (same
    place as `argocd-mcp`; no secrets):
@@ -95,7 +98,8 @@ session kept open; do not request a second code on failure.
 5. Success state shows an `<a>` **Enter code** link, not a button:
    `getByRole('link', { name: /enter code/i })`.
 6. Poll `scripts/mailpit-otp.sh <email>` (stdout is the code only; do not
-   log or screenshot it).
+   log or screenshot it). The script only accepts a Login Code mail to that
+   recipient created at/after the poll, with a `/lc/<code>` link.
 7. Click the single hidden field `input[data-slot="input-otp"]`, type the
    6 characters, then `button[type=submit]` (enabled when filled).
 8. OIDC consent **Sign in to Homepage**: click **Sign in**
@@ -121,7 +125,8 @@ Do not create users unless that is the agreed minimal step.
   v2.15.0 rejects `Name <email>`.
 - The Cursor cloud box is not on the tailnet. Run browser checks on the
   tailnet worker. If native Chromium lacks `libnspr4`, use
-  `docker run --network host mcr.microsoft.com/playwright:v1.56.1-noble`.
+  `docker run --network host mcr.microsoft.com/playwright:v1.56.1-noble`
+  (same 1.56.1 pin as `playwright@1.56.1` / `@playwright/mcp@0.0.83`).
 
 ## Evidence
 

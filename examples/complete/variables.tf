@@ -50,7 +50,8 @@ variable "network_policies_enabled" {
 }
 
 variable "mailpit_enabled" {
-  description = "ADR-023: deploy Mailpit in platform-system and ConfigMap pocket-id-smtp (k3d only, ClusterIP). Default true because this root never targets prod."
+  description = "ADR-023: Mailpit + pocket-id-smtp (k3d, ClusterIP). Default off (null/false). examples/complete coalesces unset to true; pass false to skip. Never add this to terraform/."
   type        = bool
-  default     = true
+  nullable    = true
+  default     = null
 }

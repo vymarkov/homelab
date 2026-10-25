@@ -66,7 +66,10 @@ Rules for agents:
   stay OutOfSync until operator CRDs exist.
 - After the sandbox is provisioned, Tailscale UI login (Pocket ID email OTP
   via Mailpit) is [docs/testing/ui-checks.md](docs/testing/ui-checks.md). Run
-  those checks on the tailnet worker, not the cloud box.
+  those checks on the tailnet worker, not the cloud box. `mailpit_enabled`
+  defaults off; `examples/complete` (k3d) turns it on in `mailpit.tf`.
+  Playwright for those checks is pinned: `@playwright/mcp@0.0.83` and
+  `playwright@1.56.1` / image `mcr.microsoft.com/playwright:v1.56.1-noble`.
 
 ## Environment setup
 
