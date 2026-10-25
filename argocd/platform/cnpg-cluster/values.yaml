@@ -31,6 +31,7 @@ cluster:
       name: postgresql-app
 
   # atuin / pocket-id / coder Database CRs live under argocd/*/ — do not duplicate here.
+  # backstage has none (CREATEDB, ADR-018).
   # inherit / connectionLimit match CNPG defaults so desired ≈ live.
   roles:
     - name: atuin
@@ -54,3 +55,11 @@ cluster:
       connectionLimit: -1
       passwordSecret:
         name: postgresql-coder-role
+    - name: backstage
+      ensure: present
+      login: true
+      createdb: true        # ADR-018: Backstage creates backstage_plugin_* itself
+      inherit: true
+      connectionLimit: 40   # pool 3 x 3 plugin DBs = 9; hard cap on the shared cluster
+      passwordSecret:
+        name: postgresql-backstage-role

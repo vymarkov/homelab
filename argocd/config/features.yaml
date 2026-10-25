@@ -208,12 +208,20 @@
 
 # Backstage (ADR-018). Namespace platform-apps (ADR-019, Terraform-owned).
 # Terraform owns backstage-public + Tailscale Ingress + Secret/backstage-oidc
-# (backstage_enabled). Both stay disabled until that
-# apply; the enable commit adds app-backstage-db-role (CNPG role SopsSecret,
-# no Database CR: the role has CREATEDB) and switches all three on.
+# (backstage_enabled). app-backstage-db-role is the CNPG role SopsSecret
+# (no Database CR: the role has CREATEDB). Role file lands in a follow-up.
+- name: app-backstage-db-role
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/backstage
+  namespace: postgresql
+  createNamespace: "false"
+  wave: "4"
+
 - name: app-backstage-secrets
-  enabled: "false"
-  autoSync: "false"
+  enabled: "true"
+  autoSync: "true"
   sourceKind: directory
   sourcePath: argocd/apps/backstage/secrets
   namespace: platform-apps
@@ -221,8 +229,8 @@
   wave: "5"
 
 - name: app-backstage
-  enabled: "false"
-  autoSync: "false"
+  enabled: "true"
+  autoSync: "true"
   sourceKind: helm
   chartRepo: https://backstage.github.io/charts
   chart: backstage
