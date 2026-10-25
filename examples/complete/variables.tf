@@ -50,8 +50,7 @@ variable "network_policies_enabled" {
 }
 
 variable "mailpit_enabled" {
-  description = "ADR-023: Mailpit + pocket-id-smtp (k3d, ClusterIP). Default off (null/false). examples/complete coalesces unset to true; pass false to skip. Never add this to terraform/."
+  description = "ADR-023: Mailpit + pocket-id-smtp (k3d, ClusterIP). Default false. just provision sets -var=mailpit_enabled=true. Never add this to terraform/."
   type        = bool
-  nullable    = true
-  default     = null
+  default     = false
 }

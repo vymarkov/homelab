@@ -3,8 +3,6 @@
 # Namespaces come from module.k8s outputs so apply waits on the real objects.
 
 locals {
-  # Variable default is off (null). This k3d example turns Mailpit on.
-  mailpit_enabled     = coalesce(var.mailpit_enabled, true)
   mailpit_namespace   = module.k8s.platform_system_namespace
   mailpit_name        = "mailpit"
   pocket_id_namespace = module.k8s.pocket_id_namespace
@@ -15,7 +13,7 @@ locals {
 }
 
 resource "kubernetes_service_account_v1" "mailpit" {
-  count = local.mailpit_enabled ? 1 : 0
+  count = var.mailpit_enabled ? 1 : 0
 
   metadata {
     name      = local.mailpit_name
@@ -26,7 +24,7 @@ resource "kubernetes_service_account_v1" "mailpit" {
 }
 
 resource "kubernetes_deployment_v1" "mailpit" {
-  count = local.mailpit_enabled ? 1 : 0
+  count = var.mailpit_enabled ? 1 : 0
 
   metadata {
     name      = local.mailpit_name
@@ -122,7 +120,7 @@ resource "kubernetes_deployment_v1" "mailpit" {
 }
 
 resource "kubernetes_service_v1" "mailpit" {
-  count = local.mailpit_enabled ? 1 : 0
+  count = var.mailpit_enabled ? 1 : 0
 
   metadata {
     name      = local.mailpit_name
@@ -157,7 +155,7 @@ resource "kubernetes_service_v1" "mailpit" {
 
 # Optional envFrom in argocd/apps/pocket-id/values.yaml. Absent in prod.
 resource "kubernetes_config_map_v1" "pocket_id_smtp" {
-  count = local.mailpit_enabled && local.pocket_id_namespace != null ? 1 : 0
+  count = var.mailpit_enabled && local.pocket_id_namespace != null ? 1 : 0
 
   metadata {
     name      = "pocket-id-smtp"
@@ -177,7 +175,7 @@ resource "kubernetes_config_map_v1" "pocket_id_smtp" {
 
 # Ingress-only allow when the shared default-deny is on (still off by default).
 resource "kubernetes_network_policy_v1" "mailpit_allow_smtp" {
-  count = local.mailpit_enabled && var.network_policies_enabled && local.pocket_id_namespace != null ? 1 : 0
+  count = var.mailpit_enabled && var.network_policies_enabled && local.pocket_id_namespace != null ? 1 : 0
 
   metadata {
     name      = "mailpit-allow-smtp"

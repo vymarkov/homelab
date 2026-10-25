@@ -84,7 +84,7 @@ provision env=(environment):
     terraform -chdir={{tf_chdir}} init -input=false
     # state list rejects -var, which TF_CLI_ARGS would otherwise inject.
     state="$(TF_CLI_ARGS= terraform -chdir={{tf_chdir}} state list 2>/dev/null || true)"
-    export TF_CLI_ARGS='-var=env={{env}}'
+    export TF_CLI_ARGS='-var=env={{env}} -var=mailpit_enabled=true'
     in_state() { grep -qxF "$1" <<<"$state"; }
     apply_all() {
       terraform -chdir={{tf_chdir}} apply -auto-approve

@@ -43,7 +43,7 @@ platform CRDs and a Healthy Pocket ID:
 | `backstage_enabled` | `true` |
 | `tailscale_dnsconfig_enabled` | `false` |
 | `coder_template_enabled` | `false` |
-| `mailpit_enabled` | unset/`null` (off by default; this example coalesces to **true** in `mailpit.tf`; pass `false` to skip) |
+| `mailpit_enabled` | `false` (ADR-023; `just provision` sets `-var=mailpit_enabled=true`) |
 
 Hardcoded in `main.tf`: Tailscale operator, Argo CD (+ UI),
 sops-secrets-operator, `coder_external_auth_enabled = true`,

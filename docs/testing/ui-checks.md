@@ -35,8 +35,8 @@ already exist in Pocket ID for Email Login to send a code.
 ## Mailpit (ADR-023)
 
 k3d-only SMTP catcher in `platform-system` (ClusterIP, no Ingress). Terraform
-in `examples/complete/` (`mailpit_enabled` defaults off; that root coalesces
-unset to true). Pass `-var=mailpit_enabled=false` to skip.
+in `examples/complete/` (`mailpit_enabled` default `false`; `just provision`
+sets `-var=mailpit_enabled=true`).
 
 ```bash
 eval "$(just k3d-env)"

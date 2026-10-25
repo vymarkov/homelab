@@ -54,12 +54,12 @@ admin codes with a longer TTL are 12.
    extras). No variable and no resources in `terraform/` or `terraform-talos/`
    or `terraform-dr/`. Prod plan is unchanged.
 2. **`mailpit_enabled`** (bool) in `examples/complete/variables.tf`. Default
-   **off** (`null` / `false`). Enable flags in this repo default off.
-   `examples/complete/mailpit.tf` **explicitly coalesces unset to true** so
-   the k3d example turns Mailpit on without `TF_VAR`. Pass
-   `-var=mailpit_enabled=false` (or `TF_VAR_mailpit_enabled=false`) to skip.
-   `just provision` overwrites `TF_CLI_ARGS` to `-var=env=…` only, so extra
-   flags go through `TF_VAR_*`. Never add this variable to `terraform/`.
+   **false**. Enable flags in this repo default off. The k3d recipe
+   `just provision` sets it on via `TF_CLI_ARGS='-var=env=… -var=mailpit_enabled=true'`
+   (same `-var` pattern as `env`). Bare `terraform apply` in
+   `examples/complete` does not enable Mailpit. Pass
+   `TF_VAR_mailpit_enabled=false` only if you need to override that recipe.
+   Never add this variable to `terraform/`.
 3. **Placement (ADR-019):** Deployment + Service in **`platform-system`**
    (other apps depend on it). Mailpit is **not an operator**: no CRDs, no
    finalizers, no Helm chart. Own ServiceAccount `mailpit`,
@@ -133,14 +133,15 @@ Pocket ID users; ADR-021 / Backstage Phase 2.
 
 1. `terraform fmt -check` / `validate` in `terraform/` and `examples/complete/`.
 2. Plan the prod root (`terraform/`): no Mailpit, no `pocket-id-smtp`.
-3. Plan `examples/complete` with the example coalesce (unset → on) and with
-   `-var=mailpit_enabled=false`: on adds Deployment/Service/SA/ConfigMap
-   only; off adds none; no Tailscale operator rename, no Ingress/cert
-   changes. `terraform/` plan: no Mailpit, no `pocket-id-smtp`.
+3. Plan `examples/complete` with default (`mailpit_enabled=false`): no
+   Mailpit resources. Plan with `-var=mailpit_enabled=true` (as
+   `just provision` does): add Deployment/Service/SA/ConfigMap only; no
+   Tailscale operator rename, no Ingress/cert changes. `terraform/` plan:
+   no Mailpit, no `pocket-id-smtp`.
 4. `shellcheck scripts/mailpit-otp.sh`. Fake a Pocket ID-style mail into a
    local Mailpit and extract both 6-char and 12-char codes.
 5. On k3d `homelab-sandbox` / env `homelab-sandbox-101`: one
-   `TF_VAR_mailpit_enabled=true just provision homelab-sandbox-101` after a
+   `just provision homelab-sandbox-101` after a
    throwaway GitOps revision. Mailpit Ready; Pocket ID env **names** include
    the SMTP keys (`env | cut -d= -f1`); send mail.
 6. Browser: Homepage MagicDNS → Pocket ID Email Login → code from the script
