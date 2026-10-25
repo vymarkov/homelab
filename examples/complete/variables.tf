@@ -48,3 +48,9 @@ variable "network_policies_enabled" {
   type        = bool
   default     = false
 }
+
+variable "mailpit_enabled" {
+  description = "ADR-023: deploy Mailpit in platform-system and ConfigMap pocket-id-smtp (k3d only, ClusterIP). Default true because this root never targets prod."
+  type        = bool
+  default     = true
+}
