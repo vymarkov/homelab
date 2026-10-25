@@ -28,6 +28,8 @@ module "k8s" {
   coder_github_app_client_secret = local.secrets.coder.github_app.client_secret
   coder_github_app_install_url   = local.secrets.coder.github_app.install_url
 
+  backstage_enabled = var.backstage_enabled
+
   cloudflare_account_id = "placeholder"
   cloudflare_zone_id    = "placeholder"
   linkding_hostname     = "linkding.localhost"

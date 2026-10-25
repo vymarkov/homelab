@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Offline ADR-018 rollout guards. No secrets, no cluster. Needs yq.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+features=argocd/config/features.yaml
+values=argocd/apps/backstage/values.yaml
+app_secret=argocd/apps/backstage/secrets/sopssecret-backstage.enc.yaml
+role_secret=argocd/backstage/sopssecret-postgresql-backstage-role.enc.yaml
+
+enabled() {
+  yq -e ".[] | select(.name == \"$1\") | .enabled == \"true\"" "$features" >/dev/null 2>&1
+}
+
+# Every SopsSecret value is encrypted.
+for f in argocd/apps/backstage/secrets/*.enc.yaml argocd/backstage/*.enc.yaml; do
+  [[ -f "$f" ]] || continue
+  if yq -r '.spec.secretTemplates[].stringData[]' "$f" | grep -v '^ENC\[AES256_GCM' | grep -q .; then
+    echo "$f has a plaintext value" >&2
+    exit 1
+  fi
+done
+
+# Decision 4 / 1a: the CNPG role and its SopsSecret exist together or not at all.
+role=$(yq -r '[.cluster.roles[] | select(.name == "backstage")] | length' argocd/platform/cnpg-cluster/values.yaml)
+if [[ "$role" == "1" ]]; then
+  test -f "$role_secret" || { echo "CNPG role backstage without $role_secret" >&2; exit 1; }
+  enabled app-backstage-db-role || { echo "CNPG role backstage without enabled app-backstage-db-role" >&2; exit 1; }
+  yq -e '.cluster.roles[] | select(.name == "backstage" and .createdb == true and .connectionLimit == 40)' argocd/platform/cnpg-cluster/values.yaml >/dev/null
+elif [[ -f "$role_secret" ]]; then
+  echo "$role_secret without CNPG role backstage" >&2
+  exit 1
+fi
+
+# GITHUB_TOKEN comes only from TF Secret backstage-github (ADR-018 §5); a
+# second copy in the SopsSecret would shadow or be shadowed via envFrom.
+if yq -e '.spec.secretTemplates[].stringData | has("GITHUB_TOKEN")' "$app_secret" >/dev/null 2>&1; then
+  echo "GITHUB_TOKEN must not be in $app_secret (TF Secret backstage-github owns it)" >&2
+  exit 1
+fi
+yq -e '.backstage.extraEnvVarsSecrets[] | select(. == "backstage-github")' "$values" >/dev/null
+
+# Enabled app: role present and a real image tag.
+if enabled app-backstage; then
+  [[ "$role" == "1" ]] || { echo "app-backstage enabled without CNPG role backstage" >&2; exit 1; }
+  enabled app-backstage-secrets || { echo "app-backstage enabled without app-backstage-secrets" >&2; exit 1; }
+  tag=$(yq -r '.backstage.image.tag' "$values")
+  [[ "$tag" =~ ^sha-[0-9a-f]{7}$ ]] || { echo "app-backstage enabled with image tag '$tag'" >&2; exit 1; }
+fi
+
+# App POSTGRES_PASSWORD must equal the CNPG role password (spec §4.6). Needs
+# sops + age key; CI without a key skips. Mismatch → auth failed in the pod.
+if [[ -f "$role_secret" ]] && command -v sops >/dev/null; then
+  if app_pw=$(sops -d --extract '["spec"]["secretTemplates"][0]["stringData"]["POSTGRES_PASSWORD"]' "$app_secret" 2>/dev/null) &&
+    role_pw=$(sops -d --extract '["spec"]["secretTemplates"][0]["stringData"]["password"]' "$role_secret" 2>/dev/null); then
+    if [[ "$app_pw" != "$role_pw" ]]; then
+      echo "POSTGRES_PASSWORD in $app_secret != password in $role_secret" >&2
+      exit 1
+    fi
+  elif enabled app-backstage; then
+    echo "note: could not decrypt to verify POSTGRES_PASSWORD match (age key?)" >&2
+  fi
+fi
+
+# Service name the TF Ingress points at; image pull policy for k3d import.
+yq -e '.fullnameOverride == "backstage"' "$values" >/dev/null
+yq -e '.backstage.image.pullPolicy == "IfNotPresent"' "$values" >/dev/null
+grep -Eq 'backstage_service[[:space:]]+=[[:space:]]+"backstage"' terraform/backstage.tf
+
+echo "ok"

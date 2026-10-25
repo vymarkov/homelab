@@ -144,3 +144,42 @@ resource "kubernetes_secret_v1" "homepage_oidc" {
 
   depends_on = [pocketid_client.homepage]
 }
+
+resource "pocketid_group" "backstage_users" {
+  count = var.pocketid_oidc_enabled && var.backstage_enabled ? 1 : 0
+
+  name          = "backstage-users"
+  friendly_name = "Backstage users"
+}
+
+# Backstage's OIDC module (openid-client) sends S256 PKCE by default.
+resource "pocketid_client" "backstage" {
+  count = var.pocketid_oidc_enabled && var.backstage_enabled ? 1 : 0
+
+  name         = "Backstage"
+  client_id    = "backstage"
+  is_public    = false
+  pkce_enabled = true
+
+  callback_urls       = ["${local.backstage_url}/api/auth/oidc/handler/frame"]
+  allowed_user_groups = [pocketid_group.backstage_users[0].id]
+}
+
+# ADR-005 exception, same as Secret/coder-oidc: the provider returns the
+# client secret only at create time, so Terraform seeds it. The Backstage
+# Helm values read secretKeyRef backstage-oidc keys client_id / client_secret.
+resource "kubernetes_secret_v1" "backstage_oidc" {
+  count = var.pocketid_oidc_enabled && var.backstage_enabled ? 1 : 0
+
+  metadata {
+    name      = "backstage-oidc"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  data = {
+    client_id     = pocketid_client.backstage[0].id
+    client_secret = pocketid_client.backstage[0].client_secret
+  }
+
+  depends_on = [pocketid_client.backstage]
+}

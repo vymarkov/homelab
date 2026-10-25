@@ -29,6 +29,15 @@ locals {
       "gethomepage.dev/href"         = "https://coder${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
       "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=platform-coder"
     }
+    backstage = {
+      "gethomepage.dev/enabled"      = "true"
+      "gethomepage.dev/name"         = "Backstage"
+      "gethomepage.dev/group"        = "Platform"
+      "gethomepage.dev/icon"         = "backstage.png"
+      "gethomepage.dev/description"  = "Developer portal"
+      "gethomepage.dev/href"         = "https://backstage${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+      "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=app-backstage"
+    }
     argocd = {
       "gethomepage.dev/enabled"      = "true"
       "gethomepage.dev/name"         = "Argo CD"

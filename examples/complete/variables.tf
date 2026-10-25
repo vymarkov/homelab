@@ -37,6 +37,12 @@ variable "coder_template_enabled" {
   default     = false
 }
 
+variable "backstage_enabled" {
+  description = "Deploy Backstage (ADR-018) into platform-apps; set false to test that a per-app flag leaves the shared namespaces alone"
+  type        = bool
+  default     = true
+}
+
 variable "network_policies_enabled" {
   description = "ADR-019 NetworkPolicies in platform-apps/platform-system (k3d kube-router enforces them)"
   type        = bool

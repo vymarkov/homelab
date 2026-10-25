@@ -1,0 +1,32 @@
+# Backstage catalog for this repo (ADR-018 Decision 5). Read by the
+# static location in argocd/apps/backstage/values.yaml.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: k8s-homelab
+  description: Homelab Kubernetes infrastructure (Terraform, Argo CD, Talos, k3s)
+  links:
+    # Static Git content: catalog-info.yaml cannot read env vars (Backstage
+    # descriptor substitutions only include files/URLs), so one Coder link
+    # serves every cluster. Workspaces live only on prod Coder; sandbox/DR
+    # Backstage therefore open that host on purpose (ADR-018 Consequences).
+    - title: Open in Coder
+      icon: dashboard
+      url: https://coder.tailc64409.ts.net/templates/kubernetes/workspace?param.git_repo=https%3A%2F%2Fgithub.com%2Fvymarkov%2Fk8s-homelab.git&mode=auto
+    - title: Open in Codespaces
+      icon: github
+      url: https://codespaces.new/vymarkov/k8s-homelab
+spec:
+  type: service
+  lifecycle: production
+  owner: user:default/vymarkov
+---
+apiVersion: backstage.io/v1alpha1
+kind: User
+metadata:
+  name: vymarkov
+spec:
+  profile:
+    displayName: Vitaly Markov
+    email: vitaly@lazyorange.xyz # must equal the Pocket ID user email
+  memberOf: []

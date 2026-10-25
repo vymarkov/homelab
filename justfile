@@ -23,6 +23,9 @@ environment := env("ENV", devpod_workspace_id)
 # k3d cluster + examples/complete terraform (flat recipe names)
 import 'examples/complete/justfile'
 
+# Backstage image build + k3d import (ADR-018)
+import 'backstage/justfile'
+
 [private]
 default:
     @just --list
