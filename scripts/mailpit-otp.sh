@@ -86,11 +86,10 @@ if [[ -z "${ids// /}" ]]; then
 fi
 
 code=""
-matched=""
 for id in $ids; do
   [[ -n "$id" ]] || continue
   body="$(curl -fsS "${mailpit_url}/api/v1/message/${id}")"
-  code="$(
+  if code="$(
     python3 -c '
 import json, re, sys
 msg = json.load(sys.stdin)
@@ -110,10 +109,9 @@ if m:
     sys.exit(0)
 sys.exit(1)
 ' <<<"$body"
-  )" && {
-    matched="$id"
+  )"; then
     break
-  }
+  fi
 done
 
 if [[ -z "$code" ]]; then
