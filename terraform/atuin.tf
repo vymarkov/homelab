@@ -19,9 +19,10 @@ resource "helm_release" "atuin" {
           main = {
             image = {
               repository = "ghcr.io/atuinsh/atuin"
-              tag        = "v18.11.0"
+              tag        = "18.24.2"
             }
-            args = ["server", "start"]
+            # Entrypoint is atuin-server (since v18.12); use start, not server start.
+            args = ["start"]
             env = {
               ATUIN_HOST              = "0.0.0.0"
               ATUIN_PORT              = "8888"

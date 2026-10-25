@@ -6,16 +6,37 @@ tf_chdir := "examples/complete"
 secrets_file := tf_chdir / "secrets.enc.yaml"
 
 # Create the local k3d cluster and write its kubeconfig (repo root).
+# vfs snapshotter: nested Docker on vfs cannot mount overlayfs (Cursor workers).
+# disable servicelb: klipper-lb treats missing lsmod nf_tables as iptables-legacy;
+# this Talos kernel is nft-only, so svclb CrashLoopBackOff. k3d's proxy is the LB.
+# bridge MTU: match the host default-route NIC. Docker defaults to 1500; Cloud Agent
+# eth0 is 1450, so TLS to ghcr.io hangs (handshake timeout) until the bridge matches.
 [group('k3d')]
 k3d-up:
     #!/usr/bin/env bash
     set -euo pipefail
-    docker info >/dev/null 2>&1 || { echo "Error: cannot talk to the Docker daemon. Is it running?" >&2; exit 1; }
+    driver=$(docker info --format '{{{{.Driver}}' 2>/dev/null) || { echo "Error: cannot talk to the Docker daemon. Is it running?" >&2; exit 1; }
     name={{quote(env_var_or_default("K3D_CLUSTER_NAME", "homelab-sandbox"))}}
     kubeconfig={{quote(kubeconfig)}}
+    net="k3d-${name}"
+    extra=()
+    # Nested Docker on vfs (Cursor workers) cannot mount overlayfs; k3s needs the native snapshotter.
+    if [[ "$driver" == vfs ]]; then
+      extra+=(--k3s-arg '--snapshotter=native@server:*' --k3s-arg '--snapshotter=native@agent:*')
+    fi
+    extra+=(--k3s-arg '--disable=servicelb@server:*')
+    if ! docker network inspect "$net" >/dev/null 2>&1; then
+      host_if="$(ip -4 route show default | awk '{for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit }}')"
+      host_mtu="$(cat "/sys/class/net/${host_if}/mtu" 2>/dev/null || true)"
+      if [[ -n "$host_mtu" ]]; then
+        docker network create --driver bridge --opt "com.docker.network.driver.mtu=${host_mtu}" "$net"
+      fi
+    fi
+    docker network inspect "$net" >/dev/null 2>&1 && extra+=(--network "$net")
     {{k3d}} cluster create "$name" \
       --kubeconfig-update-default=false \
       --kubeconfig-switch-context=false \
+      "${extra[@]}" \
       --wait
     {{k3d}} kubeconfig get "$name" >"$kubeconfig"
     chmod 600 "$kubeconfig"

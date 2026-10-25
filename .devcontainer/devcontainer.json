@@ -2,9 +2,6 @@
   "name": "k8s-homelab",
   "image": "ghcr.io/vymarkov/k8s-homelab/devcontainer:master",
 
-  // Persist ~/.local across container rebuilds (caches, tool data, shell history, etc.)
-  "mounts": ["source=k8s-homelab-local,target=/home/node/.local,type=volume"],
-
   "customizations": {
     "vscode": {
       "extensions": [
@@ -26,9 +23,6 @@
     "DIRENV_SKIP_WORKDIR_CHECK": "1",
     "DOCKER_BUILDKIT": "1"
   },
-
-  // Reach host services from the container (Linux Docker Engine needs this explicitly)
-  "runArgs": ["--add-host=host.docker.internal:host-gateway"],
 
   "postCreateCommand": "bash .devcontainer/post-create.sh"
 }

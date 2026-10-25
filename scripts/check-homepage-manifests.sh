@@ -60,6 +60,13 @@ widgets=$(yq -r '.data["widgets.yaml"]' "$dir/configmap.yaml")
 printf '%s\n' "$widgets" | grep -q 'openmeteo:'
 printf '%s\n' "$widgets" | grep -q 'label: Viseu'
 printf '%s\n' "$widgets" | grep -q 'Europe/Lisbon'
+# Kubernetes info widget — cluster + per-node CPU/RAM (design 2026-10-25).
+printf '%s\n' "$widgets" | grep -q 'kubernetes:'
+printf '%s\n' "$widgets" | grep -q 'label: "cluster"'
+printf '%s\n' "$widgets" | grep -q 'cpu: true'
+printf '%s\n' "$widgets" | grep -q 'memory: true'
+# nodes block must be enabled (not only cluster).
+printf '%s\n' "$widgets" | grep -A20 'nodes:' | grep -q 'show: true'
 if grep -n 'openweathermap\|HOMEPAGE_VAR_OPENWEATHERMAP\|homepage-openweathermap' "$dir/configmap.yaml" "$dir/deployment.yaml"; then
   echo "OpenWeatherMap requires an API key; use openmeteo instead" >&2
   exit 1

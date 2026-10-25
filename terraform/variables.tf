@@ -394,3 +394,10 @@ variable "cursor_self_hosted_agents_github_username" {
   default     = ""
 }
 
+# ADR-019: NetworkPolicy in platform-apps / platform-system. Off until the CNI
+# ADR: prod flannel does not enforce it. The namespaces themselves have no flag.
+variable "network_policies_enabled" {
+  description = "Create default-deny ingress + per-app allow NetworkPolicies in the shared platform-apps/platform-system namespaces"
+  type        = bool
+  default     = false
+}

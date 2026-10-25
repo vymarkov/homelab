@@ -80,13 +80,24 @@ annotations = merge(local.tailscale_ingress_annotations, local.homepage_annotati
 - `gethomepage.dev/href` and `gethomepage.dev/pod-selector` are **required** on every annotated Ingress (short host names like `atuin` don't produce correct links).
 - `kubernetes.yaml`: `mode: cluster`, `ingress: true`; no Traefik/Gateway.
 - ServiceAccount + ClusterRole (get/list namespaces, pods, nodes, ingresses, metrics) + binding ship with the Homepage app in Git, owned by Argo.
+- **RBAC kept as-is for the Kubernetes info widget** (2026-10-25): do not trim or split the ClusterRole. Purpose of each rule:
+
+  | Rule | Needed for |
+  | --- | --- |
+  | `namespaces`, `pods` (get/list) | Ingress discovery + tile pod status + pod metric association |
+  | `nodes` (get/list) | Kubernetes info widget (node list / capacity) |
+  | `networking.k8s.io` / `extensions` `ingresses` (get/list) | Service discovery |
+  | `metrics.k8s.io` `nodes` | Cluster + per-node CPU/RAM widget |
+  | `metrics.k8s.io` `pods` | Per-service tile CPU/RAM |
+
+  Numbers require APIService `v1beta1.metrics.k8s.io` Available on the target cluster. Missing metrics → blank widget numbers; do not install metrics-server as part of enabling the widget.
 
 ### 4. Homepage deployment and ingress
 
 - Rollout: Homepage is always deployed — Terraform always creates the `homepage` namespace, `homepage-public` ConfigMap, and Tailscale Ingress (no `homepage_enabled` toggle), and `app-homepage` is `enabled: "true"` in Git so the first apply deploys the Homepage pod. `Secret/homepage-oidc` is created only when `pocketid_oidc_enabled` is also true; Deployment `secretKeyRef`s to that Secret are `optional: true` so the pod is Ready with an empty client id. `HOMEPAGE_AUTH_ENABLED` stays `true` even then. k3d with Homepage v2.4.0 showed the pod Ready but unusable: unauthenticated `/api/services` (and `/`) return **307** to `/auth/signin` until apply 2 creates `homepage-oidc` and Reloader restarts the pod.
 - Argo CD app at wave 10 (after Pocket ID at 5), deployed from official manifests under `apps/homepage/` (no unofficial chart), image tag pinned, 1 replica.
 - Host: Tailscale Ingress `homepage` created in Terraform (`homepage.tf`), same pattern as Pocket ID / Coder, so Ingress, OIDC client and URL live together. `HOMEPAGE_EXTERNAL_URL=https://homepage.<tailnet>.ts.net`, `HOMEPAGE_ALLOWED_HOSTS=homepage.<tailnet>.ts.net,$(MY_POD_IP):3000`.
-- `services.yaml`, `bookmarks.yaml`, and `widgets.yaml` are empty lists. This repo has no committed TrueNAS UI URL or router URL; do not invent one. A later edit can add a bookmark when a real href exists.
+- `services.yaml` and `bookmarks.yaml` stay empty lists (no invented TrueNAS/router hrefs). `widgets.yaml` holds Open-Meteo (no API key) and the Kubernetes info widget (cluster + per-node CPU/RAM). Discovered service tiles still come from Ingress annotations.
 
 ### 5. Auth and secrets
 

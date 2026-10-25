@@ -13,10 +13,28 @@ production or `terraform-dr/` Neon `pg` backends.
 
 k3s ships the local-path StorageClass. Persistent volumes use that class.
 
+On the `vfs` storage driver (Cursor workers / nested Docker that cannot mount
+overlayfs), `just k3d-up` passes `--snapshotter=native` to k3s. Native is
+slower and uses more disk; overlayfs stays the default when Docker is not vfs.
+
+`just k3d-up` also passes `--disable=servicelb`. k3s ServiceLB (klipper-lb /
+`svclb-*`) decides nft vs iptables-legacy with `lsmod | grep nf_tables`. On a
+Talos nested kernel nftables is built-in, `lsmod` is empty, klipper picks
+legacy, and `iptables -t filter` fails with `Table does not exist`. Traefik
+still runs; LoadBalancer ExternalIPs stay pending. Use k3d port mappings
+(`-p "8080:80@loadbalancer"`) if you need host ingress. Use NodePort or
+ClusterIP for in-cluster access.
+
+`just k3d-up` creates the k3d docker bridge with the host NIC MTU. Docker
+defaults to 1500; this Cloud Agent’s `eth0` is 1450. A 1500-byte bridge
+black-holes large packets, so containerd’s TLS handshake to `ghcr.io` times
+out (`ImagePullBackOff`).
+
 ## Order of operations
 
 1. **Docker is available** — `docker info` succeeds.
 2. **`just k3d-up` finishes** — it writes the kubeconfig and exits 0.
+   On the `vfs` storage driver (Cursor workers) k3s gets `--snapshotter=native`.
 3. **Point the shell at the cluster:** `eval "$(just k3d-env)"`, then
    `kubectl get nodes`. Helm and Kubernetes providers read `KUBE_CONFIG_PATH`,
    which `k3d-env` exports alongside `KUBECONFIG`.

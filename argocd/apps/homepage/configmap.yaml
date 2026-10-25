@@ -24,6 +24,19 @@ data:
         cache: 10
         format:
           maximumFractionDigits: 1
+    # Cluster + per-node CPU/RAM (https://gethomepage.dev/widgets/info/kubernetes/).
+    - kubernetes:
+        cluster:
+          show: true
+          cpu: true
+          memory: true
+          showLabel: true
+          label: "cluster"
+        nodes:
+          show: true
+          cpu: true
+          memory: true
+          showLabel: true
   settings.yaml: |
     title: Homelab
     theme: dark

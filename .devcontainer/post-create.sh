@@ -3,10 +3,16 @@ set -e
 
 echo "Running post-create setup for k8s-homelab devcontainer..."
 
+DEVCONTAINER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 if [ -d /home/node/.local ]; then
     echo "Updating ownership of /home/node/.local to node user..."
     sudo chown -R node:node /home/node/.local/
 fi
+
+# Persistent k8s-homelab-local volume on ~/.local can hide image-baked Nix
+# profile links; restore them from /nix/store before any nix/devbox use.
+bash "$DEVCONTAINER_DIR/repair-nix-profile.sh"
 
 if [ ! -f .env ]; then
     echo "Creating .env from .env.example..."
