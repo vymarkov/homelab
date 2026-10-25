@@ -116,8 +116,6 @@ resource "kubernetes_deployment_v1" "mailpit" {
       }
     }
   }
-
-  depends_on = [module.k8s]
 }
 
 resource "kubernetes_service_v1" "mailpit" {
@@ -172,8 +170,6 @@ resource "kubernetes_config_map_v1" "pocket_id_smtp" {
     EMAIL_ONE_TIME_ACCESS_AS_UNAUTHENTICATED_ENABLED = "true"
     EMAIL_LOGIN_NOTIFICATION_ENABLED                 = "false"
   }
-
-  depends_on = [module.k8s]
 }
 
 # Ingress-only allow when the shared default-deny is on (still off by default).
