@@ -55,7 +55,7 @@ Pick the cluster by purpose:
 
 | Purpose | Tool | Notes |
 | --- | --- | --- |
-| `kubectl`, Helm, Argo CD smoke tests, Terraform via `examples/complete/` | **`k3d`** via `just k3d-up` | [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md), [docs/ui-checks.md](docs/ui-checks.md) |
+| `kubectl`, Helm, Argo CD smoke tests, Terraform via `examples/complete/` | **`k3d`** via `just k3d-up` | [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md), [docs/testing/ui-checks.md](docs/testing/ui-checks.md) |
 | Production-like homelab | **k3s** (`hetzner-k3s`) | Not for disposable agent testing |
 
 Rules for agents:
@@ -64,6 +64,9 @@ Rules for agents:
   → `argocd/config/features.yaml` (`enabled` / `sourcePath`). Private GitHub
   from inside the cluster may need a git mirror or repo credentials; CNPG CRs
   stay OutOfSync until operator CRDs exist.
+- After the sandbox is provisioned, Tailscale UI login (Pocket ID email OTP
+  via Mailpit) is [docs/testing/ui-checks.md](docs/testing/ui-checks.md). Run
+  those checks on the tailnet worker, not the cloud box.
 
 ## Environment setup
 

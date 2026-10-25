@@ -94,7 +94,7 @@ admin codes with a longer TTL are 12.
 6. **Helper** `scripts/mailpit-otp.sh`: poll Mailpit for `to:<email>` and
    subject `Login Code`, print only the code, delete the matched messages.
    `--purge` deletes all messages first.
-7. **How to check UIs:** `docs/ui-checks.md`.
+7. **How to check UIs:** `docs/testing/ui-checks.md`.
 
 Out of scope: Tailscale Ingress or certs for Mailpit; prod SMTP; creating
 Pocket ID users; ADR-021 / Backstage Phase 2.
@@ -123,4 +123,4 @@ Pocket ID users; ADR-021 / Backstage Phase 2.
    throwaway GitOps revision. Mailpit Ready; Pocket ID env **names** include
    the SMTP keys (`env | cut -d= -f1`); send mail.
 6. Browser: Homepage MagicDNS → Pocket ID Email Login → code from the script
-   in the same session → dashboard. See `docs/ui-checks.md`.
+   in the same session → dashboard. See `docs/testing/ui-checks.md`.

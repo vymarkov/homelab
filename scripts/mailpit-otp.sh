@@ -3,6 +3,7 @@
 # Usage:
 #   scripts/mailpit-otp.sh [--purge] [--url URL] [--timeout SEC] <email>
 # Env: MAILPIT_URL (default http://127.0.0.1:8025), MAILPIT_TIMEOUT (default 60)
+# Browser OTP flow (purge, request in-session, poll): docs/testing/ui-checks.md
 set -euo pipefail
 
 usage() {

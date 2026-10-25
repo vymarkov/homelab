@@ -28,7 +28,7 @@ Cursor **cloud** box is not on the tailnet. The **sandbox worker** is (or
 reaches them through the same path as `kubectl`).
 
 Users: Pocket ID is passkey-first; humans are created at `/setup`. See
-[pocket-id-account.md](pocket-id-account.md). The login email used in this lab
+[pocket-id-account.md](../pocket-id-account.md). The login email used in this lab
 is `vitaly@lazyorange.xyz`. Mailpit accepts any recipient; the account must
 already exist in Pocket ID for Email Login to send a code.
 
@@ -48,8 +48,7 @@ scripts/mailpit-otp.sh vitaly@lazyorange.xyz
 kill "$(cat /tmp/mailpit-pf.pid)" 2>/dev/null || true
 ```
 
-Codes are bound to the browser session that requested them. Do not reuse a
-code from another window.
+Never print the code. Poll Mailpit; do not assume the mail is already there.
 
 ## Headless browser on the worker
 
@@ -64,7 +63,7 @@ package.
    `--network host` (the worker is on the tailnet; the Cursor cloud box is
    not). Cursor’s Playwright MCP namespace in this session looks for
    `/opt/google/chrome/chrome`, which is not installed.
-3. MCP config: committed [`.cursor/mcp.json`](../.cursor/mcp.json) (same
+3. MCP config: committed [`.cursor/mcp.json`](../../.cursor/mcp.json) (same
    place as `argocd-mcp`; no secrets):
 
 ```json
@@ -85,19 +84,44 @@ instead of installing extra packages.
 
 ## Pocket ID Email Login
 
-1. Port-forward Mailpit; `--purge`.
-2. Open the app URL (Homepage auto-redirects to Pocket ID with
-   `HOMEPAGE_OIDC_AUTO_LOGIN=true`).
-3. On Pocket ID, open **Alternative Sign In Methods**, then **Email Login**
-   (not **Login Code**, which expects a code you already have). Enter
-   `vitaly@lazyorange.xyz`. After the “email sent if it exists” screen, click
-   **Enter code**. The code UI is six boxes (or “I have a longer code”).
-4. `scripts/mailpit-otp.sh vitaly@lazyorange.xyz` — stdout is the code only.
-5. Enter the code in the **same** browser session.
-6. Confirm the app dashboard (no 401, no redirect loop).
+Confirmed flow (Homepage OIDC). Request the code **once**, in one browser
+session kept open; do not request a second code on failure.
+
+1. Port-forward Mailpit; `scripts/mailpit-otp.sh --purge`.
+2. Open Homepage (`https://homepage-homelab-sandbox-101.tailc64409.ts.net`).
+   It redirects to Pocket ID (`HOMEPAGE_OIDC_AUTO_LOGIN=true`).
+3. **Alternative Sign In Methods** → **Email Login** (not **Login Code**).
+4. Fill `input#Email`, click `button[type=submit]`.
+5. Success state shows an `<a>` **Enter code** link, not a button:
+   `getByRole('link', { name: /enter code/i })`.
+6. Poll `scripts/mailpit-otp.sh <email>` (stdout is the code only; do not
+   log or screenshot it).
+7. Click the single hidden field `input[data-slot="input-otp"]`, type the
+   6 characters, then `button[type=submit]` (enabled when filled).
+8. OIDC consent **Sign in to Homepage**: click **Sign in**
+   (`getByRole('button', { name: /^sign in$/i })`), not **Cancel**.
+9. Homepage dashboard loads. Title is `Homelab`. Confirm tiles / no 401 /
+   no redirect loop.
 
 If Email Login is not shown, or the user does not exist, stop and report.
 Do not create users unless that is the agreed minimal step.
+
+### Gotchas
+
+- The code is bound to the browser session that requested it. Request and
+  enter it in **one** Playwright/browser session. Do not `curl` Pocket ID
+  to request a code.
+- `POST /api/one-time-access-email` always returns **204**, even if the
+  user does not exist. Sending is async; poll Mailpit.
+- The user must already exist in **that cluster’s** Pocket ID. Check
+  read-only with `GET /api/users` using the static API key; never print the
+  key.
+- Each request sends one mail. Keep requests minimal.
+- `SMTP_FROM` must be a bare address (`noreply@mailpit.local`). Pocket ID
+  v2.15.0 rejects `Name <email>`.
+- The Cursor cloud box is not on the tailnet. Run browser checks on the
+  tailnet worker. If native Chromium lacks `libnspr4`, use
+  `docker run --network host mcr.microsoft.com/playwright:v1.56.1-noble`.
 
 ## Evidence
 
@@ -117,4 +141,4 @@ screenshot or print tokens, cookies, OTP codes, or SOPS keys.
 
 Kill the Mailpit port-forward. Leave the k3d cluster running.
 
-Related: [k3d-dev-cluster.md](k3d-dev-cluster.md), [ADR-023](decisions/ADR-023-mailpit-k3d.md).
+Related: [k3d-dev-cluster.md](../k3d-dev-cluster.md), [ADR-023](../decisions/ADR-023-mailpit-k3d.md).
