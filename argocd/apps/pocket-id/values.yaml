@@ -34,6 +34,13 @@ controllers:
               secretKeyRef:
                 name: pocket-id-static-api
                 key: STATIC_API_KEY
+        # ADR-023: k3d Mailpit ConfigMap (examples/complete, mailpit_enabled).
+        # optional: true — prod never creates the ConfigMap, so this injects
+        # nothing (no SMTP / UI_CONFIG_DISABLED on prod).
+        envFrom:
+          - configMapRef:
+              name: pocket-id-smtp
+              optional: true
         resources:
           requests:
             memory: 128Mi

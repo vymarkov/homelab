@@ -65,3 +65,9 @@ variable "network_policies_enabled" {
   type        = bool
   default     = false
 }
+
+variable "mailpit_enabled" {
+  description = "Mailpit is the k3d-only SMTP catcher so Pocket ID OTP login emails can be read during UI checks (ADR-023). Set false to skip it. Never add this to terraform/ or terraform-talos/."
+  type        = bool
+  default     = true
+}
