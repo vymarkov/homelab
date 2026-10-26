@@ -70,9 +70,14 @@ nothing about prod.
      **Exception (Vitaly, 2026-10-25, confirmed 2026-10-26): Stakater Reloader
      only, in `platform-apps`.** Reloader lives in `reloader`
      (`watchGlobally: false`). Its Role in `platform-apps` is bound to
-     Reloader's SA (not Backstage's). Full scope: `get`/`list`/`watch` on
-     Secrets and ConfigMaps; `update`/`patch` on workloads (Deployments,
-     DaemonSets, StatefulSets); `create`/`delete` on Jobs. No ClusterRole.
+     Reloader's SA (not Backstage's). **Agreed set:** `get`/`list`/`watch` on
+     Secrets and ConfigMaps; `update`/`patch` on Deployments, DaemonSets,
+     StatefulSets; `create`/`delete` on Jobs; no ClusterRole. **Rendered Role
+     (chart 2.2.18, cannot be reduced via Helm values):** that agreed set
+     plus `list`/`get` on those workloads, `list`/`get` on CronJobs,
+     `list`/`get` on Jobs, and `create`/`patch` on Events. Those extras are
+     chart-hardcoded in `reloader-namespaced-rules`; they are **open
+     questions for Vitaly**, not a silent expansion of the exception.
      Do not copy this onto another app SA. Homepage has a separate Reloader
      Role (ADR-015); that namespace is not this shared-namespace rule.
    - Every app resource (Secret, ConfigMap, ServiceAccount, Service, Ingress) is

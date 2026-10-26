@@ -243,15 +243,47 @@ Facts this ADR relies on (checked 2026-10-19):
 
    **ADR-019 exception (Vitaly, 2026-10-25, confirmed 2026-10-26):** Reloader
    is the only Role in the shared namespace `platform-apps` allowed Secret
-   read. Bound to Reloader's SA (not Backstage's). Full scope:
+   read. Bound to Reloader's SA (not Backstage's). **Agreed set:**
    `get`/`list`/`watch` on Secrets and ConfigMaps; `update`/`patch` on
-   workloads (Deployments, DaemonSets, StatefulSets); `create`/`delete` on
-   Jobs; local SA scope in `platform-apps` only (no ClusterRole). Reloader
-   itself stays in `reloader`. The reason is so Backstage restarts when
+   Deployments, DaemonSets, StatefulSets; `create`/`delete` on Jobs; local
+   SA scope in `platform-apps` only (no ClusterRole). Reloader itself stays
+   in `reloader`. The reason is so Backstage restarts when
    `backstage-kubernetes` / `backstage-clusters` / OIDC or GitHub Secrets
    appear or rotate. The Backstage ServiceAccount still has no Secret-reading
    Role. The Homepage Reloader Role is the original ADR-015 watch, not this
    shared-namespace exception.
+
+   **Chart 2.2.18 cannot emit that agreed Role from values.** Scoped Roles
+   come from `reloader-namespaced-rules` (`templates/_helpers.tpl`), which
+   always grants, in each listed namespace:
+
+   | Resource | Verbs |
+   | --- | --- |
+   | secrets, configmaps | list, get, watch |
+   | deployments, daemonsets, statefulsets | list, get, update, patch |
+   | cronjobs | list, get |
+   | jobs | create, delete, list, get |
+   | events | create, patch |
+
+   `ignoreJobs` / `ignoreCronJobs` omit Job/CronJob **ClusterRole** rules and
+   set `--ignored-workload-types`; they do **not** change the namespaced
+   Role. There is no `extraRules` / verb overlay. Reloader v1.4.22
+   (`internal/pkg/callbacks/rolling_upgrade.go`, `handler/upgrade.go`)
+   `Get`/`List`s workloads before `Update`/`Patch`, `Get`/`List`s CronJobs
+   and Jobs, `Create`/`Delete`s Jobs, and `recorder.Event` (create/patch
+   Events). Official docs:
+   https://docs.stakater.com/reloader/1.4/reference/rbac.html
+   (same verbs; they note ignore* only for the ClusterRole path).
+
+   **Open questions for Vitaly** (do not treat as accepted until answered):
+   1. Accept `list`/`get` (no `watch`) on Deployments, DaemonSets,
+      StatefulSets? Required for Reloader to find workloads to patch.
+   2. Accept `list`/`get` on CronJobs? Only needed to reload CronJobs.
+   3. Accept `list`/`get` on Jobs in addition to `create`/`delete`?
+   4. Accept `create`/`patch` on Events (Reloader annotates restarts on
+      `kubectl describe`)?
+   5. If the answer to any of 2–4 is no: a custom Role overlay (not chart
+      values) would be a follow-up; this PR does not add one.
 
 7. **Pinned and small.** Chart `2.2.18` / image `v1.4.22` (chart default
    tag). One replica, `enableHA: false`, requests `10m` / `64Mi`, memory

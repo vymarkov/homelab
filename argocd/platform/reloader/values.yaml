@@ -2,6 +2,12 @@
 # Opt-in Secret and ConfigMap reloads; scoped to homepage + platform-apps
 # (no ClusterRole). ADR-019 exception: Reloader Roles in those namespaces
 # list/watch Secrets so Backstage can restart on config create/rotate.
+#
+# Chart 2.2.18 has no values knob to shrink the namespaced Role
+# (`reloader-namespaced-rules` in templates/_helpers.tpl). ignoreJobs /
+# ignoreCronJobs only drop Job/CronJob rules from the ClusterRole
+# (watchGlobally: true). Do not set them here: they would not narrow the
+# Role we actually render. Rendered verbs: ADR-015 Decision 6.
 reloader:
   autoReloadAll: false          # opt-in only; no reloader.stakater.com/auto everywhere
   reloadOnCreate: true          # homepage-oidc / backstage-clusters created after first apply

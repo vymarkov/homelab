@@ -159,11 +159,14 @@ any Secret in it, so review is the only wall. Check every change there:
   Secrets; a wildcard resource or verb counts too.
   **Exception (ADR-019, Vitaly 2026-10-25, confirmed 2026-10-26): Stakater
   Reloader only, in `platform-apps`.** Reloader is not an app there; its
-  chart Role is bound to Reloader's SA (not Backstage's). Full scope:
+  chart Role is bound to Reloader's SA (not Backstage's). Agreed scope:
   `get`/`list`/`watch` on Secrets and ConfigMaps; `update`/`patch` on
-  workloads (Deployments, DaemonSets, StatefulSets); `create`/`delete` on
-  Jobs; local SA scope in `platform-apps` only. Keep `watchGlobally: false`.
-  Do not copy this Role onto another app SA.
+  Deployments, DaemonSets, StatefulSets; `create`/`delete` on Jobs; local
+  SA scope in `platform-apps` only. Keep `watchGlobally: false`. Chart
+  2.2.18 still also grants `list`/`get` on those workloads, `list`/`get`
+  on CronJobs and Jobs, and `create`/`patch` on Events (no values knob in
+  scoped mode; see ADR-015 Decision 6). Do not copy this Role onto another
+  app SA.
 
 Operators whose CRs carry finalizers never go there; each gets its own
 `<operator>-system` namespace (a Terraform-managed one is added to the

@@ -55,7 +55,7 @@ variable "backstage_remote_clusters" {
 }
 
 variable "backstage_remote_reader_enabled" {
-  description = "Expose this cluster's API over the Tailscale operator proxy (ADR-021 Phase 2)"
+  description = "Expose this cluster's API over the Tailscale operator proxy (ADR-021 Phase 2). Default false. just provision only injects -var=env=…; enable with TF_VAR_backstage_remote_reader_enabled=true (do not print terraform output -json backstage_remote_reader)."
   type        = bool
   default     = false
 }

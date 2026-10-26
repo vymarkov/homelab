@@ -34,9 +34,12 @@ Requirements (Vitaly, 2026-10-25):
 Other constraints:
 - ADR-019 §3: own ServiceAccount, `automountServiceAccountToken: false` "unless the app calls the
   Kubernetes API"; no Role that can read Secrets except Stakater Reloader in `platform-apps`
-  (Vitaly, 2026-10-25, confirmed 2026-10-26: Reloader SA only; `get`/`list`/`watch` Secrets and
-  ConfigMaps; `update`/`patch` on workloads (Deployments etc.); `create`/`delete` on Jobs; no
-  ClusterRole); names `<app>` / `<app>-*`; NetworkPolicy behind `network_policies_enabled`
+  (Vitaly, 2026-10-25, confirmed 2026-10-26: Reloader SA only; agreed
+  `get`/`list`/`watch` Secrets and ConfigMaps; `update`/`patch` on
+  Deployments etc.; `create`/`delete` on Jobs; no ClusterRole — chart 2.2.18
+  still also renders `list`/`get` on workloads, CronJobs and Jobs, and
+  `create`/`patch` on Events; see ADR-015 Decision 6); names `<app>` /
+  `<app>-*`; NetworkPolicy behind `network_policies_enabled`
   (ingress only, egress open).
 - Secrets for Backstage are Terraform `kubernetes_secret_v1` named `backstage-*`, like
   `backstage-github`. Values come from SOPS tfvars and are never printed.
@@ -397,8 +400,11 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
    allows it ("unless the app calls the Kubernetes API"). ADR-019 gets a one-line note pointing
    here. Names are `backstage-*`; its own SA; Backstage's Role/ClusterRole does not read
    Secrets. Reloader's Role in `platform-apps` is the ADR-019 exception (Reloader SA
-   only): `get`/`list`/`watch` on Secrets and ConfigMaps; `update`/`patch` on workloads
-   (Deployments, DaemonSets, StatefulSets); `create`/`delete` on Jobs; no ClusterRole.
+   only). Agreed verbs: `get`/`list`/`watch` on Secrets and ConfigMaps;
+   `update`/`patch` on Deployments, DaemonSets, StatefulSets; `create`/`delete`
+   on Jobs; no ClusterRole. Chart 2.2.18 still also grants `list`/`get` on
+   those workloads, CronJobs and Jobs, and `create`/`patch` on Events (cannot
+   be dropped via values; open questions in ADR-015 Decision 6).
    That is so Reloader can restart Backstage when config appears or rotates.
 6. **Catalog** (`catalog-info.yaml`): five Components owned by `user:default/vymarkov`, with
    `backstage.io/kubernetes-label-selector` and `backstage.io/kubernetes-namespace`:
@@ -439,8 +445,11 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
      - Ordering: `argocd`, `coder` and `platform-apps` are created by Terraform, but `atuin` and
        `pocket-id` are created by Argo CD (`CreateNamespace`). On a fresh cluster, turn
        `backstage_remote_reader_enabled` on in a **second** `just provision`, after Argo CD
-       synced. This is the same two-step pattern `tailscale_dnsconfig_enabled` already needs for
-       the CRDs. On prod the namespaces exist.
+       synced. `just provision` only injects `-var=env=…` (`TF_CLI_ARGS`); extra `-var` on the
+       recipe is not forwarded. Enable with
+       `TF_VAR_backstage_remote_reader_enabled=true` (never print
+       `terraform output -json backstage_remote_reader`). This is the same two-step pattern
+       `tailscale_dnsconfig_enabled` already needs for the CRDs. On prod the namespaces exist.
      - **Local SA `backstage` keeps its ClusterRoleBinding** (Decision 2). Difference: locally,
        an entity without a namespace annotation still works, and Headlamp-like cluster-wide views
        stay possible. Remotely, only the five namespaces are readable. Local reads use a pod-bound,
@@ -562,9 +571,10 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
 - Slow tab when a remote drops packets (F5); first call to a fresh API proxy can time out (F6).
 - Let's Encrypt: frequent k3d recreation can exhaust 5 certs/week for that operator name (F9).
 - `backstage` is an exception to ADR-019's automount default. Reloader is a second,
-  documented exception in `platform-apps` only (Reloader SA): `get`/`list`/`watch`
-  Secrets and ConfigMaps; `update`/`patch` on workloads (Deployments etc.);
-  `create`/`delete` on Jobs; no ClusterRole.
+  documented exception in `platform-apps` only (Reloader SA). Agreed:
+  `get`/`list`/`watch` Secrets and ConfigMaps; `update`/`patch` on workloads;
+  `create`/`delete` on Jobs; no ClusterRole. Rendered chart Role still includes
+  extra `list`/`get` / Events verbs (ADR-015 Decision 6, open questions).
   If ADR-022 is dropped, this ADR is a revert candidate.
 
 ## Follow-up
@@ -606,7 +616,10 @@ when he chooses to recreate a cluster). No secret values printed; no `kubectl ge
    Each checkout has its own local state and `kubeconfig`. In each: `just k3d-up` (creates the
    cluster, so only on Vitaly's go-ahead; he owns cluster lifecycle), then `just provision`.
    Then, after Argo CD synced, a second `just provision` with
-   `-var=tailscale_dnsconfig_enabled=true -var=backstage_remote_reader_enabled=true`. Always
+   `TF_VAR_tailscale_dnsconfig_enabled=true` and
+   `TF_VAR_backstage_remote_reader_enabled=true` (the recipe overwrites
+   `TF_CLI_ARGS` to `-var=env=…` only; extra `-var` flags on the just command
+   are not forwarded). Always
    export the matching `K3D_CLUSTER_NAME`: `just` recipes default to `homelab-sandbox`.
    - Before the first `k3d-up` of a name used before: in the Tailscale admin → Machines, check
      that no old `tailscale-operator-sbx-a` / `-sbx-b` (or their proxies) remain. If they do,
