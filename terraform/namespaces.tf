@@ -43,3 +43,8 @@ resource "kubernetes_namespace_v1" "platform_system" {
     helm_release.tailscale_operator,
   ]
 }
+
+output "platform_system_namespace" {
+  description = "Shared platform-system namespace (ADR-019). examples/complete Mailpit uses this so it depends on the namespace existing."
+  value       = kubernetes_namespace_v1.platform_system.metadata[0].name
+}
