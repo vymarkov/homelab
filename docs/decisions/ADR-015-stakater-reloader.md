@@ -241,12 +241,17 @@ Facts this ADR relies on (checked 2026-10-19):
    actually enabled. `namespaceSelector` / `ignoreNamespaces` apply only in
    global mode and are not used.
 
-   **ADR-019 exception (Vitaly, 2026-10-25):** Reloader is the only Role in a
-   shared namespace (`platform-apps`) allowed to `get`/`list`/`watch` Secrets
-   (and ConfigMaps). Reloader itself stays in `reloader`. The reason is so
-   Backstage restarts when `backstage-kubernetes` / `backstage-clusters` /
-   OIDC or GitHub Secrets appear or rotate. The Backstage ServiceAccount still
-   has no Secret-reading Role.
+   **ADR-019 exception (Vitaly, 2026-10-25, confirmed 2026-10-26):** Reloader
+   is the only Role in the shared namespace `platform-apps` allowed Secret
+   read. Bound to Reloader's SA (not Backstage's). Full scope:
+   `get`/`list`/`watch` on Secrets and ConfigMaps; `update`/`patch` on
+   workloads (Deployments, DaemonSets, StatefulSets); `create`/`delete` on
+   Jobs; local SA scope in `platform-apps` only (no ClusterRole). Reloader
+   itself stays in `reloader`. The reason is so Backstage restarts when
+   `backstage-kubernetes` / `backstage-clusters` / OIDC or GitHub Secrets
+   appear or rotate. The Backstage ServiceAccount still has no Secret-reading
+   Role. The Homepage Reloader Role is the original ADR-015 watch, not this
+   shared-namespace exception.
 
 7. **Pinned and small.** Chart `2.2.18` / image `v1.4.22` (chart default
    tag). One replica, `enableHA: false`, requests `10m` / `64Mi`, memory

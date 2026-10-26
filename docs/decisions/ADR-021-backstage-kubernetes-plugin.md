@@ -33,9 +33,11 @@ Requirements (Vitaly, 2026-10-25):
 
 Other constraints:
 - ADR-019 §3: own ServiceAccount, `automountServiceAccountToken: false` "unless the app calls the
-  Kubernetes API"; no Role that can read Secrets (Reloader is the documented exception, below);
-  names `<app>` / `<app>-*`; NetworkPolicy behind `network_policies_enabled` (ingress only,
-  egress open).
+  Kubernetes API"; no Role that can read Secrets except Stakater Reloader in `platform-apps`
+  (Vitaly, 2026-10-25, confirmed 2026-10-26: Reloader SA only; `get`/`list`/`watch` Secrets and
+  ConfigMaps; `update`/`patch` on workloads (Deployments etc.); `create`/`delete` on Jobs; no
+  ClusterRole); names `<app>` / `<app>-*`; NetworkPolicy behind `network_policies_enabled`
+  (ingress only, egress open).
 - Secrets for Backstage are Terraform `kubernetes_secret_v1` named `backstage-*`, like
   `backstage-github`. Values come from SOPS tfvars and are never printed.
 - `just destroy` must keep working: no `prevent_destroy`, no `terraform state rm`. Test on k3d
@@ -394,9 +396,10 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
 5. **ADR-019 fit.** `backstage` is the first `platform-apps` app with automount `true`; ADR-019 §3
    allows it ("unless the app calls the Kubernetes API"). ADR-019 gets a one-line note pointing
    here. Names are `backstage-*`; its own SA; Backstage's Role/ClusterRole does not read
-   Secrets. Reloader's Role in `platform-apps` **does** `get`/`list`/`watch` Secrets and
-   ConfigMaps — documented ADR-019 exception for Reloader only, so it can restart Backstage
-   when config appears or rotates.
+   Secrets. Reloader's Role in `platform-apps` is the ADR-019 exception (Reloader SA
+   only): `get`/`list`/`watch` on Secrets and ConfigMaps; `update`/`patch` on workloads
+   (Deployments, DaemonSets, StatefulSets); `create`/`delete` on Jobs; no ClusterRole.
+   That is so Reloader can restart Backstage when config appears or rotates.
 6. **Catalog** (`catalog-info.yaml`): five Components owned by `user:default/vymarkov`, with
    `backstage.io/kubernetes-label-selector` and `backstage.io/kubernetes-namespace`:
 
@@ -559,7 +562,9 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
 - Slow tab when a remote drops packets (F5); first call to a fresh API proxy can time out (F6).
 - Let's Encrypt: frequent k3d recreation can exhaust 5 certs/week for that operator name (F9).
 - `backstage` is an exception to ADR-019's automount default. Reloader is a second,
-  documented exception: Secret `list/watch` in `platform-apps` for Reloader only.
+  documented exception in `platform-apps` only (Reloader SA): `get`/`list`/`watch`
+  Secrets and ConfigMaps; `update`/`patch` on workloads (Deployments etc.);
+  `create`/`delete` on Jobs; no ClusterRole.
   If ADR-022 is dropped, this ADR is a revert candidate.
 
 ## Follow-up
