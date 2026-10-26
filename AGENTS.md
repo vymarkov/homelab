@@ -67,7 +67,8 @@ Rules for agents:
 - After the sandbox is provisioned, Tailscale UI login (Pocket ID email OTP
   via Mailpit) is [docs/testing/ui-checks.md](docs/testing/ui-checks.md). Run
   those checks on the tailnet worker, not the cloud box. `mailpit_enabled`
-  defaults false; `just provision` (k3d) sets `-var=mailpit_enabled=true`.
+  defaults true in `examples/complete/` (k3d SMTP catcher for UI OTP; set
+  false to skip). Use `just mailpit-otp` (do not log its stdout).
   Playwright for those checks is pinned: `@playwright/mcp@0.0.83` and
   `playwright@1.56.1` / image `mcr.microsoft.com/playwright:v1.56.1-noble`.
 

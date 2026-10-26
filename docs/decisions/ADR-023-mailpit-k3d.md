@@ -54,12 +54,12 @@ admin codes with a longer TTL are 12.
    extras). No variable and no resources in `terraform/` or `terraform-talos/`
    or `terraform-dr/`. Prod plan is unchanged.
 2. **`mailpit_enabled`** (bool) in `examples/complete/variables.tf`. Default
-   **false**. Enable flags in this repo default off. The k3d recipe
-   `just provision` sets it on via `TF_CLI_ARGS='-var=env=… -var=mailpit_enabled=true'`
-   (same `-var` pattern as `env`). Bare `terraform apply` in
-   `examples/complete` does not enable Mailpit. Pass
-   `TF_VAR_mailpit_enabled=false` only if you need to override that recipe.
-   Never add this variable to `terraform/`.
+   **true** (k3d example only). Mailpit is the SMTP catcher so Pocket ID OTP
+   login emails can be read during UI checks. `just provision` uses that
+   default (it only passes `-var=env=…`). Bare `terraform apply` in
+   `examples/complete` also enables Mailpit. Pass
+   `-var=mailpit_enabled=false` or `TF_VAR_mailpit_enabled=false` to skip it.
+   Never add this variable to `terraform/` or `terraform-talos/`.
 3. **Placement (ADR-019):** Deployment + Service in **`platform-system`**
    (other apps depend on it). Mailpit is **not an operator**: no CRDs, no
    finalizers, no Helm chart. Own ServiceAccount `mailpit`,
@@ -108,11 +108,12 @@ admin codes with a longer TTL are 12.
    `UI_CONFIG_DISABLED=true` means Application Configuration comes from env
    or Pocket ID defaults, not the DB UI. Restart the Pocket ID pod after
    the ConfigMap appears or changes (`envFrom` is read at start).
-6. **Helper** `scripts/mailpit-otp.sh`: `--purge` deletes all messages
-   first. Poll only mails `To:<email>`, subject `Login Code`, Created at or
-   after the poll started, with a `/lc/<code>` link. Print that code, then
-   delete the matched search. Do not extract a 6-char token from older or
-   unrelated mail.
+6. **Helper** `just mailpit-otp` (in `examples/complete/justfile`, imported
+   at the repo root): `--purge` deletes all messages first. Poll only mails
+   `To:<email>`, subject `Login Code`, Created at or after the poll started,
+   with a `/lc/<code>` link. Print that code, then delete the matched
+   search. Do not extract a 6-char token from older or unrelated mail.
+   Do not log the recipe stdout.
 7. **How to check UIs:** `docs/testing/ui-checks.md`.
 
 Out of scope: Tailscale Ingress or certs for Mailpit; prod SMTP; creating
@@ -124,8 +125,8 @@ Pocket ID users; ADR-021 / Backstage Phase 2.
 - Anyone who can `kubectl port-forward` to Mailpit can read codes. Keep it
   ClusterIP, k3d-only, and delete messages after reading.
 - Pocket ID on k3d ignores UI-saved Application Configuration while the
-  ConfigMap is mounted. Prod never mounts it (`mailpit_enabled` default off
-  and no Mailpit in `terraform/`).
+  ConfigMap is mounted. Prod never mounts it (no Mailpit in `terraform/`;
+  `examples/complete` defaults Mailpit on for k3d only).
 - Argo must sync `argocd/apps/pocket-id/values.yaml` from a Git revision that
   has the optional `envFrom` (throwaway branch when testing an unmerged ADR).
 
@@ -133,16 +134,17 @@ Pocket ID users; ADR-021 / Backstage Phase 2.
 
 1. `terraform fmt -check` / `validate` in `terraform/` and `examples/complete/`.
 2. Plan the prod root (`terraform/`): no Mailpit, no `pocket-id-smtp`.
-3. Plan `examples/complete` with default (`mailpit_enabled=false`): no
-   Mailpit resources. Plan with `-var=mailpit_enabled=true` (as
-   `just provision` does): add Deployment/Service/SA/ConfigMap only; no
-   Tailscale operator rename, no Ingress/cert changes. `terraform/` plan:
-   no Mailpit, no `pocket-id-smtp`.
-4. `shellcheck scripts/mailpit-otp.sh`. Fake a Pocket ID-style mail into a
-   local Mailpit and extract both 6-char and 12-char codes.
+3. Plan `examples/complete` with default (`mailpit_enabled=true`): add
+   Deployment/Service/SA/ConfigMap only; no Tailscale operator rename, no
+   Ingress/cert changes. Plan with `-var=mailpit_enabled=false`: no Mailpit
+   resources. `terraform/` plan: no Mailpit, no `pocket-id-smtp`.
+4. `just --dry-run mailpit-otp --purge` and shellcheck the rendered recipe.
+   Fake a Pocket ID-style mail into a local Mailpit and extract both 6-char
+   and 12-char codes.
 5. On k3d `homelab-sandbox` / env `homelab-sandbox-101`: one
    `just provision homelab-sandbox-101` after a
    throwaway GitOps revision. Mailpit Ready; Pocket ID env **names** include
    the SMTP keys (`env | cut -d= -f1`); send mail.
-6. Browser: Homepage MagicDNS → Pocket ID Email Login → code from the script
-   in the same session → dashboard. See `docs/testing/ui-checks.md`.
+6. Browser: Homepage MagicDNS → Pocket ID Email Login → code from
+   `just mailpit-otp` in the same session → dashboard. See
+   `docs/testing/ui-checks.md`.

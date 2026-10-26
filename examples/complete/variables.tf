@@ -50,7 +50,7 @@ variable "network_policies_enabled" {
 }
 
 variable "mailpit_enabled" {
-  description = "ADR-023: Mailpit + pocket-id-smtp (k3d, ClusterIP). Default false. just provision sets -var=mailpit_enabled=true. Never add this to terraform/."
+  description = "Mailpit is the k3d-only SMTP catcher so Pocket ID OTP login emails can be read during UI checks (ADR-023). Set false to skip it. Never add this to terraform/ or terraform-talos/."
   type        = bool
-  default     = false
+  default     = true
 }

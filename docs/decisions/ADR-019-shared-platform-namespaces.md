@@ -171,7 +171,7 @@ checklist in AGENTS.md replaces it. **Rejected** for now.
 **Check 8** (spec: `platform-system` after apply has only
 `serviceaccount/default` and `configmap/kube-root-ca.crt`): still the prod
 expectation. k3d Mailpit (ADR-023) is a test-only, operator-less SMTP
-catcher (`examples/complete`, default off; `just provision` sets `-var=mailpit_enabled=true`).
+catcher (`examples/complete`, default on; set `mailpit_enabled=false` to skip).
 When it is on, `platform-system` also has Mailpit’s SA, Deployment and
 Service. That does not put an operator or finalizer CRs in the shared
 namespace. Check 8 on k3d with Mailpit on should allow those three objects.
