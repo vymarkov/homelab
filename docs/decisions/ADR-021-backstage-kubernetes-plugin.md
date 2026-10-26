@@ -307,15 +307,14 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
    installed packages — import `@backstage/plugin-kubernetes/alpha` and list it
    in `features` next to catalog (ADR-018's scaffold lists features explicitly).
    Image: plugins are compiled in (ADR-018); GitOps `argocd/apps/backstage/values.yaml`
-   still pins **`sha-de44643`** (the last master publish, GHCR digest
-   `sha256:0fd310c0ab1c11dead18ed2e2b2fc2992a73f50974c92f9d059a9393a8d7e5ef`).
-   That image's backend inits only `app`/`auth`/`catalog`. A plugin image is
-   **not** on GHCR yet (`sha-b317fe8` was a local k3d import only; `pr-56` was
-   never pushed). CI (`.github/workflows/backstage-image.yml`): PR job `build`
-   tags `pr-<n>` with `push: false`; only **push to `master`** job `publish`
-   writes `ghcr.io/vymarkov/backstage:sha-<7>`. No `workflow_dispatch`. Do not
-   invent a tag in values. After a plugin image exists on GHCR, bump the pin
-   in a follow-up on this PR or a tiny follow-up commit.
+   pins **`sha-7fabee6`**. Verified 2026-10-26: `workflow_dispatch` on this
+   PR branch ran job `publish` (Actions run 40399478997, conclusion success).
+   Anonymous GHCR pull of `ghcr.io/vymarkov/backstage:sha-7fabee6` returned
+   HTTP 200, digest
+   `sha256:1bbb67c71b8cc31bb972899112072bfc1a606a316bb58d1213955ac13882b439`.
+   CI: PR job `build` still does not push; `push` to `master` and
+   `workflow_dispatch` run `publish`. Merge-then-pin to `sha-<merge>` waits
+   for Vitaly's «мерджи».
 2. **ClusterRole** `backstage-read-only` + ClusterRoleBinding to SA `backstage` in
    `platform-apps`, `count = var.backstage_enabled ? 1 : 0`, in `terraform/backstage.tf`.
    - get/list/watch on `pods`, `pods/log`, `services`, `deployments`, `replicasets`,
@@ -598,15 +597,11 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
 
 ## Open questions
 
-- **Plugin image tag for GitOps (2026-10-26, Vitaly approved 1+2+3).**
-  GitOps on this PR stays on `sha-de44643` until a matching tag exists on
-  GHCR (anonymous pull HTTP 200). Merge-then-pin (option 1) waits for
-  Vitaly's «мерджи». `workflow_dispatch` is on the workflow file (option 2);
-  GitHub only lists dispatch if that file is on the **default** branch — a
-  PR-only copy cannot be dispatched, and we do not push it to master.
-  Option 3 is k3d-only: `just backstage-image` + `just backstage-k3d-import`
-  and a throwaway GitOps pin; that tag is not written on the PR branch.
-  Stale devices were decided on 2026-10-25 (Decision 11).
+- **Merge-then-pin (option 1)** still waits for Vitaly's «мерджи»; do not
+  merge this PR from the agent.
+- Stale devices were decided on 2026-10-25 (Decision 11).
+  (`workflow_dispatch` / local k3d import were done 2026-10-26; GitOps pin
+  is `sha-7fabee6`.)
 
 ## Test plan outline
 
