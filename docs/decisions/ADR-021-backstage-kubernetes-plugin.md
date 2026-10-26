@@ -598,18 +598,14 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
 
 ## Open questions
 
-- **Plugin image tag for GitOps (2026-10-26).** Values stay on `sha-de44643`
-  until a GHCR tag that contains this branch's `backstage/` exists. Options
-  (none triggered):
-  1. Merge to `master` → `publish` job → bump `values.yaml` to `sha-<7 of
-     merge commit>` in a follow-up (ADR-018 as written). GitHub Actions may
-     still not run on this account (ADR-018 prerequisite).
-  2. Add `workflow_dispatch` (or a reviewed exception to push `sha-<7>` from
-     this PR branch) so the pin can land **before** merge. That is a policy
-     change; not done here.
-  3. k3d-only: `just backstage-image` + `just backstage-k3d-import` (local
-     tag `sha-<HEAD>`, `IfNotPresent`); do not put that tag in Git unless
-     GHCR has it.
+- **Plugin image tag for GitOps (2026-10-26, Vitaly approved 1+2+3).**
+  GitOps on this PR stays on `sha-de44643` until a matching tag exists on
+  GHCR (anonymous pull HTTP 200). Merge-then-pin (option 1) waits for
+  Vitaly's «мерджи». `workflow_dispatch` is on the workflow file (option 2);
+  GitHub only lists dispatch if that file is on the **default** branch — a
+  PR-only copy cannot be dispatched, and we do not push it to master.
+  Option 3 is k3d-only: `just backstage-image` + `just backstage-k3d-import`
+  and a throwaway GitOps pin; that tag is not written on the PR branch.
   Stale devices were decided on 2026-10-25 (Decision 11).
 
 ## Test plan outline

@@ -4,6 +4,9 @@
 #   never publish the public package.
 # push to master -> job `publish`: build and push
 #   ghcr.io/vymarkov/backstage:sha-<7>; the only job with packages: write.
+# workflow_dispatch -> same publish job from the selected ref (ADR-021 option 2:
+#   sha-<7> before merge). Dispatch from the GitHub UI/API is only listed if
+#   this file exists on the default branch; a PR-only copy cannot be dispatched.
 # Tags follow the sha-* rule of devcontainer-prebuild.yml; never `latest`.
 # shortcut: amd64 only; the Talos and Hetzner nodes are x86. Add a native
 # arm64 job (ADR-011 matrix) only if a node turns out to be arm64.
@@ -21,6 +24,7 @@ on:
     paths:
       - "backstage/**"
       - ".github/workflows/backstage-image.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -48,7 +52,7 @@ jobs:
           cache-to: type=gha,mode=max
 
   publish:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -70,7 +74,7 @@ jobs:
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # On push GITHUB_SHA is the commit on master.
+      # push to master, or workflow_dispatch on the selected ref.
       - name: Image tag
         id: meta
         run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
