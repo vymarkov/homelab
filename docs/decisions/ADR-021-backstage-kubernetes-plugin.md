@@ -300,8 +300,22 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
 
 ### Phase 1: now (local only, hook left open)
 
-1. **Code.** `yarn --cwd packages/app add @backstage/plugin-kubernetes` (discovered via `./alpha`);
-   `yarn --cwd packages/backend add @backstage/plugin-kubernetes-backend` plus `backend.add(...)`.
+1. **Code** (in `backstage/` in this repo). Packages already pinned:
+   `@backstage/plugin-kubernetes@0.12.24`, `@backstage/plugin-kubernetes-backend@0.21.12`.
+   Backend: `backend.add(import('@backstage/plugin-kubernetes-backend'))`.
+   Frontend new system: `createApp({ features })` does **not** auto-discover
+   installed packages — import `@backstage/plugin-kubernetes/alpha` and list it
+   in `features` next to catalog (ADR-018's scaffold lists features explicitly).
+   Image: plugins are compiled in (ADR-018); GitOps `argocd/apps/backstage/values.yaml`
+   still pins **`sha-de44643`** (the last master publish, GHCR digest
+   `sha256:0fd310c0ab1c11dead18ed2e2b2fc2992a73f50974c92f9d059a9393a8d7e5ef`).
+   That image's backend inits only `app`/`auth`/`catalog`. A plugin image is
+   **not** on GHCR yet (`sha-b317fe8` was a local k3d import only; `pr-56` was
+   never pushed). CI (`.github/workflows/backstage-image.yml`): PR job `build`
+   tags `pr-<n>` with `push: false`; only **push to `master`** job `publish`
+   writes `ghcr.io/vymarkov/backstage:sha-<7>`. No `workflow_dispatch`. Do not
+   invent a tag in values. After a plugin image exists on GHCR, bump the pin
+   in a follow-up on this PR or a tiny follow-up commit.
 2. **ClusterRole** `backstage-read-only` + ClusterRoleBinding to SA `backstage` in
    `platform-apps`, `count = var.backstage_enabled ? 1 : 0`, in `terraform/backstage.tf`.
    - get/list/watch on `pods`, `pods/log`, `services`, `deployments`, `replicasets`,
@@ -584,7 +598,19 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
 
 ## Open questions
 
-None open. Stale devices were decided on 2026-10-25 (Decision 11).
+- **Plugin image tag for GitOps (2026-10-26).** Values stay on `sha-de44643`
+  until a GHCR tag that contains this branch's `backstage/` exists. Options
+  (none triggered):
+  1. Merge to `master` → `publish` job → bump `values.yaml` to `sha-<7 of
+     merge commit>` in a follow-up (ADR-018 as written). GitHub Actions may
+     still not run on this account (ADR-018 prerequisite).
+  2. Add `workflow_dispatch` (or a reviewed exception to push `sha-<7>` from
+     this PR branch) so the pin can land **before** merge. That is a policy
+     change; not done here.
+  3. k3d-only: `just backstage-image` + `just backstage-k3d-import` (local
+     tag `sha-<HEAD>`, `IfNotPresent`); do not put that tag in Git unless
+     GHCR has it.
+  Stale devices were decided on 2026-10-25 (Decision 11).
 
 ## Test plan outline
 

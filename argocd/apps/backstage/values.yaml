@@ -32,7 +32,9 @@ backstage:
   image:
     registry: ghcr.io
     repository: vymarkov/backstage
-    # Image CI published from master merge de44643 (ADR-018 Deploy order).
+    # Last GHCR publish (master de44643). ADR-021 plugins are in backstage/
+    # on this branch but not in this tag; do not invent a sha-* until CI
+    # has pushed one (ADR-021 Open questions).
     tag: sha-de44643
     # Explicit: chart default is ""; non-latest would still default to
     # IfNotPresent, but k3d local import (just backstage-k3d-import) needs it.

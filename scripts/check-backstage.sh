@@ -68,6 +68,13 @@ yq -e '.fullnameOverride == "backstage"' "$values" >/dev/null
 yq -e '.backstage.image.pullPolicy == "IfNotPresent"' "$values" >/dev/null
 grep -Eq 'backstage_service[[:space:]]+=[[:space:]]+"backstage"' terraform/backstage.tf
 
+# ADR-021 plugins are compiled into the image (createApp does not
+# auto-discover packages; the backend add is explicit too).
+grep -Fq "plugin-kubernetes/alpha" backstage/packages/app/src/App.tsx \
+  || { echo "App.tsx missing @backstage/plugin-kubernetes/alpha" >&2; exit 1; }
+grep -Fq "plugin-kubernetes-backend" backstage/packages/backend/src/index.ts \
+  || { echo "backend index missing plugin-kubernetes-backend" >&2; exit 1; }
+
 # Reloader opt-in on Deployment metadata (ADR-015 / ADR-021). Chart key is
 # backstage.annotations, not podAnnotations.
 yq -e '.backstage.annotations["configmap.reloader.stakater.com/reload"] == "backstage-kubernetes"' "$values" >/dev/null
