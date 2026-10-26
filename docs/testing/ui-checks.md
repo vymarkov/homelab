@@ -37,13 +37,15 @@ already exist in Pocket ID for Email Login to send a code.
 k3d-only SMTP catcher in `platform-system` (ClusterIP, no Ingress). Terraform
 in `examples/complete/` (`mailpit_enabled` default `true`; set `false` to skip).
 
+Run `just` inside devbox so k3d is on PATH (`devbox run just …` or `devbox shell`). The root justfile `require("k3d")` otherwise fails.
+
 ```bash
-eval "$(just k3d-env)"
+eval "$(devbox run just k3d-env)"
 kubectl -n platform-system port-forward svc/mailpit 8025:8025 >/tmp/mailpit-pf.log 2>&1 &
 echo $! > /tmp/mailpit-pf.pid
-just mailpit-otp --purge
+devbox run just mailpit-otp --purge
 # request a code in the SAME browser session, then:
-just mailpit-otp vitaly@lazyorange.xyz
+devbox run just mailpit-otp vitaly@lazyorange.xyz
 # cleanup
 kill "$(cat /tmp/mailpit-pf.pid)" 2>/dev/null || true
 ```
@@ -89,14 +91,14 @@ instead of installing extra packages.
 Confirmed flow (Homepage OIDC). Request the code **once**, in one browser
 session kept open; do not request a second code on failure.
 
-1. Port-forward Mailpit; `just mailpit-otp --purge`.
+1. Port-forward Mailpit; `devbox run just mailpit-otp --purge`.
 2. Open Homepage (`https://homepage-homelab-sandbox-101.tailc64409.ts.net`).
    It redirects to Pocket ID (`HOMEPAGE_OIDC_AUTO_LOGIN=true`).
 3. **Alternative Sign In Methods** → **Email Login** (not **Login Code**).
 4. Fill `input#Email`, click `button[type=submit]`.
 5. Success state shows an `<a>` **Enter code** link, not a button:
    `getByRole('link', { name: /enter code/i })`.
-6. Poll `just mailpit-otp <email>` (stdout is the code only; do not
+6. Poll `devbox run just mailpit-otp <email>` (stdout is the code only; do not
    log or screenshot it). The recipe only accepts a Login Code mail to that
    recipient created at/after the poll, with a `/lc/<code>` link.
 7. Click the single hidden field `input[data-slot="input-otp"]`, type the

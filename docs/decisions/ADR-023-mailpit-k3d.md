@@ -108,12 +108,13 @@ admin codes with a longer TTL are 12.
    `UI_CONFIG_DISABLED=true` means Application Configuration comes from env
    or Pocket ID defaults, not the DB UI. Restart the Pocket ID pod after
    the ConfigMap appears or changes (`envFrom` is read at start).
-6. **Helper** `just mailpit-otp` (in `examples/complete/justfile`, imported
-   at the repo root): `--purge` deletes all messages first. Poll only mails
-   `To:<email>`, subject `Login Code`, Created at or after the poll started,
-   with a `/lc/<code>` link. Print that code, then delete the matched
-   search. Do not extract a 6-char token from older or unrelated mail.
-   Do not log the recipe stdout.
+6. **Helper** `devbox run just mailpit-otp` (in `examples/complete/justfile`,
+   imported at the repo root). Run `just` inside devbox so k3d is on PATH.
+   `--purge` deletes all messages first. Poll only mails `To:<email>`,
+   subject `Login Code`, Created at or after the poll started, with a
+   `/lc/<code>` link. Print that code, then delete the matched search. Do
+   not extract a 6-char token from older or unrelated mail. Do not log the
+   recipe stdout.
 7. **How to check UIs:** `docs/testing/ui-checks.md`.
 
 Out of scope: Tailscale Ingress or certs for Mailpit; prod SMTP; creating
@@ -138,7 +139,7 @@ Pocket ID users; ADR-021 / Backstage Phase 2.
    Deployment/Service/SA/ConfigMap only; no Tailscale operator rename, no
    Ingress/cert changes. Plan with `-var=mailpit_enabled=false`: no Mailpit
    resources. `terraform/` plan: no Mailpit, no `pocket-id-smtp`.
-4. `just --dry-run mailpit-otp --purge` and shellcheck the rendered recipe.
+4. `devbox run just --dry-run mailpit-otp --purge` and shellcheck the rendered recipe.
    Fake a Pocket ID-style mail into a local Mailpit and extract both 6-char
    and 12-char codes.
 5. On k3d `homelab-sandbox` / env `homelab-sandbox-101`: one
@@ -146,5 +147,5 @@ Pocket ID users; ADR-021 / Backstage Phase 2.
    throwaway GitOps revision. Mailpit Ready; Pocket ID env **names** include
    the SMTP keys (`env | cut -d= -f1`); send mail.
 6. Browser: Homepage MagicDNS → Pocket ID Email Login → code from
-   `just mailpit-otp` in the same session → dashboard. See
+   `devbox run just mailpit-otp` in the same session → dashboard. See
    `docs/testing/ui-checks.md`.

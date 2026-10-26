@@ -28,7 +28,9 @@ devbox run -- terraform -chdir=examples/complete init
 
 Recipes live in this directory’s `justfile` and are **imported** by the repo
 root `justfile`, so `just k3d-up` / `just provision` / `just destroy` work from
-the repository root.
+the repository root. Mailpit OTP: `devbox run just mailpit-otp --purge` and
+`devbox run just mailpit-otp <email>` (run `just` inside devbox so k3d is on
+PATH).
 
 ## Ready defaults
 
