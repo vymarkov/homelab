@@ -271,19 +271,20 @@ Facts this ADR relies on (checked 2026-10-19):
    (`internal/pkg/callbacks/rolling_upgrade.go`, `handler/upgrade.go`)
    `Get`/`List`s workloads before `Update`/`Patch`, `Get`/`List`s CronJobs
    and Jobs, `Create`/`Delete`s Jobs, and `recorder.Event` (create/patch
-   Events). Official docs:
+   Events).    Official docs:
    https://docs.stakater.com/reloader/1.4/reference/rbac.html
    (same verbs; they note ignore* only for the ClusterRole path).
 
-   **Open questions for Vitaly** (do not treat as accepted until answered):
-   1. Accept `list`/`get` (no `watch`) on Deployments, DaemonSets,
-      StatefulSets? Required for Reloader to find workloads to patch.
-   2. Accept `list`/`get` on CronJobs? Only needed to reload CronJobs.
-   3. Accept `list`/`get` on Jobs in addition to `create`/`delete`?
-   4. Accept `create`/`patch` on Events (Reloader annotates restarts on
-      `kubectl describe`)?
-   5. If the answer to any of 2–4 is no: a custom Role overlay (not chart
-      values) would be a follow-up; this PR does not add one.
+   **Closed 2026-10-26.** Earlier Vitaly said of the Reloader exception:
+   «Так, робимо виключення для reloader». A later ask to «Звужувати до
+   узгодженого» is superseded: chart 2.2.18 has no values knob for that.
+   Asked whether to accept the rendered Role (extra `list`/`get` on
+   workloads, CronJobs, Jobs; `create`/`patch` Events; the same Role also
+   in `homepage` and `reloader`) and to run provision with
+   `backstage_remote_reader_enabled` (new cert), Vitaly: «Даю дозвіл на
+   всі три питання». The exception **is** the chart Role, in those three
+   namespaces. No custom overlay. Reloader Role hardening (narrower
+   verbs than the chart) still needs a later decision.
 
 7. **Pinned and small.** Chart `2.2.18` / image `v1.4.22` (chart default
    tag). One replica, `enableHA: false`, requests `10m` / `64Mi`, memory

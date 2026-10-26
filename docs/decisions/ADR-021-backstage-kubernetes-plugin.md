@@ -34,12 +34,10 @@ Requirements (Vitaly, 2026-10-25):
 Other constraints:
 - ADR-019 §3: own ServiceAccount, `automountServiceAccountToken: false` "unless the app calls the
   Kubernetes API"; no Role that can read Secrets except Stakater Reloader in `platform-apps`
-  (Vitaly, 2026-10-25, confirmed 2026-10-26: Reloader SA only; agreed
-  `get`/`list`/`watch` Secrets and ConfigMaps; `update`/`patch` on
-  Deployments etc.; `create`/`delete` on Jobs; no ClusterRole — chart 2.2.18
-  still also renders `list`/`get` on workloads, CronJobs and Jobs, and
-  `create`/`patch` on Events; see ADR-015 Decision 6); names `<app>` /
-  `<app>-*`; NetworkPolicy behind `network_policies_enabled`
+  (Vitaly 2026-10-25 «Так, робимо виключення для reloader»; 2026-10-26
+  «Даю дозвіл на всі три питання»: accept chart 2.2.18 Role as rendered,
+  including in `homepage` and `reloader`; see ADR-015 Decision 6); names
+  `<app>` / `<app>-*`; NetworkPolicy behind `network_policies_enabled`
   (ingress only, egress open).
 - Secrets for Backstage are Terraform `kubernetes_secret_v1` named `backstage-*`, like
   `backstage-github`. Values come from SOPS tfvars and are never printed.
@@ -394,30 +392,47 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
    - Reloader annotations on **Deployment metadata** via chart `backstage.annotations` (not
      `podAnnotations`):
      `configmap.reloader.stakater.com/reload: "backstage-kubernetes"` and
-     `secret.reloader.stakater.com/reload: "backstage-clusters,backstage-github,backstage-oidc"`.
-     Reloader watches `platform-apps` (ADR-015). It restarts the Deployment **only after a
+     `secret.reloader.stakater.com/reload: "backstage-env,backstage-clusters,backstage-github,backstage-oidc"`.
+     `backstage-env` (SopsSecret: DB password + session secret) is in `extraEnvVarsSecrets`
+     and must be on this list or a rotate does not restart the pod. Reloader watches
+     `platform-apps` (ADR-015). It restarts the Deployment **only after a
      create or change** of a named object (`reloadOnCreate` + later updates). A pod that
-     already started with an unchanged object is not rolled. Token / OIDC / GitHub rotation
-     (`terraform apply` that updates those Secrets) relies on Reloader, not
-     `kubectl rollout restart`.
+     already started with an unchanged object is not rolled. Token / OIDC / GitHub / env
+     rotation (`terraform apply` or SopsSecret sync that updates those Secrets) relies
+     on Reloader, not `kubectl rollout restart`.
+   - **Reloader blast radius in `platform-apps` (accepted chart Role, not hardened):**
+     Reloader can `list`/`get`/`watch` every Secret and ConfigMap in the namespace,
+     `patch`/`update` Deployments (and DaemonSets/StatefulSets), and `create`/`delete`
+     Jobs. A Job it creates can run as **any ServiceAccount in the namespace**, including
+     `backstage`. The Backstage pod's `backstage-github` Secret **reuses
+     `argocd_github_token`**. Compromising Reloader's SA is therefore enough to restart
+     Backstage and to mint a Job that holds the same GitHub token Argo uses. Narrowing
+     that Role is **not** in this PR (needs a later Vitaly decision).
    - **No `kubernetes:` key in `appConfig`** (F10). The test checks the image's own
      `app-config*.yaml` has none either.
-   - **Production order (Vitaly, 2026-10-25):** first `terraform apply` on prod so
-     ConfigMap `backstage-kubernetes` (and the other TF objects) exist, **then**
-     merge/sync Git. The apply needs Vitaly's explicit permission; agents do not run it.
-     Merge-first would make Argo start Backstage before the required ConfigMap exists
-     (`extraAppConfig` is non-optional). Reloader cannot paper over a missing ConfigMap
-     at first schedule: it only rolls after create/change, and a crash-looping pod still
-     needs the object to exist. Same apply-before-merge idea as ADR-015 for Homepage.
+   - **Prod apply-first (before merge).** `app-backstage` has `autoSync: "true"`: **merge
+     deploys to prod via Argo** and needs a **separate go from Vitaly**. Do **not**
+     `terraform apply` prod from **`master` before this PR is merged** — those TF
+     objects are not on master yet, so that apply cannot create `backstage-kubernetes`.
+     Order after Vitaly says apply:
+     1. Plan from **this PR checkout** against prod (`admin@homelab-talos`). The plan
+        must show **only Backstage additions** (ConfigMap `backstage-kubernetes`,
+        ClusterRole/Binding `backstage-read-only`, related Backstage TF). It must
+        show **no** change to `helm_release.tailscale_operator` (`backstage_remote_reader_enabled`
+        stays false on prod; hostname/proxy `set` stays null).
+     2. Apply that plan. Then `kubectl get cm -n platform-apps backstage-kubernetes`
+        (exists; do not dump Secret YAML).
+     3. Only then merge, so Argo can mount `extraAppConfig`. Merge-first without the
+        ConfigMap crash-loops the pod; Reloader cannot create a missing ConfigMap.
+        Same apply-before-merge idea as ADR-015 for Homepage. Agents do not apply
+        prod.
 5. **ADR-019 fit.** `backstage` is the first `platform-apps` app with automount `true`; ADR-019 §3
    allows it ("unless the app calls the Kubernetes API"). ADR-019 gets a one-line note pointing
    here. Names are `backstage-*`; its own SA; Backstage's Role/ClusterRole does not read
    Secrets. Reloader's Role in `platform-apps` is the ADR-019 exception (Reloader SA
-   only). Agreed verbs: `get`/`list`/`watch` on Secrets and ConfigMaps;
-   `update`/`patch` on Deployments, DaemonSets, StatefulSets; `create`/`delete`
-   on Jobs; no ClusterRole. Chart 2.2.18 still also grants `list`/`get` on
-   those workloads, CronJobs and Jobs, and `create`/`patch` on Events (cannot
-   be dropped via values; open questions in ADR-015 Decision 6).
+   only). Vitaly 2026-10-26 «Даю дозвіл на всі три питання»: the exception **is**
+   the chart 2.2.18 Role as rendered (ADR-015 Decision 6), including the extra
+   `list`/`get` / Events verbs and the same Role in `homepage` and `reloader`.
    That is so Reloader can restart Backstage when config appears or rotates.
 6. **Catalog** (`catalog-info.yaml`): five Components owned by `user:default/vymarkov`, with
    `backstage.io/kubernetes-label-selector` and `backstage.io/kubernetes-namespace`:
@@ -505,13 +520,18 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
        nothing.
      - Check during the test: k3s reloads `coredns-custom` (the `reload` plugin) without a restart.
        If not, `kubectl -n kube-system rollout restart deploy/coredns`.
-9. **ACL: unknown, a pre-Phase-2 check.** Terraform does not manage it (F8) and the live policy
-   is not known. Before Phase 2, open the **Tailscale admin console → Access controls**
-   (login.tailscale.com/admin/acls) and check that `tag:k8s` (egress proxies) may reach
-   `tag:k8s-operator` (operators / API proxies) on `tcp:443`. If the policy is allow-all, nothing
-   changes. If it is (or is ever) tightened, the one required grant is
-   `{ "src": ["tag:k8s"], "dst": ["tag:k8s-operator"], "ip": ["tcp:443"] }`. **No per-cluster tags
-   are needed for any-to-any.**
+9. **ACL gate / Phase 2 runbook (before turning `backstage_remote_reader_enabled` on
+   anywhere that is not the already-approved k3d sandbox).** Terraform does not
+   manage the ACL (`tailscale_acl` `count = 0`, F8). **Gate:** in **Tailscale admin
+   → Access controls**, confirm `tag:k8s` (egress) may reach `tag:k8s-operator`
+   (API proxy) on `tcp:443`. Allow-all: nothing to change. If tightened, the grant
+   is `{ "src": ["tag:k8s"], "dst": ["tag:k8s-operator"], "ip": ["tcp:443"] }`.
+   **No per-cluster tags for any-to-any.** Then: namespaces `atuin` and `pocket-id`
+   exist; `TF_VAR_backstage_remote_reader_enabled=true` on a **second** provision
+   (hostname + `apiServerProxyConfig.mode=noauth` mints a cert — prod must keep
+   this flag **false** until Vitaly starts Phase 2); never print
+   `terraform output -json backstage_remote_reader`. k3d sandbox on
+   `homelab-sandbox-101` already ran this with Vitaly's 2026-10-26 permit.
 10. **Token delivery.** B's token goes into A's SOPS tfvars (`backstage_remote_clusters`). For the
     k3d test, both states are on the same worker. A git-ignored, `0600`
     `examples/complete/backstage-remote.auto.tfvars.json` can be written from B's
@@ -584,11 +604,14 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
 - Slow tab when a remote drops packets (F5); first call to a fresh API proxy can time out (F6).
 - Let's Encrypt: frequent k3d recreation can exhaust 5 certs/week for that operator name (F9).
 - `backstage` is an exception to ADR-019's automount default. Reloader is a second,
-  documented exception in `platform-apps` only (Reloader SA). Agreed:
-  `get`/`list`/`watch` Secrets and ConfigMaps; `update`/`patch` on workloads;
-  `create`/`delete` on Jobs; no ClusterRole. Rendered chart Role still includes
-  extra `list`/`get` / Events verbs (ADR-015 Decision 6, open questions).
+  documented exception (Vitaly 2026-10-25 «Так, робимо виключення для reloader»;
+  2026-10-26 «Даю дозвіл на всі три питання»): chart 2.2.18 Role as rendered,
+  same Role in `homepage` / `platform-apps` / `reloader` (ADR-015 Decision 6).
+  Reloader blast radius in `platform-apps` is accepted for now, not hardened.
   If ADR-022 is dropped, this ADR is a revert candidate.
+- Local Backstage SA still has a **ClusterRoleBinding** (`terraform/backstage.tf`);
+  narrowing that to RoleBindings like the remote reader needs a later Vitaly
+  decision (not in this PR).
 
 ## Follow-up
 

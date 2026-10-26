@@ -67,19 +67,16 @@ nothing about prod.
      `default`, with `automountServiceAccountToken: false` unless the app
      calls the Kubernetes API. Backstage is that exception (ADR-021).
    - No app gets a Role that can `get`/`list`/`watch` Secrets.
-     **Exception (Vitaly, 2026-10-25, confirmed 2026-10-26): Stakater Reloader
-     only, in `platform-apps`.** Reloader lives in `reloader`
-     (`watchGlobally: false`). Its Role in `platform-apps` is bound to
-     Reloader's SA (not Backstage's). **Agreed set:** `get`/`list`/`watch` on
-     Secrets and ConfigMaps; `update`/`patch` on Deployments, DaemonSets,
-     StatefulSets; `create`/`delete` on Jobs; no ClusterRole. **Rendered Role
-     (chart 2.2.18, cannot be reduced via Helm values):** that agreed set
-     plus `list`/`get` on those workloads, `list`/`get` on CronJobs,
-     `list`/`get` on Jobs, and `create`/`patch` on Events. Those extras are
-     chart-hardcoded in `reloader-namespaced-rules`; they are **open
-     questions for Vitaly**, not a silent expansion of the exception.
-     Do not copy this onto another app SA. Homepage has a separate Reloader
-     Role (ADR-015); that namespace is not this shared-namespace rule.
+     **Exception (Vitaly 2026-10-25 «Так, робимо виключення для reloader»;
+     2026-10-26 «Даю дозвіл на всі три питання»): Stakater Reloader only.**
+     Reloader lives in `reloader` (`watchGlobally: false`). Its Role is bound
+     to Reloader's SA (not Backstage's). Chart 2.2.18 namespaced Role (cannot
+     be narrowed via values; «Звужувати до узгодженого» superseded):
+     `get`/`list`/`watch` on Secrets and ConfigMaps; `list`/`get`/`update`/`patch`
+     on Deployments, DaemonSets, StatefulSets; `list`/`get` on CronJobs;
+     `create`/`delete`/`list`/`get` on Jobs; `create`/`patch` on Events; no
+     ClusterRole. The same Role is accepted in `homepage`, `platform-apps`,
+     and `reloader`. Do not copy this onto another app SA.
    - Every app resource (Secret, ConfigMap, ServiceAccount, Service, Ingress) is
      named `<app>` or `<app>-*`, and every Secret/ConfigMap an app references
      (`secretKeyRef`, `configMapKeyRef`, `envFrom`, `volumes[].secret`,
