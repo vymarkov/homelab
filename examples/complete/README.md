@@ -30,6 +30,10 @@ Helm / Kubernetes use `KUBE_CONFIG_PATH`. The Argo CD provider (token mint,
 ADR-022) uses `KUBECONFIG` / current-context and port-forwards to
 `argocd-server` on plan and apply (resource Read included). Set both.
 
+ConfigMap `backstage-argocd` (`app-config.argocd.yaml`): `argocd.baseUrl`
+is the Tailscale UI URL (`local.argocd_url`; frontend links). Backend
+`instances[].url` is the in-cluster Service. See [ADR-022](../../docs/decisions/ADR-022-backstage-argocd-plugin.md).
+
 Recipes live in this directory’s `justfile` and are **imported** by the repo
 root `justfile`, so `just k3d-up` / `just provision` / `just destroy` work from
 the repository root. Mailpit OTP: `devbox run just mailpit-otp --purge` and

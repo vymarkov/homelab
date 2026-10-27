@@ -94,14 +94,17 @@ blocker on this image.
 Create/sync/logs/clusters/projects/repositories/exec/action must fail with
 Argo RBAC (403). We do not install Scaffolder. Read actions
 (`find-applications`, `get-application`, …) are the intended path.
-**k3d 2026-10-27:** GET `/api/v1/applications` 200; POST Application 403
-(`sub: backstage`). Lifecycle/Summary tabs rendered with applications get
-only (no extra resource verbs needed).
+**k3d 2026-10-27:** GET `/api/v1/applications` 200; GET `app-atuin` 200;
+POST Application 403 (`sub: backstage`); logs GET 403. Plugin HTTP
+paths are applications list/get/revision metadata. Lifecycle/Summary
+rendered earlier on `sha-ad42fe7` with `role:readonly`; after
+`role:backstage` the same GET applications 200 holds on `sha-a09e974`.
 
 **F8. Argo service.** `terraform/argocd.tf`: Helm release name `argocd`,
 `server.extraArgs = ["--insecure"]`, `configs.params.server.insecure = true`,
-Ingress backend Service `argocd-server` port **80**. URL:
-`http://argocd-server.argocd.svc.cluster.local`.
+Ingress backend Service `argocd-server` port **80**. Backend instance URL:
+`http://argocd-server.argocd.svc.cluster.local`. Browser links use
+`argocd.baseUrl = local.argocd_url` (F12).
 
 **F9. Catalog Applications** (`argocd/config/features.yaml` names):
 `app-atuin`, `platform-coder`, `platform-pocket-id`, `app-backstage`.
@@ -152,14 +155,27 @@ CM-first race; (4) Reloader restarts Backstage. DR does not set
 `backstage_enabled`, so the token resource is absent and the provider never
 calls `InitClients`.
 
+**F12. Frontend Argo URL vs backend instance URL.** Plugin **3.1.3** frontend
+`getBaseUrl` uses `argocd.baseUrl` when set, else `instances[].url`. Backend
+**1.7.2** talks to Argo only via `instances[].url`. The 1.7.2 JSON schema
+marks `argocd.baseUrl` as backend, but the frontend still reads it from
+app-config. There is **no `instances[].externalUrl`** in 3.1.3 / 1.7.2
+(community issue
+[#7478](https://github.com/backstage/community-plugins/issues/7478), PR
+[#7668](https://github.com/backstage/community-plugins/pull/7668)). One
+`baseUrl` is global: revisit if remote Argo instances are added.
+
 ## Decision
 
 1. **Packages:** `@backstage-community/plugin-argocd@3.1.3` default export in
    `packages/app/src/App.tsx`; `@backstage-community/plugin-argocd-backend@1.7.2`
    via `backend.add(...)`. No translations module. No `argocd.localDevelopment`.
-2. **Local instance only:** name `local`, URL in F8, token from env
-   `ARGOCD_AUTH_TOKEN`. Skip the instance when the token resource is absent
-   (F4).
+2. **Local instance only:** name `local`, URL in F8 (in-cluster Service),
+   token from env `ARGOCD_AUTH_TOKEN`. Skip the instance when the token
+   resource is absent (F4). ConfigMap `backstage-argocd` also sets
+   `argocd.baseUrl = local.argocd_url` for frontend links only (F12).
+   Backend API still uses `instances[].url`. 3.1.3 / 1.7.2 have no
+   `externalUrl`. Revisit `baseUrl` if remote Argo instances are added.
 3. **Argo account `backstage`:** `accounts.backstage = apiKey` and custom
    role `role:backstage` in `terraform/argocd.tf` (not `role:readonly`;
    Vitaly 2026-10-27). Policy (verified on k3d; plugin only calls
@@ -242,7 +258,7 @@ this apply and merge.
    provider will port-forward and log in as admin (F11). The plan must show
    **only** `helm_release.argocd` in-place (account `backstage` + RBAC) plus
    `argocd_account_token.backstage`, Secret `backstage-argocd`, and ConfigMap
-   `backstage-argocd` (instance `local`).
+   `backstage-argocd` (instance `local`; `argocd.baseUrl = local.argocd_url`).
 2. **Apply that plan** from the same PR checkout. Reloader restarts Backstage
    when the Secret/ConfigMap appear. The running image may still be the
    previous pin until merge; that is expected.
@@ -289,10 +305,10 @@ Same kubeconfig split as F11: port-forward + admin login on every plan/apply.
    `applications, get, */*` only. `rbac can` denies logs / clusters /
    projects / repositories / sync / create / action / exec. POST
    Application 403. GET applications 200 on pin `sha-a09e974`.
-5. Browser Argo URL (`argocd.baseUrl` / frontend link): community plugin
-   1.7.2 schema marks `argocd.baseUrl` and `instances[].url` **backend**.
-   Instance `url` must stay the in-cluster Service. External Tailscale URL
-   for UI links is a **follow-up**, not set here.
+5. Browser Argo URL (`argocd.baseUrl`): **done** — ConfigMap sets
+   `argocd.baseUrl = local.argocd_url` (frontend `getBaseUrl` in 3.1.3).
+   `instances[].url` stays the in-cluster Service (backend 1.7.2). No
+   `externalUrl` in this pin. Revisit if remote Argo instances are added.
 6. Distinct ConfigMap vs Secret names (`backstage-argocd` for both):
    **accepted** — Helm `extraAppConfig` + Reloader annotation lists would
    have to move together; not a trivial rename.

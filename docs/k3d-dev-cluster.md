@@ -39,7 +39,10 @@ out (`ImagePullBackOff`).
    `kubectl get nodes`. Helm and Kubernetes providers read `KUBE_CONFIG_PATH`.
    The Argo CD provider (ADR-022 `argocd_account_token`) reads **`KUBECONFIG`
    / current-context** and port-forwards to `argocd-server` on every plan/apply
-   that Reads the token. `k3d-env` exports both.
+   that Reads the token. `k3d-env` exports both. ConfigMap `backstage-argocd`
+   sets `argocd.baseUrl` to the Tailscale Argo URL (sandbox:
+   `https://argocd-homelab-sandbox-101.tailc64409.ts.net`); backend
+   `instances[].url` stays in-cluster.
 4. **Then** run `examples/complete` (`init` / `plan` / `apply`). Greenfield
    sequence: [examples/complete/README.md](../examples/complete/README.md).
 5. **Tear down in reverse:** `just destroy`. That applies

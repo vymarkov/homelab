@@ -212,6 +212,9 @@ resource "kubernetes_config_map_v1" "backstage_argocd" {
   data = {
     "app-config.argocd.yaml" = yamlencode({
       argocd = {
+        # Frontend links only (plugin-argocd 3.1.3 getBaseUrl). Backend API
+        # still uses instances[].url (in-cluster).
+        baseUrl = local.argocd_url
         appLocatorMethods = [{
           type      = "config"
           instances = local.backstage_argocd_instances
