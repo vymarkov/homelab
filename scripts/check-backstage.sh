@@ -70,18 +70,28 @@ yq -e '.fullnameOverride == "backstage"' "$values" >/dev/null
 yq -e '.backstage.image.pullPolicy == "IfNotPresent"' "$values" >/dev/null
 grep -Eq 'backstage_service[[:space:]]+=[[:space:]]+"backstage"' terraform/backstage.tf
 
-# ADR-021 plugins are compiled into the image (createApp does not
+# ADR-021 / ADR-022 plugins are compiled into the image (createApp does not
 # auto-discover packages; the backend add is explicit too).
 grep -Fq "plugin-kubernetes/alpha" backstage/packages/app/src/App.tsx \
   || { echo "App.tsx missing @backstage/plugin-kubernetes/alpha" >&2; exit 1; }
 grep -Fq "plugin-kubernetes-backend" backstage/packages/backend/src/index.ts \
   || { echo "backend index missing plugin-kubernetes-backend" >&2; exit 1; }
+grep -Fq "@backstage-community/plugin-argocd" backstage/packages/app/src/App.tsx \
+  || { echo "App.tsx missing @backstage-community/plugin-argocd" >&2; exit 1; }
+grep -Fq "plugin-argocd-backend" backstage/packages/backend/src/index.ts \
+  || { echo "backend index missing plugin-argocd-backend" >&2; exit 1; }
 
-# Reloader opt-in on Deployment metadata (ADR-015 / ADR-021). Chart key is
-# backstage.annotations, not podAnnotations.
-yq -e '.backstage.annotations["configmap.reloader.stakater.com/reload"] == "backstage-kubernetes"' "$values" >/dev/null
-yq -e '.backstage.annotations["secret.reloader.stakater.com/reload"] == "backstage-env,backstage-clusters,backstage-github,backstage-oidc"' "$values" >/dev/null
+# Reloader opt-in on Deployment metadata (ADR-015 / ADR-021 / ADR-022). Chart
+# key is backstage.annotations, not podAnnotations.
+yq -e '.backstage.annotations["configmap.reloader.stakater.com/reload"] == "backstage-kubernetes,backstage-argocd"' "$values" >/dev/null
+yq -e '.backstage.annotations["secret.reloader.stakater.com/reload"] == "backstage-env,backstage-clusters,backstage-github,backstage-oidc,backstage-argocd"' "$values" >/dev/null
 yq -e '.backstage.extraAppConfig[] | select(.configMapRef == "backstage-kubernetes")' "$values" >/dev/null
+yq -e '.backstage.extraAppConfig[] | select(.configMapRef == "backstage-argocd")' "$values" >/dev/null
+yq -e '.backstage.extraEnvVars[] | select(.name == "ARGOCD_AUTH_TOKEN") | .valueFrom.secretKeyRef.optional == true' "$values" >/dev/null
 yq -e '.backstage.extraVolumes[] | select(.name == "backstage-clusters") | .secret.optional == true' "$values" >/dev/null
+grep -Fq '"accounts.backstage"' terraform/argocd.tf \
+  || { echo "terraform/argocd.tf missing accounts.backstage" >&2; exit 1; }
+grep -Fq 'g, backstage, role:readonly' terraform/argocd.tf \
+  || { echo "terraform/argocd.tf missing backstage readonly RBAC" >&2; exit 1; }
 
 echo "ok"

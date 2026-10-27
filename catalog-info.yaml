@@ -21,8 +21,11 @@ spec:
   lifecycle: production
   owner: user:default/vymarkov
 ---
-# Workload entities for the Kubernetes plugin (ADR-021). The same
-# annotations match every cluster because the Helm release names are shared.
+# Workload entities for the Kubernetes plugin (ADR-021) and Argo CD
+# plugin (ADR-022). Kubernetes labels match Helm release names. Argo
+# annotations only on Components that match an ApplicationSet app
+# (features.yaml). Component argocd is the TF Helm release, not an
+# Application — no argocd/app-name.
 apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
@@ -42,6 +45,8 @@ metadata:
   annotations:
     backstage.io/kubernetes-label-selector: app.kubernetes.io/instance=app-atuin
     backstage.io/kubernetes-namespace: atuin
+    argocd/app-name: app-atuin
+    argocd/instance-name: local
 spec:
   type: service
   lifecycle: production
@@ -54,6 +59,8 @@ metadata:
   annotations:
     backstage.io/kubernetes-label-selector: app.kubernetes.io/instance=platform-coder
     backstage.io/kubernetes-namespace: coder
+    argocd/app-name: platform-coder
+    argocd/instance-name: local
 spec:
   type: service
   lifecycle: production
@@ -66,6 +73,8 @@ metadata:
   annotations:
     backstage.io/kubernetes-label-selector: app.kubernetes.io/instance=platform-pocket-id
     backstage.io/kubernetes-namespace: pocket-id
+    argocd/app-name: platform-pocket-id
+    argocd/instance-name: local
 spec:
   type: service
   lifecycle: production
@@ -78,6 +87,8 @@ metadata:
   annotations:
     backstage.io/kubernetes-label-selector: app.kubernetes.io/instance=app-backstage
     backstage.io/kubernetes-namespace: platform-apps
+    argocd/app-name: app-backstage
+    argocd/instance-name: local
 spec:
   type: service
   lifecycle: production

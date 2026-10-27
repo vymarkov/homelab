@@ -209,6 +209,13 @@ variable "backstage_remote_reader_enabled" {
   default     = false
 }
 
+variable "backstage_argocd_token" {
+  description = "Hand-minted Argo CD JWT for account backstage (ADR-022). Empty = skip Secret/backstage-argocd so provision works without it. Never print."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "atuin_open_registration" {
   description = "Allow open registration on Atuin server (set to false to manage users manually)"
   type        = bool
