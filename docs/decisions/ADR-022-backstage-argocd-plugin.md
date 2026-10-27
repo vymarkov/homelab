@@ -152,10 +152,9 @@ calls `InitClients`.
    `atuin`, `coder`, `pocket-id`, `backstage` only (F9). Never both
    `app-name` and `app-selector`.
 5. **No Rollouts:** no extra `customResources` / `argoproj.io` RBAC (F5).
-6. **Image:** keep `argocd/apps/backstage/values.yaml` on the current
-   `sha-7fabee6` digest pin until Vitaly runs `workflow_dispatch` for this
-   branch and a **separate** commit pins `sha-<7>` + digest. Do not claim a
-   GHCR tag that does not exist. Do not remove `workflow_dispatch`.
+6. **Image:** `argocd/apps/backstage/values.yaml` pins **`sha-a09e974`**
+   digest `sha256:f67c791af81a3e0c39fc0062737b6dfa1bf7e3eef5e9817b6929f18250f3a5dc`
+   (`workflow_dispatch` run 40540026762). Do not remove `workflow_dispatch`.
 7. **Remote Argo / DR:** later, with ADR-021 remotes.
 
 ## Alternatives considered
@@ -200,11 +199,10 @@ Agents do not run these steps.
    kubecontext that can port-forward to `argocd-server` (same as Helm). One
    apply: Argo CM account `backstage` + RBAC, `argocd_account_token`, Secret
    `backstage-argocd`, ConfigMap instance `local`. Reloader restarts Backstage.
-3. **`workflow_dispatch`** on `.github/workflows/backstage-image.yml` for the
-   commit that contains the plugin source. Wait for
-   `ghcr.io/vymarkov/backstage:sha-<7>`.
+3. **`workflow_dispatch`** on `.github/workflows/backstage-image.yml` for
+   `a09e974` — run **40540026762**, tag `sha-a09e974`.
 4. **Separate commit**: pin `argocd/apps/backstage/values.yaml` `tag` +
-   `digest` to that image. Argo autoSync rolls the Deployment.
+   `digest` (this pin). Argo autoSync rolls the Deployment.
 5. Do not merge until Vitaly says «мерджи».
 
 k3d: `just provision` after Argo Helm exists (the recipe's first steps). The
@@ -215,11 +213,9 @@ token resource `depends_on` `helm_release.argocd`.
 1. Duplication (F6): Lifecycle rendered on k3d; keep the 3.1.3 / 1.7.2 pins.
    Revisit only if a community release aligns with Backstage 1.56 without
    the nested `plugin-kubernetes-react@0.5.23`.
-2. Image bump: `workflow_dispatch` of `.github/workflows/backstage-image.yml`
-   on this PR branch, then a **separate** commit pinning `sha-<7>` + GHCR
-   digest in `argocd/apps/backstage/values.yaml`. This worker has no
-   `GITHUB_TOKEN` / `gh` login, so it cannot dispatch or pin. Do not claim
-   a tag that was not published.
+2. Image bump: **done** — run 40540026762 published
+   `ghcr.io/vymarkov/backstage:sha-a09e974` digest
+   `sha256:f67c791af81a3e0c39fc0062737b6dfa1bf7e3eef5e9817b6929f18250f3a5dc`.
 
 ## Test plan
 
