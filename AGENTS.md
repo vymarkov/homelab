@@ -157,6 +157,15 @@ any Secret in it, so review is the only wall. Check every change there:
   `extraManifests`) that grants `get`, `list` or `watch` on `secrets` in the
   shared namespace, with no `resourceNames` limit to the app's own `<app>-*`
   Secrets; a wildcard resource or verb counts too.
+  **Exception (ADR-019 / ADR-015 Decision 6, Vitaly 2026-10-25 «Так, робимо
+  виключення для reloader»; 2026-10-26 «Даю дозвіл на всі три питання»):
+  Stakater Reloader only.** Chart 2.2.18 namespaced Role (cannot be narrowed
+  via values): `get`/`list`/`watch` Secrets and ConfigMaps;
+  `list`/`get`/`update`/`patch` Deployments, DaemonSets, StatefulSets;
+  `list`/`get` CronJobs; `create`/`delete`/`list`/`get` Jobs; `create`/`patch`
+  Events; no ClusterRole. Same Role in `homepage`, `platform-apps`, and
+  `reloader`. Keep `watchGlobally: false`. Do not copy this Role onto
+  another app SA.
 
 Operators whose CRs carry finalizers never go there; each gets its own
 `<operator>-system` namespace (a Terraform-managed one is added to the

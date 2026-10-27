@@ -21,6 +21,68 @@ spec:
   lifecycle: production
   owner: user:default/vymarkov
 ---
+# Workload entities for the Kubernetes plugin (ADR-021). The same
+# annotations match every cluster because the Helm release names are shared.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: argocd
+  annotations:
+    backstage.io/kubernetes-label-selector: app.kubernetes.io/instance=argocd
+    backstage.io/kubernetes-namespace: argocd
+spec:
+  type: service
+  lifecycle: production
+  owner: user:default/vymarkov
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: atuin
+  annotations:
+    backstage.io/kubernetes-label-selector: app.kubernetes.io/instance=app-atuin
+    backstage.io/kubernetes-namespace: atuin
+spec:
+  type: service
+  lifecycle: production
+  owner: user:default/vymarkov
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: coder
+  annotations:
+    backstage.io/kubernetes-label-selector: app.kubernetes.io/instance=platform-coder
+    backstage.io/kubernetes-namespace: coder
+spec:
+  type: service
+  lifecycle: production
+  owner: user:default/vymarkov
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: pocket-id
+  annotations:
+    backstage.io/kubernetes-label-selector: app.kubernetes.io/instance=platform-pocket-id
+    backstage.io/kubernetes-namespace: pocket-id
+spec:
+  type: service
+  lifecycle: production
+  owner: user:default/vymarkov
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: backstage
+  annotations:
+    backstage.io/kubernetes-label-selector: app.kubernetes.io/instance=app-backstage
+    backstage.io/kubernetes-namespace: platform-apps
+spec:
+  type: service
+  lifecycle: production
+  owner: user:default/vymarkov
+---
 apiVersion: backstage.io/v1alpha1
 kind: User
 metadata:

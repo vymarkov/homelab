@@ -3,18 +3,28 @@
 # TF Secret backstage-oidc; GITHUB_TOKEN from TF Secret backstage-github
 # (reuses argocd_github_token); DB password and session secret from
 # SopsSecret backstage-env. Tailscale Ingress is Terraform-owned.
-# No Reloader (ADR-015 scope is homepage only): every Secret exists before the
-# first sync; after a rotation run `kubectl -n platform-apps rollout restart deploy/backstage`.
+# Reloader (ADR-015): explicit names on Deployment metadata (chart
+# backstage.annotations). Restarts on create/change of ConfigMap
+# backstage-kubernetes and Secrets backstage-env, backstage-clusters,
+# backstage-github, backstage-oidc. Reloader does not roll a pod that
+# already started with objects that never change; rotation relies on
+# Reloader, not a manual rollout. Production: apply TF from this PR
+# (not master) first, then a separate Vitaly go to merge (Argo autoSync).
 # Argo's release name is the Application name (app-backstage); pin the
 # Service name so the TF Ingress (local.backstage_service) matches.
 fullnameOverride: backstage
-# Own ServiceAccount in the shared namespace (ADR-019), never `default`. No
-# token: Backstage does not call the Kubernetes API, and the chart binds no Role.
+# Own ServiceAccount in the shared namespace (ADR-019), never `default`.
+# Token mounted: the Kubernetes plugin uses the in-cluster client (ADR-021).
+# Terraform binds the read-only ClusterRole `backstage-read-only`; no Secrets.
 serviceAccount:
   create: true
   name: backstage
-  automountServiceAccountToken: false
+  automountServiceAccountToken: true
 backstage:
+  # Reloader reads these on the Deployment, not the pod template (ADR-015).
+  annotations:
+    configmap.reloader.stakater.com/reload: "backstage-kubernetes"
+    secret.reloader.stakater.com/reload: "backstage-env,backstage-clusters,backstage-github,backstage-oidc"
   replicas: 1
   # One pod at a time: plugin migrations run on start-up.
   strategy:
@@ -22,8 +32,13 @@ backstage:
   image:
     registry: ghcr.io
     repository: vymarkov/backstage
-    # Image CI published from master merge de44643 (ADR-018 Deploy order).
-    tag: sha-de44643
+    # workflow_dispatch publish of PR commit 7fabee6 (ADR-021 plugins).
+    # GHCR docker-content-digest (tag exists only on this PR branch).
+    # Chart 2.10.2: digest takes precedence over tag (repo@sha256:…);
+    # there is no values field for tag@sha256. Merge #56 with a merge
+    # commit, or bump to sha-<merge> after publish on master.
+    tag: sha-7fabee6
+    digest: sha256:1bbb67c71b8cc31bb972899112072bfc1a606a316bb58d1213955ac13882b439
     # Explicit: chart default is ""; non-latest would still default to
     # IfNotPresent, but k3d local import (just backstage-k3d-import) needs it.
     pullPolicy: IfNotPresent
@@ -47,6 +62,18 @@ backstage:
     - name: AUTH_OIDC_CLIENT_SECRET
       valueFrom:
         secretKeyRef: { name: backstage-oidc, key: client_secret }
+  extraAppConfig:
+    - filename: app-config.kubernetes.yaml
+      configMapRef: backstage-kubernetes
+  extraVolumes:
+    - name: backstage-clusters
+      secret:
+        secretName: backstage-clusters
+        optional: true
+  extraVolumeMounts:
+    - name: backstage-clusters
+      mountPath: /var/run/secrets/backstage-clusters
+      readOnly: true
   # Estimate for one user, not measured: Node backend ~300-500 MiB RSS.
   resources:
     requests: { cpu: 100m, memory: 512Mi }

@@ -70,6 +70,20 @@ resource "helm_release" "tailscale_operator" {
       value = tailscale_oauth_client.k8s_operator[0].key
     }
   ]
+
+  # Phase 2 only (ADR-021 hostname/proxy). Setting hostname on every apply
+  # renames the live operator (chart default tailscale-operator) and mints a
+  # new cert. Leave the chart defaults until backstage_remote_reader_enabled.
+  set = var.backstage_remote_reader_enabled ? [
+    {
+      name  = "operatorConfig.hostname"
+      value = "tailscale-operator${local.ts_suffix}"
+    },
+    {
+      name  = "apiServerProxyConfig.mode"
+      value = "noauth"
+    },
+  ] : null
 }
 
 # Hairpin Ingress proxies need privileged/sysctler containers. Default PSA

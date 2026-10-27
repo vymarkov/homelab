@@ -80,7 +80,7 @@
   namespace: cnpg-system
   wave: "-5"
 
-# Stakater Reloader (ADR-015). Opt-in restarts on Secret create/update.
+# Stakater Reloader (ADR-015). Opt-in restarts on Secret/ConfigMap create/update.
 # No CRDs; Argo-owned. Annotation strategy so selfHeal does not revert reloads.
 # Wave is for readability only: ApplicationSet has no Progressive Syncs, so
 # waves do not order generated Applications.

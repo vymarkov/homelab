@@ -84,6 +84,9 @@ provision env=(environment):
     terraform -chdir={{tf_chdir}} init -input=false
     # state list rejects -var, which TF_CLI_ARGS would otherwise inject.
     state="$(TF_CLI_ARGS= terraform -chdir={{tf_chdir}} state list 2>/dev/null || true)"
+    # This overwrites TF_CLI_ARGS: extra -var flags on the just command are
+    # not forwarded. For ADR-021 Phase 2 on k3d use
+    # TF_VAR_backstage_remote_reader_enabled=true (default remains false).
     export TF_CLI_ARGS='-var=env={{env}}'
     in_state() { grep -qxF "$1" <<<"$state"; }
     apply_all() {

@@ -195,6 +195,8 @@ yq -e '.reloader.syncAfterRestart == true' "$root/argocd/platform/reloader/value
 yq -e '.reloader.reloadStrategy == "annotations"' "$root/argocd/platform/reloader/values.yaml" >/dev/null
 yq -e '.reloader.autoReloadAll == false' "$root/argocd/platform/reloader/values.yaml" >/dev/null
 yq -e '.reloader.watchGlobally == false' "$root/argocd/platform/reloader/values.yaml" >/dev/null
+yq -e '.reloader.ignoreConfigMaps == false' "$root/argocd/platform/reloader/values.yaml" >/dev/null
 yq -e '.reloader.namespaces[0] == "homepage"' "$root/argocd/platform/reloader/values.yaml" >/dev/null
+yq -e '.reloader.namespaces[1] == "platform-apps"' "$root/argocd/platform/reloader/values.yaml" >/dev/null
 
 echo "ok"

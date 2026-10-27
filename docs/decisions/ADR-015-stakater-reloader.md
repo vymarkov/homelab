@@ -1,4 +1,4 @@
-# ADR-015: Stakater Reloader restarts pods when an opted-in Secret appears or changes
+# ADR-015: Stakater Reloader restarts pods when an opted-in Secret or ConfigMap appears or changes
 
 ## Status
 
@@ -123,9 +123,9 @@ Facts this ADR relies on (checked 2026-10-19):
      reloadOnDelete: false
      syncAfterRestart: true        # see Decision 4
      reloadStrategy: annotations   # GitOps-safe; see Decision 5
-     ignoreConfigMaps: true        # only Secrets are needed today
+     ignoreConfigMaps: false       # Backstage ConfigMap backstage-kubernetes (ADR-021)
      watchGlobally: false
-     namespaces: ["homepage"]      # scoped RBAC: Role+RoleBinding per ns, no ClusterRole
+     namespaces: ["homepage", "platform-apps"]  # Role+RoleBinding per ns, no ClusterRole
      readOnlyRootFileSystem: true
      deployment:
        resources:
@@ -134,8 +134,8 @@ Facts this ADR relies on (checked 2026-10-19):
    ```
 
    Opt-in is the only mode. A workload is reloaded only if its own manifest
-   names the Secret. `autoReloadAll`, `reloader.stakater.com/auto` and
-   `search`/`match` are not used.
+   names the Secret or ConfigMap. `autoReloadAll`, `reloader.stakater.com/auto`
+   and `search`/`match` are not used.
 
 3. **Homepage opts in by name.** On the `Deployment` metadata (not the pod
    template) in `argocd/apps/homepage/deployment.yaml`:
@@ -215,27 +215,76 @@ Facts this ADR relies on (checked 2026-10-19):
      drift rules in Terraform instead of next to the ApplicationSet.
 
 6. **RBAC scope: namespace-scoped (`watchGlobally: false`,
-   `namespaces: [homepage]`).** The chart then creates a Role and RoleBinding in
+   `namespaces: [homepage, platform-apps]`).** The chart then creates a Role and RoleBinding in
    each listed namespace (plus its own) and **no ClusterRole**. Verified
-   2026-10-19 by Code Checker on the rendered manifests: Reloader installed
-   in namespace `reloader` runs with `--namespaces=homepage,reloader` and
-   gets only Roles, no ClusterRole, so it does not need to live in
-   `homepage`.
+   2026-10-19 by Code Checker on the rendered manifests (homepage + `reloader`);
+   2026-10-25 `helm template` chart 2.2.18 with these values: Roles in
+   `homepage`, `platform-apps` and `reloader`, `--namespaces=homepage,platform-apps,reloader`,
+   no ClusterRole. Reloader does not need to live in those consumer namespaces.
 
    | | Scoped (chosen) | `watchGlobally: true` |
    | --- | --- | --- |
-   | Secret read access | `homepage` (+ `reloader`) only | every Secret in the cluster |
+   | Secret/ConfigMap read | `homepage` + `platform-apps` (+ `reloader`) | every Secret/ConfigMap in the cluster |
    | Patch workloads | those namespaces only | all namespaces |
    | New consumer | add namespace to `namespaces` (1-line PR) | annotation only |
    | Failure mode | sync error if a listed ns does not exist | none |
 
-   Reloader holds `list/watch` on Secrets, so global scope would turn it into a
-   cluster-wide Secret reader. That is the bigger risk. The cost of scoping is
-   one line per new consumer. A listed namespace that is missing (for example
-   Homepage turned off on a cluster) makes the Reloader app fail to sync. Keep
-   `namespaces` in step with what is actually enabled.
-   `namespaceSelector` / `ignoreNamespaces` apply only in global mode and are
-   not used.
+   Reloader holds `list/watch` on Secrets **and** ConfigMaps in each listed
+   namespace (`ignoreConfigMaps: false`; Homepage still needs Secret watches, so
+   `ignoreSecrets` stays false). Chart 2.2.18 can drop one of those two
+   resource kinds from the Role (`ignoreSecrets` **or** `ignoreConfigMaps`, not
+   both). Dropping Secrets would break Homepage OIDC reloads. Dropping ConfigMaps
+   would skip `backstage-kubernetes`. Do not use `watchGlobally: true`. Global
+   scope would turn Reloader into a cluster-wide Secret reader. The cost of
+   scoping is one line per new consumer. A listed namespace that is missing
+   makes the Reloader app fail to sync. Keep `namespaces` in step with what is
+   actually enabled. `namespaceSelector` / `ignoreNamespaces` apply only in
+   global mode and are not used.
+
+   **ADR-019 exception (Vitaly, 2026-10-25, confirmed 2026-10-26):** Reloader
+   is the only Role in the shared namespace `platform-apps` allowed Secret
+   read. Bound to Reloader's SA (not Backstage's). **Agreed set:**
+   `get`/`list`/`watch` on Secrets and ConfigMaps; `update`/`patch` on
+   Deployments, DaemonSets, StatefulSets; `create`/`delete` on Jobs; local
+   SA scope in `platform-apps` only (no ClusterRole). Reloader itself stays
+   in `reloader`. The reason is so Backstage restarts when
+   `backstage-kubernetes` / `backstage-clusters` / OIDC or GitHub Secrets
+   appear or rotate. The Backstage ServiceAccount still has no Secret-reading
+   Role. The Homepage Reloader Role is the original ADR-015 watch, not this
+   shared-namespace exception.
+
+   **Chart 2.2.18 cannot emit that agreed Role from values.** Scoped Roles
+   come from `reloader-namespaced-rules` (`templates/_helpers.tpl`), which
+   always grants, in each listed namespace:
+
+   | Resource | Verbs |
+   | --- | --- |
+   | secrets, configmaps | list, get, watch |
+   | deployments, daemonsets, statefulsets | list, get, update, patch |
+   | cronjobs | list, get |
+   | jobs | create, delete, list, get |
+   | events | create, patch |
+
+   `ignoreJobs` / `ignoreCronJobs` omit Job/CronJob **ClusterRole** rules and
+   set `--ignored-workload-types`; they do **not** change the namespaced
+   Role. There is no `extraRules` / verb overlay. Reloader v1.4.22
+   (`internal/pkg/callbacks/rolling_upgrade.go`, `handler/upgrade.go`)
+   `Get`/`List`s workloads before `Update`/`Patch`, `Get`/`List`s CronJobs
+   and Jobs, `Create`/`Delete`s Jobs, and `recorder.Event` (create/patch
+   Events).    Official docs:
+   https://docs.stakater.com/reloader/1.4/reference/rbac.html
+   (same verbs; they note ignore* only for the ClusterRole path).
+
+   **Closed 2026-10-26.** Earlier Vitaly said of the Reloader exception:
+   «Так, робимо виключення для reloader». A later ask to «Звужувати до
+   узгодженого» is superseded: chart 2.2.18 has no values knob for that.
+   Asked whether to accept the rendered Role (extra `list`/`get` on
+   workloads, CronJobs, Jobs; `create`/`patch` Events; the same Role also
+   in `homepage` and `reloader`) and to run provision with
+   `backstage_remote_reader_enabled` (new cert), Vitaly: «Даю дозвіл на
+   всі три питання». The exception **is** the chart Role, in those three
+   namespaces. No custom overlay. Reloader Role hardening (narrower
+   verbs than the chart) is **deferred** (Vitaly, 2026-10-27: «Потім»).
 
 7. **Pinned and small.** Chart `2.2.18` / image `v1.4.22` (chart default
    tag). One replica, `enableHA: false`, requests `10m` / `64Mi`, memory
@@ -307,9 +356,10 @@ Facts this ADR relies on (checked 2026-10-19):
   `2.2.18`), owned by Argo, which Renovate or a manual bump PR must keep
   current.
 - **Reusable.** Any other workload can opt in with
-  `secret.reloader.stakater.com/reload: "<name>"` (or
-  `configmap.reloader.stakater.com/reload`, after removing
-  `ignoreConfigMaps`) and by adding its namespace to `reloader.namespaces`.
+  `secret.reloader.stakater.com/reload: "<name>"` and/or
+  `configmap.reloader.stakater.com/reload: "<name>"` and by adding its
+  namespace to `reloader.namespaces`. ConfigMaps are watched
+  (`ignoreConfigMaps: false`).
   Nothing else changes in Argo, because the `ignoreDifferences` rule is
   global. Likely next candidates are other apps
   that get Terraform-seeded Pocket ID client Secrets, and SopsSecret
@@ -338,9 +388,11 @@ Facts this ADR relies on (checked 2026-10-19):
 - **Break-glass:** if Reloader is unavailable,
   `kubectl --context <ctx> -n homepage rollout restart deploy/homepage`
   after apply #2 gives the same result.
-- `ignoreConfigMaps: true` means ConfigMap edits (for example
-  `homepage-public`) still need a manual restart. The `homepage` ConfigMap
-  files are mounted with `subPath`, so kubelet does not refresh them either.
+- ConfigMaps are watched (`ignoreConfigMaps: false`). Homepage still does
+  not list `homepage-public` on its Deployment, so those edits still need a
+  manual restart (and the Homepage ConfigMap files are mounted with
+  `subPath`, so kubelet does not refresh them either). Backstage lists
+  `backstage-kubernetes` by name.
 - **Rollout order (decided 2026-10-19, Vitaly): Terraform apply before
   merge, no `syncPolicy.retry`.** After merge, `app-homepage`
   (`createNamespace: false`) and the Reloader Role in `homepage` need the
@@ -392,10 +444,12 @@ ADR-013.
 
 1. `platform-reloader` is Synced/Healthy. The pod is Running.
    `kubectl get clusterrole | grep -i reloader` finds **nothing**. There are
-   Roles in `homepage` and `reloader`. Pod args include
+   Roles in `homepage`, `platform-apps` and `reloader`. Pod args include
    `--reload-on-create=true`, `--reload-strategy=annotations` and
    `--sync-after-restart=true`. Result 2026-10-19 (rendered manifests, Code
    Checker): no ClusterRole, only Roles, `--namespaces=homepage,reloader`.
+   Result 2026-10-25 (`helm template` 2.2.18): same, plus `platform-apps`,
+   `--namespaces=homepage,platform-apps,reloader`.
 2. Homepage is running **without** `homepage-oidc`. Record the pod name/uid.
    Create the Secret with test values:
    `kubectl -n homepage create secret generic homepage-oidc --from-literal=client_id=test --from-literal=client_secret=test`.

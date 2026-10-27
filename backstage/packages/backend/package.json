@@ -21,6 +21,7 @@
     "@backstage/plugin-auth-backend-module-oidc-provider": "^0.4.22",
     "@backstage/plugin-catalog-backend": "^4.0.1",
     "@backstage/plugin-catalog-backend-module-logs": "^0.1.27",
+    "@backstage/plugin-kubernetes-backend": "0.21.12",
     "app": "link:../app",
     "pg": "^8.11.3"
   },

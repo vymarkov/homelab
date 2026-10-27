@@ -47,6 +47,8 @@ if enabled app-backstage; then
   enabled app-backstage-secrets || { echo "app-backstage enabled without app-backstage-secrets" >&2; exit 1; }
   tag=$(yq -r '.backstage.image.tag' "$values")
   [[ "$tag" =~ ^sha-[0-9a-f]{7}$ ]] || { echo "app-backstage enabled with image tag '$tag'" >&2; exit 1; }
+  digest=$(yq -r '.backstage.image.digest' "$values")
+  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "app-backstage enabled with image digest '$digest'" >&2; exit 1; }
 fi
 
 # App POSTGRES_PASSWORD must equal the CNPG role password (spec §4.6). Needs
@@ -67,5 +69,19 @@ fi
 yq -e '.fullnameOverride == "backstage"' "$values" >/dev/null
 yq -e '.backstage.image.pullPolicy == "IfNotPresent"' "$values" >/dev/null
 grep -Eq 'backstage_service[[:space:]]+=[[:space:]]+"backstage"' terraform/backstage.tf
+
+# ADR-021 plugins are compiled into the image (createApp does not
+# auto-discover packages; the backend add is explicit too).
+grep -Fq "plugin-kubernetes/alpha" backstage/packages/app/src/App.tsx \
+  || { echo "App.tsx missing @backstage/plugin-kubernetes/alpha" >&2; exit 1; }
+grep -Fq "plugin-kubernetes-backend" backstage/packages/backend/src/index.ts \
+  || { echo "backend index missing plugin-kubernetes-backend" >&2; exit 1; }
+
+# Reloader opt-in on Deployment metadata (ADR-015 / ADR-021). Chart key is
+# backstage.annotations, not podAnnotations.
+yq -e '.backstage.annotations["configmap.reloader.stakater.com/reload"] == "backstage-kubernetes"' "$values" >/dev/null
+yq -e '.backstage.annotations["secret.reloader.stakater.com/reload"] == "backstage-env,backstage-clusters,backstage-github,backstage-oidc"' "$values" >/dev/null
+yq -e '.backstage.extraAppConfig[] | select(.configMapRef == "backstage-kubernetes")' "$values" >/dev/null
+yq -e '.backstage.extraVolumes[] | select(.name == "backstage-clusters") | .secret.optional == true' "$values" >/dev/null
 
 echo "ok"

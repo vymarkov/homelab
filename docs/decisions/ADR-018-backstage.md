@@ -95,7 +95,7 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
       **scaffolder** with its **GitHub module**, notifications module and the
       catalog Template model; **proxy-backend**; **permission-backend with the
       allow-all policy**; search (+ pg engine and collators); TechDocs;
-      Kubernetes; notifications; signals; user-settings-backend; frontend
+      Kubernetes (superseded by ADR-021); notifications; signals; user-settings-backend; frontend
       home, api-docs, catalog-graph, catalog-import, app-visualizer, auth
       (consent page for the MCP client flow); the guest-based Playwright e2e
       test, the scaffold's own `catalog-info.yaml` and `examples/template/`.
@@ -114,21 +114,28 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
    put back and named here and in Consequences before merge.
    GitHub Actions (`.github/workflows/backstage-image.yml`, modelled on
    ADR-011's `devcontainer-prebuild.yml` but one amd64 job, since the nodes
-   are x86) runs on **`pull_request`** and on **push to `master`**, both
-   filtered to `backstage/**` and the workflow file. **PR runs only build**
-   (job `build`: type-check, bundle, image) and never push, so unreviewed
-   code and Dependabot PRs never reach the public package. **Only a push to
-   `master` pushes** **`ghcr.io/vymarkov/backstage:sha-<7>`** (job
-   `publish`, commit SHA on master) with `GITHUB_TOKEN`; `packages: write`
-   is granted to that job only, the workflow default is `contents: read`.
-   GHCR tags are mutable; our workflow never reuses a `sha-*` tag, so
-   treating them as immutable is a convention, not a registry guarantee. Values pin one real `sha-*` tag before the app is enabled
-   (never `latest`). The package is
-   **public** (decided by Vitaly, 2026-10-21; the image holds no secrets), so
-   no pull secret is needed. **Prerequisite:** GitHub Actions jobs do not run
-   on this account today (open runner/Actions issue), so no image can be
-   pushed until that is fixed. The k3d test does not wait for it: it builds
-   the image locally and loads it with `k3d image import` (Decision 8).
+   are x86) runs on **`pull_request`**, **push to `master`**, and
+   **`workflow_dispatch`**. Path filters apply to PR and master push
+   (`backstage/**` and the workflow file); dispatch has none. **PR runs only
+   build** (job `build`: type-check, bundle, image) and never push, so
+   unreviewed code and Dependabot PRs never reach the public package through
+   the `pull_request` event. **Primary publish path is `workflow_dispatch`**
+   (Vitaly, 2026-10-27: «Не прибирай workflow dispatch і залиш як основний
+   варіант для збору docker image для backstage»): job `publish` on the
+   selected ref pushes **`ghcr.io/vymarkov/backstage:sha-<7>`** (first seven
+   of that commit) with `GITHUB_TOKEN`; `packages: write` is granted to
+   `publish` only, the workflow default is `contents: read`. **Push to
+   `master` still runs the same `publish` job.** GHCR tags are mutable; our
+   workflow never reuses a `sha-*` tag, so treating them as immutable is a
+   convention, not a registry guarantee. Values pin one real `sha-*` tag
+   (and, for ADR-021, a digest) before the app is enabled (never `latest`).
+   The package is **public** (decided by Vitaly, 2026-10-21; the image holds
+   no secrets), so no pull secret is needed. **Consequence of dispatch as
+   primary:** anyone with write access to a branch can dispatch this
+   workflow on that ref and push a public `sha-<7>` tag. Restricting that
+   (trusted refs only, environment protection) is an **open follow-up** for
+   Vitaly, not decided here. The k3d test can still build locally and
+   `k3d image import` (Decision 8).
 3. **UI login = Pocket ID OIDC only.** Terraform Layer 3
    (`terraform/pocketid-oidc.tf`) creates group **`backstage-users`** and
    client **`backstage`** (callback
@@ -234,7 +241,7 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
 flowchart TB
   pr["PR #47 merged: entries present, enabled false; no CNPG role; tag placeholder"] --> img
   pr --> tf
-  img["CI on master push: ghcr.io/vymarkov/backstage:sha-*"] --> en
+  img["CI: workflow_dispatch (primary) or master push: ghcr.io/vymarkov/backstage:sha-*"] --> en
   tf["terraform apply, backstage_enabled = true: backstage-public + Secret backstage-github + Ingress in platform-apps"] --> l3["TF Layer 3: backstage-users + client backstage + Secret backstage-oidc"]
   idp["Pocket ID Healthy"] --> l3
   l3 --> en["Enable PR, local check-backstage ok: CNPG role backstage + role SopsSecret + all three entries enabled + master image tag"]
@@ -354,8 +361,11 @@ and one Ingress.
   above it, Backstage logs connection errors; raise the limit in the same
   change. Optional hardening, not adopted: turn `createdb` off after the
   first healthy start and on again only for upgrades that add plugins.
-- No image can be pushed while GitHub Actions does not run jobs on the
-  account (open issue); that blocks Phase D (prod), not the k3d test.
+- **`workflow_dispatch` is the primary image publish path** (Vitaly,
+  2026-10-27 quote in Decision §2). `publish` also runs on push to
+  `master`. The package is public: any branch a writer can dispatch can
+  push `sha-<7>` to GHCR. Restricting dispatch (trusted refs only,
+  environment protection) is **open**, not decided.
 - `app-config.yaml` (dev) now needs `AUTH_OIDC_*` and `AUTH_SESSION_SECRET`
   for `yarn start`: there is no guest login, also in development.
 - **Backups:** CNPG backups are cluster-wide and off today
@@ -413,6 +423,9 @@ per-environment links become needed.
 
 ### Open questions (checked during implementation, spec §8)
 
+- Restricting Backstage image `workflow_dispatch` (trusted refs only,
+  GitHub environment protection, or similar): **open for Vitaly**, not
+  decided. Dispatch stays the primary publish path until he says otherwise.
 - k3d pods resolve `*.ts.net`: the CoreDNS forward is TF-owned only on Talos.
 - The live Coder template is named `kubernetes`, and the legacy
   `/templates/<name>/workspace` route (no org in the path) still works.
