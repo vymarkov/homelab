@@ -138,7 +138,8 @@ resource "helm_release" "argocd" {
         "server.insecure" = true
       }
 
-      # Always set URL + apiKey accounts (tokens minted by hand; ADR-022).
+      # Always set URL + apiKey accounts. cursor-mcp JWT is hand-minted
+      # (docs/argocd-mcp-cursor.md); backstage JWT is argocd_account_token (ADR-022).
       cm = merge(
         {
           url                   = local.argocd_url

@@ -199,6 +199,8 @@ resource "argocd_account_token" "backstage" {
 # Local Argo CD instance for the community plugin. Token lives in
 # Secret/backstage-argocd (env ARGOCD_AUTH_TOKEN); never in this ConfigMap.
 # No token resource → instances: [] (avoids default admin/password fallback).
+# depends_on Secret: Reloader reloadOnCreate=true (ADR-015). A CM-first
+# create restarts Backstage before ARGOCD_AUTH_TOKEN exists.
 resource "kubernetes_config_map_v1" "backstage_argocd" {
   count = var.backstage_enabled ? 1 : 0
 
@@ -217,6 +219,8 @@ resource "kubernetes_config_map_v1" "backstage_argocd" {
       }
     })
   }
+
+  depends_on = [kubernetes_secret_v1.backstage_argocd]
 }
 
 resource "kubernetes_secret_v1" "backstage_argocd" {

@@ -88,10 +88,12 @@ provider "coderd" {
   token = var.coderd_api_token
 }
 
-# ADR-022 — mint account JWT via the same kubeconfig as helm/kubernetes
-# (port-forward to argocd-server). Configure() is lazy: InitClients runs
-# only when argocd_account_token is in the graph. helm_release.wait means
-# the server exists before that resource. plain_text: server.insecure HTTP.
+# ADR-022 — mint account JWT via kube port-forward to argocd-server.
+# This provider uses KUBECONFIG / current-context (not KUBE_CONFIG_PATH,
+# which helm/kubernetes use). Every plan/apply that Reads
+# argocd_account_token still InitClients: live forward + admin login.
+# Configure() is lazy otherwise. helm_release.wait before the token
+# resource. plain_text: server.insecure HTTP.
 provider "argocd" {
   username                    = "admin"
   password                    = try(random_password.argocd_admin[0].result, "")
