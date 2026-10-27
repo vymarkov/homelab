@@ -309,16 +309,23 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
    `sha256:1bbb67c71b8cc31bb972899112072bfc1a606a316bb58d1213955ac13882b439`.
    Chart 2.10.2 has a `digest` field (takes precedence over tag;
    `common.images.image` renders `repo@sha256:…`). It does **not** take
-   `tag: sha-7fabee6@sha256:…` as a values shape. Verified 2026-10-26:
-   `workflow_dispatch` on this PR branch ran job `publish` (Actions run
-   40399478997, conclusion success). GHCR `docker-content-digest` for
-   `sha-7fabee6` is the digest above. **That tag exists only on this PR
-   branch** (commit `7fabee6`). Merge **#56 with a merge commit** (not
-   squash/rebase) so that commit stays on `master`. Squash or rebase
-   would need a bump to `sha-<merge>` after `publish` on master. CI: PR
-   job `build` still does not push; `push` to `master` and
-   `workflow_dispatch` run `publish`. Optional merge-then-pin to
-   `sha-<merge>` still waits for Vitaly's «мерджи».
+   `tag: sha-7fabee6@sha256:…` as a values shape. **Primary image publish
+   path is `workflow_dispatch`** on `.github/workflows/backstage-image.yml`
+   (Vitaly, 2026-10-27: «Не прибирай workflow dispatch і залиш як основний
+   варіант для збору docker image для backstage»): job `publish` pushes
+   public `ghcr.io/vymarkov/backstage:sha-<7>` (`packages: write`). Push to
+   `master` still publishes the same way. **Do not remove dispatch.** PR job
+   `build` still does not push. Verified 2026-10-26: dispatch on this PR
+   branch ran `publish` (Actions run 40399478997, conclusion success). GHCR
+   `docker-content-digest` for `sha-7fabee6` is the digest above. **That tag
+   exists only on this PR branch** (commit `7fabee6`). Merge **#56 with a
+   merge commit** (not squash/rebase) so that commit stays on `master`.
+   Squash or rebase would need a bump to `sha-<merge>` after `publish` on
+   master. **Consequence:** any branch with write access can be dispatched
+   and push a public `sha-<7>` tag. Restricting that (trusted refs only,
+   environment protection) is an **open follow-up** for Vitaly, not decided.
+   Optional merge-then-pin to `sha-<merge>` still waits for Vitaly's
+   «мерджи». This PR does **not** edit `backstage-image.yml`.
 2. **ClusterRole** `backstage-read-only` + ClusterRoleBinding to SA `backstage` in
    `platform-apps`, `count = var.backstage_enabled ? 1 : 0`, in `terraform/backstage.tf`
    (~152–170). **Local ClusterRoleBinding stays for Phase 1** (Vitaly, 2026-10-27:
@@ -644,6 +651,9 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
   on SA `backstage` in `terraform/backstage.tf` ~152–170) **with namespaced
   RoleBindings** (same shape as Phase 2 remote-reader). Deferred for Phase 1
   (Vitaly, 2026-10-27: «Залишити як є»).
+- **Restricting Backstage image `workflow_dispatch`** (trusted refs only,
+  GitHub environment protection, or similar): **open for Vitaly**, not
+  decided. Dispatch stays the primary publish path (quote in Decision 1).
 
 ## Open questions
 
@@ -651,6 +661,9 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
   bump GitOps to `sha-<merge>` after `publish` on master. `sha-7fabee6`
   exists only on this PR branch. Optional merge-then-pin still waits for
   Vitaly's «мерджи»; do not merge this PR from the agent.
+- **Image `workflow_dispatch` restrictions** (trusted refs only, environment
+  protection): open for Vitaly; not decided. Primary publish path stays
+  dispatch (Vitaly, 2026-10-27).
 - Local ClusterRoleBinding: keep Phase 1 (Vitaly, 2026-10-27 «Залишити як є»).
 - Reloader Role hardening: deferred (Vitaly, 2026-10-27 «Потім»).
 - `backstage-env` on the Reloader secret list: keep (Vitaly, 2026-10-27 «Так»).
