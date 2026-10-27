@@ -412,6 +412,8 @@ per-environment links become needed.
 
 ### Future (stage 2, each needs its own ADR or amendment)
 
+- **Argo CD community plugin**: [ADR-022](ADR-022-backstage-argocd-plugin.md)
+  (Proposed; local instance, packaged in this repo).
 - **GitHub Actions plugin**: needs the GitHub auth provider (a GitHub OAuth
   App) as an extra, non-sign-in provider.
 - **`@coder/backstage-plugin-coder`**: only once it leaves alpha and issue #142
