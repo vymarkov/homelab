@@ -332,7 +332,10 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
    «Залишити як є»). Do not replace it with namespaced RoleBindings in this PR.
    - get/list/watch on `pods`, `pods/log`, `services`, `deployments`, `replicasets`,
      `statefulsets`, `daemonsets`, `ingresses`, `horizontalpodautoscalers`, `jobs`, `cronjobs`.
-   - No `configmaps`, `limitranges`, `resourcequotas`, `metrics.k8s.io`; never `secrets`.
+   - get/list on `metrics.k8s.io` `pods` (not `nodes`) so the local Kubernetes tab
+     can show CPU/MEMORY. Needs APIService `v1beta1.metrics.k8s.io` Available
+     (Vitaly 2026-10-27 on prod: Available; `kubectl top pods -n coder` works).
+   - No `configmaps`, `limitranges`, `resourcequotas`; never `secrets`.
    - **`pods/log` stays (decided).** With `permission.enabled: false` every Backstage user can read
      every pod's logs. Today that is one user.
 3. **The `kubernetes:` config is rendered by Terraform, not Git** (this is the hook). Per-cluster
@@ -359,7 +362,7 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
          title             = "${var.env} (local)"
          url               = "https://kubernetes.default.svc" # required, ignored in-cluster (F2)
          authProvider      = "serviceAccount"                 # no token: in-cluster client
-         skipMetricsLookup = true
+         skipMetricsLookup = false  # local PodMetrics; ClusterRole has metrics.k8s.io pods
        }],
        [for name, c in local.backstage_remotes : {
          name                = name
@@ -367,7 +370,7 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
          url                 = "https://${c.fqdn}"
          authProvider        = "serviceAccount"
          serviceAccountToken = { "$file" = "/var/run/secrets/backstage-clusters/${name}" }
-         skipMetricsLookup   = true
+         skipMetricsLookup   = true  # until remote RoleBindings get metrics.k8s.io pods
        }],
      )
    }
@@ -490,8 +493,10 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
      remote reader.
      - Why this works: with `backstage.io/kubernetes-namespace` set, the backend builds namespaced
        paths (`KubernetesFetcher.fetchResource` → `buildResourcePath(…, namespace)`, the namespace
-       comes from the entity annotation in `KubernetesFanOutHandler`). Metrics are off
-       (`skipMetricsLookup`), and no `customResources` are set. So no cluster-scope LIST is needed.
+       comes from the entity annotation in `KubernetesFanOutHandler`). Remote metrics stay off
+       (`skipMetricsLookup = true`) until those RoleBindings include `metrics.k8s.io` `pods`.
+       No `customResources` are set. So no cluster-scope LIST is needed for remotes. Local
+       Backstage uses the ClusterRoleBinding and `skipMetricsLookup = false`.
      - What breaks: an entity **without** `kubernetes-namespace`, or one in another namespace, makes
        a cluster-wide LIST. The remote cluster answers 403 and that cluster shows an error card
        (F5). The five catalog entities all set the annotation, so nothing breaks today. Pod
@@ -639,6 +644,11 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
   If ADR-022 is dropped, this ADR is a revert candidate.
 - Local Backstage SA keeps its **ClusterRoleBinding** (`terraform/backstage.tf`
   ~152–170) for Phase 1 (Vitaly, 2026-10-27: «Залишити як є»).
+- **Local PodMetrics:** the local cluster entry has `skipMetricsLookup = false`
+  and ClusterRole `backstage-read-only` can `get`/`list` `metrics.k8s.io` `pods`
+  (not `nodes`). Remote cluster entries stay `skipMetricsLookup = true` until
+  their namespaced RoleBindings get the same apiGroup. CPU/MEMORY in the tab
+  still need APIService `v1beta1.metrics.k8s.io` Available on that cluster.
 
 ## Follow-up
 
@@ -685,8 +695,8 @@ when he chooses to recreate a cluster). No secret values printed; no `kubectl ge
    ConfigMap and no `backstage-clusters` Secret. `terraform-dr/` is unchanged.
 3. **Provision:** `just provision` with `backstage_enabled=true`, `network_policies_enabled=true`.
 4. **RBAC:** `kubectl auth can-i --as=system:serviceaccount:platform-apps:backstage`:
-   `list pods -A` yes; `get pods --subresource=log -A` yes; `get secrets -A` no;
-   `delete pods -A` no; `list configmaps -A` no.
+   `list pods -A` yes; `get pods --subresource=log -A` yes; `list pods.metrics.k8s.io`
+   yes; `get secrets -A` no; `delete pods -A` no; `list configmaps -A` no.
 5. **Pod:** automount `true`, SA `backstage`; it starts without Secret `backstage-clusters`
    (optional volume).
 6. **Plugin:** the `backstage` and `argocd` tabs show one card `<env> (local)` with pods and logs; no

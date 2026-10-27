@@ -20,7 +20,7 @@ locals {
       title             = "${var.env} (local)"
       url               = "https://kubernetes.default.svc" # required, ignored in-cluster (ADR-021 F2)
       authProvider      = "serviceAccount"                 # no token: in-cluster client
-      skipMetricsLookup = true
+      skipMetricsLookup = false                            # local PodMetrics (ADR-021)
     }],
     [for name, c in local.backstage_remotes : {
       name                = name
@@ -28,7 +28,7 @@ locals {
       url                 = "https://${c.fqdn}"
       authProvider        = "serviceAccount"
       serviceAccountToken = { "$file" = "/var/run/secrets/backstage-clusters/${name}" }
-      skipMetricsLookup   = true
+      skipMetricsLookup   = true # remotes: no metrics.k8s.io on RoleBindings yet
     }],
   )
   backstage_remote_reader_namespaces = toset([
@@ -146,6 +146,15 @@ resource "kubernetes_cluster_role_v1" "backstage_read_only" {
     api_groups = ["batch"]
     resources  = ["jobs", "cronjobs"]
     verbs      = ["get", "list", "watch"]
+  }
+
+  # Pod table CPU/MEMORY (plugin-kubernetes-backend). Namespaced PodMetrics
+  # only; no nodes. Remotes stay skipMetricsLookup=true until RoleBindings
+  # include this apiGroup.
+  rule {
+    api_groups = ["metrics.k8s.io"]
+    resources  = ["pods"]
+    verbs      = ["get", "list"]
   }
 }
 
