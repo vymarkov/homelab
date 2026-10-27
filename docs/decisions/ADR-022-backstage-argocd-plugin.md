@@ -88,12 +88,15 @@ rendered (`app-atuin` Synced/Healthy, 3 resources). No `kubernetesApiRef` /
 “cannot find api” error. Skew remains a yarn-tree cost, not a runtime
 blocker on this image.
 
-**F7. Write action vs readonly role.** The backend registers Actions API action
-`create-resources` (`readOnly: false`). Account `backstage` is `role:readonly`,
-same as `cursor-mcp`. A create/sync call must fail with Argo RBAC (403). We do
-not install Scaffolder. Read actions (`find-applications`, `get-application`,
-…) are the intended path. **k3d 2026-10-27:** from the Backstage pod, GET
-`/api/v1/applications` 200 (18 items); POST Application 403 (`denied`).
+**F7. Write action vs custom role.** The backend registers Actions API action
+`create-resources` (`readOnly: false`). Account `backstage` uses custom
+`role:backstage` (`applications, get, */*` only — not `role:readonly`).
+Create/sync/logs/clusters/projects/repositories/exec/action must fail with
+Argo RBAC (403). We do not install Scaffolder. Read actions
+(`find-applications`, `get-application`, …) are the intended path.
+**k3d 2026-10-27:** GET `/api/v1/applications` 200; POST Application 403
+(`sub: backstage`). Lifecycle/Summary tabs rendered with applications get
+only (no extra resource verbs needed).
 
 **F8. Argo service.** `terraform/argocd.tf`: Helm release name `argocd`,
 `server.extraArgs = ["--insecure"]`, `configs.params.server.insecure = true`,
@@ -157,11 +160,23 @@ calls `InitClients`.
 2. **Local instance only:** name `local`, URL in F8, token from env
    `ARGOCD_AUTH_TOKEN`. Skip the instance when the token resource is absent
    (F4).
-3. **Argo account `backstage`:** `accounts.backstage = apiKey` and
-   `g, backstage, role:readonly` in `terraform/argocd.tf`. Terraform mints the
-   JWT with `argocd_account_token.backstage` (F11) and writes Secret
-   `backstage-argocd` (`ARGOCD_AUTH_TOKEN`) in `platform-apps`. No SOPS tfvar.
-   Reloader secret list includes it; chart mounts the env var optionally.
+3. **Argo account `backstage`:** `accounts.backstage = apiKey` and custom
+   role `role:backstage` in `terraform/argocd.tf` (not `role:readonly`;
+   Vitaly 2026-10-27). Policy (verified on k3d; plugin only calls
+   `GET /api/v1/applications` and `GET /api/v1/applications/{name}` plus
+   revision metadata under that app):
+
+   ```
+   p, role:backstage, applications, get, */*, allow
+   g, backstage, role:backstage
+   ```
+
+   Denied (keep it that way): logs, clusters, projects, repositories,
+   secrets, exec, sync, action, applications create/update/delete.
+   Terraform mints the JWT with `argocd_account_token.backstage` (F11) and
+   writes Secret `backstage-argocd` (`ARGOCD_AUTH_TOKEN`) in `platform-apps`.
+   No SOPS tfvar. Reloader secret list includes it; chart mounts the env
+   var optionally.
 4. **Catalog:** `argocd/app-name` + `argocd/instance-name: local` on Components
    `atuin`, `coder`, `pocket-id`, `backstage` only (F9). Never both
    `app-name` and `app-selector`.
@@ -201,7 +216,8 @@ Lifecycle rendered; the duplicate ApiRef did not fail.
   `-replace` (addresses below) plus Reloader.
 - Duplicate `@backstage/plugin-kubernetes-react`, `@backstage/ui`, and
   `@backstage/backend-defaults` in the yarn tree (F6; still a pin cost).
-- `create-resources` is registered but must fail for `role:readonly`.
+- `create-resources` is registered but must fail for `role:backstage`
+  (applications get only; no create/sync).
 - Catalog location is still `blob/master/catalog-info.yaml`; annotations
   appear on Backstage only after this PR is on the ref the catalog reads
   (usually master after merge).
@@ -261,8 +277,9 @@ Same kubeconfig split as F11: port-forward + admin login on every plan/apply.
    `sha256:f67c791af81a3e0c39fc0062737b6dfa1bf7e3eef5e9817b6929f18250f3a5dc`.
 3. Restricting `workflow_dispatch` (trusted refs / environment protection):
    **open** (ADR-018). Dispatch stays the primary publish path.
-4. Custom Argo role narrower than `role:readonly` (applications get only):
-   waiting on Vitaly; not in this change.
+4. Custom Argo role: **done** — `role:backstage` with
+   `applications, get, */*` only (k3d Lifecycle/Summary still render;
+   logs/clusters/projects/repositories/sync denied).
 5. Browser Argo URL (`argocd.baseUrl` / frontend link): community plugin
    1.7.2 schema marks `argocd.baseUrl` and `instances[].url` **backend**.
    Instance `url` must stay the in-cluster Service. External Tailscale URL
@@ -275,5 +292,5 @@ Same kubeconfig split as F11: port-forward + admin login on every plan/apply.
 
 Offline: `yarn why`; `yarn tsc`; `yarn build:backend`; `just backstage-check`.
 k3d: one `just provision`; Secret present (values not printed); tabs;
-Lifecycle vs duplicate kubernetes-react; create-resources fails readonly;
+Lifecycle vs duplicate kubernetes-react; create-resources / POST fail `role:backstage`;
 empty instance list when the token resource is absent. No prod/DR apply.

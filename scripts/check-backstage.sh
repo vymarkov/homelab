@@ -91,8 +91,12 @@ yq -e '.backstage.extraEnvVars[] | select(.name == "ARGOCD_AUTH_TOKEN") | .value
 yq -e '.backstage.extraVolumes[] | select(.name == "backstage-clusters") | .secret.optional == true' "$values" >/dev/null
 grep -Fq '"accounts.backstage"' terraform/argocd.tf \
   || { echo "terraform/argocd.tf missing accounts.backstage" >&2; exit 1; }
-grep -Fq 'g, backstage, role:readonly' terraform/argocd.tf \
-  || { echo "terraform/argocd.tf missing backstage readonly RBAC" >&2; exit 1; }
+grep -Fq 'p, role:backstage, applications, get, */*, allow' terraform/argocd.tf \
+  || { echo "terraform/argocd.tf missing role:backstage applications get" >&2; exit 1; }
+grep -Fq 'g, backstage, role:backstage' terraform/argocd.tf \
+  || { echo "terraform/argocd.tf missing g, backstage, role:backstage" >&2; exit 1; }
+grep -E 'g, backstage, role:readonly' terraform/argocd.tf \
+  && { echo "backstage must not use role:readonly (ADR-022 role:backstage)" >&2; exit 1; }
 grep -Fq 'argocd_account_token' terraform/backstage.tf \
   || { echo "terraform/backstage.tf missing argocd_account_token" >&2; exit 1; }
 grep -Fq 'backstage_argocd_token' terraform/variables.tf \

@@ -21,10 +21,12 @@ locals {
 
   # cursor-mcp: dedicated apiKey account (docs/argocd-mcp-cursor.md).
   # backstage: dedicated apiKey account for the community plugin (ADR-022).
-  # argocd-admins is the Pocket ID group name (ADR-012).
+  # role:backstage is applications get only (no logs/clusters/projects/
+  # repositories/secrets/exec/sync/action). argocd-admins is Pocket ID (ADR-012).
   argocd_rbac_policy_csv = join("\n", [
+    "p, role:backstage, applications, get, */*, allow",
     "g, cursor-mcp, role:readonly",
-    "g, backstage, role:readonly",
+    "g, backstage, role:backstage",
     "g, argocd-admins, role:admin",
   ])
 }
