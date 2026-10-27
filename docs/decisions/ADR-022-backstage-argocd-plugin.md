@@ -26,11 +26,11 @@ Constraints:
   values or a ConfigMap.
 - ADR-019: no Role in `platform-apps` that can read Secrets except Reloader.
   Backstage already has its own ServiceAccount.
-- Agents never apply prod. Token mint is a human step, like `cursor-mcp`
+- Agents never apply prod. The Backstage Argo JWT is minted by Terraform
+  (`argocd_account_token`); `cursor-mcp` stays hand-minted
   (`docs/argocd-mcp-cursor.md`).
-- Offline first: no k3d provision/apply in the implement PR.
 
-### Findings (checked 2026-10-27 from npm packages, not a live cluster)
+### Findings (packages 2026-10-27; k3d notes where marked)
 
 **F1. Packages.** `@backstage-community/plugin-argocd@3.1.3` default export is a
 `FrontendPlugin` (`exports["."]`, `dist/index.d.ts`). Entity tabs
@@ -44,7 +44,8 @@ one entity throw). `argocd/instance-name` is optional but advised. Tabs use
 (ADR-018 Decision 2.4). There is no permission-backend in the image. The tab
 `if` predicate still names `argocd.view.read`; with the policy engine off,
 Backstage treats signed-in users as allowed (same pattern as kubernetes
-permissions in ADR-021 F1). **Not runtime-tested in a browser.**
+permissions in ADR-021 F1). **k3d 2026-10-27:** signed-in user sees the
+Deployment dropdown (Lifecycle + Summary) on annotated `atuin`.
 
 **F3. Backend.** `@backstage-community/plugin-argocd-backend@1.7.2` is a new
 backend plugin: `backend.add(import('@backstage-community/plugin-argocd-backend'))`.
@@ -81,15 +82,17 @@ for the entity.
 
 Both `kubernetes-react` copies declare `kubernetesApiRef` id
 `plugin.kubernetes.service`. Yarn install and `yarn tsc` / `yarn build:backend`
-succeed with the duplicate trees. Whether the Lifecycle tab actually resolves
-the API at runtime is **not** verified (no k3d). Accepting the skew vs waiting
-for a community release aligned with Backstage 1.56 is an open question.
+succeed with the duplicate trees. **k3d 2026-10-27:** Deployment Lifecycle
+rendered (`app-atuin` Synced/Healthy, 3 resources). No `kubernetesApiRef` /
+“cannot find api” error. Skew remains a yarn-tree cost, not a runtime
+blocker on this image.
 
 **F7. Write action vs readonly role.** The backend registers Actions API action
 `create-resources` (`readOnly: false`). Account `backstage` is `role:readonly`,
 same as `cursor-mcp`. A create/sync call must fail with Argo RBAC (403). We do
 not install Scaffolder. Read actions (`find-applications`, `get-application`,
-…) are the intended path.
+…) are the intended path. **k3d 2026-10-27:** from the Backstage pod, GET
+`/api/v1/applications` 200 (18 items); POST Application 403 (`denied`).
 
 **F8. Argo service.** `terraform/argocd.tf`: Helm release name `argocd`,
 `server.extraArgs = ["--insecure"]`, `configs.params.server.insecure = true`,
@@ -171,8 +174,8 @@ dedicated account is the existing MCP pattern. **Rejected.**
 
 ### Deployment Summary only (skip Lifecycle / skip kubernetes-react)
 Smaller dependency surface, no 0.5.23 vs 0.6.1 duplicate. Loses the tab the
-plugin is known for and that ADR-021 was meant to unlock. **Rejected** for now;
-revisit if the duplicate ApiRef fails on k3d.
+plugin is known for and that ADR-021 was meant to unlock. **Rejected.** k3d
+Lifecycle rendered; the duplicate ApiRef did not fail.
 
 ## Consequences
 
@@ -180,7 +183,7 @@ revisit if the duplicate ApiRef fails on k3d.
   local file on k3d). Rotating it is `terraform apply` (replace the token
   resource) plus Reloader.
 - Duplicate `@backstage/plugin-kubernetes-react`, `@backstage/ui`, and
-  `@backstage/backend-defaults` in the yarn tree (F6; open question 2).
+  `@backstage/backend-defaults` in the yarn tree (F6; still a pin cost).
 - `create-resources` is registered but must fail for `role:readonly`.
 - Catalog location is still `blob/master/catalog-info.yaml`; annotations
   appear on Backstage only after this PR is on the ref the catalog reads
@@ -209,10 +212,14 @@ token resource `depends_on` `helm_release.argocd`.
 
 ## Open questions
 
-1. Accept the kubernetes-react / ui / backend-defaults duplication, or wait
-   for a community plugin release aligned with Backstage 1.56?
-2. Image bump needs a new `workflow_dispatch` publish of `sha-<7>` and a
-   digest pin in `argocd/apps/backstage/values.yaml` (like #56).
+1. Duplication (F6): Lifecycle rendered on k3d; keep the 3.1.3 / 1.7.2 pins.
+   Revisit only if a community release aligns with Backstage 1.56 without
+   the nested `plugin-kubernetes-react@0.5.23`.
+2. Image bump: `workflow_dispatch` of `.github/workflows/backstage-image.yml`
+   on this PR branch, then a **separate** commit pinning `sha-<7>` + GHCR
+   digest in `argocd/apps/backstage/values.yaml`. This worker has no
+   `GITHUB_TOKEN` / `gh` login, so it cannot dispatch or pin. Do not claim
+   a tag that was not published.
 
 ## Test plan
 
