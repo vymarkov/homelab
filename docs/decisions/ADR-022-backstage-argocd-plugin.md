@@ -27,8 +27,9 @@ Constraints:
 - ADR-019: no Role in `platform-apps` that can read Secrets except Reloader.
   Backstage already has its own ServiceAccount.
 - Agents never apply prod. The Backstage Argo JWT is minted by Terraform
-  (`argocd_account_token`); `cursor-mcp` stays hand-minted
-  (`docs/argocd-mcp-cursor.md`).
+  (`argocd_account_token`). Hand-minted token **Rejected** (Vitaly,
+  2026-10-27: «Токен створити через terraform»). `cursor-mcp` stays
+  hand-minted (`docs/argocd-mcp-cursor.md`).
 
 ### Findings (packages 2026-10-27; k3d notes where marked)
 
@@ -115,8 +116,15 @@ login) runs when the token resource is in the graph.
 
 Reach: **not the Tailscale URL.** The provider uses
 `port_forward_with_namespace = "argocd"`, `plain_text = true`, `insecure = true`,
-admin password from `random_password.argocd_admin` — the same kubeconfig as
-`helm` / `kubernetes` (`KUBECONFIG` / `KUBE_CONFIG_PATH`). Prod apply is a
+admin password from `random_password.argocd_admin`.
+
+**Every prod `plan` / `apply` (and any Read of `argocd_account_token`) needs
+a live port-forward to `argocd-server` plus admin login.**
+`argoproj-labs/argocd` uses **`KUBECONFIG` / current-context** for that
+forward. HashiCorp `helm` / `kubernetes` use **`KUBE_CONFIG_PATH`**. Setting
+only one of them is not enough: a plan that never touches the token still
+**Reads** it if it is in state, and that Read still `InitClients`. Export
+both to the same kubeconfig (k3d: `eval "$(just k3d-env)"`). Prod apply is a
 machine that already talks to the API server (Talos kubeconfig). k3d apply is
 `just provision` after `k3d-up`. `cursor-mcp` stays hand-minted (needs a JWT in
 local `.env`; see `docs/argocd-mcp-cursor.md`).
@@ -126,12 +134,18 @@ State: the JWT is sensitive in state. Prod/DR use the **Neon `pg` backend**
 k3d uses **unencrypted local** `examples/complete/terraform.tfstate`
 (gitignored).
 
-Bootstrap (`just provision`): (1) apply Helm Argo (`wait = true`) while the
-token resource still `depends_on` that release — `InitClients` has not run
-yet if the token is not in the current graph, or runs after Helm when both
-are in one apply; (2) later applies mint the JWT now that `argocd-server` is
-Ready and `accounts.backstage` is in the CM; (3) Secret + ConfigMap instance
-`local` appear; Reloader restarts Backstage. DR does not set
+There is **no `expires_in` / `renew_after`** on `argocd_account_token.backstage`.
+The JWT does not expire until it is replaced or the account tokens are
+revoked. Reloader will not roll Backstage on a clock; rotation is an explicit
+`-replace` (runbook below).
+
+Bootstrap (`just provision` / one apply after Helm Argo exists): (1)
+`helm_release.argocd` (`wait = true`) writes `accounts.backstage` and RBAC;
+(2) `argocd_account_token.backstage` `depends_on` that release, so
+`InitClients` runs only after `argocd-server` is Ready; (3) Secret
+`backstage-argocd` is created, then ConfigMap `backstage-argocd` (`depends_on`
+the Secret) so Reloader `reloadOnCreate` does not restart on an empty-token
+CM-first race; (4) Reloader restarts Backstage. DR does not set
 `backstage_enabled`, so the token resource is absent and the provider never
 calls `InitClients`.
 
@@ -154,14 +168,18 @@ calls `InitClients`.
 5. **No Rollouts:** no extra `customResources` / `argoproj.io` RBAC (F5).
 6. **Image:** `argocd/apps/backstage/values.yaml` pins **`sha-a09e974`**
    digest `sha256:f67c791af81a3e0c39fc0062737b6dfa1bf7e3eef5e9817b6929f18250f3a5dc`
-   (`workflow_dispatch` run 40540026762). Do not remove `workflow_dispatch`.
+   (`workflow_dispatch` run 40540026762). **`workflow_dispatch` is the
+   primary image build path** by Vitaly's decision (2026-10-27: «Не прибирай
+   workflow dispatch і залиш як основний варіант для збору docker image для
+   backstage»). Restricting dispatch to trusted refs / environment protection
+   remains an **open follow-up** (ADR-018). Do not remove `workflow_dispatch`.
 7. **Remote Argo / DR:** later, with ADR-021 remotes.
 
 ## Alternatives considered
 
 ### Hand-minted JWT in a SOPS tfvar
 Same as `cursor-mcp`. Extra toil each cluster; Secret only after a human
-step. **Rejected** (Vitaly, 2026-10-27): Terraform mints the token.
+step. **Rejected** (Vitaly, 2026-10-27: «Токен створити через terraform»).
 
 ### `argocd_account_token` via Tailscale `server_addr`
 Would need MagicDNS and a live Ingress during apply (Let's Encrypt, CI).
@@ -179,8 +197,8 @@ Lifecycle rendered; the duplicate ApiRef did not fail.
 ## Consequences
 
 - The Backstage Argo JWT lives in Terraform state (Neon at rest for prod/DR;
-  local file on k3d). Rotating it is `terraform apply` (replace the token
-  resource) plus Reloader.
+  local file on k3d). It has no `expires_in` / `renew_after`. Rotate with
+  `-replace` (addresses below) plus Reloader.
 - Duplicate `@backstage/plugin-kubernetes-react`, `@backstage/ui`, and
   `@backstage/backend-defaults` in the yarn tree (F6; still a pin cost).
 - `create-resources` is registered but must fail for `role:readonly`.
@@ -189,24 +207,49 @@ Lifecycle rendered; the duplicate ApiRef did not fail.
   (usually master after merge).
 - **Agents never apply prod.**
 
-## Production apply order (Vitaly)
+## Production apply order (Vitaly) — apply-first
 
-Agents do not run these steps.
+Agents do not run these steps. Image pin `sha-a09e974` is already on this
+PR (`workflow_dispatch` run 40540026762). Do **not** apply master between
+this apply and merge.
 
-1. Merge is **not** required first for TF, but the image pin on master still
-   lacks the plugin until a publish + values bump. Practical order:
-2. **Terraform apply on prod** from this PR (or master after merge), from a
-   kubecontext that can port-forward to `argocd-server` (same as Helm). One
-   apply: Argo CM account `backstage` + RBAC, `argocd_account_token`, Secret
-   `backstage-argocd`, ConfigMap instance `local`. Reloader restarts Backstage.
-3. **`workflow_dispatch`** on `.github/workflows/backstage-image.yml` for
-   `a09e974` — run **40540026762**, tag `sha-a09e974`.
-4. **Separate commit**: pin `argocd/apps/backstage/values.yaml` `tag` +
-   `digest` (this pin). Argo autoSync rolls the Deployment.
-5. Do not merge until Vitaly says «мерджи».
+1. **Plan from the checkout of this PR** (not master). Export both
+   `KUBECONFIG` and `KUBE_CONFIG_PATH` to the prod kubeconfig; the Argo
+   provider will port-forward and log in as admin (F11). The plan must show
+   **only** `helm_release.argocd` in-place (account `backstage` + RBAC) plus
+   `argocd_account_token.backstage`, Secret `backstage-argocd`, and ConfigMap
+   `backstage-argocd` (instance `local`).
+2. **Apply that plan** from the same PR checkout. Reloader restarts Backstage
+   when the Secret/ConfigMap appear. The running image may still be the
+   previous pin until merge; that is expected.
+3. **Merge with a merge commit (not squash)** after Vitaly's separate «go»
+   («мерджи»). That is the GitOps deploy of `sha-a09e974` via Argo autoSync.
+4. **Rollback** = revert the merge commit (Argo autoSync rolls the previous
+   image pin). Token/Secret/ConfigMap stay until a later TF apply removes
+   them; reverting Git does not un-apply Terraform.
 
-k3d: `just provision` after Argo Helm exists (the recipe's first steps). The
-token resource `depends_on` `helm_release.argocd`.
+k3d: `just provision` after `k3d-up`. Token `depends_on` `helm_release.argocd`.
+ConfigMap `depends_on` the Secret.
+
+## Token rotation (runbook)
+
+No `expires_in` / `renew_after`: the JWT never expires on its own. Replace
+it when leaked or when rotating admin-adjacent secrets. Reloader rolls
+Backstage after the Secret updates.
+
+Prod (`terraform/` root; confirm with `terraform state list | grep argocd_account_token`):
+
+```bash
+terraform apply -replace='argocd_account_token.backstage[0]'
+```
+
+`examples/complete/` and `terraform-dr/` (module address):
+
+```bash
+terraform apply -replace='module.k8s.argocd_account_token.backstage[0]'
+```
+
+Same kubeconfig split as F11: port-forward + admin login on every plan/apply.
 
 ## Open questions
 
@@ -216,6 +259,17 @@ token resource `depends_on` `helm_release.argocd`.
 2. Image bump: **done** — run 40540026762 published
    `ghcr.io/vymarkov/backstage:sha-a09e974` digest
    `sha256:f67c791af81a3e0c39fc0062737b6dfa1bf7e3eef5e9817b6929f18250f3a5dc`.
+3. Restricting `workflow_dispatch` (trusted refs / environment protection):
+   **open** (ADR-018). Dispatch stays the primary publish path.
+4. Custom Argo role narrower than `role:readonly` (applications get only):
+   waiting on Vitaly; not in this change.
+5. Browser Argo URL (`argocd.baseUrl` / frontend link): community plugin
+   1.7.2 schema marks `argocd.baseUrl` and `instances[].url` **backend**.
+   Instance `url` must stay the in-cluster Service. External Tailscale URL
+   for UI links is a **follow-up**, not set here.
+6. Distinct ConfigMap vs Secret names (`backstage-argocd` for both):
+   **accepted** — Helm `extraAppConfig` + Reloader annotation lists would
+   have to move together; not a trivial rename.
 
 ## Test plan
 

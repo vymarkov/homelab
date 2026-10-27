@@ -36,8 +36,10 @@ out (`ImagePullBackOff`).
 2. **`just k3d-up` finishes** — it writes the kubeconfig and exits 0.
    On the `vfs` storage driver (Cursor workers) k3s gets `--snapshotter=native`.
 3. **Point the shell at the cluster:** `eval "$(just k3d-env)"`, then
-   `kubectl get nodes`. Helm and Kubernetes providers read `KUBE_CONFIG_PATH`,
-   which `k3d-env` exports alongside `KUBECONFIG`.
+   `kubectl get nodes`. Helm and Kubernetes providers read `KUBE_CONFIG_PATH`.
+   The Argo CD provider (ADR-022 `argocd_account_token`) reads **`KUBECONFIG`
+   / current-context** and port-forwards to `argocd-server` on every plan/apply
+   that Reads the token. `k3d-env` exports both.
 4. **Then** run `examples/complete` (`init` / `plan` / `apply`). Greenfield
    sequence: [examples/complete/README.md](../examples/complete/README.md).
 5. **Tear down in reverse:** `just destroy`. That applies

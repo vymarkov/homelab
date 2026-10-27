@@ -427,7 +427,10 @@ per-environment links become needed.
 
 - Restricting Backstage image `workflow_dispatch` (trusted refs only,
   GitHub environment protection, or similar): **open for Vitaly**, not
-  decided. Dispatch stays the primary publish path until he says otherwise.
+  decided. Dispatch stays the primary publish path until he says otherwise
+  (Vitaly, 2026-10-27: «Не прибирай workflow dispatch і залиш як основний
+  варіант для збору docker image для backstage»). ADR-022's plugin image pin
+  used this path (`sha-a09e974`, run 40540026762).
 - k3d pods resolve `*.ts.net`: the CoreDNS forward is TF-owned only on Talos.
 - The live Coder template is named `kubernetes`, and the legacy
   `/templates/<name>/workspace` route (no org in the path) still works.

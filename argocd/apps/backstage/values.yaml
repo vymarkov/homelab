@@ -9,8 +9,10 @@
 # backstage-clusters, backstage-github, backstage-oidc, backstage-argocd.
 # Reloader does not roll a pod that already started with objects that
 # never change; rotation relies on Reloader, not a manual rollout.
-# Production: apply TF from this PR (not master) first, then a separate
-# Vitaly go to merge (Argo autoSync). Image pin is sha-a09e974 (ADR-022).
+# Production: apply TF from this PR checkout first (plan = helm_release.argocd
+# in-place + token + Secret + ConfigMap). No master-apply before merge.
+# Merge commit (not squash) after Vitaly's «go» = autoSync of sha-a09e974.
+# Image pin is sha-a09e974 (ADR-022).
 # Argo's release name is the Application name (app-backstage); pin the
 # Service name so the TF Ingress (local.backstage_service) matches.
 fullnameOverride: backstage

@@ -95,17 +95,34 @@ Paste the printed JWT into `.env` as `ARGOCD_API_TOKEN`.
 | Empty app list via MCP | Account RBAC — `cursor-mcp` must exist and have `role:readonly` (or broader) after `terraform apply` |
 | MCP cannot sync / mutate | Expected — `cursor-mcp` is `role:readonly`; use admin or GitHub SSO for writes |
 
-## Why no Terraform token
+## Why no Terraform token (`cursor-mcp`)
 
 [`argocd_account_token`](https://registry.terraform.io/providers/argoproj-labs/argocd/latest/docs/resources/account_token)
 (on the `argoproj-labs/argocd` provider) *can* mint a JWT after Argo is up,
 using admin username/password from the same Terraform root.
 
-We do **not** use it yet because:
+We do **not** use it for **`cursor-mcp`** because Cursor still needs the
+value in local `.env` — TF would only expose `terraform output -raw`, not
+auto-wire MCP. Account `backstage` **does** use this resource (ADR-022).
 
-1. TF must reach the Argo API on the tailnet during apply.
-2. The JWT would live **unencrypted in Terraform state** (Neon `pg` backend).
-3. Cursor still needs the value in local `.env` — TF would only expose
-   `terraform output -raw`, not auto-wire MCP.
+## Backstage JWT rotation (ADR-022)
 
-Revisit if we accept state-stored JWTs and reliable tailnet applies from CI/dev.
+The Backstage token has **no `expires_in` / `renew_after`**: it does not
+expire until replaced or revoked. Reloader restarts the pod after the
+Secret changes.
+
+Every `terraform plan` / `apply` that Reads `argocd_account_token` needs a
+live **port-forward** to `argocd-server` and **admin** login. The Argo
+provider uses **`KUBECONFIG` / current-context**; Helm and Kubernetes use
+**`KUBE_CONFIG_PATH`**. Export both to the same file.
+
+Confirm the address (`terraform state list | grep argocd_account_token`),
+then:
+
+```bash
+# terraform/ (prod)
+terraform apply -replace='argocd_account_token.backstage[0]'
+
+# examples/complete/ and terraform-dr/
+terraform apply -replace='module.k8s.argocd_account_token.backstage[0]'
+```
