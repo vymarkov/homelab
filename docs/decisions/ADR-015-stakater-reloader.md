@@ -284,7 +284,7 @@ Facts this ADR relies on (checked 2026-10-19):
    `backstage_remote_reader_enabled` (new cert), Vitaly: «Даю дозвіл на
    всі три питання». The exception **is** the chart Role, in those three
    namespaces. No custom overlay. Reloader Role hardening (narrower
-   verbs than the chart) still needs a later decision.
+   verbs than the chart) is **deferred** (Vitaly, 2026-10-27: «Потім»).
 
 7. **Pinned and small.** Chart `2.2.18` / image `v1.4.22` (chart default
    tag). One replica, `enableHA: false`, requests `10m` / `64Mi`, memory

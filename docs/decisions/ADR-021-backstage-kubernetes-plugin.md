@@ -314,7 +314,9 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
    `workflow_dispatch` run `publish`. Merge-then-pin to `sha-<merge>` waits
    for Vitaly's «мерджи».
 2. **ClusterRole** `backstage-read-only` + ClusterRoleBinding to SA `backstage` in
-   `platform-apps`, `count = var.backstage_enabled ? 1 : 0`, in `terraform/backstage.tf`.
+   `platform-apps`, `count = var.backstage_enabled ? 1 : 0`, in `terraform/backstage.tf`
+   (~152–170). **Local ClusterRoleBinding stays for Phase 1** (Vitaly, 2026-10-27:
+   «Залишити як є»). Do not replace it with namespaced RoleBindings in this PR.
    - get/list/watch on `pods`, `pods/log`, `services`, `deployments`, `replicasets`,
      `statefulsets`, `daemonsets`, `ingresses`, `horizontalpodautoscalers`, `jobs`, `cronjobs`.
    - No `configmaps`, `limitranges`, `resourcequotas`, `metrics.k8s.io`; never `secrets`.
@@ -407,7 +409,8 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
      `backstage`. The Backstage pod's `backstage-github` Secret **reuses
      `argocd_github_token`**. Compromising Reloader's SA is therefore enough to restart
      Backstage and to mint a Job that holds the same GitHub token Argo uses. Narrowing
-     that Role is **not** in this PR (needs a later Vitaly decision).
+     that Role is **not** in this PR. Reloader hardening is **deferred**
+     (Vitaly, 2026-10-27: «Потім»).
    - **No `kubernetes:` key in `appConfig`** (F10). The test checks the image's own
      `app-config*.yaml` has none either.
    - **Prod apply-first (before merge).** `app-backstage` has `autoSync: "true"`: **merge
@@ -478,7 +481,8 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
        `TF_VAR_backstage_remote_reader_enabled=true` (never print
        `terraform output -json backstage_remote_reader`). This is the same two-step pattern
        `tailscale_dnsconfig_enabled` already needs for the CRDs. On prod the namespaces exist.
-     - **Local SA `backstage` keeps its ClusterRoleBinding** (Decision 2). Difference: locally,
+     - **Local SA `backstage` keeps its ClusterRoleBinding** (Decision 2; Vitaly
+       2026-10-27 «Залишити як є»). Difference: locally,
        an entity without a namespace annotation still works, and Headlamp-like cluster-wide views
        stay possible. Remotely, only the five namespaces are readable. Local reads use a pod-bound,
        short-lived token that never leaves the cluster; the remote token is long-lived and travels,
@@ -607,11 +611,11 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
   documented exception (Vitaly 2026-10-25 «Так, робимо виключення для reloader»;
   2026-10-26 «Даю дозвіл на всі три питання»): chart 2.2.18 Role as rendered,
   same Role in `homepage` / `platform-apps` / `reloader` (ADR-015 Decision 6).
-  Reloader blast radius in `platform-apps` is accepted for now, not hardened.
+  Reloader blast radius in `platform-apps` is accepted for now; **hardening
+  deferred** (Vitaly, 2026-10-27: «Потім»).
   If ADR-022 is dropped, this ADR is a revert candidate.
-- Local Backstage SA still has a **ClusterRoleBinding** (`terraform/backstage.tf`);
-  narrowing that to RoleBindings like the remote reader needs a later Vitaly
-  decision (not in this PR).
+- Local Backstage SA keeps its **ClusterRoleBinding** (`terraform/backstage.tf`
+  ~152–170) for Phase 1 (Vitaly, 2026-10-27: «Залишити як є»).
 
 ## Follow-up
 
