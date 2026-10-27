@@ -155,15 +155,24 @@ CM-first race; (4) Reloader restarts Backstage. DR does not set
 `backstage_enabled`, so the token resource is absent and the provider never
 calls `InitClients`.
 
-**F12. Frontend Argo URL vs backend instance URL.** Plugin **3.1.3** frontend
-`getBaseUrl` uses `argocd.baseUrl` when set, else `instances[].url`. Backend
-**1.7.2** talks to Argo only via `instances[].url`. The 1.7.2 JSON schema
-marks `argocd.baseUrl` as backend, but the frontend still reads it from
-app-config. There is **no `instances[].externalUrl`** in 3.1.3 / 1.7.2
-(community issue
+**F12. Frontend Argo URL vs backend instance URL.** Backend **1.7.2** talks to
+Argo only via `instances[].url` and stamps that value onto
+`metadata.instance.url` in API responses (`ArgoCDService`). Plugin **3.1.3**
+Deployment Summary builds the Application href as
+`metadata.instance.url ?? argocd.baseUrl`. Lifecycle header prefers
+`argocd.baseUrl` when the frontend config has it. The 1.7.2 JSON schema marks
+`argocd.baseUrl` and `instances[].url` **`visibility: backend`**, so the
+frontend config filter strips them. There is **no `instances[].externalUrl`**
+in 3.1.3 / 1.7.2 (community issue
 [#7478](https://github.com/backstage/community-plugins/issues/7478), PR
 [#7668](https://github.com/backstage/community-plugins/pull/7668)). One
-`baseUrl` is global: revisit if remote Argo instances are added.
+`baseUrl` is global: revisit if remote Argo instances are added, or when a
+plugin bump exposes `externalUrl` / frontend-visible base URL.
+
+**k3d 2026-10-27** (`sha-a09e974`, ConfigMap `argocd.baseUrl = local.argocd_url`):
+entity `backstage` Summary still linked to
+`http://argocd-server.argocd.svc.cluster.local/applications/argocd/app-backstage`
+(Synced / Healthy). Reloader restarted from ConfigMap `backstage-argocd`.
 
 ## Decision
 
@@ -172,10 +181,12 @@ app-config. There is **no `instances[].externalUrl`** in 3.1.3 / 1.7.2
    via `backend.add(...)`. No translations module. No `argocd.localDevelopment`.
 2. **Local instance only:** name `local`, URL in F8 (in-cluster Service),
    token from env `ARGOCD_AUTH_TOKEN`. Skip the instance when the token
-   resource is absent (F4). ConfigMap `backstage-argocd` also sets
-   `argocd.baseUrl = local.argocd_url` for frontend links only (F12).
-   Backend API still uses `instances[].url`. 3.1.3 / 1.7.2 have no
-   `externalUrl`. Revisit `baseUrl` if remote Argo instances are added.
+   resource is absent (F4). ConfigMap `backstage-argocd` sets
+   `argocd.baseUrl = local.argocd_url` (Tailscale UI). Backend API still
+   uses `instances[].url`. 3.1.3 / 1.7.2 have no `externalUrl`; Summary
+   hrefs still follow `metadata.instance.url` (F12). Do not point
+   `instances[].url` at Tailscale just to fix links. Revisit on a plugin
+   bump or if remote Argo instances are added.
 3. **Argo account `backstage`:** `accounts.backstage = apiKey` and custom
    role `role:backstage` in `terraform/argocd.tf` (not `role:readonly`;
    Vitaly 2026-10-27). Policy (verified on k3d; plugin only calls
@@ -305,10 +316,12 @@ Same kubeconfig split as F11: port-forward + admin login on every plan/apply.
    `applications, get, */*` only. `rbac can` denies logs / clusters /
    projects / repositories / sync / create / action / exec. POST
    Application 403. GET applications 200 on pin `sha-a09e974`.
-5. Browser Argo URL (`argocd.baseUrl`): **done** — ConfigMap sets
-   `argocd.baseUrl = local.argocd_url` (frontend `getBaseUrl` in 3.1.3).
-   `instances[].url` stays the in-cluster Service (backend 1.7.2). No
-   `externalUrl` in this pin. Revisit if remote Argo instances are added.
+5. Browser Argo URL (`argocd.baseUrl`): **set** — ConfigMap
+   `argocd.baseUrl = local.argocd_url`. `instances[].url` stays in-cluster.
+   **k3d:** Summary href still uses `metadata.instance.url` (in-cluster)
+   because 3.1.3 prefers that over `baseUrl`, and schema visibility
+   `backend` strips `baseUrl` from frontend config. No `externalUrl` in
+   this pin. Revisit on plugin bump or if remote Argo instances are added.
 6. Distinct ConfigMap vs Secret names (`backstage-argocd` for both):
    **accepted** — Helm `extraAppConfig` + Reloader annotation lists would
    have to move together; not a trivial rename.

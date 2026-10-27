@@ -42,7 +42,8 @@ out (`ImagePullBackOff`).
    that Reads the token. `k3d-env` exports both. ConfigMap `backstage-argocd`
    sets `argocd.baseUrl` to the Tailscale Argo URL (sandbox:
    `https://argocd-homelab-sandbox-101.tailc64409.ts.net`); backend
-   `instances[].url` stays in-cluster.
+   `instances[].url` stays in-cluster. plugin-argocd 3.1.3 Summary links
+   still use `metadata.instance.url` (that in-cluster URL).
 4. **Then** run `examples/complete` (`init` / `plan` / `apply`). Greenfield
    sequence: [examples/complete/README.md](../examples/complete/README.md).
 5. **Tear down in reverse:** `just destroy`. That applies
