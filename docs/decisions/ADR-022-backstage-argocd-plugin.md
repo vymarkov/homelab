@@ -171,8 +171,16 @@ calls `InitClients`.
    g, backstage, role:backstage
    ```
 
-   Denied (keep it that way): logs, clusters, projects, repositories,
-   secrets, exec, sync, action, applications create/update/delete.
+   Verified (`argocd admin settings rbac can` + live API, k3d, image
+   `sha-a09e974`): **allow** `applications get` (GET list 200, GET
+   `app-atuin` 200). **deny** logs (GET 403), sync/create/action/exec
+   (`rbac can` No; POST Application 403). `clusters` / `repositories` /
+   `projects` `get`: `rbac can` No; list API returns **200 with
+   `items: null`** (Argo empty-list, not a grant). Do not add those
+   verbs unless a tab breaks.
+
+   Denied: logs, secrets, exec, sync, action, applications
+   create/update/delete.
    Terraform mints the JWT with `argocd_account_token.backstage` (F11) and
    writes Secret `backstage-argocd` (`ARGOCD_AUTH_TOKEN`) in `platform-apps`.
    No SOPS tfvar. Reloader secret list includes it; chart mounts the env
@@ -278,8 +286,9 @@ Same kubeconfig split as F11: port-forward + admin login on every plan/apply.
 3. Restricting `workflow_dispatch` (trusted refs / environment protection):
    **open** (ADR-018). Dispatch stays the primary publish path.
 4. Custom Argo role: **done** — `role:backstage` with
-   `applications, get, */*` only (k3d Lifecycle/Summary still render;
-   logs/clusters/projects/repositories/sync denied).
+   `applications, get, */*` only. `rbac can` denies logs / clusters /
+   projects / repositories / sync / create / action / exec. POST
+   Application 403. GET applications 200 on pin `sha-a09e974`.
 5. Browser Argo URL (`argocd.baseUrl` / frontend link): community plugin
    1.7.2 schema marks `argocd.baseUrl` and `instances[].url` **backend**.
    Instance `url` must stay the in-cluster Service. External Tailscale URL
