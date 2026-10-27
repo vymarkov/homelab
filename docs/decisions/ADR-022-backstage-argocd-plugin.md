@@ -55,14 +55,12 @@ Config (schema `config.schema.json`): `argocd.appLocatorMethods[]` with
 undici agent with `rejectUnauthorized: false`. We do **not** set it. Plain
 `http://` to in-cluster Argo is enough (`server.insecure`, Service port 80).
 
-**F4. Empty token.** Listing an instance without a token falls back to default
-username/password `admin`/`password` (`ArgoCDService` constructor) on session
-login. That is unsafe and noisy. So Terraform writes ConfigMap
-`backstage-argocd` always, with `instances: []` when `backstage_argocd_token`
-is empty, and only adds instance `local` (token `${ARGOCD_AUTH_TOKEN}`) when the
-tfvar is non-empty. Secret `backstage-argocd` is `count`-gated the same way.
-Chart env `ARGOCD_AUTH_TOKEN` uses `secretKeyRef.optional: true`. A fresh
-`just provision` without the token still starts Backstage.
+**F4. Empty instance list.** Listing an instance without a token falls back to
+default username/password `admin`/`password` (`ArgoCDService` constructor).
+ConfigMap `backstage-argocd` always exists when `backstage_enabled`; `instances`
+is `[]` unless `backstage_enabled && argocd_enabled` (the token resource's
+count). Chart env `ARGOCD_AUTH_TOKEN` uses `secretKeyRef.optional: true` so the
+pod can start in the window before `argocd_account_token` exists.
 
 **F5. Kubernetes coupling.** Deployment Lifecycle imports
 `useKubernetesObjects` from `@backstage/plugin-kubernetes-react` (Rollouts
@@ -107,9 +105,32 @@ gets Kubernetes annotations only.
 egress is open. Backstage in `platform-apps` can reach `argocd-server` without
 a new egress rule. No extra policy.
 
-**F11. Rejected token mint via Terraform.** `argocd_account_token`
-(argoproj-labs/argocd provider) needs tailnet reach at apply and stores a JWT
-in state. Same reasons as `docs/argocd-mcp-cursor.md`.
+**F11. Token mint via Terraform (chosen).** Provider `argoproj-labs/argocd`
+`~> 7.11`, resource `argocd_account_token` for account `backstage`, no
+`expires_in`. `Configure()` only stores config; `InitClients` (port-forward +
+login) runs when the token resource is in the graph.
+
+Reach: **not the Tailscale URL.** The provider uses
+`port_forward_with_namespace = "argocd"`, `plain_text = true`, `insecure = true`,
+admin password from `random_password.argocd_admin` — the same kubeconfig as
+`helm` / `kubernetes` (`KUBECONFIG` / `KUBE_CONFIG_PATH`). Prod apply is a
+machine that already talks to the API server (Talos kubeconfig). k3d apply is
+`just provision` after `k3d-up`. `cursor-mcp` stays hand-minted (needs a JWT in
+local `.env`; see `docs/argocd-mcp-cursor.md`).
+
+State: the JWT is sensitive in state. Prod/DR use the **Neon `pg` backend**
+(`terraform/backend.tf`, `sslmode=require`); Neon encrypts storage at rest.
+k3d uses **unencrypted local** `examples/complete/terraform.tfstate`
+(gitignored).
+
+Bootstrap (`just provision`): (1) apply Helm Argo (`wait = true`) while the
+token resource still `depends_on` that release — `InitClients` has not run
+yet if the token is not in the current graph, or runs after Helm when both
+are in one apply; (2) later applies mint the JWT now that `argocd-server` is
+Ready and `accounts.backstage` is in the CM; (3) Secret + ConfigMap instance
+`local` appear; Reloader restarts Backstage. DR does not set
+`backstage_enabled`, so the token resource is absent and the provider never
+calls `InitClients`.
 
 ## Decision
 
@@ -117,14 +138,13 @@ in state. Same reasons as `docs/argocd-mcp-cursor.md`.
    `packages/app/src/App.tsx`; `@backstage-community/plugin-argocd-backend@1.7.2`
    via `backend.add(...)`. No translations module. No `argocd.localDevelopment`.
 2. **Local instance only:** name `local`, URL in F8, token from env
-   `ARGOCD_AUTH_TOKEN`. Skip instance when the tfvar is empty (F4).
+   `ARGOCD_AUTH_TOKEN`. Skip the instance when the token resource is absent
+   (F4).
 3. **Argo account `backstage`:** `accounts.backstage = apiKey` and
-   `g, backstage, role:readonly` in `terraform/argocd.tf`. Vitaly mints the JWT
-   by hand (UI or `argocd account generate-token --account backstage`) into
-   SOPS tfvar `backstage_argocd_token` (empty default). Terraform writes
-   Secret `backstage-argocd` in `platform-apps` only when the token is
-   non-empty. Reloader secret list includes it; chart mounts the env var
-   optionally.
+   `g, backstage, role:readonly` in `terraform/argocd.tf`. Terraform mints the
+   JWT with `argocd_account_token.backstage` (F11) and writes Secret
+   `backstage-argocd` (`ARGOCD_AUTH_TOKEN`) in `platform-apps`. No SOPS tfvar.
+   Reloader secret list includes it; chart mounts the env var optionally.
 4. **Catalog:** `argocd/app-name` + `argocd/instance-name: local` on Components
    `atuin`, `coder`, `pocket-id`, `backstage` only (F9). Never both
    `app-name` and `app-selector`.
@@ -137,9 +157,13 @@ in state. Same reasons as `docs/argocd-mcp-cursor.md`.
 
 ## Alternatives considered
 
-### `argocd_account_token` Terraform resource
-Pros: no hand mint. Cons: apply must reach Argo on the tailnet; JWT in Neon
-state. **Rejected** (F11).
+### Hand-minted JWT in a SOPS tfvar
+Same as `cursor-mcp`. Extra toil each cluster; Secret only after a human
+step. **Rejected** (Vitaly, 2026-10-27): Terraform mints the token.
+
+### `argocd_account_token` via Tailscale `server_addr`
+Would need MagicDNS and a live Ingress during apply (Let's Encrypt, CI).
+**Rejected** in favour of kube port-forward (F11), which matches Helm.
 
 ### Anonymous Argo CD API
 Would avoid a token. Homelab Argo is not anonymous; `role:readonly` on a
@@ -152,7 +176,9 @@ revisit if the duplicate ApiRef fails on k3d.
 
 ## Consequences
 
-- One more hand-minted Argo JWT to rotate (open question 1).
+- The Backstage Argo JWT lives in Terraform state (Neon at rest for prod/DR;
+  local file on k3d). Rotating it is `terraform apply` (replace the token
+  resource) plus Reloader.
 - Duplicate `@backstage/plugin-kubernetes-react`, `@backstage/ui`, and
   `@backstage/backend-defaults` in the yarn tree (F6; open question 2).
 - `create-resources` is registered but must fail for `role:readonly`.
@@ -167,38 +193,30 @@ Agents do not run these steps.
 
 1. Merge is **not** required first for TF, but the image pin on master still
    lacks the plugin until a publish + values bump. Practical order:
-2. **Terraform apply on prod** from this PR (or master after merge): Argo CM
-   account `backstage` + RBAC, ConfigMap `backstage-argocd`, optional Secret
-   only after the token exists. Reloader restarts Backstage when those objects
-   appear.
-3. **Mint the token** as `backstage` (same UI/CLI as cursor-mcp). Put it in
-   SOPS `terraform/terraform.enc.tfvars` as `backstage_argocd_token`. Apply
-   again so Secret `backstage-argocd` is created. Reloader picks it up.
-4. **`workflow_dispatch`** on `.github/workflows/backstage-image.yml` for the
+2. **Terraform apply on prod** from this PR (or master after merge), from a
+   kubecontext that can port-forward to `argocd-server` (same as Helm). One
+   apply: Argo CM account `backstage` + RBAC, `argocd_account_token`, Secret
+   `backstage-argocd`, ConfigMap instance `local`. Reloader restarts Backstage.
+3. **`workflow_dispatch`** on `.github/workflows/backstage-image.yml` for the
    commit that contains the plugin source. Wait for
    `ghcr.io/vymarkov/backstage:sha-<7>`.
-5. **Separate commit** (this PR or a follow-up): pin
-   `argocd/apps/backstage/values.yaml` `tag` + `digest` to that image. Argo
-   autoSync rolls the Deployment.
-6. Do not merge until Vitaly says «мерджи».
+4. **Separate commit**: pin `argocd/apps/backstage/values.yaml` `tag` +
+   `digest` to that image. Argo autoSync rolls the Deployment.
+5. Do not merge until Vitaly says «мерджи».
 
-k3d: later, only if Vitaly allows. `just provision` works with an empty token.
+k3d: `just provision` after Argo Helm exists (the recipe's first steps). The
+token resource `depends_on` `helm_release.argocd`.
 
 ## Open questions
 
-1. Is one more hand-minted Argo token acceptable toil (vs some other mint path)?
-2. Accept the kubernetes-react / ui / backend-defaults duplication, or wait
+1. Accept the kubernetes-react / ui / backend-defaults duplication, or wait
    for a community plugin release aligned with Backstage 1.56?
-3. Image bump needs a new `workflow_dispatch` publish of `sha-<7>` and a
-   digest pin in `argocd/apps/backstage/values.yaml` (like #56). Not done in
-   the implement commits.
+2. Image bump needs a new `workflow_dispatch` publish of `sha-<7>` and a
+   digest pin in `argocd/apps/backstage/values.yaml` (like #56).
 
 ## Test plan
 
-Offline (this PR): `yarn why` on the three skewed packages; `yarn tsc`;
-`yarn build:backend` (or repo build); `devbox run just backstage-check`.
-No k3d, no apply, no prod/DR.
-
-Later (Vitaly): token mint, tabs on annotated Components, Lifecycle without
-Rollouts, `create-resources` fails readonly, empty-token start already
-covered by TF `instances: []`.
+Offline: `yarn why`; `yarn tsc`; `yarn build:backend`; `just backstage-check`.
+k3d: one `just provision`; Secret present (values not printed); tabs;
+Lifecycle vs duplicate kubernetes-react; create-resources fails readonly;
+empty instance list when the token resource is absent. No prod/DR apply.

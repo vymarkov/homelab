@@ -93,5 +93,9 @@ grep -Fq '"accounts.backstage"' terraform/argocd.tf \
   || { echo "terraform/argocd.tf missing accounts.backstage" >&2; exit 1; }
 grep -Fq 'g, backstage, role:readonly' terraform/argocd.tf \
   || { echo "terraform/argocd.tf missing backstage readonly RBAC" >&2; exit 1; }
+grep -Fq 'argocd_account_token' terraform/backstage.tf \
+  || { echo "terraform/backstage.tf missing argocd_account_token" >&2; exit 1; }
+grep -Fq 'backstage_argocd_token' terraform/variables.tf \
+  && { echo "SOPS tfvar backstage_argocd_token must not exist (ADR-022: TF mints the JWT)" >&2; exit 1; }
 
 echo "ok"

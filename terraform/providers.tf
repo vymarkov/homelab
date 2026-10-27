@@ -33,6 +33,10 @@ terraform {
       source  = "coder/coderd"
       version = "~> 0.0.27"
     }
+    argocd = {
+      source  = "argoproj-labs/argocd"
+      version = "~> 7.11"
+    }
   }
 }
 
@@ -82,5 +86,17 @@ provider "pocketid" {
 provider "coderd" {
   url   = local.coder_access_url
   token = var.coderd_api_token
+}
+
+# ADR-022 — mint account JWT via the same kubeconfig as helm/kubernetes
+# (port-forward to argocd-server). Configure() is lazy: InitClients runs
+# only when argocd_account_token is in the graph. helm_release.wait means
+# the server exists before that resource. plain_text: server.insecure HTTP.
+provider "argocd" {
+  username                    = "admin"
+  password                    = try(random_password.argocd_admin[0].result, "")
+  port_forward_with_namespace = "argocd"
+  plain_text                  = true
+  insecure                    = true
 }
 

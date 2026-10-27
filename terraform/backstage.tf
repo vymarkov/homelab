@@ -36,8 +36,9 @@ locals {
   ])
 
   # In-cluster Argo CD HTTP (helm_release.argocd, server.insecure, Service port 80).
-  backstage_argocd_url = "http://argocd-server.argocd.svc.cluster.local"
-  backstage_argocd_instances = length(var.backstage_argocd_token) > 0 ? [{
+  backstage_argocd_url           = "http://argocd-server.argocd.svc.cluster.local"
+  backstage_argocd_token_enabled = var.backstage_enabled && var.argocd_enabled
+  backstage_argocd_instances = local.backstage_argocd_token_enabled ? [{
     name  = "local"
     url   = local.backstage_argocd_url
     token = "$${ARGOCD_AUTH_TOKEN}"
@@ -186,11 +187,18 @@ resource "kubernetes_cluster_role_binding_v1" "backstage_read_only" {
   }
 }
 
-# ADR-022: local Argo CD instance for the community plugin. Token lives in
+# ADR-022: JWT for account backstage. Provider port-forwards to
+# argocd-server (InitClients only here). No expiry: service token.
+resource "argocd_account_token" "backstage" {
+  count   = local.backstage_argocd_token_enabled ? 1 : 0
+  account = "backstage"
+
+  depends_on = [helm_release.argocd]
+}
+
+# Local Argo CD instance for the community plugin. Token lives in
 # Secret/backstage-argocd (env ARGOCD_AUTH_TOKEN); never in this ConfigMap.
-# Empty token → instances: [] so the backend still starts (schema requires
-# name+url only when an instance is listed; missing token would fall back to
-# default admin/password on API calls).
+# No token resource → instances: [] (avoids default admin/password fallback).
 resource "kubernetes_config_map_v1" "backstage_argocd" {
   count = var.backstage_enabled ? 1 : 0
 
@@ -212,7 +220,7 @@ resource "kubernetes_config_map_v1" "backstage_argocd" {
 }
 
 resource "kubernetes_secret_v1" "backstage_argocd" {
-  count = var.backstage_enabled && length(var.backstage_argocd_token) > 0 ? 1 : 0
+  count = local.backstage_argocd_token_enabled ? 1 : 0
 
   metadata {
     name      = "backstage-argocd"
@@ -220,7 +228,7 @@ resource "kubernetes_secret_v1" "backstage_argocd" {
   }
 
   data = {
-    ARGOCD_AUTH_TOKEN = var.backstage_argocd_token
+    ARGOCD_AUTH_TOKEN = argocd_account_token.backstage[0].jwt
   }
 }
 

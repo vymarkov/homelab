@@ -64,8 +64,8 @@ backstage:
     - name: AUTH_OIDC_CLIENT_SECRET
       valueFrom:
         secretKeyRef: { name: backstage-oidc, key: client_secret }
-    # ADR-022: Secret is count-gated on a non-empty token; optional so the
-    # pod starts before Vitaly mints it.
+    # ADR-022: Secret is created with argocd_account_token; optional so
+    # the pod can start before that resource exists (fresh provision).
     - name: ARGOCD_AUTH_TOKEN
       valueFrom:
         secretKeyRef:
