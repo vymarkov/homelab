@@ -305,14 +305,20 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
    installed packages — import `@backstage/plugin-kubernetes/alpha` and list it
    in `features` next to catalog (ADR-018's scaffold lists features explicitly).
    Image: plugins are compiled in (ADR-018); GitOps `argocd/apps/backstage/values.yaml`
-   pins **`sha-7fabee6`**. Verified 2026-10-26: `workflow_dispatch` on this
-   PR branch ran job `publish` (Actions run 40399478997, conclusion success).
-   Anonymous GHCR pull of `ghcr.io/vymarkov/backstage:sha-7fabee6` returned
-   HTTP 200, digest
+   pins **`tag: sha-7fabee6`** and chart **`backstage.image.digest`**
    `sha256:1bbb67c71b8cc31bb972899112072bfc1a606a316bb58d1213955ac13882b439`.
-   CI: PR job `build` still does not push; `push` to `master` and
-   `workflow_dispatch` run `publish`. Merge-then-pin to `sha-<merge>` waits
-   for Vitaly's «мерджи».
+   Chart 2.10.2 has a `digest` field (takes precedence over tag;
+   `common.images.image` renders `repo@sha256:…`). It does **not** take
+   `tag: sha-7fabee6@sha256:…` as a values shape. Verified 2026-10-26:
+   `workflow_dispatch` on this PR branch ran job `publish` (Actions run
+   40399478997, conclusion success). GHCR `docker-content-digest` for
+   `sha-7fabee6` is the digest above. **That tag exists only on this PR
+   branch** (commit `7fabee6`). Merge **#56 with a merge commit** (not
+   squash/rebase) so that commit stays on `master`. Squash or rebase
+   would need a bump to `sha-<merge>` after `publish` on master. CI: PR
+   job `build` still does not push; `push` to `master` and
+   `workflow_dispatch` run `publish`. Optional merge-then-pin to
+   `sha-<merge>` still waits for Vitaly's «мерджи».
 2. **ClusterRole** `backstage-read-only` + ClusterRoleBinding to SA `backstage` in
    `platform-apps`, `count = var.backstage_enabled ? 1 : 0`, in `terraform/backstage.tf`
    (~152–170). **Local ClusterRoleBinding stays for Phase 1** (Vitaly, 2026-10-27:
@@ -417,6 +423,13 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
      deploys to prod via Argo** and needs a **separate go from Vitaly**. Do **not**
      `terraform apply` prod from **`master` before this PR is merged** — those TF
      objects are not on master yet, so that apply cannot create `backstage-kubernetes`.
+     **Do not apply `master` after applying this PR and before the merge either.**
+     Merging `master` into the prod apply checkout (or applying `master` state)
+     between those two steps would **destroy** ConfigMap `backstage-kubernetes`
+     and ClusterRole/Binding `backstage-read-only` while Argo is still on the
+     old image (`sha-de44643`, no kubernetes plugin). Merge of this PR also
+     switches GitOps from **`sha-de44643` to `sha-7fabee6`** and rolls the
+     Reloader annotations / `platform-apps` Reloader watch change.
      Order after Vitaly says apply:
      1. Plan from **this PR checkout** against prod (`admin@homelab-talos`). The plan
         must show **only Backstage additions** (ConfigMap `backstage-kubernetes`,
@@ -424,10 +437,13 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
         show **no** change to `helm_release.tailscale_operator` (`backstage_remote_reader_enabled`
         stays false on prod; hostname/proxy `set` stays null).
      2. Apply that plan. Then `kubectl get cm -n platform-apps backstage-kubernetes`
-        (exists; do not dump Secret YAML).
-     3. Only then merge, so Argo can mount `extraAppConfig`. Merge-first without the
-        ConfigMap crash-loops the pod; Reloader cannot create a missing ConfigMap.
-        Same apply-before-merge idea as ADR-015 for Homepage. Agents do not apply
+        (exists; do not dump Secret YAML). **Stay on this PR checkout until
+        merge.** Do not merge `master` into that tree and re-apply in between.
+     3. Merge **#56 with a merge commit** (not squash/rebase — image pin below),
+        so Argo can mount `extraAppConfig` and roll the new image + Reloader
+        Deployment annotations. Merge-first without the ConfigMap crash-loops
+        the pod; Reloader cannot create a missing ConfigMap. Same
+        apply-before-merge idea as ADR-015 for Homepage. Agents do not apply
         prod.
 5. **ADR-019 fit.** `backstage` is the first `platform-apps` app with automount `true`; ADR-019 §3
    allows it ("unless the app calls the Kubernetes API"). ADR-019 gets a one-line note pointing
@@ -621,11 +637,23 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
 
 - **ADR-022: Argo CD community plugin (not written yet).** Its README "Prerequisites": "Please
   install and configure the frontend and backend Kubernetes plugins…". This ADR is its prerequisite.
+- **Reloader Role hardening** in `platform-apps` (chart 2.2.18
+  `reloader-namespaced-rules` cannot drop the extra verbs). Deferred
+  (Vitaly, 2026-10-27: «Потім»). Not in this PR.
+- **Replace the local Backstage ClusterRoleBinding** (`backstage-read-only`
+  on SA `backstage` in `terraform/backstage.tf` ~152–170) **with namespaced
+  RoleBindings** (same shape as Phase 2 remote-reader). Deferred for Phase 1
+  (Vitaly, 2026-10-27: «Залишити як є»).
 
 ## Open questions
 
-- **Merge-then-pin (option 1)** still waits for Vitaly's «мерджи»; do not
-  merge this PR from the agent.
+- **Merge method:** #56 must use a **merge commit** (not squash/rebase), or
+  bump GitOps to `sha-<merge>` after `publish` on master. `sha-7fabee6`
+  exists only on this PR branch. Optional merge-then-pin still waits for
+  Vitaly's «мерджи»; do not merge this PR from the agent.
+- Local ClusterRoleBinding: keep Phase 1 (Vitaly, 2026-10-27 «Залишити як є»).
+- Reloader Role hardening: deferred (Vitaly, 2026-10-27 «Потім»).
+- `backstage-env` on the Reloader secret list: keep (Vitaly, 2026-10-27 «Так»).
 - Stale devices were decided on 2026-10-25 (Decision 11).
   (`workflow_dispatch` / local k3d import were done 2026-10-26; GitOps pin
   is `sha-7fabee6`.)

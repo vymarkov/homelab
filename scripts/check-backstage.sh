@@ -47,6 +47,8 @@ if enabled app-backstage; then
   enabled app-backstage-secrets || { echo "app-backstage enabled without app-backstage-secrets" >&2; exit 1; }
   tag=$(yq -r '.backstage.image.tag' "$values")
   [[ "$tag" =~ ^sha-[0-9a-f]{7}$ ]] || { echo "app-backstage enabled with image tag '$tag'" >&2; exit 1; }
+  digest=$(yq -r '.backstage.image.digest' "$values")
+  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "app-backstage enabled with image digest '$digest'" >&2; exit 1; }
 fi
 
 # App POSTGRES_PASSWORD must equal the CNPG role password (spec §4.6). Needs

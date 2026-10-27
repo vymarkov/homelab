@@ -33,9 +33,12 @@ backstage:
     registry: ghcr.io
     repository: vymarkov/backstage
     # workflow_dispatch publish of PR commit 7fabee6 (ADR-021 plugins).
-    # GHCR anonymous pull HTTP 200, digest
-    # sha256:1bbb67c71b8cc31bb972899112072bfc1a606a316bb58d1213955ac13882b439
+    # GHCR docker-content-digest (tag exists only on this PR branch).
+    # Chart 2.10.2: digest takes precedence over tag (repo@sha256:…);
+    # there is no values field for tag@sha256. Merge #56 with a merge
+    # commit, or bump to sha-<merge> after publish on master.
     tag: sha-7fabee6
+    digest: sha256:1bbb67c71b8cc31bb972899112072bfc1a606a316bb58d1213955ac13882b439
     # Explicit: chart default is ""; non-latest would still default to
     # IfNotPresent, but k3d local import (just backstage-k3d-import) needs it.
     pullPolicy: IfNotPresent
