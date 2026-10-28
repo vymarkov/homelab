@@ -23,6 +23,7 @@
     "@backstage/plugin-catalog-backend": "^4.0.1",
     "@backstage/plugin-catalog-backend-module-logs": "^0.1.27",
     "@backstage/plugin-kubernetes-backend": "0.21.12",
+    "@internal/plugin-coder-workspaces-backend": "workspace:^",
     "app": "link:../app",
     "pg": "^8.11.3"
   },
