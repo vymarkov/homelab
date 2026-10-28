@@ -15,6 +15,7 @@
     "clean": "backstage-cli package clean"
   },
   "dependencies": {
+    "@backstage-community/plugin-argocd-backend": "1.7.2",
     "@backstage/backend-defaults": "^0.18.1",
     "@backstage/plugin-app-backend": "^0.5.19",
     "@backstage/plugin-auth-backend": "^0.30.2",

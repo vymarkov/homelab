@@ -26,6 +26,10 @@ kubectl get nodes
 devbox run -- terraform -chdir=examples/complete init
 ```
 
+Helm / Kubernetes use `KUBE_CONFIG_PATH`. The Argo CD provider (token mint,
+ADR-022) uses `KUBECONFIG` / current-context and port-forwards to
+`argocd-server` on plan and apply (resource Read included). Set both.
+
 Recipes live in this directory’s `justfile` and are **imported** by the repo
 root `justfile`, so `just k3d-up` / `just provision` / `just destroy` work from
 the repository root. Mailpit OTP: `devbox run just mailpit-otp --purge` and

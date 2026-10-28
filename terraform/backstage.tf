@@ -34,6 +34,15 @@ locals {
   backstage_remote_reader_namespaces = toset([
     "argocd", "atuin", "coder", "pocket-id", "platform-apps",
   ])
+
+  # In-cluster Argo CD HTTP (helm_release.argocd, server.insecure, Service port 80).
+  backstage_argocd_url           = "http://argocd-server.argocd.svc.cluster.local"
+  backstage_argocd_token_enabled = var.backstage_enabled && var.argocd_enabled
+  backstage_argocd_instances = local.backstage_argocd_token_enabled ? [{
+    name  = "local"
+    url   = local.backstage_argocd_url
+    token = "$${ARGOCD_AUTH_TOKEN}"
+  }] : []
 }
 
 resource "kubernetes_config_map_v1" "backstage_public" {
@@ -175,6 +184,55 @@ resource "kubernetes_cluster_role_binding_v1" "backstage_read_only" {
     kind      = "ServiceAccount"
     name      = "backstage"
     namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+}
+
+# ADR-022: JWT for account backstage. Provider port-forwards to
+# argocd-server (InitClients only here). No expiry: service token.
+resource "argocd_account_token" "backstage" {
+  count   = local.backstage_argocd_token_enabled ? 1 : 0
+  account = "backstage"
+
+  depends_on = [helm_release.argocd]
+}
+
+# Local Argo CD instance for the community plugin. Token lives in
+# Secret/backstage-argocd (env ARGOCD_AUTH_TOKEN); never in this ConfigMap.
+# No token resource → instances: [] (avoids default admin/password fallback).
+# depends_on Secret: Reloader reloadOnCreate=true (ADR-015). A CM-first
+# create restarts Backstage before ARGOCD_AUTH_TOKEN exists.
+resource "kubernetes_config_map_v1" "backstage_argocd" {
+  count = var.backstage_enabled ? 1 : 0
+
+  metadata {
+    name      = "backstage-argocd"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  data = {
+    "app-config.argocd.yaml" = yamlencode({
+      argocd = {
+        appLocatorMethods = [{
+          type      = "config"
+          instances = local.backstage_argocd_instances
+        }]
+      }
+    })
+  }
+
+  depends_on = [kubernetes_secret_v1.backstage_argocd]
+}
+
+resource "kubernetes_secret_v1" "backstage_argocd" {
+  count = local.backstage_argocd_token_enabled ? 1 : 0
+
+  metadata {
+    name      = "backstage-argocd"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  data = {
+    ARGOCD_AUTH_TOKEN = argocd_account_token.backstage[0].jwt
   }
 }
 

@@ -20,9 +20,13 @@ locals {
   ) : ""
 
   # cursor-mcp: dedicated apiKey account (docs/argocd-mcp-cursor.md).
-  # argocd-admins is the Pocket ID group name (ADR-012).
+  # backstage: dedicated apiKey account for the community plugin (ADR-022).
+  # role:backstage is applications get only (no logs/clusters/projects/
+  # repositories/secrets/exec/sync/action). argocd-admins is Pocket ID (ADR-012).
   argocd_rbac_policy_csv = join("\n", [
+    "p, role:backstage, applications, get, */*, allow",
     "g, cursor-mcp, role:readonly",
+    "g, backstage, role:backstage",
     "g, argocd-admins, role:admin",
   ])
 }
@@ -136,11 +140,13 @@ resource "helm_release" "argocd" {
         "server.insecure" = true
       }
 
-      # Always set URL + cursor-mcp apiKey account (MCP token minted manually).
+      # Always set URL + apiKey accounts. cursor-mcp JWT is hand-minted
+      # (docs/argocd-mcp-cursor.md); backstage JWT is argocd_account_token (ADR-022).
       cm = merge(
         {
           url                   = local.argocd_url
           "accounts.cursor-mcp" = "apiKey"
+          "accounts.backstage"  = "apiKey"
         },
         local.argocd_oidc_config != "" ? {
           "oidc.config" = local.argocd_oidc_config

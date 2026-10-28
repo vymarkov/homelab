@@ -5,7 +5,8 @@
 - Deciders: Vitaly Markov
 - Related: ADR-018 (Backstage, removed the Kubernetes plugin), ADR-019 (shared `platform-apps`
   namespace rules), ADR-015 (Reloader), ADR-020 (Headlamp read-only viewer SA; separate draft,
-  not in the repo yet). Follow-up: ADR-022 (Argo CD community plugin; not written yet)
+  not in the repo yet). Follow-up: [ADR-022](ADR-022-backstage-argocd-plugin.md)
+  (Argo CD community plugin; Proposed, local instance only).
 
 ## Context
 
@@ -652,8 +653,10 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
 
 ## Follow-up
 
-- **ADR-022: Argo CD community plugin (not written yet).** Its README "Prerequisites": "Please
-  install and configure the frontend and backend Kubernetes plugins…". This ADR is its prerequisite.
+- **[ADR-022](ADR-022-backstage-argocd-plugin.md): Argo CD community plugin (Proposed).**
+  Its README "Prerequisites": "Please install and configure the frontend and backend
+  Kubernetes plugins…". This ADR is its prerequisite. Remote Argo instances wait on
+  this ADR's remote step.
 - **Reloader Role hardening** in `platform-apps` (chart 2.2.18
   `reloader-namespaced-rules` cannot drop the extra verbs). Deferred
   (Vitaly, 2026-10-27: «Потім»). Not in this PR.
