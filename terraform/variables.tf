@@ -192,6 +192,13 @@ variable "backstage_enabled" {
   default     = false
 }
 
+variable "backstage_coder_token" {
+  description = "Coder API token for the Backstage workspaces plugin (SOPS; Template Admin user, workspace:read user:read). Empty disables the plugin. ADR-024."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "backstage_remote_clusters" {
   description = "Other clusters this Backstage lists (ADR-021). Key = cluster name shown in the tab."
   type = map(object({

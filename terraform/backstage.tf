@@ -43,6 +43,10 @@ locals {
     url   = local.backstage_argocd_url
     token = "$${ARGOCD_AUTH_TOKEN}"
   }] : []
+
+  # ADR-024: token is SOPS-held; TF never mints it (coderd v0.0.30 has no token resource).
+  backstage_coder_enabled  = var.backstage_enabled && var.coder_enabled && var.backstage_coder_token != ""
+  backstage_coder_base_url = "http://${local.coder_service}.${local.coder_namespace}.svc.cluster.local"
 }
 
 resource "kubernetes_config_map_v1" "backstage_public" {
@@ -233,6 +237,49 @@ resource "kubernetes_secret_v1" "backstage_argocd" {
 
   data = {
     ARGOCD_AUTH_TOKEN = argocd_account_token.backstage[0].jwt
+  }
+}
+
+# ADR-024: ConfigMap always exists when Backstage is on so extraAppConfig
+# never dangles. Secret only when Coder + token are set. depends_on Secret
+# avoids Reloader restarting before CODER_SESSION_TOKEN exists.
+resource "kubernetes_config_map_v1" "backstage_coder" {
+  count = var.backstage_enabled ? 1 : 0
+
+  metadata {
+    name      = "backstage-coder"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  data = {
+    "app-config.coder.yaml" = local.backstage_coder_enabled ? yamlencode({
+      coder = {
+        baseUrl     = local.backstage_coder_base_url
+        externalUrl = local.coder_access_url
+        token       = "$${CODER_SESSION_TOKEN}"
+        workspaces = {
+          statuses        = ["running"]
+          cacheTtlSeconds = 30
+        }
+      }
+      }) : yamlencode({
+      coder = {}
+    })
+  }
+
+  depends_on = [kubernetes_secret_v1.backstage_coder]
+}
+
+resource "kubernetes_secret_v1" "backstage_coder" {
+  count = local.backstage_coder_enabled ? 1 : 0
+
+  metadata {
+    name      = "backstage-coder"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  data = {
+    CODER_SESSION_TOKEN = var.backstage_coder_token
   }
 }
 

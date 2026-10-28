@@ -157,6 +157,13 @@ variable "coderd_api_token" {
   default     = ""
 }
 
+variable "backstage_coder_token" {
+  description = "Coder API token for the Backstage workspaces plugin (SOPS). Empty disables the plugin. ADR-024."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "coder_external_auth_enabled" {
   description = "Seed Secret/coder-github-external-auth and CODER_EXTERNAL_AUTH_0_* on coder-public (requires coder_enabled)"
   type        = bool

@@ -5,8 +5,9 @@
 # SopsSecret backstage-env. Tailscale Ingress is Terraform-owned.
 # Reloader (ADR-015): explicit names on Deployment metadata (chart
 # backstage.annotations). Restarts on create/change of ConfigMaps
-# backstage-kubernetes, backstage-argocd and Secrets backstage-env,
-# backstage-clusters, backstage-github, backstage-oidc, backstage-argocd.
+# backstage-kubernetes, backstage-argocd, backstage-coder and Secrets
+# backstage-env, backstage-clusters, backstage-github, backstage-oidc,
+# backstage-argocd, backstage-coder.
 # Reloader does not roll a pod that already started with objects that
 # never change; rotation relies on Reloader, not a manual rollout.
 # Production: apply TF from this PR checkout first (plan = helm_release.argocd
@@ -26,8 +27,8 @@ serviceAccount:
 backstage:
   # Reloader reads these on the Deployment, not the pod template (ADR-015).
   annotations:
-    configmap.reloader.stakater.com/reload: "backstage-kubernetes,backstage-argocd"
-    secret.reloader.stakater.com/reload: "backstage-env,backstage-clusters,backstage-github,backstage-oidc,backstage-argocd"
+    configmap.reloader.stakater.com/reload: "backstage-kubernetes,backstage-argocd,backstage-coder"
+    secret.reloader.stakater.com/reload: "backstage-env,backstage-clusters,backstage-github,backstage-oidc,backstage-argocd,backstage-coder"
   replicas: 1
   # One pod at a time: plugin migrations run on start-up.
   strategy:
@@ -72,11 +73,21 @@ backstage:
           name: backstage-argocd
           key: ARGOCD_AUTH_TOKEN
           optional: true
+    # ADR-024: Secret only exists when Coder is configured; optional so the
+    # pod starts on DR / k3d-without-Coder (card then hides itself).
+    - name: CODER_SESSION_TOKEN
+      valueFrom:
+        secretKeyRef:
+          name: backstage-coder
+          key: CODER_SESSION_TOKEN
+          optional: true
   extraAppConfig:
     - filename: app-config.kubernetes.yaml
       configMapRef: backstage-kubernetes
     - filename: app-config.argocd.yaml
       configMapRef: backstage-argocd
+    - filename: app-config.coder.yaml
+      configMapRef: backstage-coder
   extraVolumes:
     - name: backstage-clusters
       secret:

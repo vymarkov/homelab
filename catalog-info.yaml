@@ -5,6 +5,10 @@ kind: Component
 metadata:
   name: k8s-homelab
   description: Homelab Kubernetes infrastructure (Terraform, Argo CD, Talos, k3s)
+  annotations:
+    # ADR-024: explicit clone URL so the Coder card does not use the
+    # auto source-location shared by every Component in this file.
+    coder.com/git-repo: https://github.com/vymarkov/k8s-homelab.git
   links:
     # Static Git content: catalog-info.yaml cannot read env vars (Backstage
     # descriptor substitutions only include files/URLs), so one Coder link

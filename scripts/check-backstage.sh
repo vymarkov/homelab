@@ -80,14 +80,22 @@ grep -Fq "@backstage-community/plugin-argocd" backstage/packages/app/src/App.tsx
   || { echo "App.tsx missing @backstage-community/plugin-argocd" >&2; exit 1; }
 grep -Fq "plugin-argocd-backend" backstage/packages/backend/src/index.ts \
   || { echo "backend index missing plugin-argocd-backend" >&2; exit 1; }
+grep -Fq "@internal/plugin-coder-workspaces" backstage/packages/app/src/App.tsx \
+  || { echo "App.tsx missing @internal/plugin-coder-workspaces" >&2; exit 1; }
+grep -Fq "plugin-coder-workspaces-backend" backstage/packages/backend/src/index.ts \
+  || { echo "backend index missing plugin-coder-workspaces-backend" >&2; exit 1; }
+grep -Fq 'COPY plugins plugins' backstage/Dockerfile \
+  || { echo "Dockerfile missing COPY plugins plugins (ADR-024 F12)" >&2; exit 1; }
 
 # Reloader opt-in on Deployment metadata (ADR-015 / ADR-021 / ADR-022). Chart
 # key is backstage.annotations, not podAnnotations.
-yq -e '.backstage.annotations["configmap.reloader.stakater.com/reload"] == "backstage-kubernetes,backstage-argocd"' "$values" >/dev/null
-yq -e '.backstage.annotations["secret.reloader.stakater.com/reload"] == "backstage-env,backstage-clusters,backstage-github,backstage-oidc,backstage-argocd"' "$values" >/dev/null
+yq -e '.backstage.annotations["configmap.reloader.stakater.com/reload"] == "backstage-kubernetes,backstage-argocd,backstage-coder"' "$values" >/dev/null
+yq -e '.backstage.annotations["secret.reloader.stakater.com/reload"] == "backstage-env,backstage-clusters,backstage-github,backstage-oidc,backstage-argocd,backstage-coder"' "$values" >/dev/null
 yq -e '.backstage.extraAppConfig[] | select(.configMapRef == "backstage-kubernetes")' "$values" >/dev/null
 yq -e '.backstage.extraAppConfig[] | select(.configMapRef == "backstage-argocd")' "$values" >/dev/null
+yq -e '.backstage.extraAppConfig[] | select(.configMapRef == "backstage-coder")' "$values" >/dev/null
 yq -e '.backstage.extraEnvVars[] | select(.name == "ARGOCD_AUTH_TOKEN") | .valueFrom.secretKeyRef.optional == true' "$values" >/dev/null
+yq -e '.backstage.extraEnvVars[] | select(.name == "CODER_SESSION_TOKEN") | .valueFrom.secretKeyRef.optional == true' "$values" >/dev/null
 yq -e '.backstage.extraVolumes[] | select(.name == "backstage-clusters") | .secret.optional == true' "$values" >/dev/null
 grep -Fq '"accounts.backstage"' terraform/argocd.tf \
   || { echo "terraform/argocd.tf missing accounts.backstage" >&2; exit 1; }
@@ -101,5 +109,9 @@ grep -Fq 'argocd_account_token' terraform/backstage.tf \
   || { echo "terraform/backstage.tf missing argocd_account_token" >&2; exit 1; }
 grep -Fq 'backstage_argocd_token' terraform/variables.tf \
   && { echo "SOPS tfvar backstage_argocd_token must not exist (ADR-022: TF mints the JWT)" >&2; exit 1; }
+grep -Fq 'backstage_coder_token' terraform/variables.tf \
+  || { echo "terraform/variables.tf missing backstage_coder_token (ADR-024)" >&2; exit 1; }
+grep -Fq 'prevent_destroy' terraform/backstage.tf \
+  && { echo "terraform/backstage.tf must not use prevent_destroy" >&2; exit 1; }
 
 echo "ok"
