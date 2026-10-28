@@ -292,12 +292,43 @@ this apply and merge.
 3. **Merge with a merge commit (not squash)** after Vitaly's separate «go»
    («мерджи»). That is the GitOps deploy of `sha-a09e974` via Argo autoSync.
 4. **Rollback after merge** = revert the merge commit (Argo autoSync rolls
-   the previous image pin). Token/Secret/ConfigMap stay until a later TF
-   apply removes them; reverting Git does not un-apply Terraform.
-5. **Rollback if the apply fails before merge:** re-apply from **master**.
-   That removes the token, Secret and ConfigMap and restores `policy.csv`.
-   After a merge revert, the next master apply likewise destroys those
-   three resources and reverts RBAC; that is expected.
+   the previous image pin). That does **not** un-apply Terraform. Master's
+   `terraform/providers.tf` has **no** `argoproj-labs/argocd` provider
+   (verified on `origin/master`; this PR adds `provider "argocd"` and
+   `required_providers.argocd ~> 7.11`, lock **7.17.2**). If
+   `argocd_account_token.backstage[0]` is still in state, a plan from
+   master fails (`one of core,port_forward,... must be specified`) and
+   destroys nothing. Use the same **targeted destroy from this PR
+   checkout** as step 5, then apply master (or `terraform state rm` the
+   token, then apply master).
+5. **Rollback if the apply fails before merge:** do **not** apply master
+   first. Vitaly runs this (not agents), from **this PR checkout**, with
+   `KUBECONFIG` and `KUBE_CONFIG_PATH` set (F11; provider port-forwards to
+   `argocd-server`). Prod is the `terraform/` root (no `module.k8s`
+   prefix). `examples/complete/` uses `module.k8s.*`. Not `terraform-dr/`
+   (no token).
+
+   ```bash
+   # terraform/ (prod)
+   terraform destroy \
+     -target=argocd_account_token.backstage[0] \
+     -target=kubernetes_secret_v1.backstage_argocd[0] \
+     -target=kubernetes_config_map_v1.backstage_argocd[0]
+
+   # examples/complete/ only
+   terraform destroy \
+     -target=module.k8s.argocd_account_token.backstage[0] \
+     -target=module.k8s.kubernetes_secret_v1.backstage_argocd[0] \
+     -target=module.k8s.kubernetes_config_map_v1.backstage_argocd[0]
+   ```
+
+   Then apply **master**: `helm_release.argocd` in-place drops
+   `accounts.backstage` and restores `policy.csv`. Alternative: from the
+   PR checkout, `terraform state rm 'argocd_account_token.backstage[0]'`
+   (wrappers: `module.k8s.argocd_account_token.backstage[0]`), then apply
+   master — the kubernetes provider can destroy Secret/ConfigMap without
+   the Argo provider; the JWT may remain on the Argo account until Helm
+   removes `accounts.backstage`.
 
 k3d: `just provision` after `k3d-up`. Token `depends_on` `helm_release.argocd`.
 ConfigMap `depends_on` the Secret.
@@ -364,9 +395,9 @@ Same kubeconfig split as F11: port-forward + admin login on every plan/apply.
 
 | Item | Status |
 | --- | --- |
-| Offline: `yarn why`; `yarn tsc`; `yarn build:backend`; `just backstage-check` | **Done** at image commit `a09e974` (CI `check-backstage` / `build` on the PR). |
-| k3d: one `just provision` | **Accepted by Vitaly** (2026-10-28: «приймаю») as sufficient. Evidence is on `8d3da45` (plus docs-only commits after it, including the `baseUrl` add/revert). Applied onto an existing sandbox, not a from-scratch cluster. Root Application field-manager conflict both times (kubectl client-side vs TF). |
-| Secret present (values not printed) | **Done** at `8d3da45` ([comment 6448182096](https://github.com/vymarkov/k8s-homelab/pull/59#issuecomment-6448182096)). |
+| Offline: `yarn why`; `yarn tsc`; `yarn build:backend`; `just backstage-check` | **Done** at image commit `a09e974`. Local `just backstage-check`. CI jobs on this PR: `build` and `publish` (workflow **Build Backstage image**; `publish` skipped on PRs) and `check-homepage` (workflow **Homepage checks**, which runs `./scripts/check-backstage.sh`). There is no CI job named `check-backstage`. |
+| k3d: one `just provision` | **Accepted by Vitaly** (2026-10-28: «приймаю») as sufficient **on homelab-sandbox-101**. Evidence is on `8d3da45` (plus docs-only commits after it, including the `baseUrl` add/revert). Applied onto an existing sandbox, not a from-scratch cluster. Root Application field-manager conflict both times (kubectl client-side vs TF). |
+| Secret present (values not printed) | **Done** on homelab-sandbox-101 at image **`sha-ad42fe7`** with **`role:readonly`**, before the RBAC narrowing ([comment 6448182096](https://github.com/vymarkov/k8s-homelab/pull/59#issuecomment-6448182096)). Not the `8d3da45` / `role:backstage` run. |
 | Tabs (Lifecycle / Summary) | **Done** at `8d3da45` on `sha-a09e974` ([comment 6450206260](https://github.com/vymarkov/k8s-homelab/pull/59#issuecomment-6450206260)): atuin Synced/Healthy. |
 | Lifecycle vs duplicate kubernetes-react | **Done** (F6; Lifecycle rendered on k3d, no `kubernetesApiRef` error). |
 | `create-resources` / POST fail `role:backstage` | **Partial.** Live Argo `POST /api/v1/applications` 403 and `rbac can` denials: **done** at `8d3da45` ([comment 6449945592](https://github.com/vymarkov/k8s-homelab/pull/59#issuecomment-6449945592)). `create-resources` **via Backstage was not invoked** (unauthenticated 404). |
