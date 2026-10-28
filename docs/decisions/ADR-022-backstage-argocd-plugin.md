@@ -167,7 +167,7 @@ the href. No released npm version has `externalUrl` /
 unmerged; issue
 [#7478](https://github.com/backstage/community-plugins/issues/7478) closed
 stale; proposed keys were `argocd.externalBaseUrl` /
-`instances[].externalUrl`). **Rejected:** putting the Tailscale URL in
+`instances[].externalUrl`). **Rejected:** putting the Tailscale (MagicDNS) URL in
 `instances[].url` — the backend would then call Argo via MagicDNS/TLS.
 Revisit when a release adds `externalUrl`.
 
@@ -185,7 +185,7 @@ apply.
 2. **Local instance only:** name `local`, URL in F8 (in-cluster Service),
    token from env `ARGOCD_AUTH_TOKEN`. Skip the instance when the token
    resource is absent (F4). Do not set `argocd.baseUrl` (F12). Do not put
-   the Tailscale URL in `instances[].url`.
+   the Tailscale (MagicDNS) URL in `instances[].url`.
 3. **Argo account `backstage`:** `accounts.backstage = apiKey` and custom
    role `role:backstage` in `terraform/argocd.tf` (not `role:readonly`;
    Vitaly 2026-10-27). Policy (verified on k3d; plugin only calls
@@ -243,6 +243,15 @@ Smaller dependency surface, no 0.5.23 vs 0.6.1 duplicate. Loses the tab the
 plugin is known for and that ADR-021 was meant to unlock. **Rejected.** k3d
 Lifecycle rendered; the duplicate ApiRef did not fail.
 
+### Roadie Argo CD plugin (`@roadiehq/backstage-plugin-argo-cd` 2.13.1 + backend 4.9.0)
+Evaluated on the k3d sandbox (throwaway only; not this PR). `frontendUrl`
+did produce the Tailscale (MagicDNS) application link. **Rejected:** Argo CD
+tab blank under NFS (`Router` `path="/"` vs entity content); History card
+not on Overview; write routes (`sync` / `createArgo` / delete) are session
+authenticated but not gated by the Backstage permission framework; no
+Deployment Lifecycle / Kubernetes-coupled view. Stay on community 3.1.3 /
+1.7.2.
+
 ## Consequences
 
 - The Backstage Argo JWT lives in Terraform state (Neon at rest for prod/DR;
@@ -269,14 +278,24 @@ this apply and merge.
    **only** `helm_release.argocd` in-place (account `backstage` + RBAC) plus
    `argocd_account_token.backstage`, Secret `backstage-argocd`, and ConfigMap
    `backstage-argocd` (instance `local`).
-2. **Apply that plan** from the same PR checkout. Reloader restarts Backstage
-   when the Secret/ConfigMap appear. The running image may still be the
-   previous pin until merge; that is expected.
+2. **Apply that plan** from the same PR checkout. **No Backstage restart is
+   expected until the merge rolls the new pod.** Master's live Deployment
+   annotations do not list `backstage-argocd` (this PR adds them in
+   `argocd/apps/backstage/values.yaml`); Reloader therefore does not watch
+   the new Secret/ConfigMap before merge. The running image stays the
+   previous pin. After the merge, Argo autoSync updates the Deployment
+   (image `sha-a09e974` + Reloader annotation names) and Kubernetes
+   recreates the pod (`strategy: Recreate`). Later Secret rotations restart
+   via Reloader.
 3. **Merge with a merge commit (not squash)** after Vitaly's separate «go»
    («мерджи»). That is the GitOps deploy of `sha-a09e974` via Argo autoSync.
-4. **Rollback** = revert the merge commit (Argo autoSync rolls the previous
-   image pin). Token/Secret/ConfigMap stay until a later TF apply removes
-   them; reverting Git does not un-apply Terraform.
+4. **Rollback after merge** = revert the merge commit (Argo autoSync rolls
+   the previous image pin). Token/Secret/ConfigMap stay until a later TF
+   apply removes them; reverting Git does not un-apply Terraform.
+5. **Rollback if the apply fails before merge:** re-apply from **master**.
+   That removes the token, Secret and ConfigMap and restores `policy.csv`.
+   After a merge revert, the next master apply likewise destroys those
+   three resources and reverts RBAC; that is expected.
 
 k3d: `just provision` after `k3d-up`. Token `depends_on` `helm_release.argocd`.
 ConfigMap `depends_on` the Secret.
@@ -293,7 +312,9 @@ Prod (`terraform/` root; confirm with `terraform state list | grep argocd_accoun
 terraform apply -replace='argocd_account_token.backstage[0]'
 ```
 
-`examples/complete/` and `terraform-dr/` (module address):
+`examples/complete/` (module address). **Not `terraform-dr/`:** DR does not
+enable Backstage, so there is no token resource (F11). Use the module
+address only if DR later enables Backstage.
 
 ```bash
 terraform apply -replace='module.k8s.argocd_account_token.backstage[0]'
@@ -327,15 +348,21 @@ Same kubeconfig split as F11: port-forward + admin login on every plan/apply.
    [#7478](https://github.com/backstage/community-plugins/issues/7478)
    closed stale; proposed keys were `argocd.externalBaseUrl` /
    `instances[].externalUrl`). Revisit when a release adds it.
-   **Rejected:** public Tailscale URL in `instances[].url` because the
-   backend would call Argo via MagicDNS/TLS.
+   **Rejected:** putting the Tailscale (MagicDNS) URL in `instances[].url`
+   because the backend would call Argo via MagicDNS/TLS.
 6. Distinct ConfigMap vs Secret names (`backstage-argocd` for both):
    **accepted** — Helm `extraAppConfig` + Reloader annotation lists would
    have to move together; not a trivial rename.
 
 ## Test plan
 
-Offline: `yarn why`; `yarn tsc`; `yarn build:backend`; `just backstage-check`.
-k3d: one `just provision`; Secret present (values not printed); tabs;
-Lifecycle vs duplicate kubernetes-react; create-resources / POST fail `role:backstage`;
-empty instance list when the token resource is absent. No prod/DR apply.
+| Item | Status |
+| --- | --- |
+| Offline: `yarn why`; `yarn tsc`; `yarn build:backend`; `just backstage-check` | **Done** at image commit `a09e974` (CI `check-backstage` / `build` on the PR). |
+| k3d: one `just provision` | **Partial.** Evidence is on `8d3da45` (plus docs-only commits after it, including the `baseUrl` add/revert). Applied onto an existing sandbox, not a from-scratch cluster. Root Application field-manager conflict both times (kubectl client-side vs TF). |
+| Secret present (values not printed) | **Done** at `8d3da45` ([comment 6448182096](https://github.com/vymarkov/k8s-homelab/pull/59#issuecomment-6448182096)). |
+| Tabs (Lifecycle / Summary) | **Done** at `8d3da45` on `sha-a09e974` ([comment 6450206260](https://github.com/vymarkov/k8s-homelab/pull/59#issuecomment-6450206260)): atuin Synced/Healthy. |
+| Lifecycle vs duplicate kubernetes-react | **Done** (F6; Lifecycle rendered on k3d, no `kubernetesApiRef` error). |
+| `create-resources` / POST fail `role:backstage` | **Partial.** Live Argo `POST /api/v1/applications` 403 and `rbac can` denials: **done** at `8d3da45` ([comment 6449945592](https://github.com/vymarkov/k8s-homelab/pull/59#issuecomment-6449945592)). `create-resources` **via Backstage was not invoked** (unauthenticated 404). |
+| Empty instance list when the token resource is absent | **Open.** Not re-run after the `role:backstage` change. |
+| No prod/DR apply | **Done** (agents did not apply prod/DR). |

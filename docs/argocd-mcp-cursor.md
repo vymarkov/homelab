@@ -123,6 +123,6 @@ then:
 # terraform/ (prod)
 terraform apply -replace='argocd_account_token.backstage[0]'
 
-# examples/complete/ and terraform-dr/
+# examples/complete/ only (DR has no Backstage token; ADR-022 F11)
 terraform apply -replace='module.k8s.argocd_account_token.backstage[0]'
 ```
