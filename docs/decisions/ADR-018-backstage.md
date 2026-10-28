@@ -133,8 +133,9 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
    no secrets), so no pull secret is needed. **Consequence of dispatch as
    primary:** anyone with write access to a branch can dispatch this
    workflow on that ref and push a public `sha-<7>` tag. Restricting that
-   (trusted refs only, environment protection) is an **open follow-up** for
-   Vitaly, not decided here. The k3d test can still build locally and
+   (trusted refs only, environment protection) is an **accepted open risk**
+   (Vitaly, 2026-10-28: «приймаю цей ризик»; recorded on ADR-022). Dispatch
+   stays the primary publish path. The k3d test can still build locally and
    `k3d image import` (Decision 8).
 3. **UI login = Pocket ID OIDC only.** Terraform Layer 3
    (`terraform/pocketid-oidc.tf`) creates group **`backstage-users`** and
@@ -365,7 +366,8 @@ and one Ingress.
   2026-10-27 quote in Decision §2). `publish` also runs on push to
   `master`. The package is public: any branch a writer can dispatch can
   push `sha-<7>` to GHCR. Restricting dispatch (trusted refs only,
-  environment protection) is **open**, not decided.
+  environment protection) is an **accepted open risk** (Vitaly, 2026-10-28:
+  «приймаю цей ризик»).
 - `app-config.yaml` (dev) now needs `AUTH_OIDC_*` and `AUTH_SESSION_SECRET`
   for `yarn start`: there is no guest login, also in development.
 - **Backups:** CNPG backups are cluster-wide and off today
@@ -426,11 +428,11 @@ per-environment links become needed.
 ### Open questions (checked during implementation, spec §8)
 
 - Restricting Backstage image `workflow_dispatch` (trusted refs only,
-  GitHub environment protection, or similar): **open for Vitaly**, not
-  decided. Dispatch stays the primary publish path until he says otherwise
-  (Vitaly, 2026-10-27: «Не прибирай workflow dispatch і залиш як основний
-  варіант для збору docker image для backstage»). ADR-022's plugin image pin
-  used this path (`sha-a09e974`, run 40540026762).
+  GitHub environment protection, or similar): **accepted as an open risk**
+  (Vitaly, 2026-10-28: «приймаю цей ризик»). Dispatch stays the primary
+  publish path (Vitaly, 2026-10-27: «Не прибирай workflow dispatch і залиш
+  як основний варіант для збору docker image для backstage»). ADR-022's
+  plugin image pin used this path (`sha-a09e974`, run 40540026762).
 - k3d pods resolve `*.ts.net`: the CoreDNS forward is TF-owned only on Talos.
 - The live Coder template is named `kubernetes`, and the legacy
   `/templates/<name>/workspace` route (no org in the path) still works.

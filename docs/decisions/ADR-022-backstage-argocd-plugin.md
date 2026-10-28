@@ -221,7 +221,9 @@ apply.
    primary image build path** by Vitaly's decision (2026-10-27: «Не прибирай
    workflow dispatch і залиш як основний варіант для збору docker image для
    backstage»). Restricting dispatch to trusted refs / environment protection
-   remains an **open follow-up** (ADR-018). Do not remove `workflow_dispatch`.
+   is **accepted as an open risk** (Vitaly, 2026-10-28: «приймаю цей ризик»);
+   do not add a trusted-ref / environment restriction in this PR. Do not
+   remove `workflow_dispatch`. See Q3.
 7. **Remote Argo / DR:** later, with ADR-021 remotes.
 
 ## Alternatives considered
@@ -331,7 +333,11 @@ Same kubeconfig split as F11: port-forward + admin login on every plan/apply.
    `ghcr.io/vymarkov/backstage:sha-a09e974` digest
    `sha256:f67c791af81a3e0c39fc0062737b6dfa1bf7e3eef5e9817b6929f18250f3a5dc`.
 3. Restricting `workflow_dispatch` (trusted refs / environment protection):
-   **open** (ADR-018). Dispatch stays the primary publish path.
+   **accepted as an open risk** (Vitaly, 2026-10-28: «приймаю цей ризик»).
+   Dispatch stays the primary publish path. Anyone with write access to a
+   branch can still dispatch and push a public `sha-<7>` tag. No trusted-ref
+   or GitHub environment protection in this PR. ADR-018's matching follow-up
+   is the same acceptance.
 4. Custom Argo role: **done** — `role:backstage` with
    `applications, get, */*` only. `rbac can` denies logs / clusters /
    projects / repositories / sync / create / action / exec. POST
@@ -359,7 +365,7 @@ Same kubeconfig split as F11: port-forward + admin login on every plan/apply.
 | Item | Status |
 | --- | --- |
 | Offline: `yarn why`; `yarn tsc`; `yarn build:backend`; `just backstage-check` | **Done** at image commit `a09e974` (CI `check-backstage` / `build` on the PR). |
-| k3d: one `just provision` | **Partial.** Evidence is on `8d3da45` (plus docs-only commits after it, including the `baseUrl` add/revert). Applied onto an existing sandbox, not a from-scratch cluster. Root Application field-manager conflict both times (kubectl client-side vs TF). |
+| k3d: one `just provision` | **Accepted by Vitaly** (2026-10-28: «приймаю») as sufficient. Evidence is on `8d3da45` (plus docs-only commits after it, including the `baseUrl` add/revert). Applied onto an existing sandbox, not a from-scratch cluster. Root Application field-manager conflict both times (kubectl client-side vs TF). |
 | Secret present (values not printed) | **Done** at `8d3da45` ([comment 6448182096](https://github.com/vymarkov/k8s-homelab/pull/59#issuecomment-6448182096)). |
 | Tabs (Lifecycle / Summary) | **Done** at `8d3da45` on `sha-a09e974` ([comment 6450206260](https://github.com/vymarkov/k8s-homelab/pull/59#issuecomment-6450206260)): atuin Synced/Healthy. |
 | Lifecycle vs duplicate kubernetes-react | **Done** (F6; Lifecycle rendered on k3d, no `kubernetesApiRef` error). |
