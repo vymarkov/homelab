@@ -659,25 +659,40 @@ agent VMs.
 itself (`examples/complete/justfile` export at the `TF_CLI_ARGS='-var=env={{env}}'`
 line). A bare `terraform` run gets `env = "sandbox"` from
 `examples/complete/variables.tf`, which changes Tailscale MagicDNS names
-and gives false failures (rows 5 and 10).
+and gives false failures (rows 10, 14, 15, 17, 18).
 - **Rows 4–5 (plans before row 6, after `just k3d-up`):**
-  `eval "$(just k3d-env)"` then plan only, with
-  `TF_VAR_env=homelab-sandbox-101`
-  `TF_VAR_argocd_root_app_enabled=false`
-  `TF_VAR_pocketid_oidc_enabled=false`
-  `TF_VAR_coder_enabled=false`
-  (mirrors provision stage 1, `justfile` apply with those three
-  `-var`s). Fresh k3d otherwise errors on
+  `eval "$(just k3d-env)"` then **export once** (no `TF_CLI_ARGS` on
+  these plans):
+  `export TF_VAR_env=homelab-sandbox-101`
+  `export TF_VAR_argocd_root_app_enabled=false`
+  `export TF_VAR_pocketid_oidc_enabled=false`
+  `export TF_VAR_coder_enabled=false`
+  Row 5 also `export TF_VAR_object_storage_enabled=false`. Plan only.
+  Mirrors provision stage 1 (`justfile` apply with those three `-var`s).
+  Fresh k3d otherwise errors on
   `module.k8s.kubernetes_manifest.argocd_root` (`terraform/argocd.tf`:
   needs Application CRDs at plan time;
   `argocd_root_app_enabled` defaults **true** in
   `examples/complete/variables.tf`). **UNVERIFIED:** these plans were
-  not run.
+  not run. Do **not** unset those flags until the step before row 6.
+- **Before row 6:**
+  `unset TF_VAR_argocd_root_app_enabled TF_VAR_pocketid_oidc_enabled TF_VAR_coder_enabled TF_VAR_object_storage_enabled`
+  (`TF_VAR_env` stays).
 - **Every plan/apply after row 6:**
   `eval "$(just k3d-env)"; TF_CLI_ARGS='-var=env=homelab-sandbox-101' terraform -chdir=examples/complete plan|apply`
-  Do **not** keep the stage-1 flags false (Argo is already installed).
+  (`just provision` already sets its own `TF_CLI_ARGS` env; later
+  plan/apply still use this `TF_CLI_ARGS` line. `TF_VAR_env` remains
+  exported from rows 4–5.)
 
 **TF_VAR lifecycle** (once; row cells say “see above”):
+- Rows 4–5: export `TF_VAR_env`, `TF_VAR_argocd_root_app_enabled=false`,
+  `TF_VAR_pocketid_oidc_enabled=false`, `TF_VAR_coder_enabled=false`;
+  row 5 also `TF_VAR_object_storage_enabled=false`.
+- Before row 6: unset the four flags above; **keep `TF_VAR_env`**. A
+  leftover `TF_VAR_object_storage_enabled=false` makes rows 6–14 deploy
+  **no Garage**. A leftover `pocketid_oidc_enabled=false` /
+  `coder_enabled=false` skips OIDC / Coder. A leftover
+  `argocd_root_app_enabled=false` skips the root Application.
 - Rows 15–16: `TF_VAR_object_storage_enabled=false`.
 - Before row 17: `unset TF_VAR_object_storage_enabled`.
 - Rows 17–18 (until the required final step): keep
@@ -702,8 +717,9 @@ and gives false failures (rows 5 and 10).
 **`just destroy`:** agents must not run it without Vitaly's permission.
 Row 22 describes the expected behaviour only (do not run).
 
-**k3d order:** rows 4–5 are plans (stage-1 flags; see invoke above). Row 6
-is the first apply (`just provision`). Rows 6–14 need `garage-0` (14
+**k3d order:** rows 4–5 are plans (stage-1 flags; see invoke above).
+Unset those flags before row 6 (`TF_VAR_env` stays). Row 6 is the first
+apply (`just provision`). Rows 6–14 need `garage-0` (14
 restores the reviewed SHA). Rows 15–16 flag-off. Row 17 recreates garage
 with explicit keys. **Row 18 is the last k3d row** because
 `network_policies_enabled=true` adds default-deny ingress to
@@ -723,9 +739,9 @@ PR once the chart exists. This docs-only change does not add chart files.
 | 1 | `terraform fmt -check` + `validate` (terraform/, terraform-dr/, examples/complete/) | clean | Not run |
 | 2 | Prod plan (`terraform/`). **Vitaly only** | No `helm_release.object_storage` (or equivalent), no Garage Kubernetes resources, **no** `platform-apps` Secret from this ADR, **no `random_*` resources**, **no output changes** | Not run |
 | 3 | DR plan (`terraform-dr/`). **Vitaly only** | Same: nothing outside (or inside) `garage`; **no `helm_release`**, **no `random_*`**, **no output changes** | Not run |
-| 4 | After `just k3d-up` + `eval "$(just k3d-env)"`, **plan only** `examples/complete` with stage-1 flags (see invoke). Flag default `true`; no bucket/key overrides. Never prod `terraform/` | `helm_release` count 1, `chart = "${path.module}/../helm/charts/garage"`; Garage workload only in `garage`; S3-key `random_id` **`count = 1`**; RPC `random_id` **`count = 1`**; bucket **`default`**; Secret `object-storage-credentials` in `garage`. **No** `verdaccio-s3`, **no** objects in `platform-apps` from this ADR. **UNVERIFIED** (not run) | Not run |
-| 5 | Same invoke as row 4 plus `TF_VAR_object_storage_enabled=false`. Plan only. Never prod `terraform/` | **creates nothing** (no `helm_release`, no namespace/STS/Service, no generic credentials Secret, **no `random_*`**, **no output changes**). **UNVERIFIED** (not run) | Not run |
-| 6 | `just provision homelab-sandbox-101` (**first apply**). Then `helm -n garage status garage` | apply OK, `garage-0` Ready, Helm release **deployed** | Not run |
+| 4 | After `just k3d-up` + `eval "$(just k3d-env)"`, export `TF_VAR_env` / `TF_VAR_argocd_root_app_enabled` / `TF_VAR_pocketid_oidc_enabled` / `TF_VAR_coder_enabled` (see invoke). **Plan only.** Flag default `true`; no bucket/key overrides. Never prod `terraform/` | `helm_release` count 1, `chart = "${path.module}/../helm/charts/garage"`; Garage workload only in `garage`; S3-key `random_id` **`count = 1`**; RPC `random_id` **`count = 1`**; bucket **`default`**; Secret `object-storage-credentials` in `garage`. **No** `verdaccio-s3`, **no** objects in `platform-apps` from this ADR. **UNVERIFIED** (not run) | Not run |
+| 5 | Same exports as row 4 plus `export TF_VAR_object_storage_enabled=false`. Plan only. Never prod `terraform/` | **creates nothing** (no `helm_release`, no namespace/STS/Service, no generic credentials Secret, **no `random_*`**, **no output changes**). **UNVERIFIED** (not run) | Not run |
+| 6 | First `unset TF_VAR_argocd_root_app_enabled TF_VAR_pocketid_oidc_enabled TF_VAR_coder_enabled TF_VAR_object_storage_enabled` (`TF_VAR_env` stays). Then `just provision homelab-sandbox-101` (**first apply**). Then `helm -n garage status garage`. See above | apply OK, `garage-0` Ready, Helm release **deployed** | Not run |
 | 7 | Defaults apply: `kubectl -n garage exec garage-0 -- /garage status` then `-- /garage bucket list` and `-- /garage key list` (no `sh`; config at `/etc/garage.toml`; `GARAGE_RPC_SECRET` already in the pod env). Confirm container args include `--default-bucket` | one healthy node; bucket **`default`** and its generated key exist after the **first apply**, no manual CLI, no Verdaccio names | Not run |
 | 8 | Client on defaults path, **namespace `platform-apps`**: digest-pinned aws-cli. Copy `object-storage-credentials` from `garage` into a **temporary Secret in `platform-apps`** (do not print values); the aws-cli pod `secretKeyRef`s that copy. `garage` cannot be mounted from `platform-apps`; a client **inside `garage`** is the wrong place for this row (and is denied when default-deny is on). `aws s3 cp` put + get on `s3://default/`. Delete the temporary Secret afterwards | round-trip OK, path-style | Not run |
 | 9 | Delete `garage-0`, wait Ready, read the object again | object survives; **`default`** bucket and the same key still valid | Not run |
