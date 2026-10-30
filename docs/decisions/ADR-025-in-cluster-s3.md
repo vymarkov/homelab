@@ -288,20 +288,16 @@ E. **Our own Helm chart in this repo + Terraform `helm_release` (local
      Secret **names** for env. Container command `/garage`, args
      `server --single-node --default-bucket`. Env from `secretKeyRef`:
      `GARAGE_DEFAULT_*` and `GARAGE_RPC_SECRET`.
-   - **Bump `Chart.yaml` `version` on every chart change** (templates,
-     values, `garage.toml`). Start at **`0.1.0`**. Set
-     `helm_release.version` to the **same** string in HCL (do not
-     `file()` `Chart.yaml`). hashicorp/helm **3.1.1** without
-     provider-wide `experiments { manifest = true }` compares **values
-     and version**, not rendered templates; a template-only edit with
-     version left at `0.1.0` likely plans **No changes**.
-     **Rejected:** enabling `manifest = true` (provider-wide; would
-     change every prod `helm_release` and break flag-off zero-diff).
-     **Rejected:** `file()` / `filesha256()` of the chart as a value or
-     annotation (`terraform validate`/`plan` fail at `count = 0` if the
-     path is missing). Implement PR checklist: bump `Chart.yaml`
-     `version` **and** `helm_release.version` in the same PR as any
-     chart edit.
+   - **Bump chart version on every chart change** (AGENTS.md, Local Helm
+     charts). Garage starts at **`0.1.0`**. Set `helm_release.version` to
+     the same string in HCL (do not `file()` `Chart.yaml`). That rule
+     exists because hashicorp/helm **3.1.1** without provider-wide
+     `experiments { manifest = true }` compares **values and version**,
+     not rendered templates. **Rejected:** enabling `manifest = true`
+     (provider-wide; would change every prod `helm_release` and break
+     flag-off zero-diff). **Rejected:** `file()` / `filesha256()` of the
+     chart (`terraform validate`/`plan` fail at `count = 0` if the path
+     is missing).
    - **Terraform** (`terraform/object-storage.tf` and counted secrets /
      outputs): namespace, Secrets, `random_*`, `helm_release`, outputs,
      NetworkPolicy. `helm_release` uses a **local path**
@@ -642,7 +638,7 @@ above.
     path is **decided**. Write templates from scratch (chart licence if
     copying upstream remains **UNVERIFIED**). Bump `Chart.yaml`
     `version` (and `helm_release.version`) on every chart change
-    (Decision 3).
+    (AGENTS.md; Decision 3).
 14. **Key rotation in v1: no** (2026-10-30). Keys change only by changing
     the variables and **recreating the dev environment**. No rotation
     mechanism.
@@ -655,8 +651,9 @@ above.
 None. Remaining **UNVERIFIED** marks (Garage runtime `/health`, snapshot
 interval, PVC reclaim, probes under default-deny, Object Lock, memory
 sizing, chart licence if anyone copies upstream templates) are evidence
-gaps, not decisions waiting on Vitaly. CI path filters for
-`helm/charts/**` are an implement-PR item (Decision 3).
+gaps, not decisions waiting on Vitaly. Implement-PR items (Decision 3):
+CI path filters for `helm/charts/**`. Chart version bumps follow
+AGENTS.md (Local Helm charts).
 
 ## Consequences
 

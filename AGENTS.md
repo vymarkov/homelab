@@ -197,6 +197,13 @@ Use `[0]` index or splat when referencing counted resources.
 - Namespace local: `<component>_namespace`
 - Sensitive vars: mark `sensitive = true`
 
+### Local Helm charts (`helm/charts/`)
+Any change under `helm/charts/**` must bump that chart's `Chart.yaml`
+`version`. If a Terraform `helm_release` pins `version`, bump it to the
+same string in the same PR. hashicorp/helm plans values and version, not
+rendered templates; an unbumped template edit can show No changes and
+never apply.
+
 ## Adding a new Helm release
 
 1. Create `terraform/<component>.tf`.
