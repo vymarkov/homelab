@@ -204,7 +204,8 @@ unbumped template edit can plan as No changes. Do **not** set
 `helm_release.version` in HCL: for a local chart, hashicorp/helm **3.1.1**
 reads `version` from `Chart.yaml` (`ModifyPlan`). A mismatched
 `helm_release.version` pin **fails plan** (`Planned version is different
-from configured version`). CI enforcement is planned in the
+from configured version`). Do **not** set `upgrade_install = true` (the
+plan then uses the installed version, not `Chart.yaml`). CI enforcement is planned in the
 implementation PR (not present yet): `helm lint`, `helm template`, and a
 version check that loops over every changed `helm/charts/*/` directory; a
 chart with no `Chart.yaml` on `master` passes (the PR that adds the

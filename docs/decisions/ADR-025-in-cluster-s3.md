@@ -553,10 +553,17 @@ E. **Our own Helm chart in this repo + Terraform `helm_release` (local
     rotation is ADR-026.
 
 15. **`examples/complete` bucket in v1:** do **not** override
-    `object_storage_bucket`. Module default `"default"` is what
-    `just provision` uses (rows 6–9). `"verdaccio"` is set only in
-    test row 17 via `TF_VAR_object_storage_bucket` (and later in
-    ADR-026). `just` drops extra `-var`.
+    `object_storage_bucket` in `main.tf` (keeping the module default
+    `"default"` is still “not overriding the bucket”). `just provision`
+    uses that default (rows 6–9). `"verdaccio"` is set only in test
+    row 17 via `TF_VAR_object_storage_bucket` (and later in ADR-026).
+    `just` drops extra `-var`. **Implement PR (not in git yet):**
+    `examples/complete/variables.tf` declares `object_storage_bucket`
+    (default `"default"`), `object_storage_access_key_id` (default
+    `null`) and `object_storage_secret_access_key` (default `null`,
+    `sensitive = true`), and `main.tf` passes all three to
+    `module "k8s"`. Without that wiring, `TF_VAR_*` are silently
+    ignored and rows 17 and 19 cannot pass.
 
 All Decisions above were confirmed by Vitaly on 2026-10-30. Status remains
 **Proposed** (not Accepted).
@@ -567,7 +574,9 @@ None.
 
 Remaining **UNVERIFIED** (evidence gaps, not owner decisions): Object
 Lock, memory sizing, PVC reclaim, probes under default-deny, restart
-idempotency.
+idempotency, Garage `/health`, snapshot interval. Rows 6 and 18 Ready
+checks exercise kubelet HTTP `/health` on 3903 once those rows run;
+snapshot interval has no test row. Rows 4–5 were **not run**.
 
 ## Consequences
 
@@ -645,25 +654,47 @@ the cluster name. Cluster name is **`homelab-sandbox`**
 (`K3D_CLUSTER_NAME`, default in `examples/complete/justfile`). Never cloud
 agent VMs.
 
-**`just provision`:** `just provision homelab-sandbox-101`. The recipe
-overwrites `TF_CLI_ARGS` to `-var=env=…` only; extra `-var` on the `just`
-command are **dropped** (`examples/complete/justfile`). Drive flags with
-`TF_VAR_*` only.
+**How to invoke terraform on k3d** (`examples/complete` only; never
+`terraform -chdir=terraform`). `just provision` sets `TF_CLI_ARGS`
+itself (`examples/complete/justfile` export at the `TF_CLI_ARGS='-var=env={{env}}'`
+line). A bare `terraform` run gets `env = "sandbox"` from
+`examples/complete/variables.tf`, which changes Tailscale MagicDNS names
+and gives false failures (rows 5 and 10).
+- **Rows 4–5 (plans before row 6, after `just k3d-up`):**
+  `eval "$(just k3d-env)"` then plan only, with
+  `TF_VAR_env=homelab-sandbox-101`
+  `TF_VAR_argocd_root_app_enabled=false`
+  `TF_VAR_pocketid_oidc_enabled=false`
+  `TF_VAR_coder_enabled=false`
+  (mirrors provision stage 1, `justfile` apply with those three
+  `-var`s). Fresh k3d otherwise errors on
+  `module.k8s.kubernetes_manifest.argocd_root` (`terraform/argocd.tf`:
+  needs Application CRDs at plan time;
+  `argocd_root_app_enabled` defaults **true** in
+  `examples/complete/variables.tf`). **UNVERIFIED:** these plans were
+  not run.
+- **Every plan/apply after row 6:**
+  `eval "$(just k3d-env)"; TF_CLI_ARGS='-var=env=homelab-sandbox-101' terraform -chdir=examples/complete plan|apply`
+  Do **not** keep the stage-1 flags false (Argo is already installed).
+
+**TF_VAR lifecycle** (once; row cells say “see above”):
 - Rows 15–16: `TF_VAR_object_storage_enabled=false`.
-- **Before row 17:** `unset TF_VAR_object_storage_enabled` (otherwise the
-  flag stays off and garage does not come back).
-- Rows 17–18 **and** row 18's cleanup apply: keep
-  `TF_VAR_object_storage_bucket`, `TF_VAR_object_storage_access_key_id`,
-  and `TF_VAR_object_storage_secret_access_key` exported. If those three
-  drop out, Terraform regenerates keys, rewrites the Secret, the pod is
-  **not** restarted (Reloader does not watch `garage`), row 18 gets
-  access denied, and a later restart would import a second key (rotation
-  excluded by Decision 14).
-- Row 18: also `TF_VAR_network_policies_enabled=true`; afterwards
-  **unset `TF_VAR_network_policies_enabled` and apply again** (still with
-  the three bucket/key vars set).
-- Returning to defaults later: flag-off apply, then apply with the
-  bucket/key variables unset.
+- Before row 17: `unset TF_VAR_object_storage_enabled`.
+- Rows 17–18 (until the required final step): keep
+  `TF_VAR_object_storage_bucket`,
+  `TF_VAR_object_storage_access_key_id`, and
+  `TF_VAR_object_storage_secret_access_key` exported. If those three
+  drop out, Terraform regenerates keys, rewrites
+  `object-storage-credentials`, Reloader does not watch `garage`, Secret
+  and running Garage disagree, row 18 gets access denied, and a later
+  restart would import a second key (rotation Decision 14 excludes).
+- Row 18 NP check: also `TF_VAR_network_policies_enabled=true`.
+- **Row 18 required final step (evidence):** apply with
+  `TF_VAR_object_storage_enabled=false`; then **unset** that flag, the
+  three bucket/key `TF_VAR_*`s, and `TF_VAR_network_policies_enabled`,
+  and apply again; expect `garage-0` Ready with bucket `default`.
+  Otherwise the next `just provision` regenerates keys (same Reloader /
+  second-key failure as above).
 
 **Prod / DR plans:** Vitaly only, on his machine, against the real
 `terraform/` and `terraform-dr/` backends. Agents never apply prod or DR.
@@ -671,20 +702,17 @@ command are **dropped** (`examples/complete/justfile`). Drive flags with
 **`just destroy`:** agents must not run it without Vitaly's permission.
 Row 22 describes the expected behaviour only (do not run).
 
-**k3d order:** rows 4–5 are **plans** before row 6 (examples/complete on
-`homelab-sandbox-101`; never `terraform -chdir=terraform plan`). Rows
-6–11 need `garage-0`. Rows 12 (image digest), 13 (wrong-secret), and 14
-(Chart.yaml bump apply, then restore the reviewed SHA) also need that
-same `garage-0`, so they run **before** flag-off rows 15–16. Row 17
-recreates a fresh `garage` (explicit keys). **Row 18 is the last k3d
-row** because it adds default-deny ingress to `platform-apps` and
-`platform-system` (`terraform/network-policies.tf`), which can block
-apps there that have no allow rule (Homepage probes, apps behind
-Tailscale Ingress). Pocket ID runs in namespace `pocket-id`;
-`examples/complete/mailpit.tf` already has
-`kubernetes_network_policy_v1.mailpit_allow_smtp`, so OTP mail keeps
-working. Afterwards **unset `TF_VAR_network_policies_enabled` and apply
-again.** Row 22 is `just destroy` (describe only; do not run).
+**k3d order:** rows 4–5 are plans (stage-1 flags; see invoke above). Row 6
+is the first apply (`just provision`). Rows 6–14 need `garage-0` (14
+restores the reviewed SHA). Rows 15–16 flag-off. Row 17 recreates garage
+with explicit keys. **Row 18 is the last k3d row** because
+`network_policies_enabled=true` adds default-deny ingress to
+`platform-apps` and `platform-system`, which can block apps there that
+have no allow rule (Homepage probes, apps behind Tailscale Ingress).
+Pocket ID is namespace `pocket-id`;
+`kubernetes_network_policy_v1.mailpit_allow_smtp` in
+`examples/complete/mailpit.tf` keeps OTP mail working. Then the required
+final step (see TF_VAR lifecycle). Row 22 is `just destroy` (do not run).
 
 **Offline chart rows (20–21):** `helm lint` / `helm template` on
 `helm/charts/garage` only. No k3d, no kubeconfig. Run in the implement
@@ -695,22 +723,22 @@ PR once the chart exists. This docs-only change does not add chart files.
 | 1 | `terraform fmt -check` + `validate` (terraform/, terraform-dr/, examples/complete/) | clean | Not run |
 | 2 | Prod plan (`terraform/`). **Vitaly only** | No `helm_release.object_storage` (or equivalent), no Garage Kubernetes resources, **no** `platform-apps` Secret from this ADR, **no `random_*` resources**, **no output changes** | Not run |
 | 3 | DR plan (`terraform-dr/`). **Vitaly only** | Same: nothing outside (or inside) `garage`; **no `helm_release`**, **no `random_*`**, **no output changes** | Not run |
-| 4 | Defaults path: **`examples/complete` plan on `homelab-sandbox-101`** (flag default `true`). Never `terraform -chdir=terraform plan` (prod backend; only Vitaly plans prod). **No** bucket/key overrides (`object_storage_bucket` default; both key vars `null`) | `helm_release` count 1, `chart = "${path.module}/../helm/charts/garage"`; Garage workload only in `garage`; S3-key `random_id` access (12 bytes) and secret (32 bytes) **`count = 1`** (`object_storage_enabled && access_key_id == null`); RPC `random_id` **`count = 1`**; bucket **`default`**; Secret `object-storage-credentials` in `garage` (AWS/S3 + `GARAGE_DEFAULT_*`). **No** `verdaccio-s3`, **no** objects in `platform-apps` from this ADR | Not run |
-| 5 | Flag off: `examples/complete` plan on `homelab-sandbox-101` with `TF_VAR_object_storage_enabled=false`. Never prod `terraform/` | **creates nothing** (no `helm_release`, no namespace/STS/Service, no generic credentials Secret, **no `random_*` resources**, **no output changes**) | Not run |
-| 6 | `just provision homelab-sandbox-101` (once). Then `helm -n garage status garage` | apply OK, `garage-0` Ready, Helm release **deployed** | Not run |
+| 4 | After `just k3d-up` + `eval "$(just k3d-env)"`, **plan only** `examples/complete` with stage-1 flags (see invoke). Flag default `true`; no bucket/key overrides. Never prod `terraform/` | `helm_release` count 1, `chart = "${path.module}/../helm/charts/garage"`; Garage workload only in `garage`; S3-key `random_id` **`count = 1`**; RPC `random_id` **`count = 1`**; bucket **`default`**; Secret `object-storage-credentials` in `garage`. **No** `verdaccio-s3`, **no** objects in `platform-apps` from this ADR. **UNVERIFIED** (not run) | Not run |
+| 5 | Same invoke as row 4 plus `TF_VAR_object_storage_enabled=false`. Plan only. Never prod `terraform/` | **creates nothing** (no `helm_release`, no namespace/STS/Service, no generic credentials Secret, **no `random_*`**, **no output changes**). **UNVERIFIED** (not run) | Not run |
+| 6 | `just provision homelab-sandbox-101` (**first apply**). Then `helm -n garage status garage` | apply OK, `garage-0` Ready, Helm release **deployed** | Not run |
 | 7 | Defaults apply: `kubectl -n garage exec garage-0 -- /garage status` then `-- /garage bucket list` and `-- /garage key list` (no `sh`; config at `/etc/garage.toml`; `GARAGE_RPC_SECRET` already in the pod env). Confirm container args include `--default-bucket` | one healthy node; bucket **`default`** and its generated key exist after the **first apply**, no manual CLI, no Verdaccio names | Not run |
 | 8 | Client on defaults path, **namespace `platform-apps`**: digest-pinned aws-cli. Copy `object-storage-credentials` from `garage` into a **temporary Secret in `platform-apps`** (do not print values); the aws-cli pod `secretKeyRef`s that copy. `garage` cannot be mounted from `platform-apps`; a client **inside `garage`** is the wrong place for this row (and is denied when default-deny is on). `aws s3 cp` put + get on `s3://default/`. Delete the temporary Secret afterwards | round-trip OK, path-style | Not run |
 | 9 | Delete `garage-0`, wait Ready, read the object again | object survives; **`default`** bucket and the same key still valid | Not run |
-| 10 | Second `terraform apply` with no tf changes | idempotent, no recreate loop | Not run |
+| 10 | Second apply with no tf changes (after-row-6 invoke) | idempotent, no recreate loop | Not run |
 | 11 | `kubectl get crd \| grep garage`, `kubectl get clusterrole \| grep garage` | nothing | Not run |
 | 12 | Image: `kubectl -n garage get pod garage-0 -o jsonpath='{.status.containerStatuses[0].imageID}'` on the node's architecture (needs `garage-0` from row 6) | digest matches the pin in Decision 2 | Not run |
 | 13 | Wrong-secret negative test: aws-cli with a deliberately bad `AWS_SECRET_ACCESS_KEY` against the same endpoint (needs `garage-0` from row 6) | access denied; Garage stays Ready | Not run |
-| 14 | k3d, after row 6 (needs `garage-0`): edit a chart template (harmless, e.g. a label); bump `Chart.yaml` `version` only (do **not** set `helm_release.version`); `terraform apply`. **Then `git checkout -- helm/charts/garage` and apply once more** so rows 15–18 run on the reviewed SHA | plan shows an **in-place** `helm_release` update (not No changes); apply succeeds; `helm -n garage status garage` still deployed; `garage-0` Ready. Do **not** skip the Chart.yaml bump. After restore+apply, working tree matches the reviewed SHA | Not run |
-| 15 | `TF_VAR_object_storage_enabled=false` then apply on the sandbox. Then `helm list -A \| grep garage`. Leave the three bucket/key `TF_VAR_*`s unset (they are not set until row 17) | garage namespace gone; Helm list has **no** garage release | Not run |
+| 14 | After row 6 (needs `garage-0`): add a **Service annotation** (not a label, not the pod template — a label via a shared helper can reach the StatefulSet `spec.selector`, which is immutable); bump `Chart.yaml` `version` only; apply (after-row-6 invoke). Then `git checkout -- helm/charts/garage` and apply once more | in-place `helm_release` update; release deployed; `garage-0` Ready; working tree matches the reviewed SHA. See above | Not run |
+| 15 | `TF_VAR_object_storage_enabled=false` then apply (after-row-6 invoke). `helm list -A \| grep garage`. See above | garage namespace gone; Helm list has **no** garage release | Not run |
 | 16 | After row 15: `kubectl get pvc -A`, `kubectl get pv` (grep garage / leftover claims) | no PVC/PV leftovers once the namespace is gone | Not run |
-| 17 | Explicit path on a **fresh** `garage` namespace only (after rows 15–16, not on a live PVC from rows 4–9). **First `unset TF_VAR_object_storage_enabled`.** Set `TF_VAR_object_storage_bucket=verdaccio`, `TF_VAR_object_storage_access_key_id=GKaaaabbbbccccddddeeeeffff`, `TF_VAR_object_storage_secret_access_key=` (64 lowercase `a`, Decision 5 placeholder) and **keep those three exported through row 18 and row 18's cleanup apply**. Do not pass extra `-var` through `just`. Decision 15: `examples/complete` itself does **not** override the bucket. `kubectl -n garage exec garage-0 -- /garage key list` and `-- /garage bucket list`. Hash-compare `object-storage-credentials` **without printing**. Do not run this on an existing PVC (no rotation in v1; recreate env). Still **no** `verdaccio-s3`. S3-key `random_id` **`count = 0`** here vs **`count = 1`** in row 4 (keys null); RPC `random_id` **`count = 1`** whenever the flag is on | only the **new** key and bucket `verdaccio`; generic Secret matches vars; no leftover `default` bucket/key; S3-key `random_id` **`count = 0`**; `kubectl -n platform-apps get secret verdaccio-s3` is NotFound | Not run |
-| 18 | **Last k3d row.** NetworkPolicy (needs `garage-0` from row 17): `TF_VAR_network_policies_enabled=true` **and keep row 17's three bucket/key `TF_VAR_*`s exported**. That flag adds default-deny ingress to `platform-apps` and `platform-system` (`terraform/network-policies.tf`), which can block apps there that have no allow rule (Homepage probes, apps behind Tailscale Ingress). Pocket ID is namespace `pocket-id`; OTP mail keeps working (`kubernetes_network_policy_v1.mailpit_allow_smtp` in `examples/complete/mailpit.tf`). Put/get from a **`platform-apps`** client: copy `object-storage-credentials` into a **temporary Secret in `platform-apps`**, run aws-cli against that copy, **delete the copy afterwards** (do not print secrets). A client inside `garage` is denied by default-deny. curl 3900 from a pod in another namespace (e.g. `kube-system`). Watch `garage-0`. **Afterwards unset `TF_VAR_network_policies_enabled` and apply again** (three bucket/key vars still set). Returning to defaults later: flag-off apply, then apply with the bucket/key variables unset | S3 allowed from platform-apps; denied from the other namespace; **`garage-0` stays Ready** (kubelet probes to 3903 under default-deny). Prod flannel note: not evidence | Not run |
-| 19 | Invalid key format or one-of-two key vars at plan | `terraform plan` **fails** (`validation` or `precondition`, not a `check` warning) | Not run |
+| 17 | After 15–16, **fresh** `garage` only. `unset TF_VAR_object_storage_enabled`. Set the three bucket/key `TF_VAR_*`s (Decision 5 placeholders: bucket `verdaccio`, id `GKaaaabbbbccccddddeeeeffff`, secret 64×`a`). Apply (after-row-6 invoke). `kubectl -n garage exec garage-0 -- /garage key list` and `-- /garage bucket list`. Hash-compare `object-storage-credentials` without printing. See above | only the **new** key and bucket `verdaccio`; S3-key `random_id` **`count = 0`**; `verdaccio-s3` NotFound. See above | Not run |
+| 18 | **Last k3d row.** `TF_VAR_network_policies_enabled=true`. Put/get from a **`platform-apps`** client (temporary Secret copy; delete after). curl 3900 from another namespace. Watch `garage-0`. Then the **required final step** (see TF_VAR lifecycle) | S3 allowed from platform-apps; denied from the other namespace; `garage-0` Ready under default-deny; after the final step, `garage-0` Ready with bucket **`default`**. See above | Not run |
+| 19 | Invalid key format or one-of-two key vars: **`examples/complete` plan** on `homelab-sandbox-101` (after-row-6 invoke, or stage-1 flags if before provision). Never `terraform/` | `terraform plan` **fails** (`validation` or `precondition`, not a `check` warning) | Not run |
 | 20 | Offline: `helm lint helm/charts/garage`. No cluster | lint clean | Not run |
 | 21 | Offline: `helm template garage helm/charts/garage` with v1 values (digest image, `--default-bucket`, Secret names). No cluster | renders StatefulSet + ConfigMap + Service; args include `server --single-node --default-bucket`; toml has no `[kubernetes_discovery]`; **no** ClusterRole/RoleBinding/CRD; Service **ports only 3900** (no 3902, no admin Service); pod spec **`automountServiceAccountToken: false`** | Not run |
 | 22 | Full `just destroy` (describe only; **do not run** without Vitaly's permission) | must not hang; cluster and TF state for the sandbox tear down | Not run |
