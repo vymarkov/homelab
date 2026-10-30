@@ -7,9 +7,9 @@
   [ADR-015](ADR-015-stakater-reloader.md) (Reloader),
   [ADR-019](ADR-019-shared-platform-namespaces.md) (shared namespaces),
   [ADR-021](ADR-021-backstage-kubernetes-plugin.md) (Reloader on Backstage),
-  [ADR-023](ADR-023-mailpit-k3d.md) (Mailpit, k3d-only component),
+  [ADR-023](ADR-023-mailpit-k3d.md) (Mailpit resource types, k3d-only placement is **not** followed),
   `docs/hetzner-object-storage.md`, `terraform/s3.tf`.
-  Follow-up: a separate ADR for Verdaccio (first consumer).
+  Follow-up: a separate ADR for Verdaccio (first consumer workload).
 
 > Numbering: ADR-025 is the next number after ADR-023 on `master` and ADR-024
 > (open in [PR #60](https://github.com/vymarkov/k8s-homelab/pull/60)). The
@@ -87,13 +87,22 @@ for prod**.
   - Ceph/Rook is far too heavy for a homelab.
   - Garage is AGPL-3.0, Rust, light (about 0.5–1 GiB RAM), and has no S3
     versioning or Object Lock (**UNVERIFIED** for v2.5.0; from earlier
-    research).
+    research). Keep this mark until Accepted; do not claim it was checked
+    at runtime.
 - **F8. Reloader (ADR-015, ADR-021).** Chart 2.2.18, `watchGlobally: false`,
   `namespaces: ["homepage", "platform-apps"]`. Opt-in is
   `secret.reloader.stakater.com/reload` on **Deployment metadata** (not the
   pod template), same as Backstage
   (`argocd/apps/backstage/values.yaml` → `backstage.annotations`). Reloader
-  is the ADR-019 Secret-read exception in `platform-apps`.
+  is the ADR-019 Secret-read exception in `platform-apps`. Reloader does
+  **not** watch namespace `garage`.
+- **F9. Terraform file layout.** Mailpit (ADR-023) lives only in
+  `examples/complete/mailpit.tf` and its variable must never be added to
+  `terraform/`. Backstage (ADR-018/021) lives in `terraform/*.tf`, flag
+  default `false` in `terraform/variables.tf`, `true` in
+  `examples/complete`. Garage needs the same module on prod (flag off) and
+  k3d (flag on), so it follows **Backstage**, not Mailpit placement. Resource
+  *types* are still plain `kubernetes_*` (no Helm), like Mailpit.
 
 ### Garage 2.5.0 bootstrap (verified from docs and v2.5.0 source)
 
@@ -103,7 +112,8 @@ Checked 2026-10-30 against:
 - Config: <https://garagehq.deuxfleurs.fr/documentation/reference-manual/configuration/>
 - Source tag `v2.5.0`: `src/garage/server.rs` (`initial_config`),
   `src/garage/cli/structs.rs` (`ServerOpt`), `src/model/key_table.rs`
-  (`Key::import`)
+  (`Key::import`), `src/util/config.rs` (`rpc_secret` /
+  `GARAGE_RPC_SECRET`)
 
 `--default-bucket` (implies `--default-access-key`, requires `--single-node`)
 reads three environment variables and, on every start:
@@ -120,7 +130,13 @@ reads three environment variables and, on every start:
    that global alias does not exist (S3 bucket-name rules). `verdaccio` is
    a valid name.
 3. Grants that key **read, write, and owner** on that bucket, and sets
-   `allow_create_bucket` on the key.
+   `allow_create_bucket = true` on the key (`server.rs` updates
+   `allow_create_bucket` when importing). That is required for this
+   bootstrap path; the key can also call S3 `CreateBucket`. v1 keeps this
+   (Garage sets it; do not fight it). Tightening via CLI later is optional
+   and **UNVERIFIED**.
+4. **Single-node requires `replication_factor = 1`** in the config file
+   (`server.rs`: "Single-node mode requires replication_factor = 1").
 
 If the key already exists with the **same** secret, startup continues. If
 the key exists with a **different** secret, or was deleted, the process
@@ -134,12 +150,16 @@ CLI / a Job (option ii).
 
 **Fallback (only if bootstrap cannot name the bucket or import a fixed
 key — it can, per the source above):** a small idempotent Terraform-triggered
-Job using the same `dxflrs/garage:v2.5.0` image and the `garage` CLI:
+Job using the same `dxflrs/garage:v2.5.0` image. That image is `FROM
+scratch`: the only binary is `/garage`, there is **no shell**. Command must
+be an argv list, not `sh -c`. The CLI needs `/etc/garage.toml` (or `-c`)
+and the RPC secret in the environment (`GARAGE_RPC_SECRET`), same as the
+server:
 
 ```text
-garage bucket create verdaccio
-garage key import --yes <key-id> <secret> -n verdaccio
-garage bucket allow --read --write --owner verdaccio --key <key-id>
+/garage bucket create verdaccio
+/garage key import --yes <key-id> <secret> -n verdaccio
+/garage bucket allow --read --write --owner verdaccio --key <key-id>
 ```
 
 (`bucket create` / `key import` / `bucket allow` exist in v2.5.0 CLI and
@@ -147,9 +167,9 @@ docs. Whether `bucket create` is a no-op when the bucket already exists is
 **UNVERIFIED**; the Job must treat "already exists" as success.)
 
 Admin API / CLI from a **separate** Job needs RPC reachability and
-`rpc_secret`. Prefer exec/CLI against the running `garage-0` layout rather
-than exposing the admin Service. **UNVERIFIED** Job networking details;
-implement PR.
+`rpc_secret`. Prefer exec of `/garage` on `garage-0` (config +
+`GARAGE_RPC_SECRET` already in that container) rather than exposing an
+admin Service. **UNVERIFIED** Job networking details; implement PR.
 
 ## Options
 
@@ -171,13 +191,22 @@ implement PR.
 
 ### Delivery
 
-A. **Plain Terraform `kubernetes_*` resources**: ConfigMap, Secret,
-   StatefulSet with 2 PVCs, Service, all gated by `count`. **Chosen.** This
-   follows the ADR-023 Mailpit precedent.
+A. **Plain Terraform `kubernetes_*` in `terraform/object-storage.tf`.**
+   **Chosen** (Backstage layout, F9). ConfigMap, Secret, StatefulSet with 2
+   PVCs, Service, NetworkPolicy, all
+   `count = var.object_storage_enabled ? 1 : 0` (NetworkPolicy also needs
+   `network_policies_enabled`). Flag in `terraform/variables.tf` (default
+   `false`); `examples/complete` sets it `true`; `terraform-dr` does not
+   pass it.
    - With `--single-node` there is no need for discovery, the CRD, the
      ClusterRole or the busybox init.
    - The image is pinned by digest.
-   - It is roughly 150 lines of HCL.
+   - Resource types match Mailpit (no Helm). **Placement does not:** Mailpit
+     is `examples/complete` only and must never enter `terraform/`. Garage
+     must exist in the shared module so prod can keep the flag off without a
+     second copy of the HCL.
+   - Open question (HOLD for Vitaly): confirm this vs Mailpit-only
+     placement; recommendation is `terraform/`.
 
 B. Vendor the official chart 0.10.4 into the repo and use a local-path
    `helm_release` with `singleNode: true`, `noClusterRole: true`,
@@ -230,17 +259,20 @@ D. Argo CD Application from the Garage git repo. Rejected:
    and each one reads the upgrade notes, because there is no downgrade (F4).
    RustFS 1.0.x is the fallback only if the test plan fails.
 
-3. **Delivery:** a new file `terraform/object-storage.tf` with plain
-   `kubernetes_*_v1` resources, all
-   `count = var.object_storage_enabled ? 1 : 0`. No Helm chart and no
-   features.yaml entry (Mailpit / ADR-023 shape).
+3. **Delivery (Backstage layout):** new file `terraform/object-storage.tf`
+   with plain `kubernetes_*_v1` resources, all
+   `count = var.object_storage_enabled ? 1 : 0`. Namespace name in
+   `locals { garage_namespace = "garage" }` and referenced as
+   `local.garage_namespace` (AGENTS.md). No Helm chart and no
+   features.yaml entry. Not the Mailpit `examples/complete`-only shape.
 
-4. **Namespace:** a dedicated `garage` namespace
-   (`kubernetes_namespace_v1.garage`, gated). It is **not**
-   `platform-system` or `platform-apps`. Garage keys unlock all stored
-   data; a Secret-read Role in a shared namespace (ADR-019 Reloader Role in
-   `platform-apps`) would expose them (F6). No CRDs and no cluster-scoped
-   RBAC. **Verdaccio itself is not in this namespace** (Decision 5).
+4. **Namespace:** dedicated `garage` namespace
+   (`kubernetes_namespace_v1.garage`, gated, name = `local.garage_namespace`).
+   It is **not** `platform-system` or `platform-apps`. Garage keys unlock
+   all stored data; a Secret-read Role in a shared namespace (ADR-019
+   Reloader Role in `platform-apps`) would expose them (F6). No CRDs and no
+   cluster-scoped RBAC. **Verdaccio itself is not in this namespace**
+   (Decision 5).
 
 5. **Buckets and keys (v1, first consumer = Verdaccio):**
    - At first start, with **no manual step**, create a dedicated bucket
@@ -251,61 +283,91 @@ D. Argo CD Application from the Garage git repo. Rejected:
      Fallback: the CLI Job in that same section.
    - Keys are generated by Terraform (`random` provider) and stored in a
      Secret in the **`garage`** namespace (RPC secret plus the S3 key
-     material Garage consumes).
-   - **Consumer Secret contract** (same whether the backend is in-cluster
-     or external Hetzner): Kubernetes Secret **`<app>-s3`**. For Verdaccio:
-     **`verdaccio-s3` in namespace `platform-apps`** (Verdaccio will be
-     deployed there, not in its own namespace — Vitaly 2026-10-30). Keys:
+     material Garage consumes as env).
+   - **Consumer Secret:** **one** `kubernetes_secret_v1` named
+     `verdaccio-s3` in **`platform-apps`**, created by **the ADR-025
+     implementation PR**. Same resource in every env; `data` switches on
+     `var.object_storage_enabled` (in-cluster Garage vs Hetzner from SOPS
+     tfvars). Do not use two resources with opposite `count`. Keys:
      `AWS_ENDPOINT_URL`, `AWS_REGION`, `S3_BUCKET`, `AWS_ACCESS_KEY_ID`,
      `AWS_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE`.
    - In-cluster values: `http://garage.garage.svc.cluster.local:3900`,
      `garage`, bucket `verdaccio`, the TF-generated keys, `true`. Path-style
      is required because there is no wildcard DNS.
-   - Terraform that creates `verdaccio-s3` **must create it in
-     `platform-apps`** (cross-namespace: Garage runs in `garage`, the
-     consumer Secret lives next to Verdaccio). The Secret need not exist
-     until the Verdaccio ADR/implement PR, but **bucket and key creation
-     belong to this ADR**. Keep the Verdaccio Deployment/chart itself out
-     of this ADR.
+   - Cross-namespace: Garage runs in `garage`; `verdaccio-s3` lives next to
+     Verdaccio in `platform-apps`. Keep the Verdaccio Deployment/chart
+     itself out of this ADR (later Verdaccio ADR).
    - Per-app additional buckets/keys later follow the same pattern
      (`<app>-s3` in the consumer namespace, dedicated Garage bucket + key).
-   - This ADR defines the contract, Garage resources, and the `verdaccio`
-     bucket/key. Outputs:
-     `object_storage_endpoint`, `object_storage_region`,
+   - Outputs: `object_storage_endpoint`, `object_storage_region`,
      `object_storage_bucket` (non-sensitive), and the access keys as
-     `sensitive = true`, so consumer wiring can fill `verdaccio-s3`.
+     `sensitive = true`.
 
 6. **Prod (and any cluster) while `object_storage_enabled` is false:**
    external **Hetzner Object Storage**, separate bucket and key **per app**,
    values in SOPS tfvars (`terraform/terraform.enc.tfvars`). Same
-   `verdaccio-s3` / `<app>-s3` contract. This is the ADR-005 TF-seeded
-   bootstrap exception, as with `backstage-github`. Cloudflare R2 remains an
-   option as an off-site copy later (not v1).
+   `verdaccio-s3` resource, Hetzner branch of the flag switch. This is the
+   ADR-005 TF-seeded bootstrap exception, as with `backstage-github`.
+   Cloudflare R2 remains an option as an off-site copy later (not v1).
 
-7. **Config** (`garage.toml` in a ConfigMap):
-   - `db_engine = "sqlite"`. More durable on an unclean shutdown than LMDB
-     (chart comment: "use sqlite to prioritize durability"); dev throughput
-     does not matter.
-   - Postgres is **not** supported. Garage `db_engine` accepts `lmdb`,
-     `sqlite`, and experimental `fjall` only
-     (<https://garagehq.deuxfleurs.fr/documentation/reference-manual/configuration/>;
-     table values are `"lmdb"`, `"sqlite"`, `"fjall"`).
+7. **Config.** Non-secret `garage.toml` in a ConfigMap. **Never** put
+   `rpc_secret` (or S3 keys) in that ConfigMap.
+
+   Minimal file (v2.5.0; paths are the PVC mount points; bind addresses
+   match the container ports). Verified against the configuration manual
+   and `src/util/config.rs` / `server.rs` at tag `v2.5.0`:
+
+   ```toml
+   replication_factor = 1
+   metadata_dir = "/var/lib/garage/meta"
+   data_dir = "/var/lib/garage/data"
+   db_engine = "sqlite"
+   metadata_auto_snapshot_interval = "6h"
+   rpc_bind_addr = "[::]:3901"
+   # rpc_secret is NOT here. Inject GARAGE_RPC_SECRET from secretKeyRef.
+
+   [s3_api]
+   api_bind_addr = "[::]:3900"
+   s3_region = "garage"
+
+   [admin]
+   api_bind_addr = "[::]:3903"
+   ```
+
+   - `replication_factor = 1` is mandatory with `--single-node`.
+   - `db_engine = "sqlite"`. More durable on an unclean shutdown than LMDB;
+     dev throughput does not matter. Postgres is **not** supported. Garage
+     `db_engine` accepts `lmdb`, `sqlite`, and experimental `"fjall"` only
+     (<https://garagehq.deuxfleurs.fr/documentation/reference-manual/configuration/>).
    - `metadata_auto_snapshot_interval = "6h"` (local snapshots on the
      metadata PVC; Garage keeps the two most recent).
-   - `s3_region = "garage"`.
-   - `rpc_secret` comes from a Terraform `random_id` stored in a Secret.
-   - The admin API listens on the pod only. There is no admin Service and
-     no admin token in v1.
+   - **`rpc_secret`:** Terraform `random_id` with `byte_length = 32`, pass
+     `.hex` (64 hex chars = 32 bytes) as env **`GARAGE_RPC_SECRET`** from
+     `secretKeyRef`. The config manual lists `GARAGE_RPC_SECRET` /
+     `GARAGE_RPC_SECRET_FILE` as overrides for `rpc_secret` /
+     `rpc_secret_file`. Do not use the ConfigMap for this value.
+   - S3 access key/secret and default bucket: env
+     `GARAGE_DEFAULT_ACCESS_KEY`, `GARAGE_DEFAULT_SECRET_KEY`,
+     `GARAGE_DEFAULT_BUCKET` from the same (or a sibling) Secret, not the
+     ConfigMap.
+   - Admin API listens in the pod so kubelet HTTP probes can hit
+     `podIP:3903` (`/health`). There is **no admin Service** and no admin
+     token in v1. Binding only `127.0.0.1:3903` would break probes
+     (kubelet uses the pod IP).
    - No `[kubernetes_discovery]`, no `s3_web`.
+   - Default config path in the image is `/etc/garage.toml` (mount the
+     ConfigMap there).
 
 8. **Storage / sizing (all variables):** StatefulSet
    `volumeClaimTemplates`, metadata **1Gi**, data **10Gi**, on the cluster
    default StorageClass (`local-path` on k3d). Resources: requests 100m /
    256Mi, memory **limit 1Gi** (**UNVERIFIED** sizing).
 
-9. **Exposure:** ClusterIP only, ports 3900 (S3) and 3903 (admin, health,
-   metrics); no Tailscale Ingress. Liveness and readiness probes use
-   `/health` on 3903.
+9. **Exposure:** ClusterIP **Service port 3900 (S3) only**. Container
+   ports: 3900 (S3), 3901 (RPC, not on the Service), 3903 (admin/health,
+   not on the Service). No Tailscale Ingress. Liveness and readiness
+   probes: HTTP `/health` on **container port 3903**. No metrics Service
+   in v1.
 
 10. **DR:** never enabled. DR uses the **same external S3 as prod**
     (Hetzner). Do not wire `object_storage_enabled` through
@@ -314,45 +376,58 @@ D. Argo CD Application from the Garage git repo. Rejected:
 11. **Metrics:** none in v1. No ServiceMonitor. Add `/metrics` on 3903 only
     when a monitoring stack exists on dev and a later change asks for it.
 
-12. **Reloader / key rotation (consumer contract).** Any workload that
-    consumes an `<app>-s3` Secret **must** opt in to Stakater Reloader so a
-    key rotation restarts the pod. Convention (Backstage / ADR-015):
-    annotation on **Deployment metadata**, not the pod template:
+12. **Reloader (consumer contract, not Garage key rotation).** Any workload
+    that consumes `verdaccio-s3` **must** opt in to Stakater Reloader so a
+    change to that Secret restarts the pod. Convention (Backstage /
+    ADR-015): annotation on **Deployment metadata**, not the pod template:
 
     ```yaml
     secret.reloader.stakater.com/reload: "verdaccio-s3"
     ```
 
     Verdaccio will run in `platform-apps`. Reloader already watches that
-    namespace (`reloader.namespaces` includes `platform-apps`). The
-    **ADR-019 Reloader exception** (Secret `get`/`list`/`watch` Role bound
-    to Reloader's SA in `platform-apps`, not to the app SA) covers this
-    restart-on-Secret-change requirement. Do not add a Secret-read Role on
-    Verdaccio's ServiceAccount. Reloader does not roll a pod that started
-    with objects that never change; rotation relies on Reloader, not
-    `kubectl rollout restart` (ADR-021). The Verdaccio Deployment itself
-    stays out of this ADR; the annotation is a requirement of the consumer
-    implement PR.
+    namespace. The **ADR-019 Reloader exception** covers Secret
+    `get`/`list`/`watch` for Reloader's SA in `platform-apps`. Do not add a
+    Secret-read Role on Verdaccio's ServiceAccount. Reloader does not watch
+    `garage` (see Open questions: key rotation). The Verdaccio Deployment
+    itself stays out of this ADR; the annotation is a requirement of the
+    consumer implement PR.
 
-## Decisions (accepted by Vitaly, 2026-10-30)
+13. **NetworkPolicy** (ADR-019 §4 pattern), gated
+    `count = var.object_storage_enabled && var.network_policies_enabled ? 1 : 0`:
+    - Default-deny ingress in namespace `garage`.
+    - Allow TCP **3900** to the Garage pod from namespace `platform-apps`
+      (Verdaccio, and the aws-cli test pod). Do not open 3901 or 3903 on
+      the policy.
+    - `network_policies_enabled` default is `false` in `terraform/` and in
+      `examples/complete`. k3d (kube-router) **enforces** NetworkPolicy;
+      prod Talos + flannel **does not**. Garage is off on prod anyway.
+      Enable the flag on k3d when running the NetworkPolicy test row
+      (`TF_VAR_network_policies_enabled=true`). Egress stays open.
 
-Open questions from the architect draft, recorded as accepted. Rationale
-and rejected alternatives remain in Options / Decision above.
+## Decisions (relayed from Vitaly 2026-10-30)
+
+Status of this ADR remains **Proposed**. The following were relayed as
+Vitaly's answers to the architect draft; they are not a status flip to
+Accepted. Rationale and rejected alternatives remain in Options / Decision
+above.
 
 1. **Flag name:** `object_storage_enabled` (default `false`;
    `examples/complete` / k3d sets it `true`; prod `terraform/` and DR
    `terraform-dr/` do not enable it). Rejected alternative: `garage_enabled`.
 2. **Engine:** Garage v2.5.0, single node. RustFS only if tests fail.
-3. **Deployment:** plain Terraform `kubernetes_*` resources (like Mailpit),
-   not the Helm chart / Argo.
-4. **Namespace:** dedicated `garage` (Secret-read Roles in shared
-   namespaces would expose keys that unlock all stored data; ADR-019).
+3. **Deployment:** plain Terraform `kubernetes_*` resources (Mailpit-like
+   types), files in `terraform/` (Backstage layout), not the Helm chart /
+   Argo.
+4. **Namespace:** dedicated `garage` via `local.garage_namespace`
+   (Secret-read Roles in shared namespaces would expose keys that unlock
+   all stored data; ADR-019).
 5. **Buckets and keys:** dedicated bucket `verdaccio` with its own access
    key at deploy time (not a generic `default` bucket). Automatic first
-   start via `--default-bucket` if it can name the bucket and import a
-   TF-generated key (it can; Job is fallback). Same `<app>-s3` contract;
-   `verdaccio-s3` in `platform-apps`. Per-app extras later follow the same
-   pattern. Verdaccio consumer implementation remains a later ADR.
+   start via `--default-bucket` (Job is fallback). One `verdaccio-s3`
+   Secret in `platform-apps`, values switched by the flag, created by the
+   **ADR-025 implementation PR**. Per-app extras later follow the same
+   pattern. Verdaccio workload remains a later ADR.
 6. **Prod while the flag is off:** external Hetzner Object Storage,
    separate bucket and key per app, values in SOPS tfvars, same Secret
    contract.
@@ -365,7 +440,35 @@ and rejected alternatives remain in Options / Decision above.
 11. **Reloader:** Verdaccio Deployment in `platform-apps` must carry
     `secret.reloader.stakater.com/reload: "verdaccio-s3"` (Backstage
     convention). Covered by the existing ADR-019 Reloader exception in
-    `platform-apps`. Terraform creates `verdaccio-s3` in `platform-apps`.
+    `platform-apps`.
+
+## Open questions (HOLD — Vitaly)
+
+### Key rotation in v1?
+
+Facts (Garage v2.5.0 `server.rs`, Reloader watch list):
+
+- Bootstrap import with the **same key id and a new secret** makes Garage
+  **refuse to start**.
+- A **deleted** key **cannot** be re-imported.
+- A **new key id** creates a new key; the **old** key keeps
+  read/write/owner on `verdaccio`.
+- Reloader does **not** watch namespace `garage`, so changing the Garage
+  Secret restarts Verdaccio (if `verdaccio-s3` is updated) but **not**
+  Garage. Verdaccio can then hold a key Garage does not know. An accidental
+  `random_*` replacement CrashLoops on the existing PVC.
+
+**Recommendation:** no rotation in v1. Document recreate-from-scratch for
+dev (delete the `garage` namespace / PVCs, or rebuild the k3d cluster). Do
+not implement keepers / checksum roll / CLI delete-old-key until Vitaly
+asks for rotation.
+
+### Garage Terraform layout: `terraform/` (flag-gated, shared with prod) vs `examples/complete` only?
+
+**Recommendation:** `terraform/` (this ADR's Decision 3). Prod and DR keep
+the flag false so plans stay empty of Garage resources; k3d turns the flag
+on. Mailpit-only placement would force a second copy of the HCL or leave
+prod unable to enable it later without moving files.
 
 ## Consequences
 
@@ -393,42 +496,79 @@ and rejected alternatives remain in Options / Decision above.
   Role, ADR-015 Decision 6 / ADR-019). `verdaccio-s3` is in that blast
   radius, same as `backstage-github`. Garage keys in the `garage` namespace
   are not.
+- NetworkPolicy isolation is real on k3d when the flag is on; on prod
+  flannel it is documentation only, and Garage is not enabled there.
 
 ## Rollout (k3d first, prod untouched)
 
-1. Implement on a branch and run the test plan on `homelab-sandbox` /
-   `homelab-sandbox-101` only (`just` inside devbox).
-2. Show the prod plan and the DR plan; both must report **no changes**.
+1. Implement on a branch. Run the test plan only on the approved k3d
+   worker **`homelab-sandbox-101`** (`just` inside devbox). Cluster name is
+   **`homelab-sandbox`**. Never run k3d on a Cursor cloud box.
+2. **Prod plan (`terraform/`) and DR plan (`terraform-dr/`): Vitaly only.**
+   Agents never `plan`/`apply` prod or DR, and never point those backends
+   at k3d.
 3. Merge only after Vitaly approves (merge commit). Agents never apply prod
    or DR.
 
 ## Rollback
 
-- Set `object_storage_enabled = false` (or revert). Terraform deletes the
-  namespace and StatefulSet.
-- PVCs from `volumeClaimTemplates` are deleted together with the namespace.
-  On k3d `local-path` the hostPath data is reclaimed too (reclaim policy
-  Delete, **UNVERIFIED** for our k3d config).
+- Set `object_storage_enabled = false` (or revert) and apply. Terraform
+  removes the counted resources, including the `garage` namespace when that
+  resource's count drops to 0.
+- Deleting the **StatefulSet alone** does **not** delete
+  `volumeClaimTemplates` PVCs (Kubernetes default retention is Retain).
+  Those PVCs go away when the **namespace** is deleted (this module also
+  deletes `garage`). If the namespace is kept, PVCs (and local-path data)
+  remain. On k3d, `local-path` reclaim policy Delete would then drop
+  hostPath data (**UNVERIFIED** for our k3d config).
 - No CRD or cluster-scoped leftovers (Option A).
-- `verdaccio-s3` in `platform-apps` is a separate object: destroy it with
-  the consumer/flag wiring, not by deleting the `garage` namespace.
+- `verdaccio-s3` in `platform-apps` is not in the `garage` namespace: it
+  stays until that Secret resource is destroyed or its data is switched to
+  Hetzner.
 
-## Test plan (k3d `homelab-sandbox-101` only; nothing run yet)
+## Test plan (nothing run yet)
 
-This ADR does not claim any of these were tested.
+**Evidence format for every row when it is executed:** git commit SHA,
+machine hostname, cluster name (`homelab-sandbox`), exact commands, and
+output with secrets redacted. This docs-only change does not claim any row
+was tested.
+
+**Where:** k3d only on the approved worker **`homelab-sandbox-101`**. That
+string is the `just provision` **env** argument (Tailscale DNS suffix), not
+the cluster name. Cluster name is **`homelab-sandbox`**
+(`K3D_CLUSTER_NAME`, default in `examples/complete/justfile`). Never cloud
+agent VMs.
+
+**`just provision`:** `just provision homelab-sandbox-101`. The recipe
+overwrites `TF_CLI_ARGS` to `-var=env=…` only; extra `-var` on the `just`
+command are **dropped**. For flag-off rows use
+`TF_VAR_object_storage_enabled=false` (and
+`TF_VAR_network_policies_enabled=true` when testing NetworkPolicy). Do not
+pass extra `-var` through `just`.
+
+**Prod / DR plans:** Vitaly only, on his machine, against the real
+`terraform/` and `terraform-dr/` backends. Agents never apply prod or DR.
+
+**`just destroy`:** agents must not run it without Vitaly's permission.
+Row 15 describes the expected behaviour only.
 
 | # | Check | Expected | Status |
 |---|-------|----------|--------|
 | 1 | `terraform fmt -check` + `validate` (terraform/, terraform-dr/, examples/complete/) | clean | Not run |
-| 2 | Prod plan (`terraform/`) | No changes | Not run |
-| 3 | DR plan (`terraform-dr/`) | No changes | Not run |
-| 4 | `examples/complete` plan, default | namespace, ConfigMap, Secrets, StatefulSet, Service added | Not run |
-| 5 | `examples/complete` plan with `-var=object_storage_enabled=false` | no Garage resources | Not run |
-| 6 | `just provision homelab-sandbox-101` (once) | apply OK, pod Ready | Not run |
-| 7 | `kubectl -n garage exec garage-0 -- /garage status` / `bucket list` / `key list` | one healthy node; bucket **`verdaccio`** and its key exist after the **first apply**, no manual CLI | Not run |
-| 8 | aws-cli (or equivalent) with that key: `aws --endpoint-url http://garage.garage.svc.cluster.local:3900 s3 cp` put + get on `s3://verdaccio/` | round-trip OK, path-style | Not run |
-| 9 | Delete `garage-0`, wait Ready, read the object again | object survives; `verdaccio` bucket and the same key still valid (idempotent `--default-bucket`) | Not run |
+| 2 | Prod plan (`terraform/`). **Vitaly only** | No Garage resources / no changes from this flag | Not run |
+| 3 | DR plan (`terraform-dr/`). **Vitaly only** | No Garage resources / no changes from this flag | Not run |
+| 4 | `examples/complete` plan, default (object_storage on) | namespace, ConfigMap, Secrets (incl. `verdaccio-s3` in platform-apps), StatefulSet, Service 3900 only | Not run |
+| 5 | `examples/complete` plan with `TF_VAR_object_storage_enabled=false` | no Garage resources; `verdaccio-s3` data is the Hetzner branch (or empty until SOPS values exist) | Not run |
+| 6 | `just provision homelab-sandbox-101` (once) | apply OK, `garage-0` Ready | Not run |
+| 7 | `kubectl -n garage exec garage-0 -- /garage status` then `-- /garage bucket list` and `-- /garage key list` (no `sh`; config at `/etc/garage.toml`; `GARAGE_RPC_SECRET` already in the pod env) | one healthy node; bucket **`verdaccio`** and its key exist after the **first apply**, no manual CLI | Not run |
+| 8 | Client: digest-pinned **aws-cli pod in `platform-apps`** (envFrom `verdaccio-s3`), or a port-forward if that pod is not ready yet. `aws s3 cp` put + get on `s3://verdaccio/` using `AWS_ENDPOINT_URL` | round-trip OK, path-style. In-cluster DNS also exercises NetworkPolicy when that flag is on | Not run |
+| 9 | Delete `garage-0`, wait Ready, read the object again | object survives; `verdaccio` bucket and the same key still valid | Not run |
 | 10 | Second `terraform apply` with no tf changes | idempotent, no recreate loop | Not run |
 | 11 | `kubectl get crd \| grep garage`, `kubectl get clusterrole \| grep garage` | nothing | Not run |
-| 12 | Flip the flag to false, apply on the sandbox | garage namespace and PVCs gone | Not run |
-| 13 | When Verdaccio exists: change `verdaccio-s3` in `platform-apps`, watch the Deployment | Reloader restarts the pod (annotation on Deployment metadata; ADR-015/019). Not run in this docs-only PR | Not run |
+| 12 | `TF_VAR_object_storage_enabled=false` then apply on the sandbox | garage namespace gone | Not run |
+| 13 | After row 12: `kubectl get pvc -A \| grep garage` (and local-path hostPath if still present) | no PV leftovers (or leftovers documented if Retain + namespace not fully deleted) | Not run |
+| 14 | Image: `kubectl -n garage get pod garage-0 -o jsonpath='{.status.containerStatuses[0].imageID}'` on the node's architecture | digest matches the pin in Decision 2 | Not run |
+| 15 | Full `just destroy` (describe only; **do not run** without Vitaly's permission) | must not hang; cluster and TF state for the sandbox tear down | Not run |
+| 16 | Change `verdaccio-s3` in `platform-apps` (when a consumer Deployment with the Reloader annotation exists) | Reloader restarts that pod | Not run |
+| 17 | Wrong-secret negative test: aws-cli with a deliberately bad `AWS_SECRET_ACCESS_KEY` against the same endpoint | access denied; Garage stays Ready | Not run |
+| 18 | NetworkPolicy: `TF_VAR_network_policies_enabled=true`. Put/get from the platform-apps aws-cli pod; curl 3900 from a pod in another namespace (e.g. `default`) | allowed from platform-apps; denied from the other namespace. Prod flannel note: not evidence | Not run |
