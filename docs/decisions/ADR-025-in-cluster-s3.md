@@ -125,18 +125,17 @@ reads three environment variables and, on every start:
    accepts any key id ≥ 8 characters (ASCII alnum plus `-_.`) and any
    secret ≥ 16 graphic ASCII characters. Garage's own generator (`Key::new`)
    is `GK` + 24 lowercase hex and a 64 lowercase hex secret. Terraform
-   generation uses **`Key::new`**, not the docs' 32-hex example. Passed-in
-   keys use `object_storage_access_key_id` /
+   generation **mirrors `Key::new`** (same id/secret shape), not the docs'
+   32-hex example. Passed-in keys use `object_storage_access_key_id` /
    `object_storage_secret_access_key` (Decision 5).
 2. **Creates a bucket whose name is exactly `GARAGE_DEFAULT_BUCKET`** if
    that global alias does not exist (S3 bucket-name rules). Default name
    is `default`; `verdaccio` is valid when a caller passes it.
 3. Grants that key **read, write, and owner** on that bucket, and sets
    `allow_create_bucket = true` on the key (`server.rs` updates
-   `allow_create_bucket` when importing). That is required for this
-   bootstrap path; the key can also call S3 `CreateBucket`. v1 keeps this
-   (Garage sets it; do not fight it). Tightening via CLI later is optional
-   and **UNVERIFIED**.
+   `allow_create_bucket` when importing). That is **set by Garage on
+   import**; the key can also call S3 `CreateBucket`. v1 keeps this (do
+   not fight it). Tightening via CLI later is optional and **UNVERIFIED**.
 4. **Single-node requires `replication_factor = 1`** in the config file
    (`server.rs`: "Single-node mode requires replication_factor = 1").
 
@@ -159,9 +158,9 @@ and the RPC secret in the environment (`GARAGE_RPC_SECRET`), same as the
 server:
 
 ```text
-/garage bucket create <object_storage_bucket>
-/garage key import --yes <key-id> <secret> -n default
-/garage bucket allow --read --write --owner <object_storage_bucket> --key <key-id>
+/garage bucket create <var.object_storage_bucket>
+/garage key import --yes <key-id> <secret> -n object-storage
+/garage bucket allow --read --write --owner <var.object_storage_bucket> --key <key-id>
 ```
 
 (`bucket create` / `key import` / `bucket allow` exist in v2.5.0 CLI and
@@ -236,9 +235,12 @@ D. Argo CD Application from the Garage git repo. Rejected:
   the test plan).
 - (ii) A one-shot Kubernetes Job running `garage bucket create` /
   `garage key import` / `garage bucket allow` (see bootstrap fallback
-  above). Used only if tests show `--default-bucket` cannot keep a chosen
-  name or a Terraform-generated key. Also the pattern for **additional**
-  per-app buckets later (`var.object_storage_buckets`).
+  above; bucket name is `var.object_storage_bucket`, never a hard-coded
+  `verdaccio`). Used only if tests show `--default-bucket` cannot keep a
+  chosen name or a Terraform-generated key. v1 has the **singular**
+  `object_storage_bucket` only. Extra consumers later get their own
+  bucket/key the same way (pass the var) or a future list; do **not** add
+  a plural `object_storage_buckets` in this ADR.
 - (iii) Terraform `aws` provider or a community Garage provider. Rejected.
   Terraform runs outside the cluster and the ClusterIP endpoint is not
   reachable at plan time on greenfield; that would need a port-forward.
@@ -298,10 +300,12 @@ D. Argo CD Application from the Garage git repo. Rejected:
      Placeholders only (not real keys): id `GKaaaabbbbccccddddeeeeffff`,
      secret `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`.
    - **Generation (when both key variables are `null`):** `random_id`
-     matching Garage `Key::new` at v2.5.0
+     resources with `count = 1` (and `count = 0` when both vars are set)
+     that **mirror** Garage `Key::new` at v2.5.0
      (`src/model/key_table.rs`): access key id = `"GK"` + 24 lowercase
      hex (`byte_length = 12` → `.hex`), secret = 64 lowercase hex
-     (`byte_length = 32` → `.hex`).
+     (`byte_length = 32` → `.hex`). They do not call `Key::new`; they
+     match its output shape.
    - **Import format (what `--default-access-key` actually accepts):**
      `Key::import` is **looser** than `Key::new`. Verified at tag
      `v2.5.0`: key id length ≥ 8, characters ASCII alnum plus `-_.`;
@@ -312,10 +316,44 @@ D. Argo CD Application from the Garage git repo. Rejected:
      `^GK[0-9a-f]{24}$` and `^[0-9a-f]{64}$`. That is **stricter than
      import**. A `GK`+32-hex docs-style id is **rejected** by this
      validation on purpose.
-   - **Cross-variable:** both key variables set together, or both left
-     `null`. One set and one `null` fails plan (`check` / resource
-     `precondition`; Terraform variable `validation` cannot see another
-     variable).
+   - **Validation must fail plan** (a `check` block is only a warning; do
+     not use `check` for this). Use variable `validation` (Terraform
+     **>= 1.9** can reference other variables; this repo already does:
+     `terraform/variables.tf` `pocketid_api_token` references
+     `var.argocd_enabled`). `terraform/` has **no** `required_version`.
+     Nested `terraform/modules/cursor-self-hosted-agents/versions.tf`
+     pins `>= 1.15.0`. `devbox.json` pins `terraform@1.15.0`. Record
+     the assumption **>= 1.9** (lab runs 1.15.0). `regex()` on `null`
+     errors, so guard with `== null || can(regex(...))`:
+
+     ```hcl
+     validation {
+       condition = (
+         var.object_storage_access_key_id == null ||
+         can(regex("^GK[0-9a-f]{24}$", var.object_storage_access_key_id))
+       )
+       error_message = "object_storage_access_key_id must be null or GK + 24 lowercase hex."
+     }
+
+     validation {
+       condition = (
+         var.object_storage_secret_access_key == null ||
+         can(regex("^[0-9a-f]{64}$", var.object_storage_secret_access_key))
+       )
+       error_message = "object_storage_secret_access_key must be null or 64 lowercase hex."
+     }
+
+     validation {
+       condition = (
+         (var.object_storage_access_key_id == null) ==
+         (var.object_storage_secret_access_key == null)
+       )
+       error_message = "Set both object_storage access-key variables, or leave both null."
+     }
+     ```
+
+     A resource `precondition` with the same both-or-neither expression
+     is an equivalent plan-failing alternative. Do not document `check`.
    - **Who creates what (proposed; naming/ownership is an open question):**
 
      | Object | Namespace | Proposed name | Created by |
@@ -433,14 +471,21 @@ D. Argo CD Application from the Garage git repo. Rejected:
 13. **NetworkPolicy** (ADR-019 §4 pattern), gated
     `count = var.object_storage_enabled && var.network_policies_enabled ? 1 : 0`:
     - Default-deny ingress in namespace `garage`.
-    - Allow TCP **3900** to the Garage pod from namespace `platform-apps`
-      (future consumers such as Verdaccio, and a test client). Do not open
-      3901 or 3903 on the policy.
-    - `network_policies_enabled` default is `false` in `terraform/` and in
-      `examples/complete`. k3d (kube-router) **enforces** NetworkPolicy;
-      prod Talos + flannel **does not**. Garage is off on prod anyway.
-      Enable the flag on k3d when running the NetworkPolicy test row
+    - Allow TCP **3900** to the Garage pod from **every pod** in
+      namespace `platform-apps` (`namespaceSelector` only; no
+      `podSelector` in v1). That includes Verdaccio and a test client, and
+      also every other platform-apps pod. Do not open 3901 or 3903.
+    - Implement PR updates `variable "network_policies_enabled"`
+      description in `terraform/variables.tf` so it covers **`garage`** as
+      well as `platform-apps` / `platform-system` (today it names only the
+      shared namespaces).
+    - Default is `false` in `terraform/` and in `examples/complete`. k3d
+      (kube-router) **enforces** NetworkPolicy; prod Talos + flannel
+      **does not**. Garage is off on prod anyway. Enable the flag on k3d
+      when running the NetworkPolicy test row
       (`TF_VAR_network_policies_enabled=true`). Egress stays open.
+    - Kubelet probes hit pod IP:3903 and must keep `garage-0` Ready under
+      default-deny (row 18). **UNVERIFIED** on this cluster.
 
 ## Decisions (relayed from Vitaly 2026-10-30)
 
@@ -533,6 +578,10 @@ Not decided. **Recommendation:**
   ADR-025 create `verdaccio-s3` (pods in `platform-apps` cannot mount
   `garage` Secrets anyway; ADR-019).
 
+Pending Vitaly (review I1): gating of `verdaccio-s3` / Hetzner values and
+the expected prod/DR plan once that Secret exists. Do not change Decision
+or Consequences until the A/B on which PR creates `verdaccio-s3` lands.
+
 ## Consequences
 
 - Dev (k3d `examples/complete`) gets working S3 with zero Hetzner secrets.
@@ -580,10 +629,11 @@ Not decided. **Recommendation:**
   resource's count drops to 0.
 - Deleting the **StatefulSet alone** does **not** delete
   `volumeClaimTemplates` PVCs (Kubernetes default retention is Retain).
-  Those PVCs go away when the **namespace** is deleted (this module also
-  deletes `garage`). If the namespace is kept, PVCs (and local-path data)
-  remain. On k3d, `local-path` reclaim policy Delete would then drop
-  hostPath data (**UNVERIFIED** for our k3d config).
+  **If the `garage` namespace is kept, the PVCs and their data stay.**
+  Reclaim policy `Delete` (k3d `local-path`) only applies **after a PVC
+  is actually deleted** (for example when the namespace is deleted).
+  **UNVERIFIED** for our k3d config. This module also deletes the
+  namespace when the flag goes false, which deletes the PVCs.
 - No CRD or cluster-scoped leftovers (Option A).
 - `verdaccio-s3` (Verdaccio implementation, `platform-apps`) is not
   deleted when the `garage` namespace goes away. Hetzner values stay until
@@ -620,7 +670,7 @@ Row 15 describes the expected behaviour only.
 | 1 | `terraform fmt -check` + `validate` (terraform/, terraform-dr/, examples/complete/) | clean | Not run |
 | 2 | Prod plan (`terraform/`). **Vitaly only** | No Garage resources / no changes from this flag | Not run |
 | 3 | DR plan (`terraform-dr/`). **Vitaly only** | No Garage resources / no changes from this flag | Not run |
-| 4 | Defaults path: module/`terraform/` with flag on, **no** bucket/key overrides (`object_storage_bucket` default) | Garage resources; bucket **`default`**; generated keys; proposed Secret `object-storage-credentials` in `garage` with the same contract. **No Verdaccio names** (`verdaccio`, `verdaccio-s3`) on any Garage object | Not run |
+| 4 | Defaults path: module/`terraform/` with flag on, **no** bucket/key overrides (`object_storage_bucket` default; both key vars `null`) | Garage resources; `random_id` access (12 bytes) and secret (32 bytes) **`count = 1`**; bucket **`default`**; proposed Secret `object-storage-credentials` in `garage`. **No Verdaccio names** | Not run |
 | 5 | Flag off: `TF_VAR_object_storage_enabled=false` | **creates nothing** Garage-side (no namespace/STS/Service, no generic credentials Secret) | Not run |
 | 6 | `just provision homelab-sandbox-101` (once) | apply OK, `garage-0` Ready | Not run |
 | 7 | Defaults apply: `kubectl -n garage exec garage-0 -- /garage status` then `-- /garage bucket list` and `-- /garage key list` (no `sh`; config at `/etc/garage.toml`; `GARAGE_RPC_SECRET` already in the pod env) | one healthy node; bucket **`default`** and its generated key exist after the **first apply**, no manual CLI, no Verdaccio names | Not run |
@@ -629,12 +679,12 @@ Row 15 describes the expected behaviour only.
 | 10 | Second `terraform apply` with no tf changes | idempotent, no recreate loop | Not run |
 | 11 | `kubectl get crd \| grep garage`, `kubectl get clusterrole \| grep garage` | nothing | Not run |
 | 12 | `TF_VAR_object_storage_enabled=false` then apply on the sandbox | garage namespace gone | Not run |
-| 13 | After row 12: `kubectl get pvc -A \| grep garage` (and local-path hostPath if still present) | no PV leftovers (or leftovers documented if Retain + namespace not fully deleted) | Not run |
+| 13 | After row 12: `kubectl get pvc -A`, `kubectl get pv` (grep garage / leftover claims) | no PVC/PV leftovers once the namespace is gone. `random_id` for S3 keys has `count = 0` when both key vars are set; `count = 1` when both are null (defaults path) | Not run |
 | 14 | Image: `kubectl -n garage get pod garage-0 -o jsonpath='{.status.containerStatuses[0].imageID}'` on the node's architecture | digest matches the pin in Decision 2 | Not run |
 | 15 | Full `just destroy` (describe only; **do not run** without Vitaly's permission) | must not hang; cluster and TF state for the sandbox tear down | Not run |
 | 16 | When Verdaccio exists: change `verdaccio-s3` in `platform-apps` | Reloader restarts that pod | Not run |
 | 17 | Wrong-secret negative test: aws-cli with a deliberately bad `AWS_SECRET_ACCESS_KEY` against the same endpoint | access denied; Garage stays Ready | Not run |
-| 18 | NetworkPolicy: `TF_VAR_network_policies_enabled=true`. Put/get from a `platform-apps` client; curl 3900 from a pod in another namespace (e.g. `kube-system`) | allowed from platform-apps; denied from the other namespace. Prod flannel note: not evidence | Not run |
-| 19 | Explicit path: `examples/complete` passes `object_storage_bucket=verdaccio` (optional placeholder keys `GKaaaabbbbccccddddeeeeffff` / 64 × `a`). Compare generic credentials Secret to the vars **without printing** (hashes). `verdaccio-s3` is **not** required from ADR-025 TF | Garage bucket **`verdaccio`**; generic Secret `S3_BUCKET` matches; no `verdaccio-s3` unless Verdaccio implementation already created it | Not run |
-| 20 | Invalid key format at plan: e.g. `TF_VAR_object_storage_access_key_id=not-a-key` and a valid-length fake secret, or only one of the two key vars set | `terraform plan` fails validation / precondition; no apply | Not run |
+| 18 | NetworkPolicy: `TF_VAR_network_policies_enabled=true`. Put/get from a `platform-apps` client (any pod in that ns is allowed); curl 3900 from a pod in another namespace (e.g. `kube-system`). Watch `garage-0` | S3 allowed from platform-apps; denied from the other namespace; **`garage-0` stays Ready** (kubelet probes to 3903 under default-deny). Prod flannel note: not evidence | Not run |
+| 19 | Explicit path on a **fresh** `garage` namespace only (after rows 12–13, not on a live PVC from rows 4–9): `examples/complete` passes `object_storage_bucket=verdaccio` (optional placeholder keys `GKaaaabbbbccccddddeeeeffff` / 64 × `a`). `kubectl -n garage exec garage-0 -- /garage key list` and `-- /garage bucket list`. Hash-compare generic Secret **without printing**. Do not run this on an existing PVC (rotation: Garage would not restart; if restarted the old key keeps RWO) | only the **new** key and bucket `verdaccio`; generic Secret matches vars; no leftover default bucket/key | Not run |
+| 20 | Invalid key format or one-of-two key vars at plan | `terraform plan` **fails** (`validation` or `precondition`, not a `check` warning) | Not run |
 | 21 | Both key vars `null` vs both set (row 4 vs 19) | generation vs passthrough; never mix | Not run |
