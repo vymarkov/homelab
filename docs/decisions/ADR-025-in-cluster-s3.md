@@ -235,12 +235,12 @@ E. **Our own Helm chart in this repo + Terraform `helm_release` (local
 
 - **(i) Bucket and key through `GARAGE_DEFAULT_*` env, fed by Terraform
   variables.** Default path is **generic** (`object_storage_bucket =
-  "default"`, keys `null` → generate). A caller may pass a different
-  bucket string via `TF_VAR_object_storage_bucket` (row 19). Whether
-  `examples/complete` itself overrides the bucket in v1 is an **open
-  question**. **Chosen for v1.** No Job, no Admin API token. Idempotent
-  across restarts when the same key id/secret stay in the Secret
-  (**UNVERIFIED** on our cluster; check in the test plan).
+  "default"`, keys `null` → generate). `examples/complete` does **not**
+  override the bucket in v1. Row 19 (and later ADR-026) may set
+  `TF_VAR_object_storage_bucket=verdaccio`. **Chosen for v1.** No Job,
+  no Admin API token. Idempotent across restarts when the same key
+  id/secret stay in the Secret (**UNVERIFIED** on our cluster; check in
+  the test plan).
 - (ii) A one-shot Kubernetes Job running `garage bucket create` /
   `garage key import` / `garage bucket allow` (see bootstrap fallback
   above; bucket name is `var.object_storage_bucket`, never a hard-coded
@@ -341,16 +341,15 @@ E. **Our own Helm chart in this repo + Terraform `helm_release` (local
      from the Terraform variables below (fallback: the CLI Job). When
      variables are **not** passed, Terraform generates **generic** shared
      keys and a **generic** bucket. **Nothing Verdaccio-specific** is in
-     `terraform/` defaults. A test or caller may pass
-     `object_storage_bucket = "verdaccio"` (and optional keys) as a
-     **bucket string only**, not a Verdaccio Kubernetes object. Whether
-     `examples/complete` overrides the bucket in v1 is **not decided**
-     (open question).
+     `terraform/` or `examples/complete` defaults. `examples/complete`
+     does **not** override `object_storage_bucket` in v1 (stays
+     `"default"`). Bucket `"verdaccio"` is **only** for test row 19
+     (`TF_VAR_object_storage_bucket`) and later **ADR-026**. That is a
+     bucket string, not a Verdaccio Kubernetes object.
    - **This ADR does not create `verdaccio-s3`, Reloader annotations, or
      Hetzner-switched consumer Secrets.** Those move to **ADR-026**.
-   - **Variables** (in `terraform/variables.tf`; an override of the
-     bucket name is a caller/`TF_VAR_*` concern, not a decided
-     `examples/complete` default):
+   - **Variables** (in `terraform/variables.tf`; `examples/complete`
+     passes the module default `"default"`):
 
      | Variable | Type | Default | Role |
      | --- | --- | --- | --- |
@@ -537,7 +536,7 @@ E. **Our own Helm chart in this repo + Terraform `helm_release` (local
     **ADR-026** (`verdaccio-s3` in `platform-apps`, Reloader annotation,
     secret-change restart test, Hetzner values when Garage is off). This
     ADR's Garage resources do not carry Reloader annotations. Reloader
-    does not watch `garage` (relevant to key rotation HOLD).
+    does not watch `garage` (v1 has **no** key rotation; Decision 14).
 
 13. **NetworkPolicy** (ADR-019 §4 pattern) stays in **Terraform**
     (`kubernetes_network_policy_v1`, not a chart template), gated
@@ -558,6 +557,24 @@ E. **Our own Helm chart in this repo + Terraform `helm_release` (local
       (`TF_VAR_network_policies_enabled=true`). Egress stays open.
     - Kubelet probes hit pod IP:3903 and must keep `garage-0` Ready under
       default-deny (row 18). **UNVERIFIED** on this cluster.
+
+14. **Key rotation in v1: no.** Do not implement keepers, checksum rolls,
+    Reloader in `garage`, or CLI delete-old-key. Garage v2.5.0 refuses
+    to start if the same key id is re-imported with a new secret; a
+    deleted key cannot be re-imported; a new key id leaves the old key
+    with access on the bootstrap bucket. Reloader does not watch
+    `garage`, so a Secret change would not roll the STS anyway. Change
+    `object_storage_access_key_id` / `object_storage_secret_access_key`
+    (or regenerate defaults) **only** by changing the variables **and
+    recreating the dev environment** (delete the `garage` namespace /
+    PVCs, or rebuild the k3d cluster), then apply. Consumer Secret
+    rotation is ADR-026.
+
+15. **`examples/complete` bucket in v1:** do **not** override
+    `object_storage_bucket`. Module default `"default"` is what
+    `just provision` uses (rows 6–9). `"verdaccio"` is set only in
+    test row 19 via `TF_VAR_object_storage_bucket` (and later in
+    ADR-026). `just` drops extra `-var`.
 
 ## Decisions (relayed from Vitaly 2026-10-30)
 
@@ -583,8 +600,8 @@ above.
    Generic Secret `object-storage-credentials` in `garage` (AWS/S3 keys
    and `GARAGE_DEFAULT_*` on that one Secret). Consumers in other
    namespaces use Terraform outputs / the same input vars (ADR-026).
-   Whether `examples/complete` overrides the bucket in v1 is an **open
-   question**.
+   **`examples/complete` does not override the bucket in v1** (stays
+   `"default"`).
 6. **Prod/DR while the flag is off:** this module creates nothing
    (no Kubernetes objects, no `random_*`, no output changes). Hetzner
    per-app Secrets are ADR-026.
@@ -603,44 +620,20 @@ above.
     Not upstream 0.10.4, not Argo, not workload `kubernetes_*`. Chart
     path is **decided**. Write templates from scratch (chart licence if
     copying upstream remains **UNVERIFIED**).
+14. **Key rotation in v1: no** (2026-10-30). Keys change only by changing
+    the variables and **recreating the dev environment**. No rotation
+    mechanism.
+15. **`examples/complete` does not override the bucket in v1**
+    (2026-10-30). Default stays `"default"`. `"verdaccio"` is only test
+    row 19 (`TF_VAR_*`) and later ADR-026.
 
-## Open questions (HOLD — Vitaly)
+## Open questions
 
-### Key rotation in v1?
-
-Facts (Garage v2.5.0 `server.rs`, Reloader watch list):
-
-- Bootstrap import with the **same key id and a new secret** makes Garage
-  **refuse to start**.
-- A **deleted** key **cannot** be re-imported.
-- A **new key id** creates a new key; the **old** key keeps
-  read/write/owner on the bootstrap bucket (`default`, or `verdaccio` if
-  that was passed).
-- Reloader does **not** watch namespace `garage`, so changing
-  `object-storage-credentials` does not roll Garage. An accidental
-  `random_*` replacement CrashLoops on the existing PVC. Consumer Secret
-  rotation is ADR-026.
-
-**Recommendation:** no rotation in v1. With the 2026-10-30 variables,
-changing `object_storage_access_key_id` / `object_storage_secret_access_key`
-(or regenerating defaults) on a **live PVC** still hits the facts above.
-v1 path = change the variables **and recreate the dev environment**
-(delete `garage` namespace / PVCs, or rebuild the k3d cluster), then
-apply. Do not implement keepers / checksum roll / CLI delete-old-key
-until Vitaly asks for in-place rotation.
-
-### Does `examples/complete` override `object_storage_bucket` in v1?
-
-Rows 6–9 (`just provision`) expect the module default bucket **`default`**.
-Row 19 always sets `TF_VAR_object_storage_bucket=verdaccio` plus the key
-`TF_VAR_*`s (`just` drops extra `-var`). Whether `examples/complete`
-should default the bucket to `"verdaccio"` for a future consumer is
-**not decided**.
-
-**Recommendation:** no override in v1. Keep `examples/complete` on
-`"default"` so provision matches the module default. A Verdaccio-named
-bucket is an explicit `TF_VAR_*` (or ADR-026) choice, not a hidden
-sandbox default.
+None. Remaining **UNVERIFIED** marks (Garage runtime `/health`, snapshot
+interval, PVC reclaim, probes under default-deny, Object Lock, memory
+sizing, chart licence if anyone copies upstream templates) are evidence
+gaps, not decisions waiting on Vitaly. CI path filters for
+`helm/charts/**` are an implement-PR item (Decision 3).
 
 ## Consequences
 
@@ -755,7 +748,7 @@ PR once the chart exists. This docs-only change does not add chart files.
 | 16 | Reloader / `verdaccio-s3` secret-change restart | **ADR-026**, not this ADR | N/A |
 | 17 | Wrong-secret negative test: aws-cli with a deliberately bad `AWS_SECRET_ACCESS_KEY` against the same endpoint | access denied; Garage stays Ready | Not run |
 | 18 | NetworkPolicy: `TF_VAR_network_policies_enabled=true`. Put/get from a **`platform-apps`** client: copy `object-storage-credentials` into a **temporary Secret in `platform-apps`**, run aws-cli against that copy, **delete the copy afterwards** (do not print secrets). A client inside `garage` is denied by default-deny. curl 3900 from a pod in another namespace (e.g. `kube-system`). Watch `garage-0` | S3 allowed from platform-apps; denied from the other namespace; **`garage-0` stays Ready** (kubelet probes to 3903 under default-deny). Prod flannel note: not evidence | Not run |
-| 19 | Explicit path on a **fresh** `garage` namespace only (after rows 12–13, not on a live PVC from rows 4–9). Set `TF_VAR_object_storage_bucket=verdaccio`, `TF_VAR_object_storage_access_key_id=GKaaaabbbbccccddddeeeeffff`, `TF_VAR_object_storage_secret_access_key=` (64 lowercase `a`, Decision 5 placeholder). Do not pass extra `-var` through `just`. `kubectl -n garage exec garage-0 -- /garage key list` and `-- /garage bucket list`. Hash-compare `object-storage-credentials` **without printing**. Do not run this on an existing PVC (rotation HOLD). Still **no** `verdaccio-s3` | only the **new** key and bucket `verdaccio`; generic Secret matches vars; no leftover `default` bucket/key; S3-key `random_id` **`count = 0`**; `kubectl -n platform-apps get secret verdaccio-s3` is NotFound | Not run |
+| 19 | Explicit path on a **fresh** `garage` namespace only (after rows 12–13, not on a live PVC from rows 4–9). Set `TF_VAR_object_storage_bucket=verdaccio`, `TF_VAR_object_storage_access_key_id=GKaaaabbbbccccddddeeeeffff`, `TF_VAR_object_storage_secret_access_key=` (64 lowercase `a`, Decision 5 placeholder). Do not pass extra `-var` through `just`. `examples/complete` itself does **not** override the bucket. `kubectl -n garage exec garage-0 -- /garage key list` and `-- /garage bucket list`. Hash-compare `object-storage-credentials` **without printing**. Do not run this on an existing PVC (no rotation in v1; recreate env). Still **no** `verdaccio-s3` | only the **new** key and bucket `verdaccio`; generic Secret matches vars; no leftover `default` bucket/key; S3-key `random_id` **`count = 0`**; `kubectl -n platform-apps get secret verdaccio-s3` is NotFound | Not run |
 | 20 | Invalid key format or one-of-two key vars at plan | `terraform plan` **fails** (`validation` or `precondition`, not a `check` warning) | Not run |
 | 21 | Both key vars `null` vs both set (row 4 vs 19) | row 4: S3-key `random_id` **`count = 1`** (flag on, keys null); row 19: **`count = 0`** (keys set). RPC `random_id` **`count = 1`** whenever the flag is on. Never mix one key var set and one null | Not run |
 | 22 | Offline: `helm lint helm/charts/garage`. No cluster | lint clean | Not run |
