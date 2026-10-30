@@ -6,7 +6,7 @@
 - Related: [ADR-005](ADR-005-sops-in-cluster.md) (secrets / SOPS),
   [ADR-015](ADR-015-stakater-reloader.md) (Reloader does not watch `garage`),
   [ADR-019](ADR-019-shared-platform-namespaces.md) (shared namespaces),
-  [ADR-023](ADR-023-mailpit-k3d.md) (Mailpit resource types, k3d-only placement is **not** followed),
+  [ADR-023](ADR-023-mailpit-k3d.md) (Mailpit k3d-only placement is **not** followed),
   `docs/hetzner-object-storage.md`, `terraform/s3.tf`.
   Follow-up: **ADR-026** (Verdaccio): `verdaccio-s3`, Reloader annotation,
   Hetzner values, secret-change restart test. Those are **out of scope**
@@ -113,8 +113,9 @@ for prod**.
   root (not `terraform/charts/garage`). That directory **does not exist
   yet**. Every current `helm_release` uses an HTTP/OCI `repository`.
   hashicorp/helm 3.1.1 accepts a local `chart` path. From `terraform/`
-  (and from `terraform-dr` / `examples/complete`, which both
-  `source = "../terraform"` so `path.module` is still `terraform/`):
+  (`terraform-dr` uses `source = "../terraform"`;
+  `examples/complete/main.tf` uses `source = "../../terraform"`;
+  `path.module` is still the `terraform/` module directory):
   `chart = "${path.module}/../helm/charts/garage"`.
 
 ### Garage 2.5.0 bootstrap (verified from docs and v2.5.0 source)
@@ -287,16 +288,31 @@ E. **Our own Helm chart in this repo + Terraform `helm_release` (local
      Secret **names** for env. Container command `/garage`, args
      `server --single-node --default-bucket`. Env from `secretKeyRef`:
      `GARAGE_DEFAULT_*` and `GARAGE_RPC_SECRET`.
+   - **Bump `Chart.yaml` `version` on every chart change** (templates,
+     values, `garage.toml`). Start at **`0.1.0`**. Set
+     `helm_release.version` to the **same** string in HCL (do not
+     `file()` `Chart.yaml`). hashicorp/helm **3.1.1** without
+     provider-wide `experiments { manifest = true }` compares **values
+     and version**, not rendered templates; a template-only edit with
+     version left at `0.1.0` likely plans **No changes**.
+     **Rejected:** enabling `manifest = true` (provider-wide; would
+     change every prod `helm_release` and break flag-off zero-diff).
+     **Rejected:** `file()` / `filesha256()` of the chart as a value or
+     annotation (`terraform validate`/`plan` fail at `count = 0` if the
+     path is missing). Implement PR checklist: bump `Chart.yaml`
+     `version` **and** `helm_release.version` in the same PR as any
+     chart edit.
    - **Terraform** (`terraform/object-storage.tf` and counted secrets /
      outputs): namespace, Secrets, `random_*`, `helm_release`, outputs,
      NetworkPolicy. `helm_release` uses a **local path**
      (`chart = "${path.module}/../helm/charts/garage"`, no `repository`).
-     Same expression from `terraform-dr` and `examples/complete` because
+     Same expression from `terraform-dr` (`source = "../terraform"`) and
+     `examples/complete` (`source = "../../terraform"`) because
      `path.module` is the `terraform/` module directory.
      `count = var.object_storage_enabled ? 1 : 0`. `create_namespace =
-     false` because Terraform owns the namespace (Secrets must exist
-     before the release, SOPS pattern). No `features.yaml` entry. Not
-     Mailpit-only placement.
+     false` (Decision 4). `depends_on` the namespace and both Secrets so
+     Helm uninstall runs **before** namespace deletion. No
+     `features.yaml` entry. Not Mailpit-only placement.
    - **CI / path filters (implement PR):** `helm/charts/` is **new**.
      Path-filtered workflows today: `homepage-checks.yaml` (`argocd/**`,
      `terraform/**`, `examples/**`, scripts — **not** `helm/charts/**`);
@@ -327,13 +343,18 @@ E. **Our own Helm chart in this repo + Terraform `helm_release` (local
 
 4. **Namespace:** dedicated `garage` namespace
    (`kubernetes_namespace_v1.garage`, gated, name = `local.garage_namespace`).
-   Terraform owns it (not Helm `create_namespace`). It is **not**
-   `platform-system` or `platform-apps`. Garage keys unlock all stored
-   data; a Secret-read Role in a shared namespace would expose them (F6).
-   No CRDs and no cluster-scoped RBAC (the chart must not render them).
-   This ADR creates **no objects outside `garage`**. With the flag off,
-   prod/DR plans also have no `helm_release`, no Garage `random_*`, and
-   no output changes (Decision 3).
+   Terraform owns it. **`helm_release` `create_namespace = false`** is an
+   explicit **AGENTS.md exception** (AGENTS.md says `create_namespace =
+   true` on Helm releases): Secrets must exist before the release.
+   Precedents: `terraform/sops-secrets-operator.tf` (`create_namespace =
+   false`; age Secret first) and `terraform/postgresql.tf` (namespace
+   created separately; `create_namespace` omitted, Helm default false).
+   It is **not** `platform-system` or `platform-apps`. Garage keys unlock
+   all stored data; a Secret-read Role in a shared namespace would expose
+   them (F6). No CRDs and no cluster-scoped RBAC (the chart must not
+   render them). This ADR creates **no objects outside `garage`**. With
+   the flag off, prod/DR plans also have no `helm_release`, no Garage
+   `random_*`, and no output changes (Decision 3).
 
 5. **Buckets, keys, generic credentials (no Verdaccio Secret):**
    - At first start, with **no manual step**, create one bucket and one
@@ -443,8 +464,8 @@ E. **Our own Helm chart in this repo + Terraform `helm_release` (local
      `var.object_storage_bucket`, the resolved keys, `true`. Path-style is
      required because there is no wildcard DNS.
    - RPC secret stays a separate `random_id` in the `garage` namespace
-     (`GARAGE_RPC_SECRET`); not these S3 variables.
-     `count = var.object_storage_enabled ? 1 : 0`.
+     (`GARAGE_RPC_SECRET`, `count = var.object_storage_enabled ? 1 : 0`);
+     not these S3 variables.
    - Outputs (root of `terraform/`): `object_storage_endpoint`,
      `object_storage_region`, `object_storage_bucket` (non-sensitive),
      and the access keys as `sensitive = true`. Each is
@@ -603,8 +624,8 @@ above.
    **`examples/complete` does not override the bucket in v1** (stays
    `"default"`).
 6. **Prod/DR while the flag is off:** this module creates nothing
-   (no Kubernetes objects, no `random_*`, no output changes). Hetzner
-   per-app Secrets are ADR-026.
+   (no `helm_release`, no Kubernetes objects, no `random_*`, no output
+   changes). Hetzner per-app Secrets are ADR-026.
 7. **Metadata store:** sqlite with `metadata_auto_snapshot_interval = "6h"`.
    Postgres is not supported by Garage. Off-cluster backup of metadata
    snapshots was **declined**; no metadata-backup CronJob.
@@ -619,7 +640,9 @@ above.
     Terraform `helm_release` (`${path.module}/../helm/charts/garage`).
     Not upstream 0.10.4, not Argo, not workload `kubernetes_*`. Chart
     path is **decided**. Write templates from scratch (chart licence if
-    copying upstream remains **UNVERIFIED**).
+    copying upstream remains **UNVERIFIED**). Bump `Chart.yaml`
+    `version` (and `helm_release.version`) on every chart change
+    (Decision 3).
 14. **Key rotation in v1: no** (2026-10-30). Keys change only by changing
     the variables and **recreating the dev environment**. No rotation
     mechanism.
@@ -683,7 +706,9 @@ gaps, not decisions waiting on Vitaly. CI path filters for
 - Set `object_storage_enabled = false` (or revert) and apply. Terraform
   destroys the counted `helm_release` (Helm uninstall of release
   `garage`), Secrets, NetworkPolicy, and the `garage` namespace when
-  those resources' count drops to 0.
+  those resources' count drops to 0. Destroy order: `helm_release`
+  `depends_on` the namespace and Secrets so uninstall runs **before**
+  the namespace is deleted.
 - Deleting the **StatefulSet alone** (or Helm uninstall **without**
   deleting the namespace) does **not** delete `volumeClaimTemplates`
   PVCs (Kubernetes default retention is Retain). **If the `garage`
@@ -735,13 +760,13 @@ PR once the chart exists. This docs-only change does not add chart files.
 | 3 | DR plan (`terraform-dr/`). **Vitaly only** | Same: nothing outside (or inside) `garage`; **no `helm_release`**, **no `random_*`**, **no output changes** | Not run |
 | 4 | Defaults path: module/`terraform/` with flag on, **no** bucket/key overrides (`object_storage_bucket` default; both key vars `null`) | `helm_release` count 1, `chart = "${path.module}/../helm/charts/garage"`; Garage workload only in `garage`; S3-key `random_id` access (12 bytes) and secret (32 bytes) **`count = 1`** (`object_storage_enabled && access_key_id == null`); RPC `random_id` **`count = 1`**; bucket **`default`**; Secret `object-storage-credentials` in `garage` (AWS/S3 + `GARAGE_DEFAULT_*`). **No** `verdaccio-s3`, **no** objects in `platform-apps` from this ADR | Not run |
 | 5 | Flag off: `TF_VAR_object_storage_enabled=false` | **creates nothing** (no `helm_release`, no namespace/STS/Service, no generic credentials Secret, **no `random_*` resources**, **no output changes**) | Not run |
-| 6 | `just provision homelab-sandbox-101` (once) | apply OK, `garage-0` Ready | Not run |
+| 6 | `just provision homelab-sandbox-101` (once). Then `helm -n garage status garage` | apply OK, `garage-0` Ready, Helm release **deployed** | Not run |
 | 7 | Defaults apply: `kubectl -n garage exec garage-0 -- /garage status` then `-- /garage bucket list` and `-- /garage key list` (no `sh`; config at `/etc/garage.toml`; `GARAGE_RPC_SECRET` already in the pod env). Confirm container args include `--default-bucket` | one healthy node; bucket **`default`** and its generated key exist after the **first apply**, no manual CLI, no Verdaccio names | Not run |
 | 8 | Client on defaults path, **namespace `platform-apps`**: digest-pinned aws-cli. Copy `object-storage-credentials` from `garage` into a **temporary Secret in `platform-apps`** (do not print values); the aws-cli pod `secretKeyRef`s that copy. `garage` cannot be mounted from `platform-apps`; a client **inside `garage`** is the wrong place for this row (and is denied when default-deny is on). `aws s3 cp` put + get on `s3://default/`. Delete the temporary Secret afterwards | round-trip OK, path-style | Not run |
 | 9 | Delete `garage-0`, wait Ready, read the object again | object survives; **`default`** bucket and the same key still valid | Not run |
 | 10 | Second `terraform apply` with no tf changes | idempotent, no recreate loop | Not run |
 | 11 | `kubectl get crd \| grep garage`, `kubectl get clusterrole \| grep garage` | nothing | Not run |
-| 12 | `TF_VAR_object_storage_enabled=false` then apply on the sandbox | garage namespace gone | Not run |
+| 12 | `TF_VAR_object_storage_enabled=false` then apply on the sandbox. Then `helm list -A \| grep garage` | garage namespace gone; Helm list has **no** garage release | Not run |
 | 13 | After row 12: `kubectl get pvc -A`, `kubectl get pv` (grep garage / leftover claims) | no PVC/PV leftovers once the namespace is gone | Not run |
 | 14 | Image: `kubectl -n garage get pod garage-0 -o jsonpath='{.status.containerStatuses[0].imageID}'` on the node's architecture | digest matches the pin in Decision 2 | Not run |
 | 15 | Full `just destroy` (describe only; **do not run** without Vitaly's permission) | must not hang; cluster and TF state for the sandbox tear down | Not run |
@@ -753,3 +778,4 @@ PR once the chart exists. This docs-only change does not add chart files.
 | 21 | Both key vars `null` vs both set (row 4 vs 19) | row 4: S3-key `random_id` **`count = 1`** (flag on, keys null); row 19: **`count = 0`** (keys set). RPC `random_id` **`count = 1`** whenever the flag is on. Never mix one key var set and one null | Not run |
 | 22 | Offline: `helm lint helm/charts/garage`. No cluster | lint clean | Not run |
 | 23 | Offline: `helm template garage helm/charts/garage` with v1 values (digest image, `--default-bucket`, Secret names). No cluster | renders StatefulSet + ConfigMap + Service; args include `server --single-node --default-bucket`; toml has no `[kubernetes_discovery]`; **no** ClusterRole/RoleBinding/CRD; Service **ports only 3900** (no 3902, no admin Service) | Not run |
+| 24 | k3d, after row 6: edit a chart template (harmless, e.g. a label); bump `Chart.yaml` `version` **and** `helm_release.version`; `terraform apply` | plan shows an **in-place** `helm_release` update (not No changes); apply succeeds; `helm -n garage status garage` still deployed; `garage-0` Ready. Do **not** skip the version bump | Not run |
