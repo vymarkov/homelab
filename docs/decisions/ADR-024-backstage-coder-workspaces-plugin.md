@@ -40,7 +40,7 @@ Sources: `master` @ `eb41518` (read via the GitHub API), Coder **v2.37.3** sourc
   - Repeating `param:` for the same name produces an OR (EXISTS join). This was **read from the SQL only and not yet executed** (test T3).
 - **F5 Repo parameter.** The `kubernetes` template (`coder/templates/kubernetes/main.tf`) has a mutable `coder_parameter "git_repo"`. Its default is `https://github.com/vymarkov/k8s-homelab.git` (with `.git`), and empty means no clone. Because the parameter is mutable, a workspace's repo can change. F4 matches the latest build, which is what we want.
 - **F6 Roles.** In v2.37.3, **Auditor cannot read workspaces**. **Template Admin** has site-wide `workspace:read` plus user, group and org read, and also template, file and provisioner **write**. Owner has everything. Custom roles appear to need a Premium licence (**unverified**). No built-in role is read-only on workspaces.
-- **F7 Token scopes.** v2.37.3 has user-requestable API key scopes, including `workspace:read` and `user:read` (`scopes_catalog.go`). A token is limited to the intersection of its scopes and its user's roles. So a Template Admin user with a `workspace:read user:read` token cannot write templates through that token. **Unverified:** whether the list endpoint also needs `template:read` or `organization:read` (test T2), and the exact CLI flag (`coder tokens create --scope …`).
+- **F7 Token scopes.** v2.37.3 has user-requestable API key scopes, including `workspace:read` and `user:read` (`scopes_catalog.go`). A token is limited to the intersection of its scopes and its user's roles. So a Template Admin user with a `workspace:read user:read` token cannot write templates through that token. CLI flags `--scope` (repeatable), `--lifetime`, `--user` are in v2.37.3 `cli/tokens.go` (also 2.34.7). **Unverified live:** whether the list endpoint also needs `template:read` or `organization:read` (test T2). Copy-paste commands: [backstage-coder-token.md](../backstage-coder-token.md).
 - **F8 Token lifetime.** `CODER_MAX_TOKEN_LIFETIME` and the admin maximum are both `8760h`, so a token lasts **at most one year** and needs yearly rotation.
 - **F9 Terraform cannot mint a Coder token today.** `coderd` provider v0.0.30 has `coderd_user`, `coderd_group`, `coderd_template`, `coderd_organization`, `coderd_license`, `coderd_provisioner_key`, … but **no API-token resource**. The `coderd` provider also needs a healthy Coder API at plan time. That is the same ordering problem that keeps `coderd_template` commented out (ADR-008). `var.coderd_api_token` is already a hand-minted SOPS tfvar.
 - **F10 Repo identity of catalog entities.** Every entity comes from one location, `blob/master/catalog-info.yaml`. None sets `github.com/project-slug` or an explicit `backstage.io/source-location`. As a result **every Component** (`argocd`, `atuin`, `coder`, `pocket-id`, `backstage`, …) gets the auto source-location `url:https://github.com/vymarkov/k8s-homelab/tree/master/`. A card keyed on source-location alone would show k8s-homelab workspaces on all of them.
@@ -219,12 +219,7 @@ Agents apply only to k3d. Vitaly applies prod. DR stays disabled until Coder exi
 1. **This PR:** ADR-024, `backstage/plugins/*`, app wiring, Dockerfile, unit tests, Terraform Secret/ConfigMap/variable, Argo values, `coder.com/git-repo` on `k8s-homelab`. Merge does not change the running image until a later pin.
 2. **Image (Vitaly, later):** `workflow_dispatch` on `.github/workflows/backstage-image.yml`, then bump `argocd/apps/backstage/values.yaml` tag/digest.
 3. **k3d sandbox:** `just provision homelab-sandbox-101` with the sandbox token in `examples/complete/secrets.enc.yaml` (`backstage.coder_token`). Test Coder with **password users** (OIDC callbacks list only prod). Run the test plan.
-4. **Prod (Vitaly):**
-   1. Create the `backstage` Coder user (Template Admin).
-   2. Mint the token: `coder tokens create --name backstage --lifetime 8760h --scope workspace:read --scope user:read`. The flag syntax is **unverified**.
-   3. Add `backstage_coder_token` to SOPS tfvars.
-   4. `terraform apply`.
-   5. Sync `app-backstage`.
+4. **Prod (Vitaly):** follow [backstage-coder-token.md](../backstage-coder-token.md) (create Template Admin user `backstage`, mint the scoped token, SOPS, `terraform apply`). Reloader restarts Backstage; sync `app-backstage` if the image pin also moved.
 
 **Rollback:**
 - Set `backstage_coder_token = ""` and apply. The Secret is removed, the ConfigMap becomes `coder: {}`, Reloader restarts the pod, and the card hides itself.
@@ -234,9 +229,11 @@ Agents apply only to k3d. Vitaly applies prod. DR stays disabled until Coder exi
 
 ## Token rotation runbook
 
-1. As Owner: `coder tokens create --name backstage-<yyyy> --lifetime 8760h --scope workspace:read --scope user:read`, logged in as the `backstage` user, or `coder tokens create --user backstage` if supported (**unverified**).
+Step-by-step (including `--user backstage`, which **is** in v2.37.3 `cli/tokens.go`): [backstage-coder-token.md](../backstage-coder-token.md) §7.
+
+1. As Owner: mint `backstage-<yyyy>` with `--lifetime 8760h --scope workspace:read --scope user:read --user backstage` into a 0600 file (do not print it).
 2. Put the new value into SOPS tfvars `backstage_coder_token`. `terraform apply` updates Secret `backstage-coder`, and Reloader restarts Backstage.
-3. Check that the card loads, then delete the old token.
+3. Check that the card loads, then `coder tokens delete` the old name.
 4. Set a reminder about 11 months out. The card shows `unauthorized` if this is missed.
 
 ## Test plan
