@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: garage
+  labels:
+    {{- include "garage.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "garage.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: s3
+      port: 3900
+      targetPort: s3
+      protocol: TCP

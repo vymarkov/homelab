@@ -1,0 +1,29 @@
+# v1 defaults (ADR-025 Decision 2, 3, 8, 9). Image is the multi-arch list digest
+# for dxflrs/garage:v2.5.0 (amd64, arm64, arm, 386).
+image:
+  repository: dxflrs/garage
+  tag: v2.5.0
+  digest: sha256:677e5b758e4425a325b811c425c026bf35a4bf42f7ddbaa773de3f4fd779a5a5
+
+persistence:
+  metadata:
+    size: 1Gi
+  data:
+    size: 10Gi
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 1Gi
+
+# HTTP probes hit the admin listener on the pod IP (no admin Service).
+probes:
+  path: /health
+  port: 3903
+
+# Terraform kubernetes_secret_v1 names in namespace garage (ADR-025 Decision 5).
+secrets:
+  credentials: object-storage-credentials
+  rpc: garage-rpc
