@@ -199,13 +199,17 @@ Use `[0]` index or splat when referencing counted resources.
 
 ### Local Helm charts (`helm/charts/`)
 Any change under `helm/charts/**` must bump that chart's `Chart.yaml`
-`version`. Do **not** set `helm_release.version` in HCL: for a local
-chart, hashicorp/helm **3.1.1** reads `version` from `Chart.yaml`
-(`ModifyPlan`). A mismatched `helm_release.version` pin **fails plan**
-(`Planned version is different from configured version`). CI enforcement
-(`helm lint`, `helm template`, and a `Chart.yaml` `version:` diff vs
-`origin/master` when `helm/charts/<name>` changed) is planned in the
-implementation PR; it is **not present yet**.
+`version`. The provider does **not** diff rendered templates, so an
+unbumped template edit can plan as No changes. Do **not** set
+`helm_release.version` in HCL: for a local chart, hashicorp/helm **3.1.1**
+reads `version` from `Chart.yaml` (`ModifyPlan`). A mismatched
+`helm_release.version` pin **fails plan** (`Planned version is different
+from configured version`). CI enforcement is planned in the
+implementation PR (not present yet): `helm lint`, `helm template`, and a
+version check that loops over every changed `helm/charts/*/` directory; a
+chart with no `Chart.yaml` on `master` passes (the PR that adds the
+chart). That job must use `fetch-depth: 0` (or fetch `master` first);
+existing workflows use `actions/checkout@v4` with the default depth 1.
 
 ## Adding a new Helm release
 
