@@ -205,12 +205,10 @@ unbumped template edit can plan as No changes. Do **not** set
 reads `version` from `Chart.yaml` (`ModifyPlan`). A mismatched
 `helm_release.version` pin **fails plan** (`Planned version is different
 from configured version`). Do **not** set `upgrade_install = true` (the
-plan then uses the installed version, not `Chart.yaml`). CI enforcement is planned in the
-implementation PR (not present yet): `helm lint`, `helm template`, and a
-version check that loops over every changed `helm/charts/*/` directory; a
-chart with no `Chart.yaml` on `master` passes (the PR that adds the
-chart). That job must use `fetch-depth: 0` (or fetch `master` first);
-existing workflows use `actions/checkout@v4` with the default depth 1.
+plan then uses the installed version, not `Chart.yaml`). CI: `.github/workflows/helm-charts.yaml` runs `helm lint`, `helm template`,
+and a version check that loops over every changed `helm/charts/*/`
+directory; a chart with no `Chart.yaml` on `master` passes (the PR that
+adds the chart). That job uses `fetch-depth: 0` and fetches `master`.
 
 ## Adding a new Helm release
 

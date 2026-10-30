@@ -61,9 +61,34 @@ variable "backstage_remote_reader_enabled" {
 }
 
 variable "network_policies_enabled" {
-  description = "ADR-019 NetworkPolicies in platform-apps/platform-system (k3d kube-router enforces them)"
+  description = "ADR-019 / ADR-025 NetworkPolicies in platform-apps, platform-system, and garage (k3d kube-router enforces them)"
   type        = bool
   default     = false
+}
+
+variable "object_storage_enabled" {
+  description = "Enable in-cluster Garage S3 (ADR-025). Default true on k3d; terraform/ stays false."
+  type        = bool
+  default     = true
+}
+
+variable "object_storage_bucket" {
+  description = "GARAGE_DEFAULT_BUCKET / S3_BUCKET (module default default). Override with TF_VAR_object_storage_bucket."
+  type        = string
+  default     = "default"
+}
+
+variable "object_storage_access_key_id" {
+  description = "Optional Garage access key id (GK + 24 lowercase hex). Null generates one."
+  type        = string
+  default     = null
+}
+
+variable "object_storage_secret_access_key" {
+  description = "Optional Garage secret access key (64 lowercase hex). Null generates one."
+  type        = string
+  sensitive   = true
+  default     = null
 }
 
 variable "mailpit_enabled" {
