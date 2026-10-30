@@ -199,10 +199,13 @@ Use `[0]` index or splat when referencing counted resources.
 
 ### Local Helm charts (`helm/charts/`)
 Any change under `helm/charts/**` must bump that chart's `Chart.yaml`
-`version`. If a Terraform `helm_release` pins `version`, bump it to the
-same string in the same PR. hashicorp/helm plans values and version, not
-rendered templates; an unbumped template edit can show No changes and
-never apply.
+`version`. Do **not** set `helm_release.version` in HCL: for a local
+chart, hashicorp/helm **3.1.1** reads `version` from `Chart.yaml`
+(`ModifyPlan`). A mismatched `helm_release.version` pin **fails plan**
+(`Planned version is different from configured version`). CI enforcement
+(`helm lint`, `helm template`, and a `Chart.yaml` `version:` diff vs
+`origin/master` when `helm/charts/<name>` changed) is planned in the
+implementation PR; it is **not present yet**.
 
 ## Adding a new Helm release
 
