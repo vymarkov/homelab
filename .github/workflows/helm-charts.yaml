@@ -1,0 +1,81 @@
+# Offline Helm chart checks (ADR-025 row 23). No secrets, no kube cluster.
+# helm lint, helm template, and Chart.yaml version vs master for every
+# changed helm/charts/*/ directory. New charts (missing on master) pass.
+name: Helm charts
+
+on:
+  push:
+    paths:
+      - helm/charts/**
+      - .github/workflows/helm-charts.yaml
+  pull_request:
+    paths:
+      - helm/charts/**
+      - .github/workflows/helm-charts.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  check-helm-charts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch master for Chart.yaml version check
+        run: git fetch origin master
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.1
+
+      - name: helm lint and helm template
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          charts=(helm/charts/*/)
+          if [ ${#charts[@]} -eq 0 ]; then
+            echo "No charts under helm/charts/"
+            exit 0
+          fi
+          for chart in "${charts[@]}"; do
+            helm lint "$chart"
+            helm template "$(basename "$chart")" "$chart" >/tmp/helm-template-out.yaml
+          done
+
+      - name: Chart.yaml version must change when a chart already exists on master
+        run: |
+          set -euo pipefail
+          git fetch origin master
+          mapfile -t changed < <(
+            git diff --name-only origin/master...HEAD -- helm/charts |
+              awk -F/ 'NF>=3 {print $1"/"$2"/"$3}' |
+              sort -u
+          )
+          if [ ${#changed[@]} -eq 0 ]; then
+            echo "No helm/charts changes vs origin/master"
+            exit 0
+          fi
+          failed=0
+          for chart in "${changed[@]}"; do
+            if [ ! -f "$chart/Chart.yaml" ]; then
+              echo "$chart: no Chart.yaml in this tree (skip)"
+              continue
+            fi
+            if ! git cat-file -e "origin/master:$chart/Chart.yaml" 2>/dev/null; then
+              echo "$chart: no Chart.yaml on master (new chart, pass)"
+              continue
+            fi
+            old=$(git show "origin/master:$chart/Chart.yaml" | awk '/^version:/ {print $2; exit}')
+            new=$(awk '/^version:/ {print $2; exit}' "$chart/Chart.yaml")
+            if [ "$old" = "$new" ]; then
+              echo "$chart: version $new is unchanged vs master; bump Chart.yaml version"
+              failed=1
+            else
+              echo "$chart: version $old -> $new"
+            fi
+          done
+          exit "$failed"
