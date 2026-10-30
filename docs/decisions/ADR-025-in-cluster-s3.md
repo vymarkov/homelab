@@ -129,8 +129,8 @@ reads three environment variables and, on every start:
    keys use `object_storage_access_key_id` /
    `object_storage_secret_access_key` (Decision 5).
 2. **Creates a bucket whose name is exactly `GARAGE_DEFAULT_BUCKET`** if
-   that global alias does not exist (S3 bucket-name rules). `verdaccio` is
-   a valid name.
+   that global alias does not exist (S3 bucket-name rules). Default name
+   is `default`; `verdaccio` is valid when a caller passes it.
 3. Grants that key **read, write, and owner** on that bucket, and sets
    `allow_create_bucket = true` on the key (`server.rs` updates
    `allow_create_bucket` when importing). That is required for this
@@ -159,9 +159,9 @@ and the RPC secret in the environment (`GARAGE_RPC_SECRET`), same as the
 server:
 
 ```text
-/garage bucket create verdaccio
-/garage key import --yes <key-id> <secret> -n verdaccio
-/garage bucket allow --read --write --owner verdaccio --key <key-id>
+/garage bucket create <object_storage_bucket>
+/garage key import --yes <key-id> <secret> -n default
+/garage bucket allow --read --write --owner <object_storage_bucket> --key <key-id>
 ```
 
 (`bucket create` / `key import` / `bucket allow` exist in v2.5.0 CLI and
@@ -227,12 +227,13 @@ D. Argo CD Application from the Garage git repo. Rejected:
 
 ### Bucket and key provisioning
 
-- **(i) Named `verdaccio` bucket and TF-generated key through
-  `GARAGE_DEFAULT_*` env** (`GARAGE_DEFAULT_BUCKET=verdaccio`). **Chosen for
-  v1.** No Job, no Admin API token. Idempotent across restarts when the same
-  key id/secret stay in the Secret (**UNVERIFIED** on our cluster; check in
-  the test plan). Architect draft used a generic `default` bucket; Vitaly
-  changed this to a dedicated `verdaccio` bucket and key at deploy time.
+- **(i) Bucket and key through `GARAGE_DEFAULT_*` env, fed by Terraform
+  variables.** Default path is **generic** (`object_storage_bucket =
+  "default"`, keys `null` → generate). Verdaccio names appear only when
+  a caller (k3d `examples/complete`) passes them. **Chosen for v1.** No
+  Job, no Admin API token. Idempotent across restarts when the same key
+  id/secret stay in the Secret (**UNVERIFIED** on our cluster; check in
+  the test plan).
 - (ii) A one-shot Kubernetes Job running `garage bucket create` /
   `garage key import` / `garage bucket allow` (see bootstrap fallback
   above). Used only if tests show `--default-bucket` cannot keep a chosen
@@ -276,24 +277,26 @@ D. Argo CD Application from the Garage git repo. Rejected:
    cluster-scoped RBAC. **Verdaccio itself is not in this namespace**
    (Decision 5).
 
-5. **Buckets and keys (v1, first consumer = Verdaccio):**
+5. **Buckets and keys (generic by default; Verdaccio only when passed):**
    - At first start, with **no manual step**, create one bucket and one
      access key. Primary path: Garage 2.5.0 `--default-bucket` with env
-     from the Terraform variables below (fallback: the CLI Job in the
-     bootstrap section). `examples/complete` can pass the bucket/key
-     Verdaccio needs; when nothing is passed, defaults apply.
-   - **Variables** (in `terraform/variables.tf`, wired through
-     `examples/complete`):
+     from the Terraform variables below (fallback: the CLI Job). When
+     variables are **not** passed, Terraform generates **generic** shared
+     keys and a **generic** bucket. **Nothing Verdaccio-specific** is in
+     the `terraform/` defaults. Verdaccio appears only when a caller
+     (`examples/complete`) passes `object_storage_bucket = "verdaccio"`
+     and, optionally, its own keys.
+   - **Variables** (in `terraform/variables.tf`; `examples/complete`
+     overrides for Verdaccio):
 
      | Variable | Type | Default | Role |
      | --- | --- | --- | --- |
-     | `object_storage_bucket` | `string` | `"verdaccio"` | `GARAGE_DEFAULT_BUCKET` and `S3_BUCKET` in `verdaccio-s3` |
+     | `object_storage_bucket` | `string` | `"default"` | `GARAGE_DEFAULT_BUCKET` and `S3_BUCKET` in the generic credentials Secret |
      | `object_storage_access_key_id` | `string` | `null` | `GARAGE_DEFAULT_ACCESS_KEY` and `AWS_ACCESS_KEY_ID`. `null` → Terraform generates |
      | `object_storage_secret_access_key` | `string`, `sensitive = true` | `null` | `GARAGE_DEFAULT_SECRET_KEY` and `AWS_SECRET_ACCESS_KEY`. `null` → Terraform generates |
 
      Placeholders only (not real keys): id `GKaaaabbbbccccddddeeeeffff`,
-     secret `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`,
-     bucket `example-bucket`.
+     secret `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`.
    - **Generation (when both key variables are `null`):** `random_id`
      matching Garage `Key::new` at v2.5.0
      (`src/model/key_table.rs`): access key id = `"GK"` + 24 lowercase
@@ -305,8 +308,7 @@ D. Argo CD Application from the Garage git repo. Rejected:
      secret length ≥ 16, characters graphic ASCII (U+0021–U+007E). The
      official quick-start example (`GK` + 32 hex, 64 hex secret) is valid
      import but is **not** the `Key::new` shape. Terraform **validation
-     when values are set** uses the **`Key::new` / generated** shape so
-     `examples/complete` cannot pass junk that import would still accept:
+     when values are set** uses the **`Key::new` / generated** shape:
      `^GK[0-9a-f]{24}$` and `^[0-9a-f]{64}$`. That is **stricter than
      import**. A `GK`+32-hex docs-style id is **rejected** by this
      validation on purpose.
@@ -314,35 +316,37 @@ D. Argo CD Application from the Garage git repo. Rejected:
      `null`. One set and one `null` fails plan (`check` / resource
      `precondition`; Terraform variable `validation` cannot see another
      variable).
-   - The same resolved bucket and key values feed Garage env **and** the
-     **one** `kubernetes_secret_v1` named `verdaccio-s3` in
-     **`platform-apps`**. Secret **name** stays `verdaccio-s3` even if
-     `object_storage_bucket` is not `"verdaccio"`. Created by the ADR-025
-     implementation PR (HOLD: which PR; recommendation stays that PR).
-     `data` switches on `var.object_storage_enabled` (in-cluster vs
-     Hetzner from SOPS). Do not use two resources with opposite `count`.
-     Keys: `AWS_ENDPOINT_URL`, `AWS_REGION`, `S3_BUCKET`,
-     `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE`.
-   - In-cluster values: `http://garage.garage.svc.cluster.local:3900`,
-     `garage`, `var.object_storage_bucket`, the resolved keys, `true`.
-     Path-style is required because there is no wildcard DNS.
+   - **Who creates what (proposed; naming/ownership is an open question):**
+
+     | Object | Namespace | Proposed name | Created by |
+     | --- | --- | --- | --- |
+     | Garage STS, Service, ConfigMap, RPC Secret, NetworkPolicy | `garage` | generic (`garage`, `garage.toml`, …) | **ADR-025 implementation PR** |
+     | Default bucket + key | Garage data | bucket `default` unless vars override | Garage `--default-bucket` at first start |
+     | Generic consumer credentials | **`garage`** (proposal) | **`object-storage-credentials`** | **ADR-025 implementation PR**. Same contract: `AWS_ENDPOINT_URL`, `AWS_REGION`, `S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE`. Fed from the resolved variables. Garage pod env (`GARAGE_DEFAULT_*`) may use this Secret or a sibling in `garage`; neither name is Verdaccio-specific. |
+     | Verdaccio consumer Secret | `platform-apps` | `verdaccio-s3` | **Verdaccio implementation** (not this ADR's TF). Values from `examples/complete` (`object_storage_bucket = "verdaccio"`, optional keys) or Hetzner SOPS when the flag is off. Reloader annotation on the Verdaccio Deployment (`secret.reloader.stakater.com/reload: "verdaccio-s3"`), ADR-019 Reloader exception in `platform-apps`. |
+
+   - In-cluster values on the generic Secret:
+     `http://garage.garage.svc.cluster.local:3900`, `garage`,
+     `var.object_storage_bucket`, the resolved keys, `true`. Path-style is
+     required because there is no wildcard DNS. A pod in `platform-apps`
+     cannot mount a Secret from `garage` (ADR-019); consumers copy into
+     their own namespace (Verdaccio: `verdaccio-s3`).
    - RPC secret stays a separate `random_id` in the `garage` namespace
-     Secret (`GARAGE_RPC_SECRET`); not these S3 variables.
-   - Cross-namespace: Garage runs in `garage`; `verdaccio-s3` lives next
-     to Verdaccio in `platform-apps`. Keep the Verdaccio Deployment/chart
-     itself out of this ADR (later Verdaccio ADR).
-   - Per-app additional buckets/keys later follow the same pattern
-     (`<app>-s3` in the consumer namespace, dedicated Garage bucket + key).
+     (`GARAGE_RPC_SECRET`); not these S3 variables.
+   - Per-app additional buckets/keys later follow the consumer-Secret
+     pattern (`<app>-s3` in the consumer namespace).
    - Outputs: `object_storage_endpoint`, `object_storage_region`,
      `object_storage_bucket` (non-sensitive), and the access keys as
      `sensitive = true`.
 
 6. **Prod (and any cluster) while `object_storage_enabled` is false:**
    external **Hetzner Object Storage**, separate bucket and key **per app**,
-   values in SOPS tfvars (`terraform/terraform.enc.tfvars`). Same
-   `verdaccio-s3` resource, Hetzner branch of the flag switch. This is the
-   ADR-005 TF-seeded bootstrap exception, as with `backstage-github`.
-   Cloudflare R2 remains an option as an off-site copy later (not v1).
+   values in SOPS tfvars (`terraform/terraform.enc.tfvars`). Each consumer
+   Secret (e.g. `verdaccio-s3`, created by that consumer's implementation)
+   uses the same key contract. This is the ADR-005 TF-seeded bootstrap
+   exception, as with `backstage-github`. Cloudflare R2 remains an option
+   as an off-site copy later (not v1). No generic Garage Secret is created
+   when the flag is off.
 
 7. **Config.** Non-secret `garage.toml` in a ConfigMap. **Never** put
    `rpc_secret` (or S3 keys) in that ConfigMap.
@@ -410,29 +414,28 @@ D. Argo CD Application from the Garage git repo. Rejected:
 11. **Metrics:** none in v1. No ServiceMonitor. Add `/metrics` on 3903 only
     when a monitoring stack exists on dev and a later change asks for it.
 
-12. **Reloader (consumer contract, not Garage key rotation).** Any workload
-    that consumes `verdaccio-s3` **must** opt in to Stakater Reloader so a
-    change to that Secret restarts the pod. Convention (Backstage /
-    ADR-015): annotation on **Deployment metadata**, not the pod template:
+12. **Reloader (Verdaccio consumer wiring, not Garage key rotation).** The
+    Verdaccio Deployment (later ADR) in `platform-apps` **must** opt in to
+    Stakater Reloader on `verdaccio-s3`. Convention (Backstage / ADR-015):
+    annotation on **Deployment metadata**, not the pod template:
 
     ```yaml
     secret.reloader.stakater.com/reload: "verdaccio-s3"
     ```
 
-    Verdaccio will run in `platform-apps`. Reloader already watches that
-    namespace. The **ADR-019 Reloader exception** covers Secret
-    `get`/`list`/`watch` for Reloader's SA in `platform-apps`. Do not add a
-    Secret-read Role on Verdaccio's ServiceAccount. Reloader does not watch
-    `garage` (see Open questions: key rotation). The Verdaccio Deployment
-    itself stays out of this ADR; the annotation is a requirement of the
-    consumer implement PR.
+    Reloader already watches `platform-apps`. The **ADR-019 Reloader
+    exception** covers Secret `get`/`list`/`watch` for Reloader's SA
+    there. Do not add a Secret-read Role on Verdaccio's ServiceAccount.
+    Reloader does **not** watch `garage` (see Open questions: key
+    rotation). This ADR's Garage resources do not carry Reloader
+    annotations.
 
 13. **NetworkPolicy** (ADR-019 §4 pattern), gated
     `count = var.object_storage_enabled && var.network_policies_enabled ? 1 : 0`:
     - Default-deny ingress in namespace `garage`.
     - Allow TCP **3900** to the Garage pod from namespace `platform-apps`
-      (Verdaccio, and the aws-cli test pod). Do not open 3901 or 3903 on
-      the policy.
+      (future consumers such as Verdaccio, and a test client). Do not open
+      3901 or 3903 on the policy.
     - `network_policies_enabled` default is `false` in `terraform/` and in
       `examples/complete`. k3d (kube-router) **enforces** NetworkPolicy;
       prod Talos + flannel **does not**. Garage is off on prod anyway.
@@ -456,13 +459,12 @@ above.
 4. **Namespace:** dedicated `garage` via `local.garage_namespace`
    (Secret-read Roles in shared namespaces would expose keys that unlock
    all stored data; ADR-019).
-5. **Buckets and keys:** settable through Terraform variables so
-   `examples/complete` can pass what Verdaccio needs; defaults when
-   nothing is passed (`object_storage_bucket = "verdaccio"`, key id/secret
-   `null` → generate). Automatic first start via `--default-bucket` (Job
-   is fallback). One `verdaccio-s3` Secret in `platform-apps` gets the
-   same resolved values. Created by the **ADR-025 implementation PR**
-   (HOLD). Verdaccio workload remains a later ADR.
+5. **Buckets and keys:** settable through Terraform variables.
+   **Defaults are generic** (`object_storage_bucket = "default"`, keys
+   `null` → generate). **Verdaccio names only when `examples/complete`
+   passes them** (`object_storage_bucket = "verdaccio"`, optional keys).
+   `verdaccio-s3` is Verdaccio consumer wiring (Verdaccio implementation).
+   Generic credentials Secret naming/ownership is HOLD.
 6. **Prod while the flag is off:** external Hetzner Object Storage,
    separate bucket and key per app, values in SOPS tfvars, same Secret
    contract.
@@ -476,11 +478,12 @@ above.
     `secret.reloader.stakater.com/reload: "verdaccio-s3"` (Backstage
     convention). Covered by the existing ADR-019 Reloader exception in
     `platform-apps`.
-12. **Bucket/key variables (2026-10-30):** `object_storage_bucket`,
-    `object_storage_access_key_id`, `object_storage_secret_access_key` as
-    in Decision 5. Validation: `Key::new` shape when set; both key vars
-    together or both null. `examples/complete` may pass Verdaccio's
-    values; defaults generate.
+12. **Bucket/key variables (2026-10-30, corrected):**
+    `object_storage_bucket` default `"default"` (not `"verdaccio"`);
+    `object_storage_access_key_id` / `object_storage_secret_access_key`
+    default `null` → generate. Validation: `Key::new` shape when set;
+    both key vars together or both null. `examples/complete` passes
+    Verdaccio's bucket (and optional keys).
 
 ## Open questions (HOLD — Vitaly)
 
@@ -492,11 +495,12 @@ Facts (Garage v2.5.0 `server.rs`, Reloader watch list):
   **refuse to start**.
 - A **deleted** key **cannot** be re-imported.
 - A **new key id** creates a new key; the **old** key keeps
-  read/write/owner on `verdaccio`.
+  read/write/owner on the bootstrap bucket (`default`, or `verdaccio` if
+  that was passed).
 - Reloader does **not** watch namespace `garage`, so changing the Garage
-  Secret restarts Verdaccio (if `verdaccio-s3` is updated) but **not**
-  Garage. Verdaccio can then hold a key Garage does not know. An accidental
-  `random_*` replacement CrashLoops on the existing PVC.
+  Secret does not roll Garage. A consumer Secret (`verdaccio-s3`) can
+  change independently. An accidental `random_*` replacement CrashLoops
+  on the existing PVC.
 
 **Recommendation:** no rotation in v1. With the 2026-10-30 variables,
 changing `object_storage_access_key_id` / `object_storage_secret_access_key`
@@ -513,12 +517,21 @@ the flag false so plans stay empty of Garage resources; k3d turns the flag
 on. Mailpit-only placement would force a second copy of the HCL or leave
 prod unable to enable it later without moving files.
 
-### Which PR creates `verdaccio-s3`?
+### Secret naming and ownership (generic credentials vs `verdaccio-s3`)?
 
-**Recommendation:** the **ADR-025 implementation PR** (one resource in
-`platform-apps`, values switched by `object_storage_enabled`). The
-Verdaccio ADR/implement PR owns the Deployment and Reloader annotation
-only.
+Not decided. **Recommendation:**
+
+- ADR-025 implementation PR: Secret **`object-storage-credentials`** in
+  namespace **`garage`**, generic names only, same AWS_* / `S3_*`
+  contract, plus Garage `GARAGE_DEFAULT_*` env from that Secret or a
+  sibling in `garage`.
+- Verdaccio implementation: Secret **`verdaccio-s3`** in
+  **`platform-apps`**, Reloader annotation on the Deployment. Values from
+  `examples/complete` (`object_storage_bucket = "verdaccio"`, optional
+  keys) or Hetzner SOPS when the flag is off.
+- Do not put Verdaccio strings in `terraform/` defaults. Do not make
+  ADR-025 create `verdaccio-s3` (pods in `platform-apps` cannot mount
+  `garage` Secrets anyway; ADR-019).
 
 ## Consequences
 
@@ -543,9 +556,9 @@ only.
 - No S3 versioning or Object Lock (**UNVERIFIED**). Consumers must not rely
   on them.
 - Reloader in `platform-apps` can list every Secret there (accepted chart
-  Role, ADR-015 Decision 6 / ADR-019). `verdaccio-s3` is in that blast
-  radius, same as `backstage-github`. Garage keys in the `garage` namespace
-  are not.
+  Role, ADR-015 Decision 6 / ADR-019). When Verdaccio exists,
+  `verdaccio-s3` is in that blast radius, same as `backstage-github`.
+  Generic Garage credentials proposed for namespace `garage` are not.
 - NetworkPolicy isolation is real on k3d when the flag is on; on prod
   flannel it is documentation only, and Garage is not enabled there.
 
@@ -572,9 +585,9 @@ only.
   remain. On k3d, `local-path` reclaim policy Delete would then drop
   hostPath data (**UNVERIFIED** for our k3d config).
 - No CRD or cluster-scoped leftovers (Option A).
-- `verdaccio-s3` in `platform-apps` is not in the `garage` namespace: it
-  stays until that Secret resource is destroyed or its data is switched to
-  Hetzner.
+- `verdaccio-s3` (Verdaccio implementation, `platform-apps`) is not
+  deleted when the `garage` namespace goes away. Hetzner values stay until
+  that consumer Secret is updated or destroyed.
 
 ## Test plan (nothing run yet)
 
@@ -607,21 +620,21 @@ Row 15 describes the expected behaviour only.
 | 1 | `terraform fmt -check` + `validate` (terraform/, terraform-dr/, examples/complete/) | clean | Not run |
 | 2 | Prod plan (`terraform/`). **Vitaly only** | No Garage resources / no changes from this flag | Not run |
 | 3 | DR plan (`terraform-dr/`). **Vitaly only** | No Garage resources / no changes from this flag | Not run |
-| 4 | Defaults path: `examples/complete` plan, object_storage on, key vars unset | Garage resources; bucket name `verdaccio`; keys generated (`GK`+24 hex / 64 hex); `verdaccio-s3` in platform-apps has the same resolved values (do not print secrets) | Not run |
-| 5 | Flag off: `TF_VAR_object_storage_enabled=false` (key vars ignored) | **creates nothing** in-cluster for Garage (no namespace/STS/Service, no `GARAGE_DEFAULT_*` Secret). `verdaccio-s3` Hetzner branch is HOLD/PR-ownership; this row is about Garage | Not run |
+| 4 | Defaults path: module/`terraform/` with flag on, **no** bucket/key overrides (`object_storage_bucket` default) | Garage resources; bucket **`default`**; generated keys; proposed Secret `object-storage-credentials` in `garage` with the same contract. **No Verdaccio names** (`verdaccio`, `verdaccio-s3`) on any Garage object | Not run |
+| 5 | Flag off: `TF_VAR_object_storage_enabled=false` | **creates nothing** Garage-side (no namespace/STS/Service, no generic credentials Secret) | Not run |
 | 6 | `just provision homelab-sandbox-101` (once) | apply OK, `garage-0` Ready | Not run |
-| 7 | `kubectl -n garage exec garage-0 -- /garage status` then `-- /garage bucket list` and `-- /garage key list` (no `sh`; config at `/etc/garage.toml`; `GARAGE_RPC_SECRET` already in the pod env) | one healthy node; bucket **`verdaccio`** and its key exist after the **first apply**, no manual CLI | Not run |
-| 8 | Client: digest-pinned **aws-cli pod in `platform-apps`** (envFrom `verdaccio-s3`), or a port-forward if that pod is not ready yet. `aws s3 cp` put + get on `s3://verdaccio/` using `AWS_ENDPOINT_URL` | round-trip OK, path-style. In-cluster DNS also exercises NetworkPolicy when that flag is on | Not run |
-| 9 | Delete `garage-0`, wait Ready, read the object again | object survives; `verdaccio` bucket and the same key still valid | Not run |
+| 7 | Defaults apply: `kubectl -n garage exec garage-0 -- /garage status` then `-- /garage bucket list` and `-- /garage key list` (no `sh`; config at `/etc/garage.toml`; `GARAGE_RPC_SECRET` already in the pod env) | one healthy node; bucket **`default`** and its generated key exist after the **first apply**, no manual CLI, no Verdaccio names | Not run |
+| 8 | Client on defaults path: digest-pinned aws-cli using keys from the **generic** credentials Secret (or port-forward). `aws s3 cp` put + get on `s3://default/`. Do not print secrets | round-trip OK, path-style | Not run |
+| 9 | Delete `garage-0`, wait Ready, read the object again | object survives; **`default`** bucket and the same key still valid | Not run |
 | 10 | Second `terraform apply` with no tf changes | idempotent, no recreate loop | Not run |
 | 11 | `kubectl get crd \| grep garage`, `kubectl get clusterrole \| grep garage` | nothing | Not run |
 | 12 | `TF_VAR_object_storage_enabled=false` then apply on the sandbox | garage namespace gone | Not run |
 | 13 | After row 12: `kubectl get pvc -A \| grep garage` (and local-path hostPath if still present) | no PV leftovers (or leftovers documented if Retain + namespace not fully deleted) | Not run |
 | 14 | Image: `kubectl -n garage get pod garage-0 -o jsonpath='{.status.containerStatuses[0].imageID}'` on the node's architecture | digest matches the pin in Decision 2 | Not run |
 | 15 | Full `just destroy` (describe only; **do not run** without Vitaly's permission) | must not hang; cluster and TF state for the sandbox tear down | Not run |
-| 16 | Change `verdaccio-s3` in `platform-apps` (when a consumer Deployment with the Reloader annotation exists) | Reloader restarts that pod | Not run |
+| 16 | When Verdaccio exists: change `verdaccio-s3` in `platform-apps` | Reloader restarts that pod | Not run |
 | 17 | Wrong-secret negative test: aws-cli with a deliberately bad `AWS_SECRET_ACCESS_KEY` against the same endpoint | access denied; Garage stays Ready | Not run |
-| 18 | NetworkPolicy: `TF_VAR_network_policies_enabled=true`. Put/get from the platform-apps aws-cli pod; curl 3900 from a pod in another namespace (e.g. `default`) | allowed from platform-apps; denied from the other namespace. Prod flannel note: not evidence | Not run |
-| 19 | Explicit variables path: `TF_VAR_object_storage_bucket=example-bucket`, `TF_VAR_object_storage_access_key_id=GKaaaabbbbccccddddeeeeffff`, `TF_VAR_object_storage_secret_access_key` = 64 × `a` (placeholder). Compare Secret data to the vars **without printing** (e.g. `sha256sum` of decoded keys vs local hashes) | Garage bucket `example-bucket`; `verdaccio-s3` `S3_BUCKET` / access key id / secret match the vars | Not run |
+| 18 | NetworkPolicy: `TF_VAR_network_policies_enabled=true`. Put/get from a `platform-apps` client; curl 3900 from a pod in another namespace (e.g. `kube-system`) | allowed from platform-apps; denied from the other namespace. Prod flannel note: not evidence | Not run |
+| 19 | Explicit path: `examples/complete` passes `object_storage_bucket=verdaccio` (optional placeholder keys `GKaaaabbbbccccddddeeeeffff` / 64 × `a`). Compare generic credentials Secret to the vars **without printing** (hashes). `verdaccio-s3` is **not** required from ADR-025 TF | Garage bucket **`verdaccio`**; generic Secret `S3_BUCKET` matches; no `verdaccio-s3` unless Verdaccio implementation already created it | Not run |
 | 20 | Invalid key format at plan: e.g. `TF_VAR_object_storage_access_key_id=not-a-key` and a valid-length fake secret, or only one of the two key vars set | `terraform plan` fails validation / precondition; no apply | Not run |
 | 21 | Both key vars `null` vs both set (row 4 vs 19) | generation vs passthrough; never mix | Not run |
