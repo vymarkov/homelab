@@ -54,10 +54,6 @@ platform CRDs and a Healthy Pocket ID:
 | `object_storage_access_key_id` | `null` (Terraform generates `GK` + 24 lowercase hex; or set both keys) |
 | `object_storage_secret_access_key` | `null` (Terraform generates 64 lowercase hex; sensitive; set both or neither) |
 
-Outputs: `object_storage_endpoint`, `object_storage_region`,
-`object_storage_bucket`, `object_storage_buckets`, and sensitive
-`object_storage_access_key_id` / `object_storage_secret_access_key` (do not print the keys).
-
 Hardcoded in `main.tf`: Tailscale operator, Argo CD (+ UI),
 sops-secrets-operator, `coder_external_auth_enabled = true`,
 cursor self-hosted agents (`enabled = true`),
