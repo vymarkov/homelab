@@ -2,5 +2,5 @@ apiVersion: v2
 name: verdaccio
 description: Private npm registry (Verdaccio) with S3 storage (ADR-026)
 type: application
-version: 0.1.4
+version: 0.1.5
 appVersion: "7.0.2"
