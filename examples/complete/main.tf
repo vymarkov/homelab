@@ -62,8 +62,10 @@ module "k8s" {
 
   network_policies_enabled = var.network_policies_enabled
 
-  object_storage_enabled           = var.object_storage_enabled
+  # k3d always deploys Garage; terraform/ keeps object_storage_enabled false.
+  object_storage_enabled           = true
   object_storage_bucket            = var.object_storage_bucket
+  object_storage_buckets           = ["argocd", "verdaccio"]
   object_storage_access_key_id     = var.object_storage_access_key_id
   object_storage_secret_access_key = var.object_storage_secret_access_key
 

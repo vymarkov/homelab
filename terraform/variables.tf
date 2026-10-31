@@ -428,13 +428,38 @@ variable "object_storage_enabled" {
 }
 
 variable "object_storage_bucket" {
-  description = "GARAGE_DEFAULT_BUCKET / S3_BUCKET for the generic credentials Secret"
+  description = "GARAGE_DEFAULT_BUCKET / S3_BUCKET for the generic credentials Secret. Required when object_storage_enabled is true (no module default)."
   type        = string
-  default     = "default"
+  default     = null
+  nullable    = true
 
   validation {
-    condition     = length(trimspace(var.object_storage_bucket)) > 0
-    error_message = "object_storage_bucket must be a non-empty string."
+    condition = (
+      var.object_storage_bucket == null ||
+      length(trimspace(var.object_storage_bucket)) > 0
+    )
+    error_message = "object_storage_bucket must be null or a non-empty string."
+  }
+
+  validation {
+    condition = (
+      !var.object_storage_enabled ||
+      (var.object_storage_bucket != null && length(trimspace(var.object_storage_bucket)) > 0)
+    )
+    error_message = "object_storage_bucket must be set when object_storage_enabled is true."
+  }
+}
+
+variable "object_storage_buckets" {
+  description = "Extra Garage buckets created by the chart post-install Job (S3 CreateBucket). No module default; callers pass the list (e.g. argocd, verdaccio)."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition = alltrue([
+      for b in var.object_storage_buckets : length(trimspace(b)) > 0
+    ])
+    error_message = "object_storage_buckets entries must be non-empty."
   }
 }
 

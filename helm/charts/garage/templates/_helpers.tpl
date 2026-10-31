@@ -14,3 +14,11 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- define "garage.image" -}}
 {{ printf "%s:%s@%s" .Values.image.repository .Values.image.tag .Values.image.digest }}
 {{- end }}
+
+{{- define "garage.bucketJobImage" -}}
+{{- if .Values.bucketJob.image.digest -}}
+{{ printf "%s:%s@%s" .Values.bucketJob.image.repository .Values.bucketJob.image.tag .Values.bucketJob.image.digest }}
+{{- else -}}
+{{ printf "%s:%s" .Values.bucketJob.image.repository .Values.bucketJob.image.tag }}
+{{- end -}}
+{{- end }}

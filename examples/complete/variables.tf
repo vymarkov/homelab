@@ -66,14 +66,8 @@ variable "network_policies_enabled" {
   default     = false
 }
 
-variable "object_storage_enabled" {
-  description = "Enable in-cluster Garage S3. Default true on k3d; terraform/ stays false."
-  type        = bool
-  default     = true
-}
-
 variable "object_storage_bucket" {
-  description = "GARAGE_DEFAULT_BUCKET / S3_BUCKET (module default default). Override with TF_VAR_object_storage_bucket."
+  description = "GARAGE_DEFAULT_BUCKET / S3_BUCKET. Override with TF_VAR_object_storage_bucket."
   type        = string
   default     = "default"
 }

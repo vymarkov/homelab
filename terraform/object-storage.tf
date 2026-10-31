@@ -95,6 +95,7 @@ resource "helm_release" "garage" {
       credentials = kubernetes_secret_v1.object_storage_credentials[0].metadata[0].name
       rpc         = kubernetes_secret_v1.garage_rpc[0].metadata[0].name
     }
+    buckets = var.object_storage_buckets
   })]
 
   depends_on = [
@@ -145,12 +146,22 @@ resource "kubernetes_network_policy_v1" "garage_allow_s3" {
         }
       }
 
+      # Same-namespace Jobs (chart post-hook ensure-buckets) need S3 too.
+      from {
+        pod_selector {}
+      }
+
       ports {
         protocol = "TCP"
         port     = 3900
       }
     }
   }
+}
+
+output "object_storage_buckets" {
+  description = "Extra Garage buckets ensured by the chart Job. Null when object_storage_enabled is false."
+  value       = var.object_storage_enabled ? var.object_storage_buckets : null
 }
 
 output "object_storage_endpoint" {

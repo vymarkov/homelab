@@ -27,3 +27,22 @@ probes:
 secrets:
   credentials: object-storage-credentials
   rpc: garage-rpc
+
+# Extra buckets ensured after install/upgrade (S3 CreateBucket via the
+# bootstrap key, which has allow_create_bucket). Empty = no Job.
+# Does not replace GARAGE_DEFAULT_BUCKET from the credentials Secret.
+buckets: []
+
+bucketJob:
+  backoffLimit: 10
+  ttlSecondsAfterFinished: 600
+  image:
+    repository: amazon/aws-cli
+    tag: "2.22.35"
+    digest: sha256:6977c83ae3dc99f28fcf8276b9ea5eec33833cd5be40574b34112e98113ec7a2
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
