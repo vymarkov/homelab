@@ -54,7 +54,9 @@
   `ErrorOccurred=True` (`f0387223`) plus generate-only exit 20
   (`91e44b1d`). `argocd --core` needs kube-context namespace
   `argocd`. Worker devbox: no `go` on PATH, no kustomize 5.7.0
-  (`kubectl kustomize` v5.6.0).
+  (`kubectl kustomize` v5.6.0). Revised after
+  `#pullrequestreview-5723320780`: restore Job two-phase,
+  `EXPECTED_SECRET_SHA8` required, no oldest-backup guess.
 
 ## Context
 
@@ -713,12 +715,15 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
     1. No new knob. `app-verdaccio` follows the ApplicationSet:
        generator `revision: HEAD`, template `targetRevision: HEAD`. Merge to
        `master` = deploy wherever the overlay enables it.
-    2. **PR A (#64) is on `master`** at `138cf779` (head `91e44b1d`).
+    2. **PR A (#64) is on `master`** at `138cf779` (head `91e44b1d`),
+       merged 2026-10-31 **14:19 WET**.
        `argocd/profiles/k3d` exists on `master`. How PR A was tested
        on k3d (rows 12/16): pin **both git generator `revision`s** to
        the PR A SHA (or throwaway); leave template
        `targetRevision: HEAD`. Pinning `targetRevision` would change
-       every Application spec. Profile is a module argument
+       every Application spec. The first throwaway commit `9c906c15`
+       (13:32 WET) also pinned template `targetRevision`; `08751701`
+       (13:33 WET) put it back to `HEAD`. Profile is a module argument
        `argocd_features_profile = "k3d"` in `examples/complete/main.tf`
        (**not** `TF_VAR_argocd_features_profile`). `env` must match
        `just provision` (`ENV`, else `$HOSTNAME`; on this worker
@@ -729,7 +734,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        `just provision` overwrites `TF_CLI_ARGS` to `-var=env=<env>`
        only. **PR B** still uses a throwaway: pin both generator
        `revision`s **and** template `targetRevision`s so Verdaccio
-       deploys from that SHA. Merged 2026-10-31 **14:19 WET**.
+       deploys from that SHA.
 31. **Zero diff for existing apps (the main risk) and how it is proven.**
     1. **CI check** `scripts/check-features-overlays.sh` (yq only, offline):
        1. every `argocd/config/features.*.yaml` is a YAML list;
@@ -1186,8 +1191,8 @@ This ADR does not claim prod or DR state.
       `serviceAccount.name` deviation for `sourceKind: directory`).
 5. The image workflow runs, and the digest is pinned in the chart values.
 6. PR B gates, on `homelab-sandbox-101` on a throwaway branch of PR B
-   (Decision 30.2): rows 13–15, 19–41, 46, **47a/b/c**. After merge, k3d is
-   re-provisioned from `master`.
+   (Decision 30.2): rows 13–15, 19–41, 46, **47a/b/c**, **49** (restore
+   Job). After merge, k3d is re-provisioned from `master`.
 7. Vitaly decides on prod: Hetzner bucket + keys, `verdaccio_enabled = true`
    and apply, the DR profile (follow-up 2), then the prod overlay entry.
 
@@ -1222,19 +1227,32 @@ This ADR does not claim prod or DR state.
    rule restores the wiped db. Empty wipe is `{secret:"", list:[],
    tokens:[]}` (row 47c: new `secret`).
 
+   **Secret continuity is judged only by the operator from the table.**
+   The JWT `secret` lives only inside `db.json` in S3; the Job does
+   not guess it from the oldest backup (that restored a wrong/empty
+   oldest object in an offline mock). Compare `secret_sha256_8` to a
+   hash **recorded while Healthy** (from a `get-object` of
+   `verdaccio/verdaccio-s3-db.json`: `jq -r .secret | sha256sum |
+   cut -c1-8`, never store the secret itself) **or** to the oldest
+   backup the operator **trusts** (not merely the oldest key). Put
+   that value in `EXPECTED_SECRET_SHA8` for phase 2.
+
    **Order:**
-   1. Pause management: overlay `app-verdaccio` `enabled: "false"`. On
-      k3d, push the overlay. On prod, **merge** that change; Argo
-      deploys it within the git **poll interval**. Wait until
-      `kubectl -n argocd get application app-verdaccio` is **NotFound**
-      **and** `kubectl -n platform-apps get deploy verdaccio` still
-      **exists** (orphaned). Then scale:
+   1. Pause management: overlay `app-verdaccio` `enabled: "false"` on
+      the branch **Argo tracks** (`revision: HEAD` of `master` after
+      merge; a PR B throwaway only if root/appset `targetRevision` is
+      that throwaway). On k3d, push that branch. On prod, **merge to
+      `master`**; Argo deploys within the git **poll interval**. Wait
+      until `kubectl -n argocd get application app-verdaccio` is
+      **NotFound** **and** `kubectl -n platform-apps get deploy
+      verdaccio` still **exists** (orphaned). Then scale:
       `kubectl -n platform-apps scale deploy/verdaccio --replicas=0`.
       Wait until no verdaccio pods remain.
-   2. Restore `db.json` with the Job in Rollback 3 (print the table,
-      pick by `secret` continuity, `copy-object`). Do not restore
-      while a Verdaccio process is running (its next write overwrites
-      S3 with the in-memory db).
+   2. Restore `db.json` with the Job in Rollback 3: **phase 1** prints
+      the table only; review it, then **phase 2** with `PICK=<key>`
+      and `EXPECTED_SECRET_SHA8`. Do not restore while a Verdaccio
+      process is running (its next write overwrites S3 with the
+      in-memory db).
    3. Flip the overlay back to `"true"` (on prod: merge; deploys
       within the poll interval). The ApplicationSet recreates
       `app-verdaccio`; Argo **adopts** the existing Deployment
@@ -1251,11 +1269,25 @@ This ADR does not claim prod or DR state.
    while `wait-s3` retries is enough (no overlay flip required).
    **Where `aws` runs:** a one-off Job in `platform-apps`. Garage
    Ingress allows TCP 3900 only from `platform-apps` and `garage`; do
-   not run `aws` from a laptop unless you port-forward. Image ENTRYPOINT
-   is `aws`, so `command: ["/bin/sh","-c"]`. `jq` is expected on
-   amazonlinux:2023; **not confirmed** for this digest — if missing,
-   the Job fails. Never print `.secret`; only `sha256sum` first 8
-   chars.
+   not run `aws` from a laptop unless you port-forward. Image
+   ENTRYPOINT is `aws`. Script is **POSIX `/bin/sh -c`** (no arrays,
+   no `pipefail`, no `$'...'`): this digest was **not run** here.
+   Repo/ADR: same `amazon/aws-cli` 2.22.35 digest as Decision 42.1 /
+   `garage-ensure-buckets`; ADR already says `jq` is expected on
+   amazonlinux:2023 and **not confirmed** for the digest. `bash` is
+   likewise **not confirmed**. If `jq` is missing, the Job fails.
+   Never print `.secret`; only `sha256sum` first 8 chars.
+
+   **Two phases (UNVERIFIED on k3d until PR B / row 49).** Phase 1
+   (`PHASE=1`, default): print the table and exit 0. Phase 2
+   (`PHASE=2`): requires `PICK=<key>` and **`EXPECTED_SECRET_SHA8`**
+   (operator-supplied from the table). Fails if either is unset, if
+   the chosen object's `secret_sha256_8` differs, if `list|length` is
+   0, or if the object is INVALID JSON. Before overwrite, copy the
+   current `verdaccio/verdaccio-s3-db.json` (if it exists) to
+   `verdaccio-backup/pre-restore-<unix-ts>.json` (outside plugin
+   `keyPrefix`). There is **no auto-pick** (count-then-date vs newest
+   is the operator's choice from the table).
 
    ```yaml
    apiVersion: batch/v1
@@ -1278,43 +1310,97 @@ This ADR does not claim prod or DR state.
              command: ["/bin/sh", "-c"]
              args:
                - |
-                 set -euo pipefail
+                 set -eu
                  mkdir -p /tmp/.aws /tmp/restore
                  printf '[default]\ns3 =\n  addressing_style = path\n' > /tmp/.aws/config
-                 EP=(--endpoint-url "$AWS_S3_ENDPOINT")
-                 B=(--bucket "$AWS_S3_BUCKET")
+                 TAB=$(printf '\t')
                  rows=/tmp/restore/rows.tsv
                  : > "$rows"
                  row() {
                    key=$1
-                   if ! aws s3api head-object "${B[@]}" --key "$key" "${EP[@]}" >/tmp/restore/head.json 2>/tmp/restore/head.err; then
+                   if ! aws s3api head-object --bucket "$AWS_S3_BUCKET" --key "$key" \
+                     --endpoint-url "$AWS_S3_ENDPOINT" >/tmp/restore/head.json 2>/tmp/restore/head.err; then
                      printf '%s\tMISSING\t\t\n' "$key" | tee -a "$rows"
                      return 0
                    fi
                    lm=$(jq -r '.LastModified' /tmp/restore/head.json)
-                   aws s3api get-object "${B[@]}" --key "$key" "${EP[@]}" /tmp/restore/obj.json >/dev/null
+                   aws s3api get-object --bucket "$AWS_S3_BUCKET" --key "$key" \
+                     --endpoint-url "$AWS_S3_ENDPOINT" /tmp/restore/obj.json >/dev/null
+                   if ! jq -e . /tmp/restore/obj.json >/dev/null 2>&1; then
+                     printf '%s\t%s\tINVALID\tINVALID\n' "$key" "$lm" | tee -a "$rows"
+                     return 0
+                   fi
                    llen=$(jq '.list | length' /tmp/restore/obj.json)
                    sh8=$(jq -r '.secret' /tmp/restore/obj.json | sha256sum | cut -c1-8)
                    printf '%s\t%s\t%s\t%s\n' "$key" "$lm" "$llen" "$sh8" | tee -a "$rows"
                  }
-                 echo 'key	LastModified	list_len	secret_sha256_8'
+                 echo 'key'"$TAB"'LastModified'"$TAB"'list_len'"$TAB"'secret_sha256_8'
                  row verdaccio/verdaccio-s3-db.json
-                 aws s3api list-objects-v2 "${B[@]}" --prefix verdaccio-backup/ "${EP[@]}" \
-                   --query 'sort_by(Contents,&LastModified)[].Key' --output text | tr '\t' '\n' | while read -r k; do
-                   [ -n "$k" ] && row "$k"
-                 done
-                 chain=$(awk -F'\t' '$1 ~ /^verdaccio-backup\// && $4 != "" { print $4; exit }' "$rows")
-                 [ -n "$chain" ] || { echo "no backup secret hash (continuity chain empty)" >&2; exit 1; }
-                 pick=$(awk -F'\t' -v c="$chain" '$1 ~ /^verdaccio-backup\// && $4==c { print }' "$rows" \
-                   | sort -t$'\t' -k3,3nr -k2,2r | head -n1 | cut -f1)
-                 jq -ne --arg p "$pick" '$p != ""' >/dev/null
-                 aws s3api copy-object --copy-source "$AWS_S3_BUCKET/$pick" "${B[@]}" \
-                   --key verdaccio/verdaccio-s3-db.json "${EP[@]}"
+                 keys=$(aws s3api list-objects-v2 --bucket "$AWS_S3_BUCKET" --prefix verdaccio-backup/ \
+                   --endpoint-url "$AWS_S3_ENDPOINT" --query 'Contents[].Key' --output text 2>/tmp/restore/list.err || true)
+                 if [ -z "$keys" ] || [ "$keys" = "None" ]; then
+                   echo "no backups under verdaccio-backup/" >&2
+                 else
+                   echo "$keys" | tr '\t' '\n' | while read -r k; do
+                     [ -n "$k" ] && row "$k"
+                   done
+                 fi
+                 echo "phase 1: table only. Review, then PHASE=2 PICK=<key> EXPECTED_SECRET_SHA8=<sha8>"
+                 PHASE=${PHASE:-1}
+                 if [ "$PHASE" != 2 ]; then
+                   exit 0
+                 fi
+                 if [ -z "${EXPECTED_SECRET_SHA8:-}" ]; then
+                   echo "EXPECTED_SECRET_SHA8 is required for phase 2" >&2
+                   exit 1
+                 fi
+                 if [ -z "${PICK:-}" ]; then
+                   echo "PICK is required for phase 2" >&2
+                   exit 1
+                 fi
+                 rec=$(awk -F'\t' -v p="$PICK" '$1==p { print; exit }' "$rows")
+                 if [ -z "$rec" ]; then
+                   echo "PICK not in table: $PICK" >&2
+                   exit 1
+                 fi
+                 llen=$(printf '%s\n' "$rec" | cut -f3)
+                 sh8=$(printf '%s\n' "$rec" | cut -f4)
+                 if [ "$llen" = "INVALID" ] || [ "$llen" = "MISSING" ] || [ -z "$llen" ]; then
+                   echo "PICK is not restorable ($llen)" >&2
+                   exit 1
+                 fi
+                 if [ "$llen" = "0" ]; then
+                   echo "refusing backup with 0 packages: $PICK" >&2
+                   exit 1
+                 fi
+                 if [ "$sh8" != "$EXPECTED_SECRET_SHA8" ]; then
+                   echo "secret sha8 $sh8 != EXPECTED_SECRET_SHA8 $EXPECTED_SECRET_SHA8" >&2
+                   exit 1
+                 fi
+                 ts=$(date +%s)
+                 if aws s3api head-object --bucket "$AWS_S3_BUCKET" --key verdaccio/verdaccio-s3-db.json \
+                   --endpoint-url "$AWS_S3_ENDPOINT" >/dev/null 2>&1; then
+                   aws s3api copy-object --copy-source "$AWS_S3_BUCKET/verdaccio/verdaccio-s3-db.json" \
+                     --bucket "$AWS_S3_BUCKET" --key "verdaccio-backup/pre-restore-${ts}.json" \
+                     --endpoint-url "$AWS_S3_ENDPOINT"
+                   echo "saved current db to verdaccio-backup/pre-restore-${ts}.json"
+                 else
+                   echo "no current verdaccio/verdaccio-s3-db.json; skip pre-restore copy"
+                 fi
+                 aws s3api copy-object --copy-source "$AWS_S3_BUCKET/$PICK" \
+                   --bucket "$AWS_S3_BUCKET" --key verdaccio/verdaccio-s3-db.json \
+                   --endpoint-url "$AWS_S3_ENDPOINT"
              env:
                - name: HOME
                  value: /tmp
                - name: AWS_EC2_METADATA_DISABLED
                  value: "true"
+               - name: PHASE
+                 value: "1"
+               - name: PICK
+                 value: ""
+               - name: EXPECTED_SECRET_SHA8
+                 value: ""
              envFrom:
                - secretRef:
                    name: verdaccio-s3
@@ -1336,13 +1422,11 @@ This ADR does not claim prod or DR state.
    ```
 
    Table columns: `key`, `LastModified`, `list|length`, `secret_sha256_8`
-   (never the secret). Continuity chain = the `secret` hash that
-   appears in the **oldest** `verdaccio-backup/` objects (the secret
-   existing tokens / htpasswd users were issued against). Restore the
-   **newest** backup whose hash matches that chain **and** that has
-   the **highest** `list|length` (`sort -k3,3nr -k2,2r`; `jq -e` on
-   the pick). `copy-object` that key onto
-   `verdaccio/verdaccio-s3-db.json`.
+   (never the secret). INVALID JSON is printed as `INVALID` and cannot
+   be `PICK`. Empty `verdaccio-backup/` prints `no backups under
+   verdaccio-backup/` and is not an auto-restore. Phase 2 `copy-object`
+   of `PICK` onto `verdaccio/verdaccio-s3-db.json` only after the
+   pre-restore copy. **UNVERIFIED on k3d** until row 49.
 
    **Delete both prefixes** is destructive, **Vitaly only**:
    `list-objects-v2` for `verdaccio/` and `verdaccio-backup/` first,
@@ -1390,7 +1474,7 @@ never run by an agent.
 | 13 | k3d stage 1 greenfield (`argocd_root_app_enabled=false`, `verdaccio_enabled=true`) | plans without Application CRD; Secrets + ConfigMap planned | UNVERIFIED |
 | 14 | Precondition: `verdaccio_enabled=true`, `argocd_enabled=false` | plan error | UNVERIFIED |
 | 15 | `check` block: k3d overlay on, `verdaccio_enabled=false` | warning, plan succeeds | UNVERIFIED |
-| 16 | k3d Applications snapshot before/after the profile switch (**full specs**, sorted by name). **Post-merge LIVE** (2026-10-31, ADR head `17522a2e`, master `138cf779`, **no pin**): patch root path to `argocd/profiles/k3d` (overlay `features.k3d.yaml`), then revert to `argocd/bootstrap`. homelab-sandbox-101, context `k3d-homelab-sandbox`. **PR B:** pin generator `revision`s **and** template `targetRevision` so Verdaccio deploys from the throwaway SHA | `ErrorOccurred=False`; 18 names identical (17 apps + root); full generated-app specs identical; only root path changed; after revert Synced/Healthy | PASS (PR A, live on master, relayed, not re-run by reviewer). PR B: UNVERIFIED |
+| 16 | k3d Applications snapshot before/after the profile switch (**full specs**, sorted by name). **Post-merge LIVE** (2026-10-31, ADR head `17522a2e`, master `138cf779`, **no pin**): patch Terraform-owned root path to `argocd/profiles/k3d` (overlay `features.k3d.yaml`), then revert to `argocd/bootstrap`. Why patch/revert instead of Terraform: `examples/complete` sets `argocd_features_profile = "k3d"` at **apply** time, but this sandbox root had been left on `argocd/bootstrap` by the earlier **non-Terraform** test; the next `just provision` would move it to `argocd/profiles/k3d`. homelab-sandbox-101, context `k3d-homelab-sandbox`. **PR B:** pin generator `revision`s **and** template `targetRevision` so Verdaccio deploys from the throwaway SHA | `ErrorOccurred=False`; 18 names identical (17 apps + root); full generated-app specs identical; only root path changed; after revert Synced/Healthy | PASS (PR A, live on master, relayed, not re-run by reviewer). PR B: UNVERIFIED |
 | 17 | `argocd appset generate --core` (kube-context namespace **must** be `argocd`) of `/tmp/adr026/appset-prod.yaml` from `argocd/bootstrap/applicationset.yaml` (CLI v3.2.6+65b0293, binary sha256 `ebe1676c…09349` matches `cli_checksums.txt`, server v3.2.6). Construction: `mkdir -p /tmp/adr026`; `git show 91e44b1d:argocd/bootstrap/applicationset.yaml > /tmp/adr026/appset-prod.yaml` (or `kustomize build argocd/bootstrap`); pin both merge git generator `revision`s with `yq`, keep template `targetRevision: HEAD`. Post-merge generate on live merge generator (ADR head `17522a2e` / master `138cf779`): empty overlay; non-empty list overlay `{name: app-homepage, enabled: "true"}`; unknown name; duplicate name. homelab-sandbox-101, context `k3d-homelab-sandbox` | empty overlay: 17 = live; `{name: app-homepage, enabled: "true"}`: 17 names, specs identical; unknown name dropped exit 0; duplicate exit 20. Earlier pin-to-`91e44b1d` run: 17 apps, full spec and annotations equal live (0 mismatches) | PASS (PR A), CLI v3.2.6 `--core`; **relayed, not re-run by reviewer** |
 | 18 | Duplicate overlay `name` `app-homepage`. (1) Live controller on throwaway `f0387223` (relayed). (2) `appset generate` only at `91e44b1d` (never applied) | (1) `ErrorOccurred=True \| error getting param sets by merge key: the parameters from a generator were not unique by the given mergeKeys, Merge requires all param sets to be unique. Duplicate key was {"name":"app-homepage"}` (`ParametersGenerated=False`, `ResourcesUpToDate=False`, same message). (2) exit 20, same Duplicate key | PASS live `ErrorOccurred=True` (`f0387223`, relayed, throwaway) plus generate-only exit 20 at `91e44b1d` (relayed) |
 | 19 | Offline `helm template verdaccio helm/charts/verdaccio` | only `verdaccio`/`verdaccio-*` objects including `ServiceAccount` `verdaccio` and initContainer `wait-s3` (`--endpoint-url`, `HOME=/tmp` path-style config, `AWS_EC2_METADATA_DISABLED`, 35.9 securityContext, 50m/128Mi/256Mi); no RBAC/CRD/hooks; Deployment metadata has both Reloader annotations | UNVERIFIED |
@@ -1423,3 +1507,4 @@ never run by an agent.
 | 46 | k3d: `garage-ensure-buckets` Job succeeded (`head-bucket verdaccio`) **before** `app-verdaccio` is Healthy | bucket exists first; initContainer (Decision 42) holds the pod until then — Verdaccio must not start | UNVERIFIED |
 | 47 | k3d wipe window (`homelab-sandbox-101`). Induce the outage by **scaling `garage` to 0** (do **not** use a NetworkPolicy: ADR-025 row 18). Before: publish `@vymarkov/*` smoke, mint a token, record `db.json` ETag/sha256 and package count. **(a)** Garage scaled to 0 at **pod start**: `Init:CrashLoopBackOff` or init waiting; main never started (`restartCount` of the verdaccio container stays 0); after scale-up **same ETag and token**. **(b)** Garage at 0, `kubectl exec -n platform-apps -c verdaccio <pod> -- kill 1`. If `restartCount` does not increase, Node as PID 1 ignored SIGTERM: fallback `crictl stop <ctr>` of the **main** container only on the k3d node (must not re-run init). Confirm initContainer did not re-run. Scale Garage up **without** deleting the pod. **Recheck `restartCount` immediately before the post-recovery write** — if it increased after Garage came back (`_createData` unhandled rejection / Node 24 exit), the in-memory empty db is gone and the run is **inconclusive**. Else publish `@vymarkov/wipe-probe-<ts>` (new name) or `npm token create`; compare ETag, package count, smoke token. **(c)** Scratch control, **not** prefixes `verdaccio/` or `verdaccio-backup/`: a **separate** Deployment (or Job) in `platform-apps` using the Verdaccio image, **no** `wait-s3`. `keyPrefix` is in the Verdaccio **config**, not the Secret: give the scratch workload its **own ConfigMap** (`config.yaml` with `keyPrefix: verdaccio-scratch47c/`). `envFrom` `verdaccio-s3` only for AWS keys (do not put the prefix there). Keep a copy of the object, `put-object` **invalid JSON** as `verdaccio-scratch47c/verdaccio-s3-db.json`, start that Deployment. Expected: `db.json` becomes **valid JSON** with an **empty `list`** and a **new `secret`**. Cleanup: delete the scratch Deployment/Job/ConfigMap and `delete-objects` under `verdaccio-scratch47c/` | (a) ETag/token unchanged; (b) write after recover may change ETag/count unless inconclusive; (c) wipe reproduces | UNVERIFIED |
 | 48 | k3d selfHeal (Rollback 2): `kubectl scale deploy/homepage -n homepage --replicas=0` while `app-homepage` has autoSync selfHeal true. Different app, not Verdaccio; Verdaccio restore race stays PR B | Argo reverts replicas in ~13s; app Synced/Healthy | PASS (PR A / k3d, homelab-sandbox-101, context `k3d-homelab-sandbox`); **relayed, not re-run by reviewer** |
+| 49 | k3d restore Job (Rollback 3) against Garage. Phase 1: table only. Phase 2 with wrong `EXPECTED_SECRET_SHA8` fails. Phase 2 with right `EXPECTED_SECRET_SHA8` + `PICK` restores; `verdaccio-backup/pre-restore-<ts>.json` exists. Refuse `list\|length` 0 and INVALID JSON. POSIX `/bin/sh -c`. | phase 1 exit 0, no overwrite; wrong sha8 non-zero; right sha8 copies then restores | UNVERIFIED (PR B k3d) |
