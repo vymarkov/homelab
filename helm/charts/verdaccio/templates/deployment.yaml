@@ -1,0 +1,109 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: verdaccio
+  labels:
+    {{- include "verdaccio.labels" . | nindent 4 }}
+  annotations:
+    secret.reloader.stakater.com/reload: {{ .Values.reloader.secrets | quote }}
+    configmap.reloader.stakater.com/reload: {{ .Values.reloader.configmaps | quote }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "verdaccio.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "verdaccio.labels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: verdaccio
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+      initContainers:
+        - name: wait-s3
+          image: {{ include "verdaccio.waitS3Image" . }}
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              {{- .Files.Get "files/wait-s3.sh" | nindent 14 }}
+          env:
+            - name: HOME
+              value: /tmp
+            - name: AWS_EC2_METADATA_DISABLED
+              value: "true"
+          envFrom:
+            - secretRef:
+                name: {{ .Values.secrets.s3 | quote }}
+          securityContext:
+            {{- include "verdaccio.securityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.waitS3.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: verdaccio
+          image: {{ include "verdaccio.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 4873
+              protocol: TCP
+          env:
+            - name: AWS_REQUEST_CHECKSUM_CALCULATION
+              value: WHEN_REQUIRED
+            - name: AWS_RESPONSE_CHECKSUM_VALIDATION
+              value: WHEN_REQUIRED
+          envFrom:
+            - secretRef:
+                name: {{ .Values.secrets.s3 | quote }}
+            - configMapRef:
+                name: {{ .Values.configMap.public | quote }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.probes.path | quote }}
+              port: {{ .Values.probes.port }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.probes.path | quote }}
+              port: {{ .Values.probes.port }}
+          securityContext:
+            {{- include "verdaccio.securityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /verdaccio/conf/config.yaml
+              subPath: config.yaml
+              readOnly: true
+            - name: htpasswd
+              mountPath: /verdaccio/auth/htpasswd
+              subPath: htpasswd
+              readOnly: true
+            - name: storage
+              mountPath: /verdaccio/storage
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: verdaccio-config
+        - name: htpasswd
+          secret:
+            secretName: {{ .Values.secrets.htpasswd | quote }}
+            items:
+              - key: htpasswd
+                path: htpasswd
+        - name: storage
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

@@ -7,10 +7,14 @@ on:
   push:
     paths:
       - helm/charts/**
+      - scripts/check-verdaccio.sh
+      - docs/runbooks/verdaccio*
       - .github/workflows/helm-charts.yaml
   pull_request:
     paths:
       - helm/charts/**
+      - scripts/check-verdaccio.sh
+      - docs/runbooks/verdaccio*
       - .github/workflows/helm-charts.yaml
 
 permissions:
@@ -32,6 +36,13 @@ jobs:
         with:
           version: v3.19.1
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Install yq
+        run: go install github.com/mikefarah/yq/v4@v4.45.4
+
       - name: helm lint and helm template
         run: |
           set -euo pipefail
@@ -45,6 +56,9 @@ jobs:
             helm lint "$chart"
             helm template "$(basename "$chart")" "$chart" >/tmp/helm-template-out.yaml
           done
+          if [ -d helm/charts/verdaccio ]; then
+            ./scripts/check-verdaccio.sh
+          fi
 
       - name: Chart.yaml version must change when a chart already exists on master
         run: |

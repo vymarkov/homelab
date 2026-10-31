@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: verdaccio
+  labels:
+    {{- include "verdaccio.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "verdaccio.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: 4873
+      targetPort: http
+      protocol: TCP
