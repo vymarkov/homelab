@@ -131,6 +131,13 @@ Use `create_namespace = true` on `helm_release`. Do **not** create a separate
 `kubernetes_namespace` resource unless the namespace is shared by multiple
 releases or requires special labels/annotations.
 
+Exceptions (`helm_release` `create_namespace = false` so Terraform can create
+Secrets in the namespace first): `sops` (`sops-secrets-operator.tf`),
+PostgreSQL (namespace created separately; `create_namespace` omitted), and
+`garage` (namespace `garage`, `helm_release.garage` in
+`terraform/object-storage.tf`). Local Helm charts still follow the
+`helm/charts/` version-bump rule; this exception is only the namespace.
+
 Shared namespaces ([ADR-019](docs/decisions/ADR-019-shared-platform-namespaces.md)):
 new apps go into `platform-apps` (apps people open) or `platform-system`
 (things other apps depend on). Terraform owns both in `terraform/namespaces.tf`
@@ -196,6 +203,19 @@ Use `[0]` index or splat when referencing counted resources.
 - Component toggle: `<component>_enabled` (bool, default `false`)
 - Namespace local: `<component>_namespace`
 - Sensitive vars: mark `sensitive = true`
+
+### Local Helm charts (`helm/charts/`)
+Any change under `helm/charts/**` must bump that chart's `Chart.yaml`
+`version`. The provider does **not** diff rendered templates, so an
+unbumped template edit can plan as No changes. Do **not** set
+`helm_release.version` in HCL: for a local chart, hashicorp/helm **3.1.1**
+reads `version` from `Chart.yaml` (`ModifyPlan`). A mismatched
+`helm_release.version` pin **fails plan** (`Planned version is different
+from configured version`). Do **not** set `upgrade_install = true` (the
+plan then uses the installed version, not `Chart.yaml`). CI: `.github/workflows/helm-charts.yaml` runs `helm lint`, `helm template`,
+and a version check that loops over every changed `helm/charts/*/`
+directory; a chart with no `Chart.yaml` on `master` passes (the PR that
+adds the chart). That job uses `fetch-depth: 0` and fetches `master`.
 
 ## Adding a new Helm release
 
@@ -461,8 +481,9 @@ When writing or updating an ADR for an app that needs authentication:
 - Do not hardcode `count = 0` or `count = 1` — use the enable variable.
 - Do not create `kubernetes_namespace` resources for Helm-managed namespaces.
   Exceptions: namespaces Terraform writes into before Argo syncs (for example
-  `coder`, `homepage`, `pocket-id`) and the shared `platform-apps` /
-  `platform-system` (ADR-019, `terraform/namespaces.tf` only).
+  `coder`, `homepage`, `pocket-id`); the shared `platform-apps` /
+  `platform-system` (ADR-019, `terraform/namespaces.tf` only); and `garage`
+  (`helm_release.garage` sets `create_namespace = false`).
 - Do not put `conn_str` in `backend.tf`.
 - Do not run `terraform` outside `devbox shell` — tool versions will differ.
 - Do not add Mullvad exit node IPs to `tailscale_acl` without verifying they

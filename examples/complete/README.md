@@ -50,10 +50,16 @@ platform CRDs and a Healthy Pocket ID:
 | `tailscale_dnsconfig_enabled` | `false` |
 | `coder_template_enabled` | `false` |
 | `mailpit_enabled` | `true` (ADR-023 k3d SMTP catcher for UI OTP; set false to skip) |
+| `object_storage_bucket` | `"default"` (Garage bootstrap bucket; override with `TF_VAR_object_storage_bucket`) |
+| `object_storage_access_key_id` | `null` (Terraform generates `GK` + 24 lowercase hex; or set both keys) |
+| `object_storage_secret_access_key` | `null` (Terraform generates 64 lowercase hex; sensitive; set both or neither) |
 
 Hardcoded in `main.tf`: Tailscale operator, Argo CD (+ UI),
 sops-secrets-operator, `coder_external_auth_enabled = true`,
-and cursor self-hosted agents (`enabled = true`). Those need the nested secrets below.
+cursor self-hosted agents (`enabled = true`),
+`object_storage_enabled = true` (`terraform/` default remains `false`),
+and `object_storage_buckets = ["argocd", "verdaccio"]`.
+Those need the nested secrets below.
 
 Bare `plan` / `apply` without `-var` uses the ready defaults. On a **cold**
 cluster that fails plan-time CRD lookups — use Step 1 overrides or

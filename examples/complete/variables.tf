@@ -61,9 +61,28 @@ variable "backstage_remote_reader_enabled" {
 }
 
 variable "network_policies_enabled" {
-  description = "ADR-019 NetworkPolicies in platform-apps/platform-system (k3d kube-router enforces them)"
+  description = "Create NetworkPolicies for platform-apps, platform-system, and garage. k3s embeds a NetworkPolicy controller, but homelab-sandbox k3d does not enforce (objects created, not attached in iptables)—do not use k3d to verify deny."
   type        = bool
   default     = false
+}
+
+variable "object_storage_bucket" {
+  description = "GARAGE_DEFAULT_BUCKET / S3_BUCKET. Override with TF_VAR_object_storage_bucket."
+  type        = string
+  default     = "default"
+}
+
+variable "object_storage_access_key_id" {
+  description = "Optional Garage access key id (GK + 24 lowercase hex). Null generates one."
+  type        = string
+  default     = null
+}
+
+variable "object_storage_secret_access_key" {
+  description = "Optional Garage secret access key (64 lowercase hex). Null generates one."
+  type        = string
+  sensitive   = true
+  default     = null
 }
 
 variable "mailpit_enabled" {

@@ -411,10 +411,91 @@ variable "cursor_self_hosted_agents_github_username" {
   default     = ""
 }
 
-# ADR-019: NetworkPolicy in platform-apps / platform-system. Off until the CNI
-# ADR: prod flannel does not enforce it. The namespaces themselves have no flag.
+# NetworkPolicy in platform-apps / platform-system / garage.
+# Off until the CNI ADR: prod flannel does not enforce it. The shared namespaces
+# themselves have no flag. Garage policies also need object_storage_enabled.
 variable "network_policies_enabled" {
-  description = "Create default-deny ingress + per-app allow NetworkPolicies in the shared platform-apps/platform-system namespaces"
+  description = "Create default-deny ingress + per-app allow NetworkPolicies in platform-apps, platform-system, and garage"
   type        = bool
   default     = false
+}
+
+# In-cluster S3 (Garage). Default false so prod/DR plans are unchanged.
+variable "object_storage_enabled" {
+  description = "Enable in-cluster Garage S3 in namespace garage (dev/k3d). Leave false on prod and DR."
+  type        = bool
+  default     = false
+}
+
+variable "object_storage_bucket" {
+  description = "GARAGE_DEFAULT_BUCKET / S3_BUCKET for the generic credentials Secret. Required when object_storage_enabled is true (no module default)."
+  type        = string
+  default     = null
+  nullable    = true
+
+  validation {
+    condition = (
+      var.object_storage_bucket == null ||
+      length(trimspace(var.object_storage_bucket)) > 0
+    )
+    error_message = "object_storage_bucket must be null or a non-empty string."
+  }
+
+  validation {
+    condition = (
+      !var.object_storage_enabled ||
+      (var.object_storage_bucket != null && length(trimspace(var.object_storage_bucket)) > 0)
+    )
+    error_message = "object_storage_bucket must be set when object_storage_enabled is true."
+  }
+}
+
+variable "object_storage_buckets" {
+  description = "Extra Garage buckets created by the chart post-install Job (S3 CreateBucket). No module default; callers pass the list (e.g. argocd, verdaccio)."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition = alltrue([
+      for b in var.object_storage_buckets : length(trimspace(b)) > 0
+    ])
+    error_message = "object_storage_buckets entries must be non-empty."
+  }
+}
+
+variable "object_storage_access_key_id" {
+  description = "GARAGE_DEFAULT_ACCESS_KEY / AWS_ACCESS_KEY_ID. Null generates GK + 24 lowercase hex."
+  type        = string
+  default     = null
+
+  validation {
+    condition = (
+      var.object_storage_access_key_id == null ||
+      can(regex("^GK[0-9a-f]{24}$", var.object_storage_access_key_id))
+    )
+    error_message = "object_storage_access_key_id must be null or GK + 24 lowercase hex."
+  }
+}
+
+variable "object_storage_secret_access_key" {
+  description = "GARAGE_DEFAULT_SECRET_KEY / AWS_SECRET_ACCESS_KEY. Null generates 64 lowercase hex."
+  type        = string
+  sensitive   = true
+  default     = null
+
+  validation {
+    condition = (
+      var.object_storage_secret_access_key == null ||
+      can(regex("^[0-9a-f]{64}$", var.object_storage_secret_access_key))
+    )
+    error_message = "object_storage_secret_access_key must be null or 64 lowercase hex."
+  }
+
+  validation {
+    condition = (
+      (var.object_storage_access_key_id == null) ==
+      (var.object_storage_secret_access_key == null)
+    )
+    error_message = "Set both object_storage access-key variables, or leave both null."
+  }
 }

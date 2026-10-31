@@ -62,6 +62,13 @@ module "k8s" {
 
   network_policies_enabled = var.network_policies_enabled
 
+  # k3d always deploys Garage; terraform/ keeps object_storage_enabled false.
+  object_storage_enabled           = true
+  object_storage_bucket            = var.object_storage_bucket
+  object_storage_buckets           = ["argocd", "verdaccio"]
+  object_storage_access_key_id     = var.object_storage_access_key_id
+  object_storage_secret_access_key = var.object_storage_secret_access_key
+
   pocketid_oidc_enabled = var.pocketid_oidc_enabled
   pocketid_immich_callback_urls = [
     "http://192.168.8.231:30041/auth/login",

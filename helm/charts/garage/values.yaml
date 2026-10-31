@@ -1,0 +1,48 @@
+# v1 defaults. Image is the multi-arch list digest for dxflrs/garage:v2.5.0
+# (amd64, arm64, arm, 386).
+image:
+  repository: dxflrs/garage
+  tag: v2.5.0
+  digest: sha256:677e5b758e4425a325b811c425c026bf35a4bf42f7ddbaa773de3f4fd779a5a5
+
+persistence:
+  metadata:
+    size: 1Gi
+  data:
+    size: 10Gi
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 1Gi
+
+# HTTP probes hit the admin listener on the pod IP (no admin Service).
+probes:
+  path: /health
+  port: 3903
+
+# Terraform kubernetes_secret_v1 names in namespace garage.
+secrets:
+  credentials: object-storage-credentials
+  rpc: garage-rpc
+
+# Extra buckets ensured after install/upgrade (S3 CreateBucket via the
+# bootstrap key, which has allow_create_bucket). Empty = no Job.
+# Does not replace GARAGE_DEFAULT_BUCKET from the credentials Secret.
+buckets: []
+
+bucketJob:
+  backoffLimit: 10
+  ttlSecondsAfterFinished: 600
+  image:
+    repository: amazon/aws-cli
+    tag: "2.22.35"
+    digest: sha256:6977c83ae3dc99f28fcf8276b9ea5eec33833cd5be40574b34112e98113ec7a2
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
