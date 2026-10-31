@@ -365,6 +365,8 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
     `verdaccio-openid` with 7.x. v1 creates no Pocket ID group or client.
 16. **Local-only scope `@vymarkov/*`.**
 17. **Cache npmjs tarballs in S3 (`cache: true`).** Watch the Garage `data`
+    volume (10Gi on k3d): npmjs tarballs will grow it, and the volume size
+    is a chart value to raise if needed.
 18. **Prod later.** This PR ships `verdaccio_enabled = false` everywhere
     except `examples/complete`, and `features.prod.yaml` stays `[]`.
     Enabling prod is Vitaly's separate step: Hetzner bucket + keys +
