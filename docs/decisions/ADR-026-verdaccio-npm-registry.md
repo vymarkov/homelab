@@ -1,0 +1,936 @@
+# ADR-026: Private npm registry (Verdaccio) on S3, in `platform-apps`
+
+- Status: Proposed
+- Date: 2026-10-31
+- Deciders: Vitaly Markov
+- Related: [ADR-005](ADR-005-sops-in-cluster.md) (secrets / SOPS),
+  [ADR-006](ADR-006-pocket-id-oidc-deploy-order.md) (Pocket ID, consumer wave >= 10),
+  [ADR-015](ADR-015-stakater-reloader.md) (Reloader),
+  [ADR-018](ADR-018-backstage.md) (Backstage, Reloader/Secret wiring model),
+  [ADR-019](ADR-019-shared-platform-namespaces.md) (shared namespaces),
+  [ADR-025](ADR-025-in-cluster-s3.md) (Garage; hands over
+  `verdaccio-s3`, the Reloader annotation, Hetzner values and the
+  secret-change restart test to this ADR).
+- Trigger: Vitaly, «І починай роботу над npm registry». Revised 2026-10-31
+  twice: after «Все як рекомендуюєш але деплоїти через argocd» (every open
+  question became a decision as recommended; the workload is deployed by
+  Argo CD, not a Terraform `helm_release`), and after «1. Реалізовуємо цей
+  варіант»: there is **no Terraform-created Application**. Apps are enabled
+  per cluster **in git**, through the existing ApplicationSet, with a base
+  `features.yaml` plus a per-profile overlay `features.<profile>.yaml`.
+
+## Context
+
+Vitaly wants a private npm registry in the homelab: a place to publish
+internal packages (`@vymarkov/*`, Backstage plugins, tooling) and a caching
+proxy for `registry.npmjs.org`. ADR-025 added in-cluster S3 (Garage) for dev
+so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
+
+### Findings (repo, `master` after 82df877)
+
+- **F1. Garage is ready for a Verdaccio bucket.** `terraform/object-storage.tf`
+  (gated by `object_storage_enabled`, default `false`; prod/DR off) deploys
+  `helm/charts/garage` (chart 0.1.2, Garage v2.5.0) into `garage`. In-cluster
+  endpoint `http://garage.garage.svc.cluster.local:3900`, region `garage`,
+  path-style. Generic Secret `object-storage-credentials` in `garage`
+  (`AWS_*` + `GARAGE_DEFAULT_*`), outputs `object_storage_endpoint/region/
+  bucket/access_key_id/secret_access_key` (keys sensitive, all `null` when off).
+- **F2. A `verdaccio` bucket already exists on k3d.** `master` has
+  `var.object_storage_buckets` (list, default `[]`) and the chart's
+  `garage-ensure-buckets` post-install/post-upgrade Job (digest-pinned
+  `amazon/aws-cli` 2.22.35, path-style, idempotent `head-bucket` /
+  `create-bucket` with the bootstrap key). `examples/complete/main.tf` passes
+  `object_storage_buckets = ["argocd", "verdaccio"]`. Drift note: ADR-025's
+  Options text (line ~217) still says "do not add a plural
+  `object_storage_buckets`"; the code went ahead. This ADR relies on the code.
+- **F3. Buckets created by the Job use the shared bootstrap key.** There is no
+  per-bucket key today. A Verdaccio-only key would need Garage CLI/admin API
+  work that ADR-025 deliberately left out.
+- **F4. Cross-namespace S3 is already allowed (when policies are on).**
+  `garage_allow_s3` (`allow-s3-from-platform-apps`) admits TCP 3900 from the
+  `platform-apps` namespace and from same-namespace pods (the bucket Job).
+  Gated by `network_policies_enabled && object_storage_enabled`.
+- **F5. NetworkPolicy deny is not enforced anywhere we test.** Prod is Talos +
+  flannel (ADR-019). On `homelab-sandbox` the kube-router
+  `KUBE-ROUTER-FORWARD`/`OUTPUT` hooks stay empty; ADR-025 row 18 deny failed
+  twice. Allow-path tests are meaningful, deny tests are not.
+- **F6. Shared namespace rules (ADR-019).** `platform-apps` is Terraform-owned
+  (`kubernetes_namespace_v1.platform_apps`), always present. Every object is
+  `<app>` / `<app>-*`, own ServiceAccount, `automountServiceAccountToken:
+  false` unless the app calls the API, no Secret-reading Role except
+  Reloader's. Default-deny ingress for `platform-apps` exists behind
+  `network_policies_enabled`; Backstage has `backstage_allow_ingress`
+  (`tailscale-system` -> 7007).
+- **F7. Reloader already watches `platform-apps`.** `argocd/platform/reloader`
+  chart 2.2.18: `watchGlobally: false`, `namespaces: [homepage,
+  platform-apps]`, `reloadOnCreate: true`, `reloadStrategy: annotations`.
+  Backstage puts explicit `secret.reloader.stakater.com/reload` /
+  `configmap.reloader.stakater.com/reload` lists on the **Deployment
+  metadata** (not the pod template). Because of `reloadOnCreate`, Backstage's
+  TF ConfigMap `backstage-argocd` `depends_on` its Secret so the pod is not
+  restarted before the token exists.
+- **F8. How Argo CD Applications are made today** (`master`, read
+  2026-10-31).
+  - `terraform/argocd.tf`: `helm_release.argocd` (chart argo-cd 9.3.7, Argo
+    CD v3.2.6) behind `argocd_enabled`; `kubernetes_manifest.argocd_root`
+    behind `argocd_enabled && argocd_root_app_enabled` applies
+    `yamldecode(file("argocd/root-app.yaml"))` unchanged. Private clone
+    credentials: Secret `repo-k8s-homelab` (same repo URL).
+  - `argocd/root-app.yaml` (`root`): a **plain directory** source, repo at
+    `HEAD`, path `argocd/bootstrap`, automated prune/selfHeal, **no**
+    resources-finalizer ("cascade finalizer hangs TF destroy after Helm
+    removes the Argo controller"; "Soft-stop apps via features.yaml
+    instead"). It has no parameters. So the **root Application object** is
+    Terraform-owned, and **everything under `argocd/bootstrap`** (the
+    ApplicationSet) is git-owned and reaches every cluster by root-app
+    auto-sync.
+  - `argocd/bootstrap/` holds only `applicationset.yaml` (no
+    `kustomization.yaml`, no chart). ApplicationSet `homelab`:
+    `goTemplate: true`, `missingkey=error`,
+    `syncPolicy.preserveResourcesOnDeletion: true`, no `applicationsSync`
+    policy (default: create, update and delete Applications). **One** git
+    files generator on `argocd/config/features.yaml` at `HEAD`, with the
+    selector `enabled: "true"` on that generator. Application name
+    `{{.name}}`, annotations sync-wave `{{.wave}}`,
+    `k8s-homelab.vymarkov/gitops-toggle: features.yaml`. The template has no
+    finalizer.
+  - `templatePatch`: `sourceKind: helm` gives multi-source (upstream
+    `chartRepo`/`chart`/`chartVersion` plus
+    `$values/{{.valuesPath}}/{{.valueFile}}`); anything else gives one source
+    from this repo at `targetRevision: HEAD`, `path: {{.sourcePath}}`. A
+    directory source that points at a chart directory is rendered by Argo as
+    Helm with only the chart's own `values.yaml`. `autoSync: "true"` gives
+    automated prune/selfHeal and `CreateNamespace` from `createNamespace`.
+    **Every** generated Application gets `ignoreDifferences` for
+    `/spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from`
+    on Deployments, StatefulSets and DaemonSets (ADR-015).
+  - `argocd/config/features.yaml`: a YAML list, all values strings. Until
+    now it was **global**: every cluster whose root app is on reads the same
+    file at `HEAD` (ADR-023, ADR-025 F2). Two entries are `enabled: "false"`
+    today (`platform-sops-secrets-operator`, `app-linkding`).
+  - **Who else reads `features.yaml`.** `scripts/check-backstage.sh`
+    (`enabled()` greps the base file), `scripts/check-homepage-appset.sh`
+    (renders `templatePatch` with the Go renderer in
+    `scripts/homepage-appset-render`, items taken from the base file),
+    `scripts/check-homepage-manifests.sh`, docs (AGENTS.md, ADR-002/003/
+    005/006/013/015/018/023/025, `argocd/config/README.md`). `terraform/
+    atuin.tf`, `postgresql.tf` and `argocd-backup.tf` only mention it in
+    comments.
+  - **`var.env` is not an environment key.** It is the Tailscale MagicDNS
+    suffix: default `"prod"` in `terraform/`, `"sandbox"` in
+    `examples/complete`, and free-form per worker in tests
+    (`TF_VAR_env=homelab-sandbox-101`). `terraform-dr/main.tf` passes
+    `env = var.env` and `argocd_root_app_enabled` to the same module.
+  - **Application CRD plan problem** (ADR-025 Verification notes):
+    `kubernetes_manifest` needs the Application CRD at **plan** time, so
+    `just provision` applies in stages (`argocd_root_app_enabled=false`,
+    then `true`, then wait for `platform-pocket-id`, then a full apply).
+  - **Our own charts** live under `helm/charts/<name>`. CI
+    `.github/workflows/helm-charts.yaml` job `check-helm-charts` runs on
+    `helm/charts/**` changes: `helm lint`, `helm template`, and the
+    `Chart.yaml` `version` must increase vs `origin/master` (new charts
+    pass). The check is path-based and does not care who deploys the chart.
+- **F8a. Argo CD v3.2 generator semantics** (read from the `release-3.2`
+  source, `applicationset/generators/{merge,git,generator_spec_processor}.go`,
+  2026-10-31).
+  1. **Merge.** The first child is the base. For each later child, a param
+     set whose `mergeKeys` values match a base set overrides it (goTemplate
+     mode: `mergo.Merge(..., WithOverride)`, so nested maps merge). Sets
+     that match no base set are **dropped silently**. Base sets with no
+     match are kept as they are. In goTemplate mode merge keys must be
+     top-level; `name` is.
+  2. **Duplicates are fatal.** If two param sets *within one child* share
+     the merge key, the whole generator fails (`ErrNonUniqueParamSets`).
+  3. **Empty overlay is fine.** A child that yields zero param sets is not
+     an error (the "generated no parameters" error is about zero
+     *generators*, not zero params). A file containing `[]` yields zero sets.
+     An empty file yields one empty set, which matches nothing and is
+     dropped. A path that matches no file makes the repo-server list zero
+     files, so zero sets (code path read, not run).
+  4. **Selectors.** A `selector` on a child is applied *inside* the merge
+     (before overriding). A `selector` on the top-level generator entry is
+     applied to the merged output (`Transform` filters every generator type,
+     merge included). So the existing `enabled: "true"` selector must move
+     from the git child to the merge entry, or a base `"false"` could never
+     be switched on.
+  5. **File params.** In goTemplate mode each item also gets a `path` map
+     (dir, basename, filename, ...). An overlay overrides it with its own
+     file's values; the template does not use `path`.
+- **F9. Exposure pattern.** Tailscale Ingress in Terraform:
+  `ingress_class_name = "tailscale"`, host `<app>${local.ts_suffix}`,
+  annotations `merge(local.tailscale_ingress_annotations,
+  local.homepage_annotations["<app>"])` (`terraform/locals.tf`;
+  `scripts/check-homepage-tf.sh` exists and is expected to cover new entries).
+- **F10. OIDC pattern.** `terraform/pocketid-oidc.tf`: per app a
+  `pocketid_group` + `pocketid_client` (PKCE), client secret only at create,
+  seeded into `<app>-oidc` as an ADR-005 exception.
+
+### Verdaccio facts (checked 2026-10-31)
+
+- **Version.** `verdaccio` **7.0.2** is npm `latest` (published 2026-10-26),
+  first 7.x stable was 7.0.0 on 2026-10-25. Node >= 24, Express 5, YAML-only
+  config, package API requires Bearer tokens (`_authToken`, not `_auth`),
+  server secret must be 32 characters, `/-/all` search removed. 6.x continues
+  as `6.11.1` (`latest-6`, image tag `6`).
+- **Image.** `verdaccio/verdaccio:7.0.2`, multi-arch index digest
+  `sha256:5623458a61100ff2c89526752e8ea2db58ae2d494fa202c18bf4a508ec46892c`
+  (amd64 `sha256:b31af41c…`, arm64 `sha256:978dcff7…`), Docker Hub, pushed
+  2026-10-26. 7.0.2 removed the image `HEALTHCHECK` (it probed `localhost` ->
+  `::1` while the server listens IPv4). Probes must use `GET /-/ping`.
+- **License.** Verdaccio is **MIT** (npm metadata). No edition gate.
+  `verdaccio-aws-s3-storage` MIT, `verdaccio-htpasswd` MIT (bundled),
+  `verdaccio-openid` MIT.
+- **S3 plugin.** `verdaccio-aws-s3-storage` **12.1.3** (npm `latest`,
+  2026-10-15), repo `verdaccio/verdaccio-aws-s3-storage`, maintained by the
+  Verdaccio core team, Node >= 24, **Verdaccio >= 7**, AWS SDK v3
+  (`@aws-sdk/client-s3` 3.1097.0). Config: `bucket`, `keyPrefix`, `region`,
+  `endpoint`, `s3ForcePathStyle`, `accessKeyId`, `secretAccessKey`,
+  `tarballACL` (default `private`), `dynamoTableName` (`none` = keep registry
+  DB — package list, server secret, tokens — in S3 instead of DynamoDB).
+  Config values can name an environment variable (`bucket: AWS_S3_BUCKET`
+  uses `$AWS_S3_BUCKET` when set). Not bundled in the official image.
+- **Plugin vs Garage, known risks (read from the 12.1.3 tarball).**
+  1. The S3 client is built without `requestChecksumCalculation`, so SDK
+     defaults apply: CRC32 flexible checksums on every PUT. Third-party
+     reports say Garage v2.2 rejected that; Garage docs list CRC32 as
+     supported. Mitigation: set `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED`
+     and `AWS_RESPONSE_CHECKSUM_VALIDATION=WHEN_REQUIRED` in the pod env (both
+     honoured by the JS SDK v3).
+  2. Tarball uploads send `ACL: private`. Garage implements no ACLs
+     (`PutObjectAcl` -> 501); whether it ignores an `x-amz-acl` header on
+     `PutObject` is not documented.
+  3. With `dynamoTableName: none` the registry DB is JSON in the bucket, no
+     locking. Safe for one writer; two replicas could race.
+- **Official chart.** `verdaccio/charts` chart **7.0.0** (appVersion 7.0.0,
+  2026-10-25, `https://charts.verdaccio.org`). Supports `serviceAccount`,
+  Deployment `annotations`, `existingSecret`, `secretEnvVars`, `extraEnvVars`,
+  `extraInitContainers`, `secrets.existingSecretHtpasswd`. Defaults:
+  `persistence.enabled: true` (PVC), htpasswd at `/verdaccio/storage/htpasswd`.
+- **Auth.** Built-in `htpasswd` plugin (bcrypt). `max_users: -1` disables
+  self-registration. The JWT signing secret lives in the storage DB (S3 here).
+  OIDC is third-party only: `verdaccio-openid` 0.19.0 (single maintainer,
+  peer `verdaccio ^7.0.0-next-0`, but depends on the 6.x-line
+  `@verdaccio/*` 8.x modules, and needs an extra token store — Redis, Mongo,
+  DynamoDB or node-persist file) and `verdaccio-github-oauth-ui` 7.1.8
+  (GitHub only, not Pocket ID).
+- **Uplinks.** `uplinks.npmjs.url: https://registry.npmjs.org/`; per package
+  pattern `proxy: npmjs` or no proxy. Cached uplink tarballs are written to
+  the same store (S3).
+
+
+## Options considered
+
+### Deployment mechanism (Vitaly chose Argo CD, then per-cluster in git)
+
+1. **Terraform creates one Argo `Application` per cluster, gated by
+   `verdaccio_enabled`.** The previous revision of this ADR. Rejected by
+   Vitaly («1. Реалізовуємо цей варіант» picked option 2): it made Terraform
+   the owner of an Application, a second pattern next to the ApplicationSet.
+2. **`features.yaml` entry plus a per-cluster overlay in the ApplicationSet**
+   (chosen). A merge generator: base `features.yaml`, override
+   `features.<profile>.yaml`. Verdaccio is a normal entry with
+   `enabled: "false"`; the k3d overlay turns it on. Cost: the generator
+   changes for **every** app on every cluster, so the change must be proven
+   zero-diff (Decision 31).
+3. **`features.yaml` entry with `enabled: "true"` everywhere** (the
+   Backstage way). Rejected: prod has no Garage and no Hetzner values yet.
+4. **Terraform `helm_release`** (first draft). Overridden by Vitaly.
+
+### How the cluster profile reaches the ApplicationSet
+
+1. **Root-app Helm parameter.** Turn `argocd/bootstrap` into a Helm chart
+   and pass `profile` from the root app. Rejected: the ApplicationSet is
+   full of Go-template `{{ }}`, which Helm would try to render. Every
+   expression would need escaping, a large diff to the file that every app
+   depends on.
+2. **Cluster label + `clusters` generator.** Terraform labels an in-cluster
+   cluster Secret, and a matrix of `clusters` × merge reads
+   `features.{{.metadata.labels.profile}}.yaml`. Rejected: the `clusters`
+   generator emits its own `name` param (the cluster name), which collides
+   with the `name` of every features entry; it also needs a new
+   Terraform-owned Secret on prod. Much more moving parts than option 3.
+3. **Kustomize profile directory, chosen by Terraform through the root app
+   path** (chosen). `argocd/bootstrap` becomes a kustomize base whose
+   ApplicationSet points the overlay child at `features.prod.yaml`.
+   `argocd/bootstrap/profiles/k3d/` patches that one path to
+   `features.k3d.yaml`. Terraform sets the root app's `spec.source.path` to
+   the profile directory only when the profile is not `prod`, so the prod
+   and DR root app objects do not change.
+4. **Derive the overlay from `var.env`.** Rejected: `env` is a DNS suffix and
+   free-form per worker (`homelab-sandbox-101`), not a stable profile key.
+
+### Chart source
+
+1. **Own chart from a git path** (chosen, Vitaly Decision 5 kept): the
+   features entry uses `sourceKind: directory`,
+   `sourcePath: helm/charts/verdaccio`, and Argo renders it with Helm. No
+   chart repo or OCI publishing is needed.
+2. **Upstream `verdaccio/charts` 7.0.0 from `https://charts.verdaccio.org`.**
+   It would fit the ApplicationSet `helm` kind. Rejected as before: its PVC
+   has to be disabled, it wraps our config, it needs `fullnameOverride`, and
+   it still does not install the S3 plugin.
+
+### Storage
+
+1. **`verdaccio-aws-s3-storage` on Garage (dev) / Hetzner (prod)** (chosen).
+   Stateless pod, which is the purpose of ADR-025.
+2. **Local filesystem on a PVC.** Rejected: it ties data to one node and
+   makes ADR-025 pointless for its first consumer.
+3. **Community S3 plugins.** Rejected: the core-team plugin is maintained
+   and 7.x-compatible.
+
+### Getting the plugin into the pod
+
+1. **Own image `ghcr.io/vymarkov/verdaccio`** with the plugin baked in,
+   digest-pinned (chosen).
+2. **initContainer `npm install` at start.** Rejected: every start depends on
+   npmjs and is not reproducible.
+
+### Authentication
+
+1. **htpasswd from a Secret, `max_users: -1`** (chosen for v1).
+2. **Pocket ID OIDC (`verdaccio-openid`).** Deferred (Decision 15).
+3. **No auth.** Rejected: any tailnet device could publish or unpublish.
+
+
+## Recommendation (accepted by Vitaly)
+
+1. Verdaccio **7.0.2** with **`verdaccio-aws-s3-storage` 12.1.3** from our own
+   digest-pinned image.
+2. Packaged as **our own chart** `helm/charts/verdaccio`.
+3. Deployed by **Argo CD** through the existing ApplicationSet: a
+   `features.yaml` entry **`app-verdaccio`** with `enabled: "false"`,
+   switched on per cluster by the overlay `features.<profile>.yaml`. Only the
+   k3d overlay enables it in this PR.
+4. Runs in **`platform-apps`**.
+5. Terraform keeps everything per-env or secret, gated by
+   **`verdaccio_enabled`** (default `false`): `verdaccio-s3`,
+   `verdaccio-htpasswd`, the ConfigMap `verdaccio-public`, the Tailscale
+   Ingress, the NetworkPolicy and the outputs. Terraform creates **no**
+   Application.
+6. Reloader restarts the Deployment when a Terraform Secret or ConfigMap
+   changes. The ApplicationSet template already ignores Reloader's
+   pod-template annotation, so self-heal does not undo it.
+7. Auth is htpasswd only. `@vymarkov/*` is local-only; everything else is
+   proxied to npmjs and cached.
+
+## Decisions
+
+### Made by Vitaly earlier (kept)
+
+1. **Namespace.** Verdaccio runs in `platform-apps`. `verdaccio-s3` lives
+   there, so the existing ADR-019 Reloader exception covers it. Garage stays
+   in `garage`.
+2. **Split with ADR-025.** Garage stays generic. Everything
+   Verdaccio-specific (`verdaccio-s3`, the bucket, its key) belongs to this
+   ADR.
+3. **Restart on Secret change via Reloader**, modelled on Backstage, with a
+   test that changes `verdaccio-s3` and checks that the pod restarts.
+4. **No key rotation in v1.**
+5. **Own chart** under `helm/charts/verdaccio`, written from scratch. Any
+   change under `helm/charts/**` bumps the `Chart.yaml` `version`.
+   *Amended by Decision 9:* the chart is deployed by Argo CD through the
+   ApplicationSet (`sourceKind: directory`), not by `helm_release` and not
+   by a Terraform-created Application.
+6. **Zero diff when `verdaccio_enabled = false`** on every root module.
+   *Extended by Decision 31:* the generator change must also leave every
+   existing Application unchanged on prod and DR.
+7. **Cross-namespace S3 needs `allow-s3-from-platform-apps`.** Deny is not
+   enforced on k3d and is not claimed as verified.
+8. **Tests only on `homelab-sandbox` (worker `homelab-sandbox-101`).** Only
+   Vitaly plans or applies prod and DR.
+
+
+### Made by Vitaly on 2026-10-31
+
+9. **Deploy via Argo CD, enabled per cluster in git** («Все як рекомендуюєш
+   але деплоїти через argocd», then «1. Реалізовуємо цей варіант»). The
+   workload is a generated Application `app-verdaccio` from the ApplicationSet
+   `homelab`. Per-cluster on/off lives in `argocd/config/features.<profile>.yaml`.
+   There is no Terraform `helm_release` and no Terraform-created Application.
+   Mechanism: Decisions 20–31.
+10. **Terraform owns `verdaccio-s3`** (not a SopsSecret). Its values are
+    Garage outputs on dev and Hetzner values on prod. A SopsSecret would
+    have to carry different values per cluster, which a git entry cannot do
+    without one encrypted file per profile.
+11. **Shared Garage bootstrap key in v1.** A per-bucket key is a follow-up
+    when a second consumer appears.
+12. **Own image `ghcr.io/vymarkov/verdaccio`** with the S3 plugin baked in,
+    digest-pinned, built by GitHub Actions.
+13. **CI reaches the tailnet-only registry through `tailscale/github-action`**
+    with an ephemeral tagged auth key, only in workflows that publish or
+    install. No public Ingress.
+14. **`$authenticated` for both read and publish** in v1.
+15. **OIDC later.** It needs an ADR-026 amendment after a k3d spike of
+    `verdaccio-openid` with 7.x. v1 creates no Pocket ID group or client.
+16. **Local-only scope `@vymarkov/*`.**
+17. **Cache npmjs tarballs in S3 (`cache: true`).** Watch the Garage `data`
+18. **Prod later.** This PR ships `verdaccio_enabled = false` everywhere
+    except `examples/complete`, and `features.prod.yaml` stays `[]`.
+    Enabling prod is Vitaly's separate step: Hetzner bucket + keys +
+    `verdaccio_enabled = true` (Terraform, first), then an `app-verdaccio`
+    entry in the prod overlay (git, second). See follow-up 2 for DR.
+19. **90-day JWT** (`security.api.jwt.sign.expiresIn: 90d`) for `ci` and for
+    humans, renewed by `npm login`.
+
+### Design (this ADR)
+
+20. **Terraform flag and scope.**
+    1. `variable "verdaccio_enabled"` (bool, default `false`) lives in
+       `terraform/verdaccio.tf`. It gates **only** Terraform objects:
+       `verdaccio-s3`, `verdaccio-htpasswd`, the ConfigMap `verdaccio-public`,
+       the Ingress, the NetworkPolicy and the output. It does not create or
+       touch any Argo object.
+    2. It is wired through `examples/complete` (`true` on k3d). `terraform-dr`
+       is not wired in v1.
+    3. A `precondition` on `kubernetes_secret_v1.verdaccio_s3` fails the plan
+       when `verdaccio_enabled && !argocd_enabled`. Without Argo nothing
+       would run the workload.
+    4. No new `kubernetes_manifest`, so the Application CRD plan problem
+       (F8) gets no new consumer. The `just provision` staging is unchanged.
+21. **The ApplicationSet merge generator** (`argocd/bootstrap/applicationset.yaml`).
+    Only `spec.generators` changes; `template`, `templatePatch`, `syncPolicy`,
+    `goTemplate*` stay byte-identical.
+    ```yaml
+    generators:
+      - merge:
+          mergeKeys: [name]
+          generators:
+            - git:                                   # base: every app, every cluster
+                repoURL: https://github.com/vymarkov/k8s-homelab.git
+                revision: HEAD
+                files:
+                  - path: argocd/config/features.yaml
+            - git:                                   # overlay: index 1, patched per profile
+                repoURL: https://github.com/vymarkov/k8s-homelab.git
+                revision: HEAD
+                files:
+                  - path: argocd/config/features.prod.yaml
+        selector:                                    # moved here: filters the merged result
+          matchLabels:
+            enabled: "true"
+    ```
+    1. The selector moves from the git child to the merge entry (F8a.4).
+       Left on the base child, it would drop `app-verdaccio` before the
+       overlay could switch it on.
+    2. Merge on `name` only. `name` is top-level, so the goTemplate limit on
+       nested merge keys does not apply.
+    3. One level of nesting (merge of two git generators), within Argo's
+       limit for combination generators.
+22. **The `app-verdaccio` entry and the overlay files.**
+    1. Appended to `argocd/config/features.yaml`:
+       ```yaml
+       - name: app-verdaccio
+         enabled: "false"          # per cluster: features.<profile>.yaml
+         autoSync: "true"
+         sourceKind: directory
+         sourcePath: helm/charts/verdaccio
+         namespace: platform-apps
+         createNamespace: "false"  # Terraform owns platform-apps (ADR-019)
+         wave: "10"
+       ```
+       Every field the template reads is present, so `missingkey=error`
+       cannot fire. `wave` follows the Backstage app; it does not order
+       generated Applications (no Progressive Syncs, `features.yaml` header).
+    2. `argocd/config/features.prod.yaml` contains `[]` plus a header
+       comment. It is used by prod **and** DR (they share the root app path).
+       It is an explicit file, not a missing path, so correctness does not
+       depend on how the repo-server treats a path with no match (F8a.3).
+    3. `argocd/config/features.k3d.yaml`:
+       ```yaml
+       - name: app-verdaccio
+         enabled: "true"
+       ```
+    4. **Overlay rule:** an overlay entry has only `name` and `enabled`.
+       Everything else stays in the base, so the overlays cannot make a
+       cluster run a different chart version or values by accident. A new
+       check script enforces this (Decision 31.1).
+    5. A name in an overlay that is not in the base is dropped silently by
+       Argo (F8a.1). The check script fails on it, so a typo is a CI error,
+       not a silent no-op.
+23. **How the profile reaches the ApplicationSet** (Option 3).
+    1. New `argocd/bootstrap/kustomization.yaml`:
+       `resources: [applicationset.yaml]`. Nothing else, so the rendered
+       ApplicationSet is the same object; this is checked offline
+       (Decision 31.2). Argo switches the root app from directory to kustomize
+       rendering automatically because the file exists.
+    2. New `argocd/bootstrap/profiles/k3d/kustomization.yaml`:
+       ```yaml
+       apiVersion: kustomize.config.k8s.io/v1beta1
+       kind: Kustomization
+       resources:
+         - ../..
+       patches:
+         - target: { group: argoproj.io, kind: ApplicationSet, name: homelab }
+           patch: |-
+             - op: test
+               path: /spec/generators/0/merge/generators/1/git/files/0/path
+               value: argocd/config/features.prod.yaml
+             - op: replace
+               path: /spec/generators/0/merge/generators/1/git/files/0/path
+               value: argocd/config/features.k3d.yaml
+       ```
+       The `test` op makes the build fail if someone reorders the generators.
+    3. New variable `argocd_features_profile` (string, default `"prod"`,
+       validation `contains(["prod", "k3d"], ...)`) in `terraform/argocd.tf`.
+       The root app manifest becomes
+       `yamldecode(file(root-app.yaml))` when the profile is `prod`, else the
+       same object with `spec.source.path =
+       "argocd/bootstrap/profiles/${var.argocd_features_profile}"`. For `prod`
+       the HCL value is exactly today's, so the prod and DR root apps show no
+       Terraform diff.
+    4. `examples/complete` sets `argocd_features_profile = "k3d"`. Every k3d
+       worker gets the same profile; `var.env` stays a DNS suffix only.
+    5. Break-glass `kubectl apply -f argocd/root-app.yaml` still gives the
+       prod profile. On k3d, re-run `just provision` instead (or patch the
+       path); `argocd/root-app.yaml` gets a comment saying so.
+24. **Ownership and how the change ships.**
+    1. The root Application object is Terraform-owned (`kubernetes_manifest`
+       from `argocd/root-app.yaml`). The ApplicationSet, `features*.yaml`,
+       the kustomizations and the chart are git-owned.
+    2. **Prod and DR need no `terraform apply` for the generator change.**
+       After merge, the root app (path `argocd/bootstrap`, `HEAD`,
+       auto-sync) renders the new kustomization and applies the new
+       ApplicationSet within the poll interval. This is why the zero-diff
+       proof (Decision 31) must happen **before** merge: merge is rollout on
+       prod.
+    3. Prod/DR `terraform plan` after the merge should show no changes
+       (new variables only have defaults). Vitaly runs it, nobody else.
+    4. k3d needs `terraform apply` (the root path changes to the profile
+       directory, and the Verdaccio Secrets are created).
+25. **Chart source and the version-bump rule.**
+    1. Argo reads `helm/charts/verdaccio` at the ApplicationSet's
+       `targetRevision` (`HEAD`) and renders whatever is there. The
+       `Chart.yaml` `version` does **not** select what Argo deploys.
+    2. `check-helm-charts` applies unchanged: lint, template, and a version
+       bump for every change to a chart that exists on master.
+    3. The bump stays mandatory (Vitaly Decision 5) but is bookkeeping (Argo
+       UI `helm.sh/chart` label, review). It does not gate rollout.
+26. **Values and `publicUrl`.**
+    1. The chart's own `values.yaml` holds everything: the image digest,
+       `config.yaml`, resources, probes, securityContext, the Reloader
+       annotation and the Secret/ConfigMap names. A directory source gets no
+       Helm parameters from the ApplicationSet, and none are needed.
+    2. The only per-env value, the public URL, comes from a Terraform
+       ConfigMap `verdaccio-public` (key `VERDACCIO_PUBLIC_URL` =
+       `https://verdaccio${local.ts_suffix}.<tailnet>.ts.net`), the
+       `backstage-public` pattern. The pod reads it with `envFrom`.
+    3. There is no `argocd/apps/verdaccio/values.yaml`.
+    4. Nothing secret is ever in values or in git.
+27. **Terraform Secrets and the Argo-managed pod: wiring, ordering, guard.**
+    1. `verdaccio-s3`, `verdaccio-htpasswd` (Secrets) and `verdaccio-public`
+       (ConfigMap) are Terraform resources in `platform-apps` with fixed
+       names, gated by `verdaccio_enabled`.
+    2. The chart references them by name (`envFrom` and a `secret` volume),
+       **not** `optional`: a registry without storage or users must not
+       start.
+    3. **Ordering on k3d:** `just provision` stage 1
+       (`argocd_root_app_enabled=false`) already creates them, before the
+       root app exists, so before `app-verdaccio` can sync.
+    4. **Ordering on prod (later):** Terraform first, git overlay second
+       (Decision 18).
+    5. **Overlay on, Secrets missing** (wrong order, or `verdaccio_enabled`
+       forgotten): Argo creates the Deployment, the pod stays in
+       `CreateContainerConfigError`, the app is Progressing/Degraded in the
+       Argo UI. Nothing is written to S3, so no data is at risk. Applying
+       Terraform later starts the pod (the kubelet retries; Reloader's
+       `reloadOnCreate` also rolls it).
+    6. **Overlay off, Secrets present:** harmless; the Ingress has no
+       backend.
+    7. **Guard:** a Terraform `check "verdaccio_profile"` block in
+       `verdaccio.tf` reads
+       `yamldecode(file("${path.module}/../argocd/config/features.${var.argocd_features_profile}.yaml"))`
+       and warns when "overlay enables `app-verdaccio`" differs from
+       `var.verdaccio_enabled`. A `check` block creates no resource, so it
+       keeps zero diff. It reads the local checkout, while Argo reads `HEAD`,
+       so it catches wiring mistakes, not merge timing. Warning vs. error:
+       follow-up 3.
+    8. Argo never owns or prunes these objects: they carry no Argo tracking
+       label or annotation. ADR-003 holds: one owner per object.
+28. **Reloader.**
+    1. The chart `values.yaml` sets on the **Deployment metadata**
+       (Backstage model, F7):
+       `secret.reloader.stakater.com/reload: "verdaccio-s3,verdaccio-htpasswd"`
+       and `configmap.reloader.stakater.com/reload: "verdaccio-public"`.
+    2. `reloadOnCreate: true` rolls the pod when an object is created after
+       the Deployment. That is harmless: the pod cannot start without them.
+    3. The `ignoreDifferences` rule for
+       `reloader.stakater.com~1last-reloaded-from` on Deployments is
+       **inherited** from the ApplicationSet template (F8, verified on
+       `master`). Nothing Verdaccio-specific is added.
+    4. The chart-owned ConfigMap `verdaccio-config` restarts the pod through
+       a `checksum/config` pod annotation, not Reloader.
+29. **Turning the app off, and finalizers.**
+    1. The ApplicationSet template has no finalizer, and
+       `preserveResourcesOnDeletion: true` is set for the whole ApplicationSet.
+       A per-app cascade finalizer is not possible without changing that
+       policy for every app (the controller removes the finalizer before
+       deleting when the policy is on).
+    2. So when an overlay flips `app-verdaccio` to `"false"` (or drops the
+       entry), the ApplicationSet deletes the Application and **orphans**
+       the Deployment, Service, ConfigMap and ServiceAccount, which keep
+       running unmanaged. This is the existing "soft-stop" policy
+       (`argocd/root-app.yaml` comment). Data is in S3, so nothing is lost.
+    3. Full removal is a manual step:
+       `kubectl -n platform-apps delete deploy,svc,cm,sa -l app.kubernetes.io/name=verdaccio`
+       (fixed label, Decision 35.12), then Terraform with
+       `verdaccio_enabled = false`.
+    4. If Terraform removes the Secrets while the orphaned pod still runs,
+       the pod keeps working until it restarts, then fails. Do the
+       `kubectl delete` first.
+30. **Target revision and pre-merge testing.**
+    1. No new knob. `app-verdaccio` follows the ApplicationSet:
+       generator `revision: HEAD`, template `targetRevision: HEAD`. Merge to
+       `master` = deploy wherever the overlay enables it.
+    2. Pre-merge k3d test uses the ADR-018 practice: a **throwaway branch**
+       = PR branch + one never-merged commit that points the root app
+       (`argocd/root-app.yaml`) and the ApplicationSet (both generator
+       `revision`s and both template `targetRevision`s) at the throwaway
+       branch. The root path `argocd/bootstrap/profiles/k3d` does not exist
+       on `master` until merge, so this is the only way to test before merge.
+31. **Zero diff for existing apps (the main risk) and how it is proven.**
+    1. **CI check** `scripts/check-features-overlays.sh` (yq only, offline):
+       1. every `argocd/config/features.*.yaml` is a YAML list;
+       2. every overlay entry has exactly the keys `name` and `enabled`,
+          and `enabled` is `"true"` or `"false"`;
+       3. every overlay `name` exists in `features.yaml`;
+       4. names are unique in the base and in each overlay (a duplicate
+          would fail the whole ApplicationSet, F8a.2);
+       5. the effective enabled set per profile
+          (`base * overlay` by `name`, then `enabled == "true"`) is printed,
+          and for `prod` it must equal the base enabled set.
+    2. **Before/after render** (offline, part of the same script with a
+       `--against origin/master` mode):
+       1. "Before" = `git show origin/master:argocd/config/features.yaml`
+          filtered by `enabled == "true"`.
+       2. "After" = `kustomize build argocd/bootstrap` (and
+          `argocd/bootstrap/profiles/k3d`), take the merge generator's file
+          paths, emulate merge + selector with yq.
+       3. Assert: prod "after" == "before" item-for-item (all fields,
+          sorted by `name`); k3d "after" == "before" + `app-verdaccio` only.
+       4. Assert: `kustomize build argocd/bootstrap` and
+          `git show origin/master:argocd/bootstrap/applicationset.yaml` are
+          equal (`yq -P 'sort_keys(..)'`) **except** `.spec.generators`.
+          Same template + same params ⇒ same Applications.
+       5. Render every enabled item through the existing Go renderer
+          (`scripts/homepage-appset-render`, the same text/template + sprig
+          as the controller) before and after, and diff the output.
+    3. **k3d row** (`homelab-sandbox-101`, throwaway branch, Decision 30.2):
+       1. snapshot `kubectl -n argocd get applications -o json` (name,
+          annotations, spec), sorted;
+       2. apply the profile root path; wait for root and the ApplicationSet
+          to reconcile;
+       3. snapshot again: the diff is exactly one new Application
+          `app-verdaccio`; ApplicationSet condition `ErrorOccurred` is
+          `False`;
+       4. `argocd appset generate` on the **prod-profile** ApplicationSet
+          file against k3d's Argo: the generated list equals the
+          pre-change list. (Reading k3d's Argo only, no prod access.)
+    4. **Failure behaviour, tested on k3d:** push a broken overlay (duplicate
+       name) to the throwaway branch; expected: ApplicationSet
+       `ErrorOccurred=True`, existing Applications untouched. If the
+       generator instead produced *fewer* apps, `preserveResourcesOnDeletion`
+       keeps the workloads running, and a revert re-adopts them.
+    5. With `verdaccio_enabled = false`, Terraform creates none of: both
+       Secrets, `verdaccio-public`, the Ingress, the NetworkPolicy, the
+       `homepage_annotations` use, any `random_*`. `verdaccio_url` is `null`.
+       The `check` block creates nothing.
+
+32. **Storage source** (in `verdaccio.tf`).
+    1. When `object_storage_enabled = true`:
+       1. Endpoint, region and keys come from the Garage outputs.
+       2. The bucket is `var.verdaccio_bucket` (default `"verdaccio"`), with
+          path-style on.
+       3. A `precondition` fails the plan if the bucket is not in
+          `var.object_storage_buckets`.
+    2. When `object_storage_enabled = false`:
+       1. The values come from `verdaccio_s3_endpoint`, `_region`,
+          `_bucket`, `_access_key_id` and `_secret_access_key` (sensitive).
+       2. A `precondition` requires all of them when `verdaccio_enabled`.
+33. **Secret `verdaccio-s3`.**
+    1. It is an ADR-005 exception, like `backstage-github`.
+    2. Keys: `AWS_S3_ENDPOINT`, `AWS_DEFAULT_REGION`, `AWS_S3_BUCKET`,
+       `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
+    3. `config.yaml` names these variables (plugin env substitution), so no
+       secret is rendered into the ConfigMap.
+34. **Secret `verdaccio-htpasswd`.**
+    1. It is an ADR-005 exception, built from the sensitive variable
+       `verdaccio_htpasswd`, which holds pre-built bcrypt lines (generated
+       offline with `htpasswd -nbB`).
+    2. The variable is stored SOPS-encrypted. Terraform does not hash,
+       because `bcrypt()` re-salts on every plan.
+    3. The Secret is mounted read-only at `/verdaccio/auth/htpasswd`.
+35. **Chart `helm/charts/verdaccio` 0.1.0** (appVersion 7.0.2).
+    1. Names are fixed (`verdaccio`, `verdaccio-config`), not derived from
+       `.Release.Name`. Argo uses the Application name `app-verdaccio` as
+       the Helm release name; the fixed names keep the objects
+       ADR-019-compliant regardless.
+    2. `Deployment` `verdaccio`: `replicas: 1`, `strategy: Recreate` (the
+       S3 registry DB has no locking).
+    3. `serviceAccountName: verdaccio`, `automountServiceAccountToken:
+       false`.
+    4. Image `ghcr.io/vymarkov/verdaccio@sha256:…`.
+    5. `envFrom` `verdaccio-s3`. Env vars:
+       `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED`,
+       `AWS_RESPONSE_CHECKSUM_VALIDATION=WHEN_REQUIRED`, and `envFrom`
+       ConfigMap `verdaccio-public` (`VERDACCIO_PUBLIC_URL`, Decision 26).
+       Both `envFrom` references are non-optional.
+    6. `ConfigMap` `verdaccio-config`, with a `checksum/config` pod
+       annotation.
+    7. Reloader annotation on the Deployment metadata (Decision 28).
+    8. Probes `GET /-/ping` on port 4873.
+    9. Non-root UID 10001, `readOnlyRootFilesystem: true`, `emptyDir` for
+       `/verdaccio/storage` and `/tmp`.
+    10. `Service` `verdaccio`, ClusterIP, port 4873.
+    11. Requests `50m`/`128Mi`, limit `512Mi` (an estimate).
+    12. Labels `app.kubernetes.io/name: verdaccio`. The NetworkPolicy
+        selects on this label, not on `instance`.
+    13. No hooks, no CRDs, no RBAC.
+36. **Image.** `images/verdaccio/Dockerfile`:
+    `FROM verdaccio/verdaccio:7.0.2@sha256:5623458a61100ff2c89526752e8ea2db58ae2d494fa202c18bf4a508ec46892c`
+    plus `verdaccio-aws-s3-storage@12.1.3` in the plugins directory. The
+    workflow builds amd64 and arm64, and the chart values pin the digest.
+37. **`config.yaml` (v1).**
+    ```yaml
+    storage: /verdaccio/storage        # emptyDir; data is in S3
+    plugins: /verdaccio/plugins
+    store:
+      aws-s3-storage:
+        bucket: AWS_S3_BUCKET
+        region: AWS_DEFAULT_REGION
+        endpoint: AWS_S3_ENDPOINT
+        accessKeyId: AWS_ACCESS_KEY_ID
+        secretAccessKey: AWS_SECRET_ACCESS_KEY
+        s3ForcePathStyle: true
+        keyPrefix: verdaccio/
+        dynamoTableName: none
+    auth:
+      htpasswd:
+        file: /verdaccio/auth/htpasswd
+        max_users: -1
+    uplinks:
+      npmjs:
+        url: https://registry.npmjs.org/
+        cache: true
+    packages:
+      '@vymarkov/*':
+        access: $authenticated
+        publish: $authenticated
+        unpublish: $authenticated
+      '**':
+        access: $authenticated
+        publish: $authenticated
+        proxy: npmjs
+    security:
+      api:
+        jwt:
+          sign: { expiresIn: 90d }
+    server:
+      keepAliveTimeout: 60
+    log: { type: stdout, format: json, level: info }
+    ```
+    `@vymarkov/*` has no `proxy`, so a public package can never shadow ours
+    (dependency confusion).
+38. **Exposure.**
+    1. Terraform creates `kubernetes_ingress_v1` `verdaccio`, class
+       `tailscale`, host `verdaccio${local.ts_suffix}`.
+    2. Its annotations are
+       `merge(local.tailscale_ingress_annotations, local.homepage_annotations["verdaccio"])`,
+       and the backend is Service `verdaccio:4873` (fixed name, Decision 35).
+    3. A new `homepage_annotations` entry is added (group Tools), covered by
+       `scripts/check-homepage-tf.sh`.
+    4. There is no Terraform dependency on the workload. Until Argo has
+       synced the Service, the Ingress has no backend (transitional only).
+    5. No public exposure.
+39. **NetworkPolicy.**
+    1. `verdaccio_allow_ingress` allows `tailscale-system` → TCP 4873 to
+       `app.kubernetes.io/name=verdaccio`.
+    2. It is gated on `network_policies_enabled && verdaccio_enabled`.
+    3. The existing `allow-s3-from-platform-apps` is reused.
+    4. No egress policy.
+40. **Outputs.** `verdaccio_url` (`null` when off).
+41. **CI tokens.** A dedicated htpasswd user `ci` logs in with `npm login`
+    over the tailnet (Decision 13) and gets a 90-day JWT. The token is
+    stored as a GitHub Actions secret.
+
+## Consequences
+
+### Positive
+
+1. One mechanism for every app: Verdaccio is a normal `features.yaml`
+   entry, visible in the Argo UI with the `gitops-toggle: features.yaml`
+   annotation. Chart changes ship by merge, with no `terraform apply`.
+2. Per-cluster on/off is now possible **in git** for any app (overlay entry
+   `name` + `enabled`), which ADR-023 and ADR-025 lacked.
+3. Prod and DR stay as they are: `features.prod.yaml` is `[]` and their root
+   app object does not change.
+4. The pod is stateless, and dependency confusion on `@vymarkov/*` is blocked
+   by config.
+
+### Negative / risks
+
+1. **The generator change hits every app on every cluster at merge time**
+   (Decision 24.2). Mitigated only by the pre-merge proof (Decision 31). This
+   is the main risk of this ADR.
+2. **Two switches per cluster** for Verdaccio: the git overlay (workload) and
+   `verdaccio_enabled` (Terraform Secrets/ConfigMap/Ingress). They can
+   disagree. Mitigated by non-optional references (visible failure, no data
+   loss) and the `check` block (Decision 27.7).
+3. **"`features.yaml` is global" no longer holds.** ADR-002/003/023/025,
+   AGENTS.md and `argocd/config/README.md` must say "global unless a
+   profile overlay sets `enabled`". `scripts/check-backstage.sh` `enabled()`
+   reads only the base; correct while no overlay names a Backstage app, and
+   the new script would have to be used if one ever does.
+4. **Silent drop of unknown overlay names** by Argo (F8a.1); caught only by
+   the CI script.
+5. **Flag-off orphans the workload** (`preserveResourcesOnDeletion`,
+   Decision 29); full removal is a manual `kubectl delete` on k3d.
+6. **k3d root app is no longer `argocd/root-app.yaml` verbatim.** Break-glass
+   `kubectl apply -f` on k3d resets it to the prod profile.
+7. **Merge = deploy** where the overlay enables the app (`HEAD`).
+8. **Shared Garage key.** It can reach every bucket that the bootstrap key
+   owns.
+9. **No runtime Secret isolation in `platform-apps`** (ADR-019).
+10. **Two ADR-005 exceptions**, listed in AGENTS.md.
+11. **Own image to maintain.**
+12. **The uplink cache grows**, with no eviction.
+13. **Single replica, Recreate.**
+14. **The JWT secret lives in the bucket.**
+15. **The plugin is new.**
+
+## Consequences / follow-ups for Vitaly
+
+Only items that need your decision. Everything else above is decided. The
+earlier three questions are closed: there is no Terraform Application, the
+finalizer follows the ApplicationSet's existing `preserveResourcesOnDeletion`
+policy (Decision 29), and the revision follows the ApplicationSet's `HEAD`
+(Decision 30).
+
+1. **Ship the generator change as its own PR first?** Recommendation:
+   **yes**. PR A `refactor(argocd): ADR-026 per-profile features overlays`
+   (merge generator, kustomizations, `argocd_features_profile`,
+   `features.prod.yaml`/`features.k3d.yaml` both with no entries yet,
+   `check-features-overlays.sh`, doc updates). It must be a pure no-op on
+   every cluster and is easy to revert. PR B
+   `feat(verdaccio): ADR-026 private npm registry on S3` from
+   `feat/verdaccio-adr-026` then only adds the entry, the k3d overlay line,
+   the chart, the image and `verdaccio.tf`. The alternative is one PR, which
+   mixes the riskiest change with a new app.
+2. **DR profile, when you enable prod.** DR uses `features.prod.yaml` too, so
+   adding `app-verdaccio` to the prod overlay would also start it on DR,
+   where `terraform-dr` has no Verdaccio Secrets (pod fails visibly), and
+   two registries writing one bucket would race (no locking). Recommendation:
+   at prod-enable time add a `dr` profile (`features.dr.yaml: []`,
+   `argocd/bootstrap/profiles/dr`, `argocd_features_profile = "dr"` passed
+   through `terraform-dr`), applied by you on DR. Not now, because it would
+   be a DR diff in this PR.
+3. **Guard strength.** Recommendation: the Terraform `check` block
+   **warns** (Decision 27.7). An error would block legitimate transitional
+   states (prod: Terraform first, overlay second) and a `precondition` would
+   need an always-present resource, which breaks zero diff.
+
+## Rollout (k3d first, prod untouched)
+
+1. PR A (follow-up 1), branch `refactor/features-overlays-adr-026`:
+   1. `argocd/bootstrap/applicationset.yaml` generators (Decision 21);
+   2. `argocd/bootstrap/kustomization.yaml` and
+      `argocd/bootstrap/profiles/k3d/kustomization.yaml` (Decision 23);
+   3. `argocd/config/features.prod.yaml` and `features.k3d.yaml`, both `[]`;
+   4. `argocd_features_profile` in `terraform/argocd.tf`,
+      `examples/complete` sets `"k3d"`;
+   5. `scripts/check-features-overlays.sh` + CI wiring;
+   6. docs (Negative 3) and the `argocd/root-app.yaml` comment.
+2. PR A gates: offline proofs (rows 7–9) green in the PR, then the k3d
+   rows 12, 16–18 on a throwaway branch (Decision 30.2). Vitaly merges.
+3. After PR A merges, the root app auto-syncs prod and DR. Vitaly checks
+   read-only (rows 10–11): ApplicationSet `homelab` has no `ErrorOccurred`,
+   the Application list is unchanged, and `terraform plan` shows no changes.
+4. PR B `feat(verdaccio): ADR-026 private npm registry on S3`, branch
+   `feat/verdaccio-adr-026`:
+   1. this ADR;
+   2. `images/verdaccio` + workflow;
+   3. `helm/charts/verdaccio` 0.1.0;
+   4. `terraform/verdaccio.tf` (Secrets, `verdaccio-public`, Ingress, policy,
+      `check` block, outputs, variables);
+   5. the `features.yaml` entry and the `features.k3d.yaml` line;
+   6. the `homepage_annotations` entry;
+   7. `examples/complete` wiring;
+   8. AGENTS.md exception lines.
+5. The image workflow runs, and the digest is pinned in the chart values.
+6. The k3d test plan runs on `homelab-sandbox-101` on a throwaway branch of
+   PR B. After merge, k3d is re-provisioned from `master`.
+7. Vitaly decides on prod: Hetzner bucket + keys, `verdaccio_enabled = true`
+   and apply, the DR profile (follow-up 2), then the prod overlay entry.
+
+## Rollback
+
+1. **Verdaccio on a cluster:** remove its line from the overlay (merge). The
+   ApplicationSet deletes `app-verdaccio` and orphans the workload (Decision
+   29). Then
+   `kubectl -n platform-apps delete deploy,svc,cm,sa -l app.kubernetes.io/name=verdaccio`
+   (k3d by the tester, prod by Vitaly), then Terraform with
+   `verdaccio_enabled = false` removes the Secrets, ConfigMap, Ingress and
+   policy.
+2. The bucket and its objects stay.
+3. **Pause without removal:** the overlay flip alone is the pause (the pod
+   keeps running unmanaged). Turning off auto-sync in the Argo UI does not
+   stick: the ApplicationSet controller rewrites the Application spec.
+4. **Generator change:** revert PR A. The root app restores the single-file
+   generator; because the generated Applications are identical, nothing is
+   recreated. On k3d, re-run Terraform so the root path goes back to
+   `argocd/bootstrap`.
+
+## Verification
+
+Evidence per row: commit SHA, machine (`homelab-sandbox-101`), cluster
+(`homelab-sandbox`), exact commands, and output with secrets redacted.
+Terraform runs on k3d only, via
+`eval "$(just k3d-env)"; TF_CLI_ARGS='-var=env=homelab-sandbox-101' terraform -chdir=examples/complete plan|apply`
+(or `just provision homelab-sandbox-101`). Rows marked "Vitaly only" are
+never run by an agent.
+
+| # | Check | Expected | Status |
+|---|-------|----------|--------|
+| 1 | Verdaccio 7.0.2 is npm `latest`, MIT, Node >= 24 | as stated | Verified 2026-10-31 (npm registry metadata) |
+| 2 | `verdaccio/verdaccio:7.0.2` index digest | `sha256:5623458a…892c`, amd64+arm64 | Verified 2026-10-31 (Docker Hub API) |
+| 3 | `verdaccio-aws-s3-storage` 12.1.3, Verdaccio >= 7, `s3ForcePathStyle`, `dynamoTableName: none`, env substitution | as stated | Verified 2026-10-31 (README + 12.1.3 tarball) |
+| 4 | Plugin sets no checksum mode; uploads send `ACL` | as stated | Verified 2026-10-31 (12.1.3 `lib/index.js`) |
+| 5 | Repo facts in F8: one git files generator on `features.yaml` at `HEAD` with the `enabled` selector on the child; `preserveResourcesOnDeletion: true`; no template finalizer; Reloader `ignoreDifferences` for every app; root app = plain directory `argocd/bootstrap`, applied by TF `kubernetes_manifest` from the file; `argocd/bootstrap` has only `applicationset.yaml`; `var.env` free-form; `check-helm-charts` path-based; argo-cd chart 9.3.7 = Argo CD v3.2.6 | as stated | Verified 2026-10-31 (read `master` and the argo-helm `Chart.yaml`) |
+| 6 | Argo v3.2 semantics in F8a (merge override/drop, duplicate error, zero-param child OK, top-level selector after merge, `path` params) | as stated | Verified 2026-10-31 by reading `release-3.2` source only; not run |
+| 7 | `check-features-overlays.sh`: prod effective set == base enabled set; k3d == base (+ `app-verdaccio` in PR B) | pass | UNVERIFIED |
+| 8 | `kustomize build argocd/bootstrap` vs `master` `applicationset.yaml` | equal except `.spec.generators`; k3d build differs only in the overlay path | UNVERIFIED |
+| 9 | Go renderer, every enabled item, before vs after (prod profile) | empty diff | UNVERIFIED |
+| 10 | Prod after PR A merge: `terraform -chdir=terraform plan`; ApplicationSet conditions; Application list | no changes; no `ErrorOccurred`; list unchanged | UNVERIFIED (Vitaly only) |
+| 11 | DR after PR A merge: `terraform-dr` plan; same Argo checks | no changes | UNVERIFIED (Vitaly only) |
+| 12 | k3d plan with `argocd_features_profile = "k3d"` | only `kubernetes_manifest.argocd_root` `spec.source.path` changes | UNVERIFIED |
+| 13 | k3d stage 1 greenfield (`argocd_root_app_enabled=false`, `verdaccio_enabled=true`) | plans without Application CRD; Secrets + ConfigMap planned | UNVERIFIED |
+| 14 | Precondition: `verdaccio_enabled=true`, `argocd_enabled=false` | plan error | UNVERIFIED |
+| 15 | `check` block: k3d overlay on, `verdaccio_enabled=false` | warning, plan succeeds | UNVERIFIED |
+| 16 | k3d Applications snapshot before/after the profile switch | PR A: identical; PR B: only `app-verdaccio` added; `ErrorOccurred=False` | UNVERIFIED |
+| 17 | `argocd appset generate` of the prod-profile ApplicationSet against k3d Argo | equals the pre-change list | UNVERIFIED |
+| 18 | Broken overlay (duplicate name) on the throwaway branch | `ErrorOccurred=True`, existing Applications untouched | UNVERIFIED |
+| 19 | Offline `helm template verdaccio helm/charts/verdaccio` | only `verdaccio`/`verdaccio-*` objects; no RBAC/CRD/hooks; Deployment metadata has both Reloader annotations | UNVERIFIED |
+| 20 | Image builds amd64/arm64, plugin present, `verdaccio --version` = 7.0.2 | OK | UNVERIFIED |
+| 21 | k3d: `argocd app get app-verdaccio` | Synced + Healthy at the throwaway branch SHA; annotation `gitops-toggle: features.yaml`; Reloader `ignoreDifferences` present | UNVERIFIED |
+| 22 | `GET /-/ping` 200 via the Tailscale host | OK | UNVERIFIED |
+| 23 | Pod: SA `verdaccio`, no token mounted, non-root, read-only root FS | OK | UNVERIFIED |
+| 24 | `npm publish` of `@vymarkov/adr026-smoke` to Garage | object under `verdaccio/` in bucket `verdaccio` | UNVERIFIED |
+| 25 | Garage accepts plugin PUTs with `WHEN_REQUIRED`; without it (diagnostic) | with: OK; without: record | UNVERIFIED |
+| 26 | Garage accepts `PutObject` with `x-amz-acl: private` | no 501 | UNVERIFIED |
+| 27 | Public package proxied and cached in S3 | OK | UNVERIFIED |
+| 28 | `@vymarkov/*` not proxied | 404, no uplink request | UNVERIFIED |
+| 29 | Anonymous `npm view` / publish | 401/403 | UNVERIFIED |
+| 30 | Pod delete → smoke package and old token still work | OK | UNVERIFIED |
+| 31 | **Secret-change restart:** change a key in `verdaccio-s3` via TF, apply | Reloader rolls the Deployment (new pod UID, `last-reloaded-from` set) **and** `app-verdaccio` stays Synced | UNVERIFIED |
+| 32 | Change `verdaccio-htpasswd` (add user) | pod restarts, new user logs in | UNVERIFIED |
+| 33 | Change `verdaccio-public` | pod restarts; tarball URLs in metadata use the new URL | UNVERIFIED |
+| 34 | Push a chart change (bumped `Chart.yaml`) to the throwaway branch | Argo syncs it without `terraform apply` | UNVERIFIED |
+| 35 | Overlay `app-verdaccio` off on k3d | Application deleted, workload orphaned; `kubectl delete -l app.kubernetes.io/name=verdaccio` removes it; TF flag-off apply does not hang | UNVERIFIED |
+| 36 | Overlay on, Secrets absent (`verdaccio_enabled=false`) | pod `CreateContainerConfigError`, app not Healthy; TF apply with flag on recovers | UNVERIFIED |
+| 37 | `network_policies_enabled=true`: tailscale → 4873 and platform-apps → garage:3900 | OK | UNVERIFIED |
+| 38 | Deny path | Not claimed (ADR-025 row 18) | UNVERIFIED (not testable here) |
+| 39 | Precondition: Garage on, bucket not in `object_storage_buckets` | plan error | UNVERIFIED |
+| 40 | Precondition: Garage off and Hetzner vars missing | plan error | UNVERIFIED |
+| 41 | CI: `check-helm-charts` and `check-features-overlays` green | OK | UNVERIFIED |
+| 42 | Hetzner Object Storage with the plugin | OK | UNVERIFIED (prod, Vitaly only) |
+| 43 | `verdaccio-openid` 0.19.0 with 7.0.2 and Pocket ID | — | UNVERIFIED (deferred) |
