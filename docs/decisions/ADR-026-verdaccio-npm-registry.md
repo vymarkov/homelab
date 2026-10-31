@@ -67,6 +67,10 @@
   first-boot seed; `enableServiceLinks: false`; aws-cli Python 2.7
   (no jq); checksum `WHEN_REQUIRED`; Ingress/NP stay Terraform;
   workflows under `docs/ci/` until a workflow-scoped push.
+  Revised after `#pullrequestreview-5723857191` (PR B): sha8 is the
+  phase 1 printed value (hash **without** newline); `ci` is an
+  htpasswd line in Terraform, not `npm adduser`; Tailscale XFF /
+  `trustProxy` is **OPEN**.
 
 ## Context
 
@@ -422,7 +426,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
    proxied to npmjs and cached.
 8. An initContainer (`wait-s3`) **reduces the start-time window** in which
    plugin `init()` can wipe `verdaccio-s3-db.json` (Decision 42). It does
-   not close the window (Negative 17 / I-2).
+   not close the window (Negative 18 / I-2).
 
 ## Decisions
 
@@ -482,8 +486,11 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
     Enabling prod is Vitaly's separate step: Hetzner bucket + keys +
     `verdaccio_enabled = true` (Terraform, first), then an `app-verdaccio`
     entry in the prod overlay (git, second). See follow-up 2 for DR.
-19. **90-day JWT** (`security.api.jwt.sign.expiresIn: 90d`) for `ci` and for
-    humans, renewed by `npm login`.
+19. **90-day JWT** (`security.api.jwt.sign.expiresIn: 90d`) for tokens
+    that an **existing** htpasswd user already holds in `db.json`.
+    Users themselves are **not** created by `npm login` / `npm adduser`
+    (Decision 34 / 41, `max_users: -1`). Minting a **new** JWT through
+    the Tailscale Ingress is **OPEN** (Decision 38.6).
 
 ### Design (this ADR)
 
@@ -569,7 +576,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        DR keep `spec.source.path: argocd/bootstrap`, but Argo auto-detects
        kustomize once that file exists (`root-app.yaml` has no explicit
        source type). That directory-to-kustomize switch is a named risk
-       (Negative 16) and is the point of the pre-merge
+       (Negative 17) and is the point of the pre-merge
        `argocd app manifests --revision <branch>` / post-merge
        `argocd app get root` sourceType check (Decision 31.6).
        `argocd app diff` does not show comments or source type.
@@ -693,7 +700,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        not cover this:** if Verdaccio starts while S3 is unreachable,
        plugin `init()` can write an empty `verdaccio-s3-db.json` (plugin
        risk 4). Decision 42 **reduces the start-time window**
-       (`wait-s3`); it does not close it (Negative 17). Row 46 is
+       (`wait-s3`); it does not close it (Negative 18). Row 46 is
        "bucket exists before Healthy"; row 47 is the k3d wipe window
        (a/b/c).
 28. **Reloader.**
@@ -883,6 +890,13 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
     2. The variable is stored SOPS-encrypted. Terraform does not hash,
        because `bcrypt()` re-salts on every plan.
     3. The Secret is mounted read-only at `/verdaccio/auth/htpasswd`.
+    4. User **`ci`** (and any human) is a bcrypt line in this Secret,
+       generated offline (`htpasswd -nbB`) and applied by Terraform.
+       **`npm adduser` / HTTP registration is not available**
+       (`max_users: -1`, `PUT /-/user` → `409 user registration
+       disabled`). New users are added only by editing
+       `verdaccio_htpasswd` and applying Terraform (Reloader rolls the
+       pod, row 32).
 35. **Chart `helm/charts/verdaccio` 0.1.0** (appVersion 7.0.2).
     1. Names are fixed (`verdaccio`, `verdaccio-config`), not derived from
        `.Release.Name`. Argo uses the Application name `app-verdaccio` as
@@ -920,9 +934,12 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
         set `serviceAccount.name` because this is `sourceKind: directory`
         (chart hard-codes the SA). Accepted deviation; PR B records it
         on the AGENTS.md exception lines (Rollout 4.8).
-    15. InitContainer `wait-s3` from Decision 42: same 35.9
-        securityContext, `HOME=/tmp` on the `/tmp` emptyDir, resources
-        50m/128Mi request and 256Mi limit.
+    15. InitContainer `wait-s3` from Decision 42 (Python 2.7 aws-cli
+        image, **no jq**; first-boot **seed** of empty `db.json` when
+        both prefixes are empty). Same 35.9 securityContext, `HOME=/tmp`
+        on the `/tmp` emptyDir, resources 50m/128Mi request and 256Mi
+        limit. Pod-level **`enableServiceLinks: false`** (35.2) applies
+        to init and main.
 36. **Image.** `images/verdaccio/Dockerfile`:
     `FROM verdaccio/verdaccio:7.0.2@sha256:5623458a61100ff2c89526752e8ea2db58ae2d494fa202c18bf4a508ec46892c`
     plus `verdaccio-aws-s3-storage@12.1.3` in the plugins directory.
@@ -987,6 +1004,13 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
     4. There is no Terraform dependency on the workload. Until Argo has
        synced the Service, the Ingress has no backend (transitional only).
     5. No public exposure.
+    6. **OPEN (PR B #65 finding; no decision here):** Tailscale Ingress
+       sends `X-Forwarded-For`. The chart does **not** set
+       `server.trustProxy`. PR B reported that express-rate-limit
+       trips on the **login PUT** via that Ingress; in-cluster /
+       port-forward worked. Leave `trustProxy` unset until Vitaly
+       decides (follow-up 6). Do not assume CI `npm login` over the
+       tailnet hostname works.
 39. **NetworkPolicy.**
     1. `verdaccio_allow_ingress` allows `tailscale-system` → TCP 4873 to
        `app.kubernetes.io/name=verdaccio`.
@@ -999,9 +1023,17 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        `terraform/object-storage.tf` on this branch.
     4. No egress policy on `platform-apps` (nothing extra for `wait-s3`).
 40. **Outputs.** `verdaccio_url` (`null` when off).
-41. **CI tokens.** A dedicated htpasswd user `ci` logs in with `npm login`
-    over the tailnet (Decision 13) and gets a 90-day JWT. The token is
-    stored as a GitHub Actions secret.
+41. **CI tokens.** User `ci` is **not** registered through Verdaccio.
+    It is a bcrypt line in Terraform Secret `verdaccio-htpasswd`
+    (Decision 34): offline `htpasswd -nbB`, SOPS `verdaccio_htpasswd`,
+    `terraform apply`. `max_users: -1` disables HTTP adduser;
+    `npm adduser` and first-time `npm login` for a **new** name are
+    **not available** (`PUT /-/user` → `409`). A 90-day JWT, once
+    minted for that existing user, is stored as a GitHub Actions
+    secret; Decision 13 (GHA Tailscale) is how CI **uses** the
+    registry, not how the user is created. Whether `npm login` for
+    `ci` works **through the Tailscale Ingress** is **OPEN**
+    (Decision 38.6).
 42. **Reduce the start-time window where plugin `init()` can wipe the
     S3 db** (plugin risk 4 / I-2). This does **not** close the window.
     The chart adds an **initContainer** `wait-s3`.
@@ -1093,7 +1125,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
 3. Prod and DR stay as they are: `features.prod.yaml` is `[]` and their
    Terraform root-app object does not change (path stays
    `argocd/bootstrap`). #64 is on `master`; directory-to-kustomize is
-   the intended effect of that merge (Negative 16). Prod/DR live
+   the intended effect of that merge (Negative 17). Prod/DR live
    `sourceType` is Vitaly's and **not confirmed**.
 4. The pod is stateless, and dependency confusion on `@vymarkov/*` is blocked
    by config.
@@ -1125,13 +1157,18 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
 8. **Shared Garage key.** It can reach every bucket that the bootstrap key
    owns.
 9. **No runtime Secret isolation in `platform-apps`** (ADR-019).
-10. **Two ADR-005 exceptions**, listed in AGENTS.md.
-11. **Own image to maintain.**
-12. **The uplink cache grows**, with no eviction.
-13. **Single replica, Recreate.**
-14. **The JWT secret lives in the bucket.**
-15. **The plugin is new.**
-16. **Directory-to-kustomize source type on prod/DR at PR A merge.**
+10. **OPEN: login PUT behind Tailscale Ingress** may be rate-limited
+    (`X-Forwarded-For` without `server.trustProxy`, Decision 38.6).
+    `max_users: -1` separately disables registration. CI must not
+    assume `npm login` over the tailnet hostname works until 38.6
+    is decided.
+11. **Two ADR-005 exceptions**, listed in AGENTS.md.
+12. **Own image to maintain.**
+13. **The uplink cache grows**, with no eviction.
+14. **Single replica, Recreate.**
+15. **The JWT secret lives in the bucket.**
+16. **The plugin is new.**
+17. **Directory-to-kustomize source type on prod/DR at PR A merge.**
     #64 is on `master` (`138cf779` / `91e44b1d`). Path stays
     `argocd/bootstrap`; Argo auto-detects kustomize because
     `kustomization.yaml` is on `master` and `root-app.yaml` has no
@@ -1140,10 +1177,13 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
     10/11 are **due**, Vitaly-only, UNVERIFIED; rows 44–45 are
     historical, UNVERIFIED. This ADR does **not** claim prod or DR
     state. **Merge = deploy.**
-17. **Plugin `init()` can wipe `verdaccio-s3-db.json`.** A short S3 error
+18. **Plugin `init()` can wipe `verdaccio-s3-db.json`.** A short S3 error
     at Verdaccio start makes 12.1.3 write an empty db and a new JWT
-    secret (plugin risk 4). `envFrom` does not cover it. Decision 42
-    **reduces the start-time window**; it does **not** close it (I-2).
+    secret (plugin risk 4). Garage 404 is **`NotFound`** (Node 24
+    exits); wait-s3 **seeds** empty `db.json` only when **both**
+    prefixes are empty (Decision 42.6). `envFrom` does not cover
+    remaining wipe paths. Decision 42 **reduces the start-time
+    window**; it does **not** close it (I-2).
     Residual: main-container restarts skip `wait-s3`; TOCTOU after
     `wait-s3` exits; **corrupt JSON at start**; **zero-length or corrupt
     on the restart path** (ContentLength 0 is rejected only at pod
@@ -1192,6 +1232,10 @@ the revision follows the ApplicationSet's `HEAD` (Decision 30).
    kustomize **5.7.0** (`kubectl kustomize` is v5.6.0). CI pins 5.7.0
    (Decision 23.2). `argocd --core` needs kube-context namespace
    `argocd`. Not a product decision.
+6. **OPEN: Tailscale `X-Forwarded-For` vs `server.trustProxy`.** PR B
+   reported express-rate-limit on the login PUT via Ingress;
+   in-cluster / port-forward worked. Chart has no `trustProxy`. No
+   decision in this ADR (Decision 38.6).
 
 ## Rollout (k3d first, prod untouched)
 
@@ -1241,20 +1285,16 @@ This ADR does not claim prod or DR state.
 5. After GHCR publish, re-pin the chart image digest (row 20).
 6. PR B gates, on `homelab-sandbox-101` on a throwaway branch of PR B
    (Decision 30.2): rows 13–15, 19–41, 46, **47a/b/c**, **49** (restore
-   Job). After first Healthy (row 21): record the healthy-state 8-hex
-   from **phase 1** of the restore Job (`secret_sha256_8`, Python 2.7
-   sha256 of the JSON `secret` string, first 8 hex — **not**
-   `jq -r | sha256sum`, which hashes a trailing newline). Store it in
-   the operator's **local notes** (not Git). That is
-   `EXPECTED_SECRET_SHA8` for Rollback 2/3.
-   Phase 1 of the restore Job already prints the current db's
-   `secret_sha256_8`; running phase 1 while Healthy is a valid
-   recording method. After merge, k3d is re-provisioned from
-   `master`.
+   Job). After first Healthy (row 21): run restore Job **phase 1**
+   and copy the printed `secret_sha256_8` for the live db into local
+   notes (not Git). That is `EXPECTED_SECRET_SHA8`. The Job hashes
+   JSON `.secret` with Python 2.7 **without** a trailing newline;
+   use **only** the table value (do not recompute). After merge, k3d
+   is re-provisioned from `master`.
 7. Vitaly decides on prod: Hetzner bucket + keys, `verdaccio_enabled = true`
    and apply, the DR profile (follow-up 2), then the prod overlay entry.
-   After first prod Healthy: record the same 8-hex hash in local notes
-   (phase 1 while Healthy, or `get-object` as in Rollout 6).
+   After first prod Healthy: run phase 1 and copy the printed
+   `secret_sha256_8` into local notes (same as Rollout 6).
 
 ## Rollback
 
@@ -1292,14 +1332,13 @@ This ADR does not claim prod or DR state.
    not guess it from the oldest backup (that restored a wrong/empty
    oldest object in an offline mock). Compare `secret_sha256_8` to
    the **healthy-state 8-hex hash** recorded at first Healthy (row
-   21 / Rollout 6 on k3d, Rollout 7 on prod): copy
-   `secret_sha256_8` from a **phase 1** table run while Healthy
-   (Python 2.7 sha256 of the JSON `secret` string, first 8 hex).
-   Stored in the operator's **local notes** (not Git, not a cluster
-   Secret). Do **not** use `jq -r | sha256sum` (trailing newline).
-   That value is
-   `EXPECTED_SECRET_SHA8`. If no healthy note exists, use the oldest
-   backup the operator **trusts** (not merely the oldest key).
+   21 / Rollout 6 on k3d, Rollout 7 on prod): the
+   `secret_sha256_8` **printed by phase 1** for
+   `verdaccio/verdaccio-s3-db.json`. The Job hashes JSON `.secret`
+   with Python 2.7 **without** a trailing newline. Use that printed
+   value as `EXPECTED_SECRET_SHA8` (local notes, not Git). If no
+   healthy note exists, use the oldest backup the operator **trusts**
+   (not merely the oldest key).
 
    **Order:**
    1. Pause management: overlay `app-verdaccio` `enabled: "false"` on
@@ -1326,13 +1365,18 @@ This ADR does not claim prod or DR state.
       `replicas: 1`. A fresh pod runs `wait-s3`, which backs up the
       restored db. **Verify:** Application Synced/Healthy; Deployment
       exists with `replicas: 1`; `wait-s3` completed (not
-      `Init:CrashLoopBackOff`); old JWT / htpasswd login still works
-      (continuity `secret`); package count matches the chosen backup.
+      `Init:CrashLoopBackOff`); JWTs that were in the chosen backup
+      still work (continuity `secret`); package count matches. Do
+      **not** expect `npm adduser` or a new-user `npm login`
+      (`max_users: -1`). Tailscale login PUT is **OPEN** (38.6).
 3. **`wait-s3` fail-closed (`Init:CrashLoopBackOff`).** `db.json` is
    missing (404) but `verdaccio/` or `verdaccio-backup/` still has
-   objects. The main container **never started**, so Argo selfHeal of
-   `replicas` does not race a running Verdaccio; copying the backup
-   while `wait-s3` retries is enough (no overlay flip required).
+   objects — **not** first boot; do **not** seed. The main container
+   **never started**, so Argo selfHeal of `replicas` does not race a
+   running Verdaccio; copying the backup while `wait-s3` retries is
+   enough (no overlay flip required). First boot (both prefixes empty)
+   is Decision 42.6: **seed** empty `db.json`, then the main container
+   starts (`enableServiceLinks: false` on the pod).
    **Where `aws` runs:** a one-off Job in `platform-apps`. Garage
    Ingress allows TCP 3900 only from `platform-apps` and `garage`; do
    not run `aws` from a laptop unless you port-forward. Image
@@ -1552,13 +1596,15 @@ This ADR does not claim prod or DR state.
    `verdaccio/verdaccio-s3-db.json` only after the pre-restore copy
    (or a confirmed exit-254 `(404)`/`(NoSuchKey)` HeadObject
    error). `PICK` of a `pre-restore-*` object is allowed.
-   JSON/`secret_sha256_8` via Python 2.7 (no jq). **k3d row 49
-   PASS** (PR B #65, relayed).
+   JSON/`secret_sha256_8` via Python 2.7 (no jq). Record
+   `EXPECTED_SECRET_SHA8` from the **phase 1 printed** column (hash
+   without newline). **k3d row 49 PASS** (PR B #65, relayed).
 
    **Delete both prefixes** is destructive, **Vitaly only**:
    `list-objects-v2` for `verdaccio/` and `verdaccio-backup/` first,
    then delete only if the intent is a reset. A **fresh empty bucket**
-   (both prefixes empty) is first boot and does not deadlock.
+   (both prefixes empty) is first boot: wait-s3 **seeds** empty
+   `db.json` (Decision 42.6) and does not deadlock.
 4. **Pause without removal:** the overlay flip alone is the pause (the pod
    keeps running unmanaged). Turning off auto-sync in the Argo UI does not
    stick: the ApplicationSet controller rewrites the Application spec.
@@ -1617,7 +1663,7 @@ never run by an agent.
 | 29 | Anonymous `npm view` / publish | 401/403 | **PASS** (PR B #65): anon GET/PUT `http=401`. **Relayed, not re-run by reviewer** |
 | 30 | Pod delete → smoke package and old token still work | OK | **PASS** (PR B #65): new pod UID; smoke `1.0.0`; db ETag unchanged. **Relayed, not re-run by reviewer** |
 | 31 | **Secret-change restart:** change a key in `verdaccio-s3` | Reloader rolls the Deployment **and** `app-verdaccio` stays Synced | **PASS** (PR B #65): `kubectl patch` of Secret data (full `examples/complete` apply SSA-conflicts on `argocd/root`). Reloader new pod, `last-reloaded-from` SECRET `verdaccio-s3`. **Relayed, not re-run by reviewer** |
-| 32 | Change `verdaccio-htpasswd` (add user) | Reloader rolls the pod. **`max_users: -1` is intended:** HTTP adduser disabled (`PUT /-/user` → `409 user registration disabled`); users exist only as htpasswd lines, not a new-user login probe | **PASS (Reloader)** / **FAIL (new-user PUT 409, intended)** (PR B #65). Existing 90d JWT still fetched packages. **Relayed, not re-run by reviewer** |
+| 32 | Change `verdaccio-htpasswd` (add a bcrypt line via Terraform, not `npm adduser`) | Reloader rolls the pod. **`max_users: -1` is intended:** no HTTP registration (`PUT /-/user` → `409`); users only via htpasswd Secret. Tailscale login PUT **OPEN** (38.6) | **PASS (Reloader)** / **FAIL (new-user PUT 409, intended)** (PR B #65). Existing JWT still fetched packages. **Relayed, not re-run by reviewer** |
 | 33 | Change `verdaccio-public` | pod restarts; tarball URLs in metadata use the new URL | **PASS** (PR B #65): patched URL; Reloader; `npm view` tarball host matched; reverted. **Relayed, not re-run by reviewer** |
 | 34 | Push a chart change (bumped `Chart.yaml`) to the throwaway branch | Argo syncs it without `terraform apply` | **PASS** (PR B #65): chart 0.1.5, `helm.sh/chart=verdaccio-0.1.5`, Synced/Healthy. **Relayed, not re-run by reviewer** |
 | 35 | Overlay `app-verdaccio` off on k3d | Application deleted, workload orphaned; `kubectl delete -l app.kubernetes.io/name=verdaccio` removes it; TF flag-off apply does not hang | **PASS** (PR B #65): Application deleted; deploy remained; kubectl delete; TF flag-off destroyed Secrets (apply exit 1 from known SSA on `argocd/root`, did not hang). **Relayed, not re-run by reviewer** |
@@ -1626,7 +1672,7 @@ never run by an agent.
 | 38 | Deny path | Not claimed (ADR-025 row 18) | **NOT RUN** (PR B #65). Deny not claimed. |
 | 39 | Precondition: Garage on, bucket not in plural `object_storage_buckets` (singular bootstrap bucket does not count) | plan error | **PASS** (PR B #65): `verdaccio_bucket must be in object_storage_buckets`. **Relayed, not re-run by reviewer** |
 | 40 | Precondition: Garage off and Hetzner vars missing | plan error | **PASS** (PR B #65): same precondition, empty `verdaccio_s3_*`. **Relayed, not re-run by reviewer** |
-| 41 | CI: `check-helm-charts` / `check-verdaccio.sh` and `check-features-overlays` green; store key names match; pod env has no `DEBUG`. Workflows live in `docs/ci/` until a workflow-scoped push | OK | **PASS** (PR B #65) for the scripts. GHA YAML not in `.github/workflows/`. **Relayed, not re-run by reviewer** |
+| 41 | CI scripts + `ci` user: bcrypt line in Terraform `verdaccio-htpasswd` (not `npm adduser`). Workflows in `docs/ci/`. `npm login` over Tailscale hostname **OPEN** (38.6) | scripts OK; no self-registration | **PASS** (PR B #65) for the scripts. Login-via-Ingress **OPEN**. **Relayed, not re-run by reviewer** |
 | 42 | Hetzner Object Storage with the plugin | OK | UNVERIFIED (prod, Vitaly only) |
 | 43 | `verdaccio-openid` 0.19.0 with 7.0.2 and Pocket ID | — | UNVERIFIED (deferred) |
 | 44 | Historical pre-merge procedure for PR A (now post-merge; #64 `138cf779` / `91e44b1d` at 14:19 WET 2026-10-31): `argocd app diff root --revision` / `manifests --revision`; after merge `argocd app get root`. **Not recorded as done before the merge.** | generator body only in `diff`; sourceType via manifests/`get`; path still `argocd/bootstrap` | UNVERIFIED (Vitaly only, historical). This ADR does not claim prod/DR state. |
