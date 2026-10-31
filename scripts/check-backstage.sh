@@ -9,8 +9,23 @@ values=argocd/apps/backstage/values.yaml
 app_secret=argocd/apps/backstage/secrets/sopssecret-backstage.enc.yaml
 role_secret=argocd/backstage/sopssecret-postgresql-backstage-role.enc.yaml
 
+# Base enabled, then any features.<profile>.yaml override (name + enabled only).
+# Conservative: true if the effective value is true on any overlay that names it,
+# else the base. scripts/check-features-overlays.sh owns overlay schema.
 enabled() {
-  yq -e ".[] | select(.name == \"$1\") | .enabled == \"true\"" "$features" >/dev/null 2>&1
+  local name="$1"
+  local en ov overlay
+  en=$(yq -r ".[] | select(.name == \"$name\") | .enabled" "$features")
+  en=${en:-false}
+  for overlay in argocd/config/features.*.yaml; do
+    [[ -f "$overlay" ]] || continue
+    ov=$(yq -r ".[] | select(.name == \"$name\") | .enabled" "$overlay")
+    if [[ -n "$ov" && "$ov" != "null" ]]; then
+      [[ "$ov" == "true" ]] && return 0
+      en="$ov"
+    fi
+  done
+  [[ "$en" == "true" ]]
 }
 
 # Every SopsSecret value is encrypted.

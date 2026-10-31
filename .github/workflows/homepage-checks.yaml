@@ -1,6 +1,6 @@
 # Offline Homepage (ADR-013) checks. No secrets, no kube cluster.
-# Tools: actions/setup-go (no unverified curl), Go-installed yq, setup-terraform.
-# Does not use devbox; scripts expect go and yq on PATH.
+# Tools: actions/setup-go (no unverified curl), Go-installed yq and kustomize,
+# setup-terraform. Does not use devbox; scripts expect go, yq, kustomize on PATH.
 name: Homepage checks
 
 on:
@@ -8,20 +8,24 @@ on:
     paths:
       - argocd/**
       - argocd/config/features.yaml
+      - argocd/config/features.*.yaml
       - terraform/**
       - examples/**
       - scripts/check-homepage-*
       - scripts/check-backstage.sh
+      - scripts/check-features-overlays.sh
       - scripts/homepage-appset-render/**
       - .github/workflows/homepage-checks.yaml
   pull_request:
     paths:
       - argocd/**
       - argocd/config/features.yaml
+      - argocd/config/features.*.yaml
       - terraform/**
       - examples/**
       - scripts/check-homepage-*
       - scripts/check-backstage.sh
+      - scripts/check-features-overlays.sh
       - scripts/homepage-appset-render/**
       - .github/workflows/homepage-checks.yaml
 
@@ -34,6 +38,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch master for overlay zero-diff proof
+        run: git fetch origin master
 
       - uses: actions/setup-go@v5
         with:
@@ -45,14 +54,17 @@ jobs:
           terraform_version: 1.15.0
           terraform_wrapper: false
 
-      - name: Install yq
-        run: go install github.com/mikefarah/yq/v4@v4.45.4
+      - name: Install yq and kustomize
+        run: |
+          go install github.com/mikefarah/yq/v4@v4.45.4
+          go install sigs.k8s.io/kustomize/kustomize/v5@v5.6.0
 
       - name: Homepage check scripts
         run: |
           ./scripts/check-homepage-appset.sh
           ./scripts/check-homepage-tf.sh
           ./scripts/check-homepage-manifests.sh
+          ./scripts/check-features-overlays.sh --against origin/master
 
       - name: Backstage rollout guards (ADR-018)
         run: ./scripts/check-backstage.sh
