@@ -1,7 +1,7 @@
 # Generates Applications from argocd/config/features.yaml plus a per-profile
 # overlay features.<profile>.yaml (ADR-026). Selector enabled: "true" is on
 # the merge output. Apply via root-app (path argocd/bootstrap, or
-# argocd/bootstrap/profiles/<profile> when argocd_features_profile != prod).
+# argocd/profiles/<profile> when argocd_features_profile != prod).
 #
 # sourceKind:
 #   directory (default) — Git path {{.sourcePath}}

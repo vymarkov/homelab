@@ -238,7 +238,7 @@ Bootstrap ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
    from `argocd/root-app.yaml` via `kubernetes_manifest.argocd_root`
 2. Break-glass: `kubectl apply -f argocd/root-app.yaml` if the TF flag is off.
    That file is the prod profile. On k3d it resets `spec.source.path` off
-   `argocd/bootstrap/profiles/k3d`; re-run `just provision` instead.
+   `argocd/profiles/k3d`; re-run `just provision` instead.
 
 Greenfield: `kubernetes_manifest` needs CRDs at plan time. On `examples/complete/`,
 keep `argocd_root_app_enabled` and `tailscale_dnsconfig_enabled` false, apply,
@@ -247,7 +247,7 @@ then set them true. Sequence: [examples/complete/README.md](examples/complete/RE
 Day-2 apps are toggled in Git (ADR-002, amended by ADR-003 for platform ownership):
 
 - `argocd/root-app.yaml` → syncs `argocd/bootstrap/` (ApplicationSet only; k3d
-  uses `argocd/bootstrap/profiles/k3d` via `argocd_features_profile`)
+  uses `argocd/profiles/k3d` via `argocd_features_profile`)
 - `argocd/config/features.yaml` — `enabled` / `autoSync` / `sourcePath` / `wave`.
   Global unless a profile overlay (`features.<profile>.yaml`) sets `enabled`.
 - Workload paths under `argocd/` (and stubs under `argocd/apps/stubs/`)

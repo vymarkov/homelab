@@ -198,9 +198,9 @@ resource "kubernetes_secret_v1" "argocd_repo_homelab" {
 
 # Cluster profile for ApplicationSet features overlay (ADR-026).
 # prod (default): root path stays argocd/bootstrap so the root Application
-# object is byte-identical to today's. k3d: argocd/bootstrap/profiles/k3d.
+# object is byte-identical to today's. k3d: argocd/profiles/k3d.
 variable "argocd_features_profile" {
-  description = "ApplicationSet features overlay profile (ADR-026). prod keeps root path argocd/bootstrap; k3d uses argocd/bootstrap/profiles/k3d."
+  description = "ApplicationSet features overlay profile (ADR-026). prod keeps root path argocd/bootstrap; k3d uses argocd/profiles/k3d."
   type        = string
   default     = "prod"
 
@@ -211,11 +211,11 @@ variable "argocd_features_profile" {
 }
 
 locals {
-  argocd_root_app         = yamldecode(file("${path.module}/../argocd/root-app.yaml"))
+  argocd_root_app = yamldecode(file("${path.module}/../argocd/root-app.yaml"))
   argocd_root_app_profile = merge(local.argocd_root_app, {
     spec = merge(local.argocd_root_app.spec, {
       source = merge(local.argocd_root_app.spec.source, {
-        path = "argocd/bootstrap/profiles/${var.argocd_features_profile}"
+        path = "argocd/profiles/${var.argocd_features_profile}"
       })
     })
   })

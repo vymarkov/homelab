@@ -31,12 +31,10 @@ if ! command -v kustomize >/dev/null 2>&1 && ! command -v kubectl >/dev/null 2>&
 fi
 
 kustomize_build() {
-  # Overlay may load ../../applicationset.yaml (kustomize 5.6 cycle + load
-  # restrictor). Argo CD's repo-server uses LoadRestrictionsNone as well.
   if command -v kustomize >/dev/null 2>&1; then
-    kustomize build --load-restrictor LoadRestrictionsNone "$1"
+    kustomize build "$1"
   else
-    kubectl kustomize --load-restrictor=LoadRestrictionsNone "$1"
+    kubectl kustomize "$1"
   fi
 }
 
@@ -145,7 +143,7 @@ base_path_from_build() {
 }
 
 prod_build=$(kustomize_build argocd/bootstrap)
-k3d_build=$(kustomize_build argocd/bootstrap/profiles/k3d)
+k3d_build=$(kustomize_build argocd/profiles/k3d)
 
 prod_overlay_path=$(echo "$prod_build" | overlay_path_from_build)
 k3d_overlay_path=$(echo "$k3d_build" | overlay_path_from_build)
@@ -244,22 +242,39 @@ if ! diff -u \
   exit 1
 fi
 
-# Renderer: every enabled item, master templatePatch vs current, empty diff.
+# Full Application specs (template + templatePatch), sorted by name, comments dropped.
 yq -r '.spec.templatePatch' "$tmpdir/master-appset.yaml" >"$tmpdir/before.patch"
 echo "$prod_build" | yq -r '.spec.templatePatch' >"$tmpdir/after.patch"
+yq -o=json '.spec.template' "$tmpdir/master-appset.yaml" >"$tmpdir/before.template.json"
+echo "$prod_build" | yq -o=json '.spec.template' >"$tmpdir/after.template.json"
 
-len=$(echo "$before" | yq 'length')
-i=0
-while [[ $i -lt $len ]]; do
-  echo "$before" | yq -P ".[$i]" >"$tmpdir/item.yaml"
-  name=$(yq -r '.name' "$tmpdir/item.yaml")
-  (cd "$render_pkg" && go run . "$tmpdir/before.patch" "$tmpdir/item.yaml") >"$tmpdir/${name}.before.yaml"
-  (cd "$render_pkg" && go run . "$tmpdir/after.patch" "$tmpdir/item.yaml") >"$tmpdir/${name}.after.yaml"
-  if ! diff -u "$tmpdir/${name}.before.yaml" "$tmpdir/${name}.after.yaml"; then
-    echo "renderer diff for $name" >&2
-    exit 1
-  fi
-  i=$((i + 1))
-done
+render_apps() {
+  local items_json="$1" patch="$2" template_json="$3" out="$4"
+  local i name len dir
+  dir=$(mktemp -d)
+  len=$(echo "$items_json" | yq 'length')
+  i=0
+  while [[ $i -lt $len ]]; do
+    echo "$items_json" | yq -P ".[$i]" >"$tmpdir/item.yaml"
+    name=$(yq -r '.name' "$tmpdir/item.yaml")
+    (cd "$render_pkg" && go run . "$patch" "$tmpdir/item.yaml") >"$tmpdir/patch.out.yaml"
+    NAME="$name" TPL="$template_json" PATCH="$tmpdir/patch.out.yaml" yq -n -o=json '
+      load(strenv(TPL)) as $t |
+      load(strenv(PATCH)) as $p |
+      ($t * $p) | .metadata.name = strenv(NAME)
+    ' >"$dir/${name}.json"
+    i=$((i + 1))
+  done
+  # JSON round-trip drops comments; sort by Application metadata.name.
+  yq ea -o=json '[.]' "$dir"/*.json | yq -P 'sort_by(.metadata.name) | map(sort_keys(..))' >"$out"
+  rm -rf "$dir"
+}
+
+render_apps "$before" "$tmpdir/before.patch" "$tmpdir/before.template.json" "$tmpdir/apps.before.yaml"
+render_apps "$prod_items" "$tmpdir/after.patch" "$tmpdir/after.template.json" "$tmpdir/apps.after.yaml"
+if ! diff -u "$tmpdir/apps.before.yaml" "$tmpdir/apps.after.yaml"; then
+  echo "rendered Application specs (sorted by name, comments ignored) differ vs ${against}" >&2
+  exit 1
+fi
 
 echo "ok"

@@ -211,7 +211,7 @@ argocd/
   bootstrap/
     applicationset.yaml         # generates Applications from features
     kustomization.yaml          # kustomize base (ADR-026)
-    profiles/<profile>/         # overlay path for non-prod root apps
+  profiles/<profile>/           # sibling overlay; resources: ../../bootstrap
   config/
     features.yaml               # enabled/autoSync/sourcePath/namespace/wave
     features.<profile>.yaml     # overlay: name + enabled only (ADR-026)
