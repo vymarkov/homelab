@@ -61,7 +61,7 @@ variable "backstage_remote_reader_enabled" {
 }
 
 variable "network_policies_enabled" {
-  description = "ADR-019 / ADR-025 NetworkPolicies in platform-apps, platform-system, and garage (k3d kube-router enforces them)"
+  description = "Create NetworkPolicies for platform-apps, platform-system, and garage. k3s embeds a NetworkPolicy controller, but homelab-sandbox k3d does not enforce (objects created, not attached in iptables; ADR-025 row 18)—do not use k3d to verify deny."
   type        = bool
   default     = false
 }
