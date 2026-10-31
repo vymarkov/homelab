@@ -94,7 +94,7 @@ while budget_left; do
     # Plugin 12.1.3 _createData GetObject treats Garage 404 as uncaught
     # NotFound (not NoSuchKey) and Node 24 exits. Seed a valid empty db
     # so init() reads it. secret is 32 chars (Verdaccio 7). Never print it.
-    seed=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)
+    seed=$(openssl rand -hex 16)
     printf '{"list":[],"secret":"%s","tokens":[]}\n' "$seed" >/tmp/wait-s3-db.json
     aws_s3 put-object --bucket "$AWS_S3_BUCKET" --key verdaccio/verdaccio-s3-db.json --body /tmp/wait-s3-db.json >/dev/null
     rm -f /tmp/wait-s3-db.json
