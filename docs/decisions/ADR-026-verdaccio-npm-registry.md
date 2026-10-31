@@ -29,6 +29,9 @@
   `#pullrequestreview-5722954036`: plugin `init()` wipe risk (Decision 42),
   `argocd app get`/`manifests` for sourceType, branch-rendered appset
   generate, PR A branch name, merge order #63 before #64, kustomize pin.
+  Revised after `#pullrequestreview-5722986312`: wait-s3 endpoint /
+  path-style / securityContext / resources; honest residual wipe window;
+  row 47 a/b/c.
 
 ## Context
 
@@ -230,7 +233,10 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
      empty db and a new JWT secret** to `verdaccio/verdaccio-s3-db.json`
      without waiting. A short S3 error at pod start can wipe the package
      list and invalidate CI/user tokens. `envFrom` (27.5) only covers a
-     missing Secret. Mitigation is Decision 42 (source read, not run).
+     missing Secret. Decision 42 **reduces the start-time window**
+     (source read, not run). If Node **exits** on that unhandled
+     rejection, the kubelet restarts the **main** container and skips
+     `wait-s3` (I-2 residual).
 - **Official chart.** `verdaccio/charts` chart **7.0.0** (appVersion 7.0.0,
   2026-10-25, `https://charts.verdaccio.org`). Supports `serviceAccount`,
   Deployment `annotations`, `existingSecret`, `secretEnvVars`, `extraEnvVars`,
@@ -327,10 +333,9 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
 ### Plugin `init()` wiping the S3 db (PR #63 re-review I-1)
 
 1. **initContainer that waits for a readable store** (chosen, Decision 42).
-   `head-bucket` until success; `head-object` of
-   `verdaccio/verdaccio-s3-db.json` — 404 is first boot (OK), 200 is OK,
-   any other error retries then **fails the pod** so Verdaccio never
-   starts against an unreadable store.
+   Narrows the **pod-start** window only. `--endpoint-url`, path-style
+   under `HOME=/tmp`, fail-closed 404-with-objects, backup copy.
+   Residual restarts/TOCTOU/corrupt JSON stay (I-2).
 2. **Patch or fork `verdaccio-aws-s3-storage` 12.1.3** so `init()` rethrows
    on non-NoSuchKey errors. Rejected for v1: we would maintain a fork of
    a core-team plugin, `_createData`'s unawaited IIFE is still a bug, and
@@ -365,8 +370,9 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
    pod-template annotation, so self-heal does not undo it.
 7. Auth is htpasswd only. `@vymarkov/*` is local-only; everything else is
    proxied to npmjs and cached.
-8. An initContainer waits for a readable S3 store so plugin `init()` cannot
-   wipe `verdaccio-s3-db.json` (Decision 42).
+8. An initContainer (`wait-s3`) **reduces the start-time window** in which
+   plugin `init()` can wipe `verdaccio-s3-db.json` (Decision 42). It does
+   not close the window (Negative 17 / I-2).
 
 ## Decisions
 
@@ -632,9 +638,10 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        applied an updated `object_storage_buckets` list. **`envFrom` does
        not cover this:** if Verdaccio starts while S3 is unreachable,
        plugin `init()` can write an empty `verdaccio-s3-db.json` (plugin
-       risk 4). Mitigation is Decision 42 (initContainer). Row 46 is
-       "bucket exists before Healthy"; row 47 is "Garage down at start:
-       db and tokens intact".
+       risk 4). Decision 42 **reduces the start-time window**
+       (`wait-s3`); it does not close it (Negative 17). Row 46 is
+       "bucket exists before Healthy"; row 47 is the k3d wipe window
+       (a/b/c).
 28. **Reloader.**
     1. The chart `values.yaml` sets on the **Deployment metadata**
        (Backstage model, F7):
@@ -814,8 +821,10 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        annotation.
     7. Reloader annotation on the Deployment metadata (Decision 28).
     8. Probes `GET /-/ping` on port 4873.
-    9. Non-root UID 10001, `readOnlyRootFilesystem: true`, `emptyDir` for
-       `/verdaccio/storage` and `/tmp`.
+    9. Non-root UID 10001, `allowPrivilegeEscalation: false`, drop ALL
+       capabilities, `readOnlyRootFilesystem: true`, `emptyDir` for
+       `/verdaccio/storage` and `/tmp`. `wait-s3` uses the same
+       securityContext and mounts `/tmp`.
     10. `Service` `verdaccio`, ClusterIP, port 4873.
     11. Requests `50m`/`128Mi`, limit `512Mi` (an estimate).
     12. Labels `app.kubernetes.io/name: verdaccio`. The NetworkPolicy
@@ -825,8 +834,9 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
         set `serviceAccount.name` because this is `sourceKind: directory`
         (chart hard-codes the SA). Accepted deviation; PR B records it
         on the AGENTS.md exception lines (Rollout 4.8).
-    15. InitContainer from Decision 42 (digest-pinned `amazon/aws-cli`
-        2.22.35, same as `garage-ensure-buckets`; `envFrom` `verdaccio-s3`).
+    15. InitContainer `wait-s3` from Decision 42: same 35.9
+        securityContext, `HOME=/tmp` on the `/tmp` emptyDir, resources
+        50m/128Mi request and 256Mi limit.
 36. **Image.** `images/verdaccio/Dockerfile`:
     `FROM verdaccio/verdaccio:7.0.2@sha256:5623458a61100ff2c89526752e8ea2db58ae2d494fa202c18bf4a508ec46892c`
     plus `verdaccio-aws-s3-storage@12.1.3` in the plugins directory. The
@@ -890,29 +900,72 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
     1. `verdaccio_allow_ingress` allows `tailscale-system` → TCP 4873 to
        `app.kubernetes.io/name=verdaccio`.
     2. It is gated on `network_policies_enabled && verdaccio_enabled`.
-    3. The existing `allow-s3-from-platform-apps` is reused.
-    4. No egress policy.
+    3. The existing `allow-s3-from-platform-apps` is reused. It is an
+       **Ingress** policy on Garage pods for TCP **3900** from the
+       `platform-apps` namespace (any pod). `wait-s3` shares the
+       Verdaccio pod network, so that from-rule covers the initContainer
+       the same as the main container. Rechecked against
+       `terraform/object-storage.tf` on this branch.
+    4. No egress policy on `platform-apps` (nothing extra for `wait-s3`).
 40. **Outputs.** `verdaccio_url` (`null` when off).
 41. **CI tokens.** A dedicated htpasswd user `ci` logs in with `npm login`
     over the tailnet (Decision 13) and gets a 90-day JWT. The token is
     stored as a GitHub Actions secret.
-42. **Do not start Verdaccio against an unreadable S3 store** (plugin
-    risk 4). The chart adds an **initContainer** `wait-s3` that shares
-    `envFrom` `verdaccio-s3` and uses digest-pinned
-    `amazon/aws-cli` 2.22.35 (path-style, same image as
-    `garage-ensure-buckets`):
-    1. Loop `head-bucket` on `$AWS_S3_BUCKET` until 200 or timeout
-       (5 minutes, retry every 2s). Timeout **fails the pod**; the
-       Verdaccio container does not start.
-    2. Then `head-object` `$AWS_S3_BUCKET` key
-       `verdaccio/verdaccio-s3-db.json`: **200** → proceed; **404** →
-       first boot, proceed; any other error (timeout, 5xx, 403,
-       network) → retry, then fail the pod on timeout. Never treat a
-       5xx as "empty registry".
-    3. Rejected for v1: patch/fork the plugin so `init()` rethrows
+42. **Reduce the start-time window where plugin `init()` can wipe the
+    S3 db** (plugin risk 4 / I-2). This does **not** close the window.
+    The chart adds an **initContainer** `wait-s3`.
+    1. **Image.** Digest-pinned `amazon/aws-cli` 2.22.35
+       `@sha256:6977c83ae3dc99f28fcf8276b9ea5eec33833cd5be40574b34112e98113ec7a2`
+       (same as `garage-ensure-buckets` `bucketJob.image`; multi-arch
+       index).
+    2. **How aws-cli reaches Garage.** `verdaccio-s3` keys are
+       `AWS_S3_ENDPOINT`, `AWS_DEFAULT_REGION`, `AWS_S3_BUCKET`,
+       `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`. aws-cli reads
+       `AWS_ENDPOINT_URL`, **not** `AWS_S3_ENDPOINT`. Every `aws`
+       invocation passes `--endpoint-url "$AWS_S3_ENDPOINT"`. Path-style:
+       there is no env var for it; set `HOME=/tmp`, mount the pod's
+       `/tmp` emptyDir (35.9), write
+       `[default]\ns3 =\n  addressing_style = path\n` to
+       `/tmp/.aws/config` (or `AWS_CONFIG_FILE=/tmp/.aws/config`).
+       Default HOME cannot be used: UID 10001 and
+       `readOnlyRootFilesystem`. Also `AWS_EC2_METADATA_DISABLED=true`.
+       `envFrom` `verdaccio-s3`.
+    3. **securityContext** (same as 35.9): UID 10001,
+       `allowPrivilegeEscalation: false`, drop ALL capabilities,
+       `readOnlyRootFilesystem: true`.
+    4. **Resources** (same as the Garage bucket Job): requests `50m` /
+       `128Mi`, limit `256Mi`.
+    5. **aws-cli status.** Exit **254** for 404, 403 and 5xx. Treat 404
+       only when stderr matches `(404)`. Pass `--cli-connect-timeout 2`
+       and `--cli-read-timeout 5`. One **5-minute** budget for the whole
+       init (head-bucket + head-object + copy), retry every 2s. Exhausted
+       budget or fail-closed: non-zero exit → Deployment
+       **`Init:CrashLoopBackOff`** (kubelet retries the initContainer;
+       the main container never starts).
+    6. **Steps.**
+       1. Loop `head-bucket --bucket "$AWS_S3_BUCKET"` until HTTP 200
+          or the budget is gone.
+       2. `head-object` key `verdaccio/verdaccio-s3-db.json`.
+          **`(404)` in stderr:** `list-objects-v2 --prefix verdaccio/
+          --max-keys 2`; if any object exists, **fail closed** (not
+          first boot). If the prefix is empty, first boot, proceed.
+          **200:** if `ContentLength` is 0, fail closed. Else
+          `copy-object` to
+          `verdaccio/backup/verdaccio-s3-db.<unix-ts>.json`, then
+          proceed (v1 has no S3 versioning).
+          **254 without `(404)`** (403, 5xx, timeout): retry, then
+          `Init:CrashLoopBackOff`. Never treat 5xx as empty registry.
+    7. Rejected for v1: patch/fork the plugin so `init()` rethrows
        non-NoSuchKey (we would own a fork; the unawaited `_createData`
        IIFE remains; we still need the wait). Later: upstream PR.
-    4. Rejected: pin an older plugin (not Verdaccio 7 compatible).
+    8. Rejected: pin an older plugin (not Verdaccio 7 compatible).
+    9. **Residual risk (accepted, I-2), not closed by `wait-s3`:**
+       main-container restarts (OOMKill at the 512Mi limit, liveness
+       failure, or unhandled `_createData` rejection) **skip** init
+       containers; TOCTOU between `wait-s3` exit and the plugin
+       `GetObject`; a 200 with corrupt JSON still `JSON.parse`-fails
+       and resets; a failed init `PutObject` leaves an empty in-memory
+       db that the next write (publish / saveToken) overwrites S3 with.
 
 ## Consequences
 
@@ -969,10 +1022,16 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
     **Merge = deploy.**
 17. **Plugin `init()` can wipe `verdaccio-s3-db.json`.** A short S3 error
     at Verdaccio start makes 12.1.3 write an empty db and a new JWT
-    secret (plugin risk 4). `envFrom` does not cover it. Mitigated by
-    Decision 42; proven on k3d by row 47. If the wipe happens, tarballs
-    may remain in the bucket but the package list and tokens are gone;
-    v1 has no S3 versioning.
+    secret (plugin risk 4). `envFrom` does not cover it. Decision 42
+    **reduces the start-time window**; it does **not** close it (I-2).
+    Residual: main-container restarts skip `wait-s3`; TOCTOU after
+    `wait-s3` exits; 200 with corrupt/zero-length JSON; a failed init
+    PutObject leaves an empty in-memory db that the next write pushes
+    to S3. `wait-s3` copies `db.json` to
+    `verdaccio/backup/verdaccio-s3-db.<ts>.json` because v1 has no S3
+    versioning. Row 47 documents the window (a/b/c), it does not prove
+    a closed fix. If a wipe happens, tarballs may remain but the
+    package list and tokens are gone.
 
 ## Consequences / follow-ups for Vitaly
 
@@ -1047,7 +1106,7 @@ docs PR must land first.
       `serviceAccount.name` deviation for `sourceKind: directory`).
 5. The image workflow runs, and the digest is pinned in the chart values.
 6. PR B gates, on `homelab-sandbox-101` on a throwaway branch of PR B
-   (Decision 30.2): rows 13–15, 19–41, 46–47. After merge, k3d is
+   (Decision 30.2): rows 13–15, 19–41, 46, **47a/b/c**. After merge, k3d is
    re-provisioned from `master`.
 7. Vitaly decides on prod: Hetzner bucket + keys, `verdaccio_enabled = true`
    and apply, the DR profile (follow-up 2), then the prod overlay entry.
@@ -1061,12 +1120,13 @@ docs PR must land first.
    (k3d by the tester, prod by Vitaly), then Terraform with
    `verdaccio_enabled = false` removes the Secrets, ConfigMap, Ingress and
    policy.
-2. The bucket and its objects stay. If Verdaccio ever started against an
-   unreadable store (Decision 42 skipped), `verdaccio-s3-db.json` may
-   already be an empty db with a new JWT secret: tarballs can remain,
-   but the package list and tokens are gone. v1 has no S3 versioning;
-   do not start the main container until the initContainer succeeds.
-   Restoring tokens needs the previous `verdaccio-s3-db.json`.
+2. The bucket and its objects stay, including
+   `verdaccio/backup/verdaccio-s3-db.<ts>.json` copies from `wait-s3`.
+   If a wipe already happened: **scale the Deployment to 0**, copy a
+   backup object back to `verdaccio/verdaccio-s3-db.json`, **then**
+   scale back / start. Do not restore `db.json` while a Verdaccio
+   process is running (its next write overwrites S3 with the in-memory
+   empty db). v1 has no S3 versioning.
 3. **Pause without removal:** the overlay flip alone is the pause (the pod
    keeps running unmanaged). Turning off auto-sync in the Argo UI does not
    stick: the ApplicationSet controller rewrites the Application spec.
@@ -1091,7 +1151,8 @@ never run by an agent.
 | 1 | Verdaccio 7.0.2 is npm `latest`, MIT, Node >= 24 | as stated | Verified 2026-10-31 (npm registry metadata) |
 | 2 | `verdaccio/verdaccio:7.0.2` index digest | `sha256:5623458a…892c`, amd64+arm64 | Verified 2026-10-31 (Docker Hub API) |
 | 3 | `verdaccio-aws-s3-storage` 12.1.3, Verdaccio >= 7, `s3ForcePathStyle`, `dynamoTableName: none`, env substitution | as stated | Verified 2026-10-31 (README + 12.1.3 tarball) |
-| 4 | Plugin sets no checksum mode; uploads send `ACL`; `init()` swallows any `_getData` error then `_putData` of empty db | as stated (plugin risk 4; Decision 42) | Verified 2026-10-31 (12.1.3 `lib/index.js`); runtime wipe UNVERIFIED |
+| 4a | Plugin sets no checksum mode; uploads send `ACL`; `init()` swallows any `_getData` error then `_putData` of empty db | as stated (plugin risk 4) | Verified 2026-10-31 (12.1.3 `lib/index.js` source read) |
+| 4b | Runtime wipe of `verdaccio-s3-db.json` / tokens on S3 error at start | see row 47 | UNVERIFIED (k3d) |
 | 5 | Repo facts in F8: one git files generator on `features.yaml` at `HEAD` with the `enabled` selector on the child; `preserveResourcesOnDeletion: true`; no template finalizer; Reloader `ignoreDifferences` for every app; root app = plain directory `argocd/bootstrap`, applied by TF `kubernetes_manifest` from the file; `argocd/bootstrap` has only `applicationset.yaml`; `var.env` free-form; `check-helm-charts` path-based; argo-cd chart 9.3.7 = Argo CD v3.2.6 | as stated | Verified 2026-10-31 (read `master` and the argo-helm `Chart.yaml`) |
 | 6 | Argo v3.2.6 semantics in F8a (merge override/drop, duplicate error, zero-param child OK, top-level selector after merge, `path` params) | as stated | Verified 2026-10-31 by reading tag `v3.2.6` (chart 9.3.7) source only; not run. PR #63 review: `merge.go` / `generator_spec_processor.go` / `git.go` identical to `release-3.2` |
 | 7 | `check-features-overlays.sh`: prod effective set == base enabled set; k3d == base (+ `app-verdaccio` in PR B) | pass | UNVERIFIED |
@@ -1106,7 +1167,7 @@ never run by an agent.
 | 16 | k3d Applications snapshot before/after the profile switch (**full specs**, sorted by name) | PR A: identical; PR B: only `app-verdaccio` added; `ErrorOccurred=False` | UNVERIFIED |
 | 17 | `argocd appset generate` of the **branch-rendered** prod-profile ApplicationSet (git `revision`s = throwaway/PR-A branch) against k3d Argo | equals the pre-change Applications **full spec**, sorted by name | UNVERIFIED |
 | 18 | Broken overlay (duplicate name) on the throwaway branch | `ErrorOccurred=True`, existing Applications untouched | UNVERIFIED |
-| 19 | Offline `helm template verdaccio helm/charts/verdaccio` | only `verdaccio`/`verdaccio-*` objects including `ServiceAccount` `verdaccio` and initContainer `wait-s3`; no RBAC/CRD/hooks; Deployment metadata has both Reloader annotations | UNVERIFIED |
+| 19 | Offline `helm template verdaccio helm/charts/verdaccio` | only `verdaccio`/`verdaccio-*` objects including `ServiceAccount` `verdaccio` and initContainer `wait-s3` (`--endpoint-url`, `HOME=/tmp` path-style config, `AWS_EC2_METADATA_DISABLED`, 35.9 securityContext, 50m/128Mi/256Mi); no RBAC/CRD/hooks; Deployment metadata has both Reloader annotations | UNVERIFIED |
 | 20 | Image builds amd64/arm64, plugin present, `verdaccio --version` = 7.0.2 | OK | UNVERIFIED |
 | 21 | k3d: `argocd app get app-verdaccio` | Synced + Healthy at the throwaway branch SHA; annotation `gitops-toggle: features.yaml`; Reloader `ignoreDifferences` present | UNVERIFIED |
 | 22 | `GET /-/ping` 200 via the Tailscale host | OK | UNVERIFIED |
@@ -1134,4 +1195,4 @@ never run by an agent.
 | 44 | Vitaly-only **pre-merge** PR A: `argocd app diff root --revision <PR-A branch>` (manifests only) plus `argocd app manifests --revision <PR-A branch>` on prod (and DR); after merge `argocd app get root` | generator body only in `diff`; sourceType via manifests/`get` (`Kustomize`); path still `argocd/bootstrap` | UNVERIFIED (Vitaly only) |
 | 45 | Vitaly-only **pre-merge** PR A: `argocd appset generate` of **branch-rendered** prod ApplicationSet with git `revision`s set to the PR-A branch, vs today's Applications on prod (and DR) | full specs equal, sorted by name | UNVERIFIED (Vitaly only) |
 | 46 | k3d: `garage-ensure-buckets` Job succeeded (`head-bucket verdaccio`) **before** `app-verdaccio` is Healthy | bucket exists first; initContainer (Decision 42) holds the pod until then — Verdaccio must not start | UNVERIFIED |
-| 47 | k3d: Garage down at Verdaccio start (scale down `garage` or block 3900), then recover | initContainer retries then pod fails or waits; after Garage is back, **existing `verdaccio-s3-db.json` and tokens intact** (no empty db, smoke token still works) | UNVERIFIED |
+| 47 | k3d wipe window (`homelab-sandbox-101`). Before: publish `@vymarkov/*` smoke, mint a token, record `db.json` ETag/sha256 and package count. **(a)** Garage down at **pod start** (scale `garage` or a NetworkPolicy denying 3900): `Init:CrashLoopBackOff` or init waiting; main never started; after recovery **same ETag and token**. **(b)** Garage down, **kill main PID 1** (init does not re-run), bring Garage back: **record honestly** (I-2 residual; wipe allowed). **(c)** Negative control: same as (a) **without** `wait-s3` — wipe **must reproduce**, else (a) proves nothing about the plugin | (a) ETag/token unchanged; (b) documented residual; (c) wipe without init | UNVERIFIED |
