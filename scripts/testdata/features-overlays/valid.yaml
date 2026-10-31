@@ -1,0 +1,4 @@
+# Same shape as a PR B k3d overlay: name + enabled only.
+# Assumes app-atuin stays in argocd/config/features.yaml.
+- name: app-atuin
+  enabled: "true"

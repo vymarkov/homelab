@@ -1,5 +1,7 @@
-# GitOps enable/disable flags (ADR-002).
-# Consumed by ApplicationSet git-files generator — not applied as a K8s object.
+# GitOps enable/disable flags (ADR-002, overlays ADR-026).
+# Base list for the ApplicationSet merge generator — not applied as a K8s object.
+# Per-cluster enabled: features.<profile>.yaml (name + enabled only).
+# Global unless a profile overlay sets enabled.
 #
 # Common fields (all string for selector / templates):
 #   enabled, autoSync, namespace, wave, sourceKind (directory|helm)

@@ -1,5 +1,7 @@
-# Generates Applications from argocd/config/features.yaml (enabled: "true" only).
-# Apply via root-app (path argocd/bootstrap).
+# Generates Applications from argocd/config/features.yaml plus a per-profile
+# overlay features.<profile>.yaml (ADR-026). Selector enabled: "true" is on
+# the merge output. Apply via root-app (path argocd/bootstrap, or
+# argocd/profiles/<profile> when argocd_features_profile != prod).
 #
 # sourceKind:
 #   directory (default) — Git path {{.sourcePath}}
@@ -18,11 +20,20 @@ spec:
   syncPolicy:
     preserveResourcesOnDeletion: true
   generators:
-    - git:
-        repoURL: https://github.com/vymarkov/k8s-homelab.git
-        revision: HEAD
-        files:
-          - path: argocd/config/features.yaml
+    - merge:
+        mergeKeys:
+          - name
+        generators:
+          - git:
+              repoURL: https://github.com/vymarkov/k8s-homelab.git
+              revision: HEAD
+              files:
+                - path: argocd/config/features.yaml
+          - git:
+              repoURL: https://github.com/vymarkov/k8s-homelab.git
+              revision: HEAD
+              files:
+                - path: argocd/config/features.prod.yaml
       selector:
         matchLabels:
           enabled: "true"

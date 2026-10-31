@@ -29,6 +29,16 @@ locals {
     "g, backstage, role:backstage",
     "g, argocd-admins, role:admin",
   ])
+
+  # prod: yamldecode of root-app.yaml (byte-identical). Non-prod: path only.
+  argocd_root_app = yamldecode(file("${path.module}/../argocd/root-app.yaml"))
+  argocd_root_app_profile = merge(local.argocd_root_app, {
+    spec = merge(local.argocd_root_app.spec, {
+      source = merge(local.argocd_root_app.spec.source, {
+        path = "argocd/profiles/${var.argocd_features_profile}"
+      })
+    })
+  })
 }
 
 # Namespace for Argo CD backup/restore resources (so DR can run without Helm creating it)
@@ -199,10 +209,11 @@ resource "kubernetes_secret_v1" "argocd_repo_homelab" {
 # Root Application → ApplicationSet (argocd/bootstrap). YAML source of truth:
 # argocd/root-app.yaml. kubernetes_manifest needs Application CRDs at plan time —
 # on greenfield, apply Helm first (-target or argocd_root_app_enabled=false), then full apply.
+# prod uses the file as-is (no Terraform diff). Non-prod only changes spec.source.path.
 resource "kubernetes_manifest" "argocd_root" {
   count = var.argocd_enabled && var.argocd_root_app_enabled ? 1 : 0
 
-  manifest = yamldecode(file("${path.module}/../argocd/root-app.yaml"))
+  manifest = var.argocd_features_profile == "prod" ? local.argocd_root_app : local.argocd_root_app_profile
 
   depends_on = [
     helm_release.argocd,

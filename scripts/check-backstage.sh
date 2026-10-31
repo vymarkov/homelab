@@ -9,8 +9,26 @@ values=argocd/apps/backstage/values.yaml
 app_secret=argocd/apps/backstage/secrets/sopssecret-backstage.enc.yaml
 role_secret=argocd/backstage/sopssecret-postgresql-backstage-role.enc.yaml
 
+# Per-profile merge (base, then that overlay's name+enabled if present).
+# True if any profile's effective value is true. Order of overlay files
+# must not matter. Schema lives in scripts/check-features-overlays.sh.
 enabled() {
-  yq -e ".[] | select(.name == \"$1\") | .enabled == \"true\"" "$features" >/dev/null 2>&1
+  local name="$1"
+  local base ov overlay
+  local any_profile=0
+  base=$(yq -r ".[] | select(.name == \"$name\") | .enabled" "$features")
+  base=${base:-false}
+  for overlay in argocd/config/features.*.yaml; do
+    [[ -f "$overlay" ]] || continue
+    any_profile=1
+    ov=$(yq -r ".[] | select(.name == \"$name\") | .enabled" "$overlay")
+    if [[ -n "$ov" && "$ov" != "null" ]]; then
+      [[ "$ov" == "true" ]] && return 0
+    else
+      [[ "$base" == "true" ]] && return 0
+    fi
+  done
+  [[ "$any_profile" -eq 0 && "$base" == "true" ]]
 }
 
 # Every SopsSecret value is encrypted.

@@ -234,6 +234,17 @@ variable "argocd_root_app_enabled" {
   default     = true
 }
 
+variable "argocd_features_profile" {
+  description = "ApplicationSet features overlay profile (ADR-026). prod keeps root path argocd/bootstrap; k3d uses argocd/profiles/k3d."
+  type        = string
+  default     = "prod"
+
+  validation {
+    condition     = contains(["prod", "k3d"], var.argocd_features_profile)
+    error_message = "argocd_features_profile must be \"prod\" or \"k3d\"."
+  }
+}
+
 variable "argocd_github_token" {
   description = "GitHub PAT (contents:read) for Argo CD to clone private repos. Stored in state. Empty = skip repo Secret."
   type        = string
