@@ -16,7 +16,7 @@ output "homepage_url" {
 
 output "verdaccio_url" {
   description = "Verdaccio Tailscale URL (null when verdaccio_enabled is false)"
-  value       = module.k8s.verdaccio_url
+  value       = module.k8s.verdaccio_url != null ? nonsensitive(module.k8s.verdaccio_url) : null
 }
 
 output "backstage_remote_reader" {
