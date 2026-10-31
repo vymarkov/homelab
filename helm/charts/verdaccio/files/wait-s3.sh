@@ -90,7 +90,14 @@ while budget_left; do
       echo "wait-s3: db.json 404 but verdaccio/ or verdaccio-backup/ has objects; fail closed" >&2
       exit 1
     fi
-    echo "wait-s3: first boot (both prefixes empty)"
+    echo "wait-s3: first boot (both prefixes empty); seeding empty db.json"
+    # Plugin 12.1.3 _createData GetObject treats Garage 404 as uncaught
+    # NotFound (not NoSuchKey) and Node 24 exits. Seed a valid empty db
+    # so init() reads it. secret is 32 chars (Verdaccio 7). Never print it.
+    seed=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)
+    printf '{"list":[],"secret":"%s","tokens":[]}\n' "$seed" >/tmp/wait-s3-db.json
+    aws_s3 put-object --bucket "$AWS_S3_BUCKET" --key verdaccio/verdaccio-s3-db.json --body /tmp/wait-s3-db.json >/dev/null
+    rm -f /tmp/wait-s3-db.json
     exit 0
   fi
   # 254 without (404), or 255, or anything else: retry, then CrashLoopBackOff

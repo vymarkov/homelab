@@ -43,6 +43,10 @@ spec:
               value: /tmp
             - name: AWS_EC2_METADATA_DISABLED
               value: "true"
+            - name: AWS_REQUEST_CHECKSUM_CALCULATION
+              value: WHEN_REQUIRED
+            - name: AWS_RESPONSE_CHECKSUM_VALIDATION
+              value: WHEN_REQUIRED
           envFrom:
             - secretRef:
                 name: {{ .Values.secrets.s3 | quote }}
