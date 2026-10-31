@@ -125,6 +125,11 @@ Exceptions (document clearly when they apply):
 
 ## Terraform conventions
 
+`terraform -chdir=terraform fmt` also parses `terraform.enc.tfvars` (SOPS
+ciphertext) and fails with `Argument or block definition required`. That is
+pre-existing, not a features-overlay change. Format listed `.tf` files
+(`terraform fmt terraform/argocd.tf`) or decrypt first.
+
 These rules are documented in full in `docs/best-practices/terraform-k8s.md`:
 
 ### Namespace creation

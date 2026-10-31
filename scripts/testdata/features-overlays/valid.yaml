@@ -1,0 +1,3 @@
+# Same shape as a PR B k3d overlay: name + enabled only, name exists in base.
+- name: app-atuin
+  enabled: "true"

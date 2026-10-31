@@ -29,6 +29,16 @@ locals {
     "g, backstage, role:backstage",
     "g, argocd-admins, role:admin",
   ])
+
+  # prod: yamldecode of root-app.yaml (byte-identical). Non-prod: path only.
+  argocd_root_app = yamldecode(file("${path.module}/../argocd/root-app.yaml"))
+  argocd_root_app_profile = merge(local.argocd_root_app, {
+    spec = merge(local.argocd_root_app.spec, {
+      source = merge(local.argocd_root_app.spec.source, {
+        path = "argocd/profiles/${var.argocd_features_profile}"
+      })
+    })
+  })
 }
 
 # Namespace for Argo CD backup/restore resources (so DR can run without Helm creating it)
@@ -194,31 +204,6 @@ resource "kubernetes_secret_v1" "argocd_repo_homelab" {
   }
 
   depends_on = [helm_release.argocd]
-}
-
-# Cluster profile for ApplicationSet features overlay (ADR-026).
-# prod (default): root path stays argocd/bootstrap so the root Application
-# object is byte-identical to today's. k3d: argocd/profiles/k3d.
-variable "argocd_features_profile" {
-  description = "ApplicationSet features overlay profile (ADR-026). prod keeps root path argocd/bootstrap; k3d uses argocd/profiles/k3d."
-  type        = string
-  default     = "prod"
-
-  validation {
-    condition     = contains(["prod", "k3d"], var.argocd_features_profile)
-    error_message = "argocd_features_profile must be \"prod\" or \"k3d\"."
-  }
-}
-
-locals {
-  argocd_root_app = yamldecode(file("${path.module}/../argocd/root-app.yaml"))
-  argocd_root_app_profile = merge(local.argocd_root_app, {
-    spec = merge(local.argocd_root_app.spec, {
-      source = merge(local.argocd_root_app.spec.source, {
-        path = "argocd/profiles/${var.argocd_features_profile}"
-      })
-    })
-  })
 }
 
 # Root Application → ApplicationSet (argocd/bootstrap). YAML source of truth:

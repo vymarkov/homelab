@@ -1,0 +1,3 @@
+- name: app-atuin
+  enabled: "true"
+  wave: "10"

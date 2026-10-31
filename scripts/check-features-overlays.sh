@@ -49,6 +49,63 @@ unique_names() {
   dups=$(yq -r '.[].name // ""' "$file" | sed '/^$/d' | sort | uniq -d)
   if [[ -n "$dups" ]]; then
     echo "$label: duplicate name(s): $dups" >&2
+    return 1
+  fi
+  return 0
+}
+
+# Overlay schema (Decision 31.1). Returns 0 on success. Uses the reviewer's
+# yq grouping so enabled "true"/"false" are not rejected (operator precedence).
+check_overlay_file() {
+  local overlay="$1"
+  local extra_keys missing_keys bad_enabled overlay_names n
+  if ! is_seq "$overlay"; then
+    echo "$overlay must be a YAML list" >&2
+    return 1
+  fi
+  unique_names "$overlay" "$overlay" || return 1
+
+  if [[ $(yq -r 'length' "$overlay") -gt 0 ]]; then
+    extra_keys=$(yq -r '.[] | keys | .[]' "$overlay" | sort -u | grep -Ev '^(name|enabled)$' || true)
+    if [[ -n "$extra_keys" ]]; then
+      echo "$overlay: overlay entries may only have keys name and enabled; extra: $extra_keys" >&2
+      return 1
+    fi
+    missing_keys=$(yq -r '.[] | select((has("name") | not) or (has("enabled") | not)) | .name // "<unnamed>"' "$overlay")
+    if [[ -n "$missing_keys" ]]; then
+      echo "$overlay: overlay entries need both name and enabled: $missing_keys" >&2
+      return 1
+    fi
+    bad_enabled=$(yq -r '.[] | select(((.enabled | tag) != "!!str") or ((.enabled != "true") and (.enabled != "false"))) | .name + "=" + (.enabled | tostring)' "$overlay")
+    if [[ -n "$bad_enabled" ]]; then
+      echo "$overlay: enabled must be the string \"true\" or \"false\": $bad_enabled" >&2
+      return 1
+    fi
+  fi
+
+  overlay_names=$(yq -r '.[].name // ""' "$overlay" | sed '/^$/d' | sort)
+  while IFS= read -r n; do
+    [[ -z "$n" ]] && continue
+    if ! grep -qxF "$n" <<<"$base_names"; then
+      echo "$overlay: name $n is not in $features (Argo would drop it)" >&2
+      return 1
+    fi
+  done <<<"$overlay_names"
+  return 0
+}
+
+expect_overlay_ok() {
+  local file="$1"
+  if ! check_overlay_file "$file"; then
+    echo "fixture should pass: $file" >&2
+    exit 1
+  fi
+}
+
+expect_overlay_fail() {
+  local file="$1"
+  if check_overlay_file "$file" 2>/dev/null; then
+    echo "fixture should fail: $file" >&2
     exit 1
   fi
 }
@@ -61,7 +118,16 @@ if ! is_seq "$features"; then
   echo "$features must be a YAML list" >&2
   exit 1
 fi
-unique_names "$features" "$features"
+unique_names "$features" "$features" || exit 1
+
+base_names=$(yq -r '.[].name' "$features" | sort)
+
+fixtures=scripts/testdata/features-overlays
+expect_overlay_ok "$fixtures/valid.yaml"
+expect_overlay_fail "$fixtures/unknown-name.yaml"
+expect_overlay_fail "$fixtures/extra-key.yaml"
+expect_overlay_fail "$fixtures/boolean-enabled.yaml"
+echo "overlay fixtures ok"
 
 shopt -s nullglob
 overlays=(argocd/config/features.*.yaml)
@@ -71,42 +137,8 @@ if [[ ${#overlays[@]} -eq 0 ]]; then
   exit 1
 fi
 
-base_names=$(yq -r '.[].name' "$features" | sort)
-
 for overlay in "${overlays[@]}"; do
-  if ! is_seq "$overlay"; then
-    echo "$overlay must be a YAML list" >&2
-    exit 1
-  fi
-  unique_names "$overlay" "$overlay"
-
-  # Empty list is valid. Non-empty entries: exactly name + enabled.
-  if [[ $(yq -r 'length' "$overlay") -gt 0 ]]; then
-    extra_keys=$(yq -r '.[] | keys | .[]' "$overlay" | sort -u | grep -Ev '^(name|enabled)$' || true)
-    if [[ -n "$extra_keys" ]]; then
-      echo "$overlay: overlay entries may only have keys name and enabled; extra: $extra_keys" >&2
-      exit 1
-    fi
-    missing_keys=$(yq -r '.[] | select((has("name") | not) or (has("enabled") | not)) | .name // "<unnamed>"' "$overlay")
-    if [[ -n "$missing_keys" ]]; then
-      echo "$overlay: overlay entries need both name and enabled: $missing_keys" >&2
-      exit 1
-    fi
-    bad_enabled=$(yq -r '.[] | select(.enabled != "true" and .enabled != "false") | "\(.name)=\(.enabled)"' "$overlay")
-    if [[ -n "$bad_enabled" ]]; then
-      echo "$overlay: enabled must be the string \"true\" or \"false\": $bad_enabled" >&2
-      exit 1
-    fi
-  fi
-
-  overlay_names=$(yq -r '.[].name // ""' "$overlay" | sed '/^$/d' | sort)
-  while IFS= read -r n; do
-    [[ -z "$n" ]] && continue
-    if ! grep -qxF "$n" <<<"$base_names"; then
-      echo "$overlay: name $n is not in $features (Argo would drop it)" >&2
-      exit 1
-    fi
-  done <<<"$overlay_names"
+  check_overlay_file "$overlay" || exit 1
 done
 
 merge_enabled() {
@@ -242,14 +274,15 @@ if ! diff -u \
   exit 1
 fi
 
-# Full Application specs (template + templatePatch), sorted by name, comments dropped.
+# templatePatch renderer vs origin/master, independently: master enabled items
+# + master templatePatch vs current prod items + current templatePatch.
+# This is not Argo templatePatch apply (no {{ }} in .spec.template). Live
+# Application equality is k3d rows 16-17 / Vitaly 44-45.
 yq -r '.spec.templatePatch' "$tmpdir/master-appset.yaml" >"$tmpdir/before.patch"
 echo "$prod_build" | yq -r '.spec.templatePatch' >"$tmpdir/after.patch"
-yq -o=json '.spec.template' "$tmpdir/master-appset.yaml" >"$tmpdir/before.template.json"
-echo "$prod_build" | yq -o=json '.spec.template' >"$tmpdir/after.template.json"
 
-render_apps() {
-  local items_json="$1" patch="$2" template_json="$3" out="$4"
+render_patches() {
+  local items_json="$1" patch="$2" out="$3"
   local i name len dir
   dir=$(mktemp -d)
   len=$(echo "$items_json" | yq 'length')
@@ -258,22 +291,19 @@ render_apps() {
     echo "$items_json" | yq -P ".[$i]" >"$tmpdir/item.yaml"
     name=$(yq -r '.name' "$tmpdir/item.yaml")
     (cd "$render_pkg" && go run . "$patch" "$tmpdir/item.yaml") >"$tmpdir/patch.out.yaml"
-    NAME="$name" TPL="$template_json" PATCH="$tmpdir/patch.out.yaml" yq -n -o=json '
-      load(strenv(TPL)) as $t |
-      load(strenv(PATCH)) as $p |
-      ($t * $p) | .metadata.name = strenv(NAME)
+    NAME="$name" PATCH="$tmpdir/patch.out.yaml" yq -n -o=json '
+      {"name": strenv(NAME), "patch": load(strenv(PATCH))}
     ' >"$dir/${name}.json"
     i=$((i + 1))
   done
-  # JSON round-trip drops comments; sort by Application metadata.name.
-  yq ea -o=json '[.]' "$dir"/*.json | yq -P 'sort_by(.metadata.name) | map(sort_keys(..))' >"$out"
+  yq ea -o=json '[.]' "$dir"/*.json | yq -P 'sort_by(.name) | map(sort_keys(..))' >"$out"
   rm -rf "$dir"
 }
 
-render_apps "$before" "$tmpdir/before.patch" "$tmpdir/before.template.json" "$tmpdir/apps.before.yaml"
-render_apps "$prod_items" "$tmpdir/after.patch" "$tmpdir/after.template.json" "$tmpdir/apps.after.yaml"
+render_patches "$before" "$tmpdir/before.patch" "$tmpdir/apps.before.yaml"
+render_patches "$prod_items" "$tmpdir/after.patch" "$tmpdir/apps.after.yaml"
 if ! diff -u "$tmpdir/apps.before.yaml" "$tmpdir/apps.after.yaml"; then
-  echo "rendered Application specs (sorted by name, comments ignored) differ vs ${against}" >&2
+  echo "templatePatch renderer output (sorted by name, comments ignored) differs vs ${against}" >&2
   exit 1
 fi
 
