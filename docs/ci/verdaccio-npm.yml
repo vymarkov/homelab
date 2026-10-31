@@ -3,7 +3,9 @@
 # tailscale/github-action; no public Ingress.
 # workflow_dispatch only until a packages/ tree exists. Requires repo
 # secrets TS_OAUTH_CLIENT_ID, TS_OAUTH_SECRET, VERDACCIO_URL,
-# VERDACCIO_NPM_TOKEN (90-day JWT from `npm login` as htpasswd user ci).
+# VERDACCIO_NPM_TOKEN (90-day JWT minted once as htpasswd user `ci`;
+# max_users: -1 blocks HTTP registration — login authenticates an existing
+# user. CI does not call `npm login`; it uses the stored JWT).
 name: Verdaccio npm (tailnet)
 
 on:
@@ -41,9 +43,16 @@ jobs:
         env:
           VERDACCIO_URL: ${{ secrets.VERDACCIO_URL }}
           VERDACCIO_NPM_TOKEN: ${{ secrets.VERDACCIO_NPM_TOKEN }}
+          NPM_COMMAND: ${{ github.event.inputs.command }}
         run: |
           set -euo pipefail
           test -n "${VERDACCIO_URL}"
           test -n "${VERDACCIO_NPM_TOKEN}"
+          printf '%s' "${NPM_COMMAND}" | grep -Eq '^[A-Za-z0-9@/_. -]+$' || {
+            echo "refusing NPM_COMMAND" >&2
+            exit 1
+          }
           npm config set "//${VERDACCIO_URL#https://}/:_authToken" "${VERDACCIO_NPM_TOKEN}"
-          npm --registry "${VERDACCIO_URL}" ${{ github.event.inputs.command }}
+          # word-split the dispatch input (whoami, ping) — not interpolated into the script.
+          # shellcheck disable=SC2086
+          npm --registry "${VERDACCIO_URL}" ${NPM_COMMAND}

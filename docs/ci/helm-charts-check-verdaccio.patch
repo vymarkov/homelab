@@ -1,5 +1,6 @@
 # Apply onto .github/workflows/helm-charts.yaml (workflow-scope push).
-# After azure/setup-helm, add setup-go + yq, then call check-verdaccio.sh.
+# After azure/setup-helm, add setup-go + yq (same as homepage-checks.yaml),
+# then call scripts/check-verdaccio.sh so ADR-026 guards run in CI.
 ---
 After `azure/setup-helm@v4` insert:
 
@@ -16,6 +17,9 @@ In the helm lint step, after the for-loop, add:
             ./scripts/check-verdaccio.sh
           fi
 
-Also add paths:
+Also add paths under both `push` and `pull_request`:
       - scripts/check-verdaccio.sh
       - docs/runbooks/verdaccio*
+      - terraform/verdaccio.tf
+      - argocd/config/features.yaml
+      - argocd/config/features.*.yaml

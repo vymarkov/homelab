@@ -8,7 +8,7 @@ are the intended workflows:
 | --- | --- |
 | `verdaccio-image.yml` | `.github/workflows/verdaccio-image.yml` |
 | `verdaccio-npm.yml` | `.github/workflows/verdaccio-npm.yml` |
-| `helm-charts-check-verdaccio.patch` | apply onto `.github/workflows/helm-charts.yaml` |
+| `helm-charts-check-verdaccio.patch` | apply onto `.github/workflows/helm-charts.yaml` (wires `scripts/check-verdaccio.sh`) |
 
 After a token with the `workflow` scope is used, move them and delete this
 directory.
