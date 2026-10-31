@@ -3,10 +3,10 @@
 
 image:
   repository: ghcr.io/vymarkov/verdaccio
-  tag: sha-local
-  # Local amd64 image ID until GHCR publish (row 20). Replace with the
-  # multi-arch index digest from .github/workflows/verdaccio-image.yml.
-  digest: sha256:e53b42fd6a5c623f0b4d1fe32db8a891f43c8a864670e630c89f6832eaf8fa93
+  tag: sha-cf56b63
+  # Multi-arch index from GHA run 41227982624 (linux/amd64 + linux/arm64).
+  # Tags: :7.0.2-s3 and :sha-cf56b63. GHCR package is private.
+  digest: sha256:54d7f9de168225d28ce63ee58b1597f8dfe7639730e5efb21b4b918a58328182
   pullPolicy: IfNotPresent
 
 waitS3:

@@ -89,6 +89,18 @@ if [[ -n "$bad_names" ]]; then
   exit 1
 fi
 
+# Published GHCR multi-arch index (GHA 41227982624). Not a local amd64 image ID.
+digest=$(yq -r '.image.digest' "$values")
+tag=$(yq -r '.image.tag' "$values")
+[[ "$tag" =~ ^sha-[0-9a-f]{7}$ ]] || {
+  echo "image.tag must be sha-<7>, got '$tag'" >&2
+  exit 1
+}
+[[ "$digest" == "sha256:54d7f9de168225d28ce63ee58b1597f8dfe7639730e5efb21b4b918a58328182" ]] || {
+  echo "image.digest must be the published multi-arch index, got '$digest'" >&2
+  exit 1
+}
+
 # ApplicationSet entry + overlay keys.
 yq -e '.[] | select(.name == "app-verdaccio" and .enabled == "false" and .sourcePath == "helm/charts/verdaccio" and .createNamespace == "false")' argocd/config/features.yaml >/dev/null
 yq -e '.[] | select(.name == "app-verdaccio" and .enabled == "true")' argocd/config/features.k3d.yaml >/dev/null
