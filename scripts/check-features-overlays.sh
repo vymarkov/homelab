@@ -104,8 +104,19 @@ expect_overlay_ok() {
 
 expect_overlay_fail() {
   local file="$1"
-  if check_overlay_file "$file" 2>/dev/null; then
+  local needle="$2"
+  local err status
+  set +e
+  err=$(check_overlay_file "$file" 2>&1)
+  status=$?
+  set -e
+  if [[ "$status" -eq 0 ]]; then
     echo "fixture should fail: $file" >&2
+    exit 1
+  fi
+  if ! grep -Fq "$needle" <<<"$err"; then
+    echo "fixture $file: expected message containing: $needle" >&2
+    echo "got: $err" >&2
     exit 1
   fi
 }
@@ -122,11 +133,14 @@ unique_names "$features" "$features" || exit 1
 
 base_names=$(yq -r '.[].name' "$features" | sort)
 
+# Fixtures assume app-atuin stays a name in argocd/config/features.yaml.
 fixtures=scripts/testdata/features-overlays
 expect_overlay_ok "$fixtures/valid.yaml"
-expect_overlay_fail "$fixtures/unknown-name.yaml"
-expect_overlay_fail "$fixtures/extra-key.yaml"
-expect_overlay_fail "$fixtures/boolean-enabled.yaml"
+expect_overlay_fail "$fixtures/unknown-name.yaml" "is not in $features"
+expect_overlay_fail "$fixtures/extra-key.yaml" "may only have keys name and enabled"
+expect_overlay_fail "$fixtures/boolean-enabled.yaml" 'enabled must be the string "true" or "false"'
+expect_overlay_fail "$fixtures/duplicate-name.yaml" "duplicate name(s): app-atuin"
+expect_overlay_fail "$fixtures/missing-enabled.yaml" "need both name and enabled"
 echo "overlay fixtures ok"
 
 shopt -s nullglob
@@ -284,8 +298,13 @@ echo "$prod_build" | yq -r '.spec.templatePatch' >"$tmpdir/after.patch"
 render_patches() {
   local items_json="$1" patch="$2" out="$3"
   local i name len dir
-  dir=$(mktemp -d)
+  dir="$tmpdir/render-$(basename "$out")"
+  mkdir -p "$dir"
   len=$(echo "$items_json" | yq 'length')
+  if [[ "$len" -eq 0 ]]; then
+    echo '[]' >"$out"
+    return
+  fi
   i=0
   while [[ $i -lt $len ]]; do
     echo "$items_json" | yq -P ".[$i]" >"$tmpdir/item.yaml"
@@ -297,7 +316,6 @@ render_patches() {
     i=$((i + 1))
   done
   yq ea -o=json '[.]' "$dir"/*.json | yq -P 'sort_by(.name) | map(sort_keys(..))' >"$out"
-  rm -rf "$dir"
 }
 
 render_patches "$before" "$tmpdir/before.patch" "$tmpdir/apps.before.yaml"
