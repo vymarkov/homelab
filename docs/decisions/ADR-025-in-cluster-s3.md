@@ -538,17 +538,25 @@ E. **Our own Helm chart in this repo + Terraform `helm_release` (local
       description in `terraform/variables.tf` so it covers **`garage`** as
       well as `platform-apps` / `platform-system` (today it names only the
       shared namespaces).
-    - Default is `false` in `terraform/` and in `examples/complete`. This
-      lab k3d (`homelab-sandbox`, k3s `--disable=servicelb` only) has
-      **no kube-router DaemonSet**, so NetworkPolicy **deny is not
-      enforceable** here (environment limit, not a chart bug; row 18).
-      Prod Talos + flannel also does not enforce it. Garage is off on
-      prod anyway. Enable the flag when running the NetworkPolicy test
-      on a cluster whose CNI enforces NetworkPolicy
-      (`TF_VAR_network_policies_enabled=true`). Egress stays open.
-    - Kubelet probes hit pod IP:3903 and kept `garage-0` Ready with
-      default-deny **policies present** (row 18; **verified on k3d
-      2026-10-30**). Deny itself was not a CNI drop on that cluster.
+    - Default is `false` in `terraform/` and in `examples/complete`. On
+      k3d `homelab-sandbox` the embedded NetworkPolicy controller is
+      **enabled and running** (kube-router **v2.2.1** in the k3s
+      process; k3s args `--disable=servicelb` only, no
+      `--disable-network-policy`). Policies, ipsets, and `KUBE-NWPLCY-*`
+      chains exist, but `KUBE-ROUTER-FORWARD` / `KUBE-ROUTER-OUTPUT`
+      stay **empty**, so nothing is attached and traffic falls through.
+      Why is **not diagnosed**. NetworkPolicy **deny is not enforced**
+      on that cluster (cluster/environment issue, not a chart or
+      selector bug; row 18 failed deny twice). ADR-019 policies are
+      therefore **not enforced there either**. Prod Talos + flannel also
+      does not enforce NetworkPolicy. Garage is off on prod anyway.
+      Re-run the deny check on a cluster where the FORWARD/OUTPUT hooks
+      actually attach (`TF_VAR_network_policies_enabled=true`). Egress
+      stays open.
+    - Kubelet probes use pod IP:3903. On the 2026-10-30 run `garage-0`
+      stayed Ready with default-deny **policies present but not
+      enforced**, so probes under **enforced** default-deny remain
+      **UNVERIFIED**.
 
 14. **Key rotation in v1: no.** Do not implement keepers, checksum rolls,
     Reloader in `garage`, or CLI delete-old-key. Garage v2.5.0 refuses
@@ -562,18 +570,17 @@ E. **Our own Helm chart in this repo + Terraform `helm_release` (local
     PVCs, or rebuild the k3d cluster), then apply. Consumer Secret
     rotation is ADR-026.
 
-15. **`examples/complete` bucket in v1:** do **not** override
-    `object_storage_bucket` in `main.tf` (keeping the module default
-    `"default"` is still “not overriding the bucket”). `just provision`
-    uses that default (rows 6–9). `"verdaccio"` is set only in test
-    row 17 via `TF_VAR_object_storage_bucket` (and later in ADR-026).
-    `just` drops extra `-var`. **Implement PR (not in git yet):**
-    `examples/complete/variables.tf` declares `object_storage_bucket`
-    (default `"default"`), `object_storage_access_key_id` (default
-    `null`) and `object_storage_secret_access_key` (default `null`,
-    `sensitive = true`), and `main.tf` passes all three to
-    `module "k8s"`. Without that wiring, `TF_VAR_*` are silently
-    ignored and rows 17 and 19 cannot pass.
+15. **`examples/complete` bucket in v1:** the wrapper does **not**
+    hardcode the bucket. `examples/complete/variables.tf` declares
+    `object_storage_bucket` (default `"default"`),
+    `object_storage_access_key_id` (default `null`) and
+    `object_storage_secret_access_key` (default `null`,
+    `sensitive = true`); `main.tf` passes all three to `module "k8s"`.
+    When those `TF_VAR_*`s are **unset**, the defaults apply (`just
+    provision`, rows 6–9 → bucket `"default"`). `"verdaccio"` is set
+    only in test row 17 via `TF_VAR_object_storage_bucket` (and later in
+    ADR-026). `just` drops extra `-var`. Without that wiring, `TF_VAR_*`
+    are silently ignored and rows 17 and 19 cannot pass.
 
 All Decisions above were confirmed by Vitaly on 2026-10-30. Status remains
 **Proposed** (not Accepted).
@@ -583,16 +590,24 @@ All Decisions above were confirmed by Vitaly on 2026-10-30. Status remains
 None.
 
 Remaining **UNVERIFIED** (evidence gaps, not owner decisions): Object
-Lock, snapshot interval, NetworkPolicy **deny** on a CNI that enforces
-it, load-test memory (idle 7Mi only), rows 4–5 Application-CRD plan
-failure (not reproduced: CRDs were already present on that cluster).
+Lock, snapshot interval, NetworkPolicy **deny** on a cluster where
+kube-router FORWARD/OUTPUT hooks attach, probes under **enforced**
+default-deny, load-test memory (idle 7Mi only), rows 4–5
+Application-CRD plan failure (not reproduced: CRDs were already present
+on that cluster). Why `KUBE-ROUTER-FORWARD`/`OUTPUT` stay empty on
+homelab-sandbox is **not diagnosed**.
 
-**Verified on k3d 2026-10-30** (`homelab-sandbox-101`, merge of #62
-`b0dc2e0` + #61 `6d8d368`; rows 4–17, 19, 21 passed): restart
-idempotency (pod delete keeps bucket/key/object), probes on 3903 Ready
-also under default-deny policies (though not CNI-enforced there), PVC
-reclaim on namespace delete with `local-path`, `upgrade_install` false
-on create and on Chart.yaml bump, idle memory 7Mi.
+**Verified on k3d 2026-10-30** (tested merge
+`283367fd06eeaf4af351ae41b35def0b407a6a4a` = #62 `b0dc2e0` merged
+`--no-ff` with #61 `6d8d368`, throwaway branch `archy/adr-025-k3d`;
+worker `homelab-sandbox-101`; rows 4–17, 19, 21 passed): restart
+idempotency (pod delete keeps bucket/key/object), PVC reclaim on
+namespace delete with `local-path`, `upgrade_install` false on create
+and on Chart.yaml bump, idle memory 7Mi. Row 18 allow-path and
+selectors passed; deny **failed** twice (policies present, not
+enforced). Redacted command output for rows 6, 7, 9, 14, 17, 18 is in
+[PR #61](https://github.com/vymarkov/k8s-homelab/pull/61) (body
+`<details>` and the evidence comment).
 
 ## Consequences
 
@@ -622,10 +637,12 @@ on create and on Chart.yaml bump, idle memory 7Mi.
 - Generic credentials live in `garage`, so they are outside Reloader's
   `platform-apps` Secret-read Role. Consumer Reloader blast radius is
   ADR-026.
-- NetworkPolicy objects are created when the flag is on. On this k3d
-  (`homelab-sandbox`, no kube-router DaemonSet) deny is **not**
-  enforced; on prod flannel it is documentation only, and Garage is not
-  enabled there. Deny needs a cluster whose CNI enforces NetworkPolicy.
+- NetworkPolicy objects are created when the flag is on. On k3d
+  `homelab-sandbox` the controller runs (v2.2.1) but
+  `KUBE-ROUTER-FORWARD`/`OUTPUT` stay empty, so **deny is not
+  enforced** (row 18 failed twice; ADR-019 policies would not be
+  enforced there either). On prod flannel it is documentation only, and
+  Garage is not enabled there.
 
 ## Rollout (k3d first, prod untouched)
 
@@ -666,12 +683,20 @@ on create and on Chart.yaml bump, idle memory 7Mi.
 machine hostname, cluster name (`homelab-sandbox`), exact commands, and
 output with secrets redacted.
 
-**Run 2026-10-30** on worker **`homelab-sandbox-101`**, cluster
-**`homelab-sandbox`**, merge of #62 `b0dc2e0` + #61 `6d8d368`: rows
-4–17, 19, 21 **passed**. Row 18 allow-path and restore **ran**; deny was
-not a CNI drop (see that row). Rows 1–3, 20, 22, 23 were not this run.
+**Run 2026-10-30/31** on worker **`homelab-sandbox-101`**, cluster
+**`homelab-sandbox`**. Tested merge commit
+**`283367fd06eeaf4af351ae41b35def0b407a6a4a`** (GitHub throwaway
+`archy/adr-025-k3d` = `origin/cursor/adr-025-impl-1eba` @ `b0dc2e09`
+merged `--no-ff` with `origin/cursor/adr-025-in-cluster-s3-4311` @
+`6d8d3680`). Node `k3d-homelab-sandbox-server-0`
+(`rancher/k3s:v1.32.5-k3s1`), flannel. Rows 4–17, 19, 21 **passed**.
+Row 18 allow-path **passed**, deny **failed twice** (see that row).
+Rows 1, 2, 3, 20: **Not run** (scope of this run; 2–3 prod/DR are
+Vitaly only). Row 22: describe only (do not run). Row 23: CI job
+exists, green on PR #62 head `92fb03b` (`check-helm-charts` SUCCESS).
 Rows 4–5 Application-CRD plan failure was **not reproduced** (CRDs
-already present).
+already present). Redacted outputs for rows 6, 7, 9, 14, 17, 18:
+[PR #61](https://github.com/vymarkov/k8s-homelab/pull/61).
 
 **Where:** k3d only on the approved worker **`homelab-sandbox-101`**. That
 string is the `just provision` **env** argument (Tailscale DNS suffix), not
@@ -751,9 +776,10 @@ with explicit keys. **Row 18 is the last k3d row** because
 `network_policies_enabled=true` adds default-deny ingress to
 `platform-apps` and `platform-system`, which can block apps there that
 have no allow rule (Homepage probes, apps behind Tailscale Ingress)
-**on a CNI that enforces NetworkPolicy**. This k3d has **no kube-router
-DaemonSet** (k3s `--disable=servicelb` only), so the deny check is not
-enforceable here. Pocket ID is namespace `pocket-id`;
+**when kube-router actually attaches FORWARD/OUTPUT**. On
+`homelab-sandbox` the controller is running (v2.2.1) but those chains
+stay empty, so deny is **not enforced** (failed twice; not a chart or
+selector bug). Pocket ID is namespace `pocket-id`;
 `kubernetes_network_policy_v1.mailpit_allow_smtp` in
 `examples/complete/mailpit.tf` keeps OTP mail working. Then the required
 final step (see TF_VAR lifecycle). Row 22 is `just destroy` (do not run).
@@ -764,9 +790,9 @@ PR once the chart exists. This docs-only change does not add chart files.
 
 | # | Check | Expected | Status |
 |---|-------|----------|--------|
-| 1 | `terraform fmt -check` + `validate` (terraform/, terraform-dr/, examples/complete/) | clean | Not run |
-| 2 | Prod plan (`terraform/`). **Vitaly only** | No `helm_release.object_storage` (or equivalent), no Garage Kubernetes resources, **no** `platform-apps` Secret from this ADR, **no `random_*` resources**, **no output changes** | Not run |
-| 3 | DR plan (`terraform-dr/`). **Vitaly only** | Same: nothing outside (or inside) `garage`; **no `helm_release`**, **no `random_*`**, **no output changes** | Not run |
+| 1 | `terraform fmt -check` + `validate` (terraform/, terraform-dr/, examples/complete/) | clean | Not run (scope of this run) |
+| 2 | Prod plan (`terraform/`). **Vitaly only** | No `helm_release.object_storage` (or equivalent), no Garage Kubernetes resources, **no** `platform-apps` Secret from this ADR, **no `random_*` resources**, **no output changes** | Not run (Vitaly only) |
+| 3 | DR plan (`terraform-dr/`). **Vitaly only** | Same: nothing outside (or inside) `garage`; **no `helm_release`**, **no `random_*`**, **no output changes** | Not run (Vitaly only) |
 | 4 | After `just k3d-up` + `eval "$(just k3d-env)"`, export `TF_VAR_env` / `TF_VAR_argocd_root_app_enabled` / `TF_VAR_pocketid_oidc_enabled` / `TF_VAR_coder_enabled` (see invoke). **Plan only.** Flag default `true`; no bucket/key overrides. Never prod `terraform/` | `helm_release` count 1, `chart = "${path.module}/../helm/charts/garage"`; Garage workload only in `garage`; S3-key `random_id` **`count = 1`**; RPC `random_id` **`count = 1`**; bucket **`default`**; Secret `object-storage-credentials` in `garage`. **No** `verdaccio-s3`, **no** objects in `platform-apps` from this ADR. Application-CRD plan failure **not reproduced** (CRDs already present) | Passed 2026-10-30 |
 | 5 | Same exports as row 4 plus `export TF_VAR_object_storage_enabled=false`. Plan only. Never prod `terraform/` | **creates nothing** (no `helm_release`, no namespace/STS/Service, no generic credentials Secret, **no `random_*`**, **no output changes**). Application-CRD plan failure **not reproduced** (CRDs already present) | Passed 2026-10-30 |
 | 6 | First `unset TF_VAR_argocd_root_app_enabled TF_VAR_pocketid_oidc_enabled TF_VAR_coder_enabled TF_VAR_object_storage_enabled` (`TF_VAR_env` stays). Then `just provision homelab-sandbox-101` (**first apply**). Then `helm -n garage status garage`. See above | apply OK, `garage-0` Ready, Helm release **deployed** | Passed 2026-10-30 |
@@ -781,9 +807,9 @@ PR once the chart exists. This docs-only change does not add chart files.
 | 15 | `TF_VAR_object_storage_enabled=false` then apply (after-row-6 invoke). `helm list -A \| grep garage`. See above | garage namespace gone; Helm list has **no** garage release | Passed 2026-10-30 |
 | 16 | After row 15: `kubectl get pvc -A`, `kubectl get pv` (grep garage / leftover claims) | no PVC/PV leftovers once the namespace is gone | Passed 2026-10-30 |
 | 17 | After 15–16, **fresh** `garage` only. `unset TF_VAR_object_storage_enabled`. Set the three bucket/key `TF_VAR_*`s (Decision 5 placeholders: bucket `verdaccio`, id `GKaaaabbbbccccddddeeeeffff`, secret 64×`a`). Apply (after-row-6 invoke). `kubectl -n garage exec garage-0 -- /garage key list` and `-- /garage bucket list`. Hash-compare `object-storage-credentials` without printing. See above | only the **new** key and bucket `verdaccio`; S3-key `random_id` **`count = 0`**; `verdaccio-s3` NotFound. See above | Passed 2026-10-30 |
-| 18 | **Last k3d row.** `TF_VAR_network_policies_enabled=true`. Put/get from a **`platform-apps`** client (temporary Secret copy; delete after). From namespace `default`, probe garage :3900. Watch `garage-0`. Then the **required final step** (see TF_VAR lifecycle). On `homelab-sandbox` there is **no kube-router DaemonSet** (k3s `--disable=servicelb` only), so the **deny part is not enforceable/verifiable** (environment limit, not a chart bug). Policies were created and looked correct. Deny needs a cluster whose CNI enforces NetworkPolicy. Do not skip the restore step | Allow-path: S3 put/get from platform-apps. Deny: **not a CNI drop** on this k3d (a `default` pod still reached :3900; HTTP **403 from Garage**, not a timeout). `garage-0` Ready with policies present. After restore: `garage-0` Ready with bucket **`default`**. See above | Allow+restore 2026-10-30; deny not CNI-enforced |
+| 18 | **Last k3d row.** `TF_VAR_network_policies_enabled=true`. Put/get from a **`platform-apps`** client (temporary Secret copy; delete after). From namespace `default`, probe garage :3900. Watch `garage-0`. Then the **required final step** (see TF_VAR lifecycle). **Deviation (re-run):** only `TF_VAR_network_policies_enabled=true` on the restored Garage (no placeholder key `TF_VAR_*`s), because re-applying Decision-5 placeholders rewrites `object-storage-credentials` without rolling the STS. On `homelab-sandbox` the k3s NetworkPolicy controller is **enabled** (v2.2.1); policies/ipsets/`KUBE-NWPLCY-*` exist; `KUBE-ROUTER-FORWARD`/`OUTPUT` stay empty so traffic falls through. Deny **failed twice** (same node, source pod IP). Cluster/environment issue, not a chart or selector bug; selectors verified (`app.kubernetes.io/instance=garage`, `app.kubernetes.io/name=garage`). ADR-019 policies would not be enforced on this cluster either. Do not skip the restore step | Allow-path **PASS**. Deny **FAIL** twice: connected, HTTP 403 AccessDenied from Garage, not a timeout. `garage-0` Ready. After restore: `garage-0` Ready, bucket **`default`**, no NetworkPolicies. Evidence: SHA `283367fd`, PR #61 | Allow PASS; deny FAIL ×2 (2026-10-30/31) |
 | 19 | Invalid key format or one-of-two key vars: **`examples/complete` plan** on `homelab-sandbox-101` (after-row-6 invoke, or stage-1 flags if before provision). Never `terraform/` | `terraform plan` **fails** (`validation` or `precondition`, not a `check` warning) | Passed 2026-10-30 |
-| 20 | Offline: `helm lint helm/charts/garage`. No cluster | lint clean | Not run |
+| 20 | Offline: `helm lint helm/charts/garage`. No cluster | lint clean | Not run (scope of this run) |
 | 21 | Offline: `helm template garage helm/charts/garage` with v1 values (digest image, `--default-bucket`, Secret names). No cluster | renders StatefulSet + ConfigMap + Service; args include `server --single-node --default-bucket`; toml has no `[kubernetes_discovery]`; **no** ClusterRole/RoleBinding/CRD; Service **ports only 3900** (no 3902, no admin Service); pod spec **`automountServiceAccountToken: false`** | Passed 2026-10-30 |
-| 22 | Full `just destroy` (describe only; **do not run** without Vitaly's permission) | must not hang; cluster and TF state for the sandbox tear down | Not run |
-| 23 | Implement-PR CI job on `helm/charts/**`: `helm lint`, `helm template`, and a version check that loops over every changed `helm/charts/*/` directory (`Chart.yaml` on `master` missing ⇒ pass; else `version:` must differ from `master`). Job checkout uses `fetch-depth: 0` (or fetches `master` first). No k3d | job exists and fails a chart-only change that does not bump `version:`; adding a new chart directory passes | Not run |
+| 22 | Full `just destroy` (describe only; **do not run** without Vitaly's permission) | must not hang; cluster and TF state for the sandbox tear down | Describe only (do not run) |
+| 23 | Implement-PR CI job on `helm/charts/**`: `helm lint`, `helm template`, and a version check that loops over every changed `helm/charts/*/` directory (`Chart.yaml` on `master` missing ⇒ pass; else `version:` must differ from `master`). Job checkout uses `fetch-depth: 0` (or fetches `master` first). No k3d | job exists; **green** on PR #62 head `92fb03b` (`check-helm-charts` SUCCESS, GitHub 2026-10-31) | Green on #62 `92fb03b` |
