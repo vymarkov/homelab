@@ -16,9 +16,9 @@ server, so agents cannot complete Homepage (or other OIDC) login in a browser.
 A mailbox that holds login codes is a login for anyone who can open the HTTP UI.
 This must stay on k3d, ClusterIP only, never Ingress, never prod/Talos/DR.
 
-`argocd/config/features.yaml` is global (no per-env switch). Per-env gating is
-Terraform: off-by-default `<x>_enabled` with `count`. Mailpit is not a day-2
-app for Argo.
+`argocd/config/features.yaml` is global unless a profile overlay sets `enabled`
+(ADR-026). Mailpit still is not a day-2 app for Argo: per-env gating is
+Terraform, off-by-default `<x>_enabled` with `count`.
 
 Pocket ID env names checked against **v2.15.0** source
 (`backend/internal/common/env_config.go`, `backend/internal/appconfig/model.go`)

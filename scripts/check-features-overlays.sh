@@ -1,0 +1,328 @@
+#!/usr/bin/env bash
+# Offline ADR-026 overlay checks (Decision 31). yq + kustomize/kubectl + go.
+# No secrets, no cluster.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+
+against="${CHECK_FEATURES_AGAINST:-origin/master}"
+run_against=1
+if [[ "${1:-}" == "--against" ]]; then
+  against="${2:?--against REF}"
+elif [[ "${1:-}" == "--no-against" ]]; then
+  run_against=0
+fi
+
+features=argocd/config/features.yaml
+render_pkg=scripts/homepage-appset-render
+
+need() {
+  command -v "$1" >/dev/null 2>&1 || {
+    echo "$1 is required on PATH" >&2
+    exit 1
+  }
+}
+
+need yq
+if ! command -v kustomize >/dev/null 2>&1 && ! command -v kubectl >/dev/null 2>&1; then
+  echo "kustomize or kubectl is required on PATH" >&2
+  exit 1
+fi
+
+kustomize_build() {
+  if command -v kustomize >/dev/null 2>&1; then
+    kustomize build "$1"
+  else
+    kubectl kustomize "$1"
+  fi
+}
+
+is_seq() {
+  local tag
+  tag=$(yq -r 'tag' "$1")
+  [[ "$tag" == "!!seq" ]]
+}
+
+unique_names() {
+  local file="$1" label="$2" dups
+  dups=$(yq -r '.[].name // ""' "$file" | sed '/^$/d' | sort | uniq -d)
+  if [[ -n "$dups" ]]; then
+    echo "$label: duplicate name(s): $dups" >&2
+    return 1
+  fi
+  return 0
+}
+
+# Overlay schema (Decision 31.1). Returns 0 on success. Uses the reviewer's
+# yq grouping so enabled "true"/"false" are not rejected (operator precedence).
+check_overlay_file() {
+  local overlay="$1"
+  local extra_keys missing_keys bad_enabled overlay_names n
+  if ! is_seq "$overlay"; then
+    echo "$overlay must be a YAML list" >&2
+    return 1
+  fi
+  unique_names "$overlay" "$overlay" || return 1
+
+  if [[ $(yq -r 'length' "$overlay") -gt 0 ]]; then
+    extra_keys=$(yq -r '.[] | keys | .[]' "$overlay" | sort -u | grep -Ev '^(name|enabled)$' || true)
+    if [[ -n "$extra_keys" ]]; then
+      echo "$overlay: overlay entries may only have keys name and enabled; extra: $extra_keys" >&2
+      return 1
+    fi
+    missing_keys=$(yq -r '.[] | select((has("name") | not) or (has("enabled") | not)) | .name // "<unnamed>"' "$overlay")
+    if [[ -n "$missing_keys" ]]; then
+      echo "$overlay: overlay entries need both name and enabled: $missing_keys" >&2
+      return 1
+    fi
+    bad_enabled=$(yq -r '.[] | select(((.enabled | tag) != "!!str") or ((.enabled != "true") and (.enabled != "false"))) | .name + "=" + (.enabled | tostring)' "$overlay")
+    if [[ -n "$bad_enabled" ]]; then
+      echo "$overlay: enabled must be the string \"true\" or \"false\": $bad_enabled" >&2
+      return 1
+    fi
+  fi
+
+  overlay_names=$(yq -r '.[].name // ""' "$overlay" | sed '/^$/d' | sort)
+  while IFS= read -r n; do
+    [[ -z "$n" ]] && continue
+    if ! grep -qxF "$n" <<<"$base_names"; then
+      echo "$overlay: name $n is not in $features (Argo would drop it)" >&2
+      return 1
+    fi
+  done <<<"$overlay_names"
+  return 0
+}
+
+expect_overlay_ok() {
+  local file="$1"
+  if ! check_overlay_file "$file"; then
+    echo "fixture should pass: $file" >&2
+    exit 1
+  fi
+}
+
+expect_overlay_fail() {
+  local file="$1"
+  local needle="$2"
+  local err status
+  set +e
+  err=$(check_overlay_file "$file" 2>&1)
+  status=$?
+  set -e
+  if [[ "$status" -eq 0 ]]; then
+    echo "fixture should fail: $file" >&2
+    exit 1
+  fi
+  if ! grep -Fq "$needle" <<<"$err"; then
+    echo "fixture $file: expected message containing: $needle" >&2
+    echo "got: $err" >&2
+    exit 1
+  fi
+}
+
+if [[ ! -f "$features" ]]; then
+  echo "missing $features" >&2
+  exit 1
+fi
+if ! is_seq "$features"; then
+  echo "$features must be a YAML list" >&2
+  exit 1
+fi
+unique_names "$features" "$features" || exit 1
+
+base_names=$(yq -r '.[].name' "$features" | sort)
+
+# Fixtures assume app-atuin stays a name in argocd/config/features.yaml.
+fixtures=scripts/testdata/features-overlays
+expect_overlay_ok "$fixtures/valid.yaml"
+expect_overlay_fail "$fixtures/unknown-name.yaml" "is not in $features"
+expect_overlay_fail "$fixtures/extra-key.yaml" "may only have keys name and enabled"
+expect_overlay_fail "$fixtures/boolean-enabled.yaml" 'enabled must be the string "true" or "false"'
+expect_overlay_fail "$fixtures/duplicate-name.yaml" "duplicate name(s): app-atuin"
+expect_overlay_fail "$fixtures/missing-enabled.yaml" "need both name and enabled"
+echo "overlay fixtures ok"
+
+shopt -s nullglob
+overlays=(argocd/config/features.*.yaml)
+shopt -u nullglob
+if [[ ${#overlays[@]} -eq 0 ]]; then
+  echo "no overlay files argocd/config/features.*.yaml" >&2
+  exit 1
+fi
+
+for overlay in "${overlays[@]}"; do
+  check_overlay_file "$overlay" || exit 1
+done
+
+merge_enabled() {
+  local base_file="$1" overlay_file="$2"
+  BASE_FILE="$base_file" OV_FILE="$overlay_file" yq -n -o=json '
+    load(strenv(BASE_FILE)) as $base |
+    load(strenv(OV_FILE)) as $over |
+    $base | map(. as $item | $item * (($over | map(select(.name == $item.name))[0]) // {})) |
+    map(select(.enabled == "true")) | sort_by(.name)
+  '
+}
+
+enabled_from_file() {
+  yq -o=json '[.[] | select(.enabled == "true")] | sort_by(.name)' "$1"
+}
+
+echo "effective enabled apps:"
+base_enabled=$(enabled_from_file "$features")
+prod_after=$(merge_enabled "$features" argocd/config/features.prod.yaml)
+if ! diff -u <(echo "$base_enabled" | yq -P '.') <(echo "$prod_after" | yq -P '.'); then
+  echo "prod effective set must equal the base enabled set" >&2
+  exit 1
+fi
+yq -r '.[] | .name' <<<"$prod_after" | sed 's/^/  prod: /'
+k3d_after=$(merge_enabled "$features" argocd/config/features.k3d.yaml)
+yq -r '.[] | .name' <<<"$k3d_after" | sed 's/^/  k3d: /'
+
+overlay_path_from_build() {
+  yq -r '.spec.generators[0].merge.generators[1].git.files[0].path'
+}
+
+base_path_from_build() {
+  yq -r '.spec.generators[0].merge.generators[0].git.files[0].path'
+}
+
+prod_build=$(kustomize_build argocd/bootstrap)
+k3d_build=$(kustomize_build argocd/profiles/k3d)
+
+prod_overlay_path=$(echo "$prod_build" | overlay_path_from_build)
+k3d_overlay_path=$(echo "$k3d_build" | overlay_path_from_build)
+if [[ "$prod_overlay_path" != "argocd/config/features.prod.yaml" ]]; then
+  echo "prod kustomize overlay path is $prod_overlay_path" >&2
+  exit 1
+fi
+if [[ "$k3d_overlay_path" != "argocd/config/features.k3d.yaml" ]]; then
+  echo "k3d kustomize overlay path is $k3d_overlay_path" >&2
+  exit 1
+fi
+if [[ "$(echo "$prod_build" | base_path_from_build)" != "argocd/config/features.yaml" ]]; then
+  echo "prod kustomize base path is wrong" >&2
+  exit 1
+fi
+
+# k3d vs prod ApplicationSet differs only in the overlay file path.
+if ! diff -u \
+  <(echo "$prod_build" | yq -P 'sort_keys(..)') \
+  <(echo "$k3d_build" | yq -P 'sort_keys(..)' | sed "s#argocd/config/features.k3d.yaml#argocd/config/features.prod.yaml#"); then
+  echo "k3d kustomize build must differ from prod only in the overlay path" >&2
+  exit 1
+fi
+
+if [[ "$run_against" -eq 0 ]]; then
+  echo "ok (skipped --against)"
+  exit 0
+fi
+
+if ! git cat-file -e "${against}:argocd/config/features.yaml" 2>/dev/null; then
+  echo "cannot read ${against}:argocd/config/features.yaml (fetch that ref, or pass --no-against)" >&2
+  exit 1
+fi
+
+need go
+need git
+
+tmpdir=$(mktemp -d)
+trap 'rm -rf "$tmpdir"' EXIT
+
+git show "${against}:argocd/config/features.yaml" >"$tmpdir/master-features.yaml"
+git show "${against}:argocd/bootstrap/applicationset.yaml" >"$tmpdir/master-appset.yaml"
+
+before=$(enabled_from_file "$tmpdir/master-features.yaml")
+after_from_build() {
+  local built="$1"
+  local base_path overlay_path
+  base_path=$(echo "$built" | base_path_from_build)
+  overlay_path=$(echo "$built" | overlay_path_from_build)
+  merge_enabled "$base_path" "$overlay_path"
+}
+
+prod_items=$(after_from_build "$prod_build")
+k3d_items=$(after_from_build "$k3d_build")
+
+if ! diff -u \
+  <(echo "$before" | yq -P 'map(sort_keys(.))') \
+  <(echo "$prod_items" | yq -P 'map(sort_keys(.))'); then
+  echo "prod after != ${against} enabled items (all fields)" >&2
+  exit 1
+fi
+
+# k3d may add only app-verdaccio vs master (PR B). PR A extras must be empty.
+echo "$before" >"$tmpdir/before.json"
+echo "$k3d_items" >"$tmpdir/k3d.json"
+extras=$(yq -n -o=json '
+  (load("'"$tmpdir/k3d.json"'") | map(.name)) - (load("'"$tmpdir/before.json"'") | map(.name))
+')
+if [[ "$(echo "$extras" | yq 'length == 0 or . == ["app-verdaccio"]')" != "true" ]]; then
+  echo "k3d extras vs ${against} must be empty or only app-verdaccio; got: $extras" >&2
+  exit 1
+fi
+missing=$(yq -n -o=json '
+  (load("'"$tmpdir/before.json"'") | map(.name)) - (load("'"$tmpdir/k3d.json"'") | map(.name))
+')
+if [[ "$(echo "$missing" | yq 'length')" -ne 0 ]]; then
+  echo "k3d dropped apps vs ${against}: $missing" >&2
+  exit 1
+fi
+# Shared names: k3d minus optional app-verdaccio extra equals master items.
+if ! diff -u \
+  <(yq -P 'sort_by(.name) | map(sort_keys(.))' "$tmpdir/before.json") \
+  <(yq -P 'map(select(.name != "app-verdaccio")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/k3d.json"); then
+  echo "k3d changed existing app fields vs ${against}" >&2
+  exit 1
+fi
+
+without_generators() {
+  yq -o=json 'del(.spec.generators)' | yq -P 'sort_keys(..)'
+}
+
+if ! diff -u \
+  <(without_generators <"$tmpdir/master-appset.yaml") \
+  <(echo "$prod_build" | without_generators); then
+  echo "kustomize build argocd/bootstrap vs ${against} applicationset.yaml must be equal except .spec.generators" >&2
+  exit 1
+fi
+
+# templatePatch renderer vs origin/master, independently: master enabled items
+# + master templatePatch vs current prod items + current templatePatch.
+# This is not Argo templatePatch apply (no {{ }} in .spec.template). Live
+# Application equality is k3d rows 16-17 / Vitaly 44-45.
+yq -r '.spec.templatePatch' "$tmpdir/master-appset.yaml" >"$tmpdir/before.patch"
+echo "$prod_build" | yq -r '.spec.templatePatch' >"$tmpdir/after.patch"
+
+render_patches() {
+  local items_json="$1" patch="$2" out="$3"
+  local i name len dir
+  dir="$tmpdir/render-$(basename "$out")"
+  mkdir -p "$dir"
+  len=$(echo "$items_json" | yq 'length')
+  if [[ "$len" -eq 0 ]]; then
+    echo '[]' >"$out"
+    return
+  fi
+  i=0
+  while [[ $i -lt $len ]]; do
+    echo "$items_json" | yq -P ".[$i]" >"$tmpdir/item.yaml"
+    name=$(yq -r '.name' "$tmpdir/item.yaml")
+    (cd "$render_pkg" && go run . "$patch" "$tmpdir/item.yaml") >"$tmpdir/patch.out.yaml"
+    NAME="$name" PATCH="$tmpdir/patch.out.yaml" yq -n -o=json '
+      {"name": strenv(NAME), "patch": load(strenv(PATCH))}
+    ' >"$dir/${name}.json"
+    i=$((i + 1))
+  done
+  yq ea -o=json '[.]' "$dir"/*.json | yq -P 'sort_by(.name) | map(sort_keys(..))' >"$out"
+}
+
+render_patches "$before" "$tmpdir/before.patch" "$tmpdir/apps.before.yaml"
+render_patches "$prod_items" "$tmpdir/after.patch" "$tmpdir/apps.after.yaml"
+if ! diff -u "$tmpdir/apps.before.yaml" "$tmpdir/apps.after.yaml"; then
+  echo "templatePatch renderer output (sorted by name, comments ignored) differs vs ${against}" >&2
+  exit 1
+fi
+
+echo "ok"

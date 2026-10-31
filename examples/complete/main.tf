@@ -49,6 +49,7 @@ module "k8s" {
   argocd_enabled             = true
   argocd_ui_enabled          = true
   argocd_root_app_enabled    = var.argocd_root_app_enabled
+  argocd_features_profile    = "k3d"
   argocd_github_repo_url     = "https://github.com/vymarkov/k8s-homelab.git"
 
   argocd_backup_enabled       = false

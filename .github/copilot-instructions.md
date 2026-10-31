@@ -18,6 +18,8 @@ Build, test, and lint commands
   - Local Kubernetes (k3d, k3s in Docker): just k3d-up, then eval "$(just k3d-env)" (see docs/k3d-dev-cluster.md)
   - Terraform against that cluster: terraform -chdir=examples/complete init|plan|apply (local backend; same k3d kubeconfig)
   - Format & validate: terraform -chdir=terraform fmt && terraform -chdir=terraform validate
+    (`fmt` without a file list also parses SOPS `terraform.enc.tfvars` and fails;
+    that is pre-existing. Use `terraform fmt path/to/file.tf` or decrypt first.)
   - Run a single-target plan/apply: terraform -chdir=terraform plan -target=<resource_or_module>
 
 - Secrets (SOPS + age):

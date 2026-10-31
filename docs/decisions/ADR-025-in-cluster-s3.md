@@ -35,9 +35,10 @@ for prod**.
   `true` (`backstage_enabled`, `coder_enabled`). `terraform-dr/main.tf`
   passes a flag only when DR should take part. So "on for dev, off for
   prod and DR" is that convention.
-- **F2. `argocd/config/features.yaml` is global** (ADR-023). There is no
-  per-environment switch. A component that must differ per environment has
-  to be a Terraform resource, not a features.yaml entry.
+- **F2. `argocd/config/features.yaml` is global unless a profile overlay
+  sets `enabled`** (ADR-023, amended ADR-026). A component that must differ
+  per environment in *values* still has to be Terraform; on/off can now be
+  a `features.<profile>.yaml` overlay.
 - **F3. Name clash.** `terraform/s3.tf` already holds
   `s3_validation_enabled` (default `true`, Hetzner validation object), and
   `providers.tf` has one `provider "aws"` bound to `argocd_backup_s3_*`. A

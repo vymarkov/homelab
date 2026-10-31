@@ -2,6 +2,9 @@
 # Preferred: Terraform kubernetes_manifest.argocd_root (argocd_root_app_enabled).
 # Break-glass / flag false:
 #   kubectl apply -f argocd/root-app.yaml
+# This file is the prod profile (path argocd/bootstrap). On k3d,
+# kubectl apply -f resets the root app to prod; re-run just provision
+# (or patch spec.source.path to argocd/profiles/k3d) instead.
 #
 # No resources-finalizer: cascade finalizer hangs TF destroy after Helm
 # removes the Argo controller. Soft-stop apps via features.yaml instead.
