@@ -33,6 +33,9 @@ module "k8s" {
   backstage_remote_clusters       = var.backstage_remote_clusters
   backstage_remote_reader_enabled = var.backstage_remote_reader_enabled
 
+  verdaccio_enabled  = var.verdaccio_enabled
+  verdaccio_htpasswd = local.secrets.verdaccio.htpasswd
+
   cloudflare_account_id = "placeholder"
   cloudflare_zone_id    = "placeholder"
   linkding_hostname     = "linkding.localhost"
@@ -46,7 +49,7 @@ module "k8s" {
   tailscale_nameserver_image_tag  = "unstable"
 
   argocd_restore_from_backup = false
-  argocd_enabled             = true
+  argocd_enabled             = var.argocd_enabled
   argocd_ui_enabled          = true
   argocd_root_app_enabled    = var.argocd_root_app_enabled
   argocd_features_profile    = "k3d"
@@ -64,9 +67,9 @@ module "k8s" {
   network_policies_enabled = var.network_policies_enabled
 
   # k3d always deploys Garage; terraform/ keeps object_storage_enabled false.
-  object_storage_enabled           = true
+  object_storage_enabled           = var.object_storage_enabled
   object_storage_bucket            = var.object_storage_bucket
-  object_storage_buckets           = ["argocd", "verdaccio"]
+  object_storage_buckets           = var.object_storage_buckets
   object_storage_access_key_id     = var.object_storage_access_key_id
   object_storage_secret_access_key = var.object_storage_secret_access_key
 

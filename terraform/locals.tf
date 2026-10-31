@@ -47,5 +47,14 @@ locals {
       "gethomepage.dev/href"         = "https://argocd${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
       "gethomepage.dev/pod-selector" = "app.kubernetes.io/name=argocd-server"
     }
+    verdaccio = {
+      "gethomepage.dev/enabled"      = "true"
+      "gethomepage.dev/name"         = "Verdaccio"
+      "gethomepage.dev/group"        = "Tools"
+      "gethomepage.dev/icon"         = "npm.png"
+      "gethomepage.dev/description"  = "Private npm registry"
+      "gethomepage.dev/href"         = "https://verdaccio${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+      "gethomepage.dev/pod-selector" = "app.kubernetes.io/name=verdaccio"
+    }
   }
 }

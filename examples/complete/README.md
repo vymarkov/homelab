@@ -47,6 +47,7 @@ platform CRDs and a Healthy Pocket ID:
 | `pocketid_oidc_enabled` | `true` |
 | `coder_enabled` | `true` |
 | `backstage_enabled` | `true` |
+| `verdaccio_enabled` | `true` (ADR-026; Secrets/Ingress only — workload is Argo `app-verdaccio`) |
 | `tailscale_dnsconfig_enabled` | `false` |
 | `coder_template_enabled` | `false` |
 | `mailpit_enabled` | `true` (ADR-023 k3d SMTP catcher for UI OTP; set false to skip) |
@@ -85,6 +86,7 @@ Nested keys consumed by `main.tf`:
 | `coder.api_token` / `coder.github_app.*` | Coder API + GitHub external auth |
 | `cursor.api_key` / `github_token` / `github_username` | Cursor self-hosted agents |
 | `cursor.extra_env` | Extra agent env (SOPS); `main.tf` also merges `KUBE_CONFIG_PATH=/workspace/kubeconfig` (file not provisioned) |
+| `verdaccio.htpasswd` | Pre-built bcrypt lines for Secret `verdaccio-htpasswd` (user `ci`) |
 
 ## Greenfield flags (CRD chicken-egg)
 
