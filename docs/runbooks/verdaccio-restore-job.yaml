@@ -27,25 +27,26 @@ spec:
               : > "$rows"
               # aws-cli 2.22.35 has Python 2.7 and no jq (ADR pin).
               json_meta() {
-                python -c '
-import json, hashlib, sys
-try:
-    d = json.load(sys.stdin)
-except Exception:
-    sys.stdout.write("INVALID\tINVALID\n")
-    sys.exit(0)
-if not isinstance(d, dict) or not isinstance(d.get("list"), list):
-    sys.stdout.write("INVALID\tINVALID\n")
-    sys.exit(0)
-s = d.get("secret")
-if not isinstance(s, basestring):
-    sys.stdout.write("INVALID\tINVALID\n")
-    sys.exit(0)
-if isinstance(s, unicode):
-    s = s.encode("utf-8")
-h = hashlib.sha256(s).hexdigest()[:8]
-sys.stdout.write("%d\t%s\n" % (len(d["list"]), h))
-'
+                f=$1
+                printf '%s\n' \
+                  'import json, hashlib, sys' \
+                  'try:' \
+                  '    d = json.load(open(sys.argv[1]))' \
+                  'except Exception:' \
+                  '    sys.stdout.write("INVALID\tINVALID\n")' \
+                  '    sys.exit(0)' \
+                  'if not isinstance(d, dict) or not isinstance(d.get("list"), list):' \
+                  '    sys.stdout.write("INVALID\tINVALID\n")' \
+                  '    sys.exit(0)' \
+                  's = d.get("secret")' \
+                  'if not isinstance(s, basestring):' \
+                  '    sys.stdout.write("INVALID\tINVALID\n")' \
+                  '    sys.exit(0)' \
+                  'if isinstance(s, unicode):' \
+                  '    s = s.encode("utf-8")' \
+                  'h = hashlib.sha256(s).hexdigest()[:8]' \
+                  'sys.stdout.write("%d\t%s\n" % (len(d["list"]), h))' \
+                | python - "$f"
               }
               aws_s3() {
                 aws s3api "$@" --endpoint-url "$AWS_S3_ENDPOINT" --cli-connect-timeout 2 --cli-read-timeout 5
@@ -59,7 +60,7 @@ sys.stdout.write("%d\t%s\n" % (len(d["list"]), h))
                 fi
                 lm=$(cat /tmp/restore/lm.txt)
                 aws_s3 get-object --bucket "$AWS_S3_BUCKET" --key "$key" /tmp/restore/obj.json >/dev/null
-                meta=$(json_meta < /tmp/restore/obj.json)
+                meta=$(json_meta /tmp/restore/obj.json)
                 llen=$(printf '%s\n' "$meta" | cut -f1)
                 sh8=$(printf '%s\n' "$meta" | cut -f2)
                 printf '%s\t%s\t%s\t%s\n' "$key" "$lm" "$llen" "$sh8" | tee -a "$rows"
