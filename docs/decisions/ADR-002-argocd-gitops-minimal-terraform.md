@@ -74,7 +74,8 @@ Constraints:
    - Bootstrap Application: `argocd/root-app.yaml` → path `argocd/bootstrap`
      (ApplicationSet CR only — so `features.yaml` is never applied as a manifest)
    - Toggles: `argocd/config/features.yaml` (`enabled: "true"|"false"`,
-     `autoSync`, `sourcePath`, `namespace`, `wave`)
+     `autoSync`, `sourcePath`, `namespace`, `wave`). Global unless a profile
+     overlay `features.<profile>.yaml` sets `enabled` (ADR-026).
    - ApplicationSet: `argocd/bootstrap/applicationset.yaml` generates child
      Applications for `enabled: "true"` only; conditional automated sync via
      `templatePatch` (not inline go-template inside `template.spec`)
@@ -209,8 +210,11 @@ argocd/
   root-app.yaml                 # → path argocd/bootstrap
   bootstrap/
     applicationset.yaml         # generates Applications from features
+    kustomization.yaml          # kustomize base (ADR-026)
+    profiles/<profile>/         # overlay path for non-prod root apps
   config/
     features.yaml               # enabled/autoSync/sourcePath/namespace/wave
+    features.<profile>.yaml     # overlay: name + enabled only (ADR-026)
   apps/
     README.md
     stubs/                      # placeholders for not-yet-migrated apps

@@ -61,7 +61,8 @@ Pick the cluster by purpose:
 Rules for agents:
 
 - GitOps under test: `argocd/root-app.yaml` → `argocd/bootstrap/` (ApplicationSet)
-  → `argocd/config/features.yaml` (`enabled` / `sourcePath`). Private GitHub
+  → `argocd/config/features.yaml` plus `features.<profile>.yaml` (`enabled` /
+  `sourcePath`; overlays may only set `enabled`). Private GitHub
   from inside the cluster may need a git mirror or repo credentials; CNPG CRs
   stay OutOfSync until operator CRDs exist.
 - After the sandbox is provisioned, Tailscale UI login (Pocket ID email OTP
@@ -235,7 +236,9 @@ Bootstrap ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
    sops-secrets-operator + age key Secret, bootstrap Secrets, cloud APIs) and,
    when `argocd_root_app_enabled` (default `true`), the **root** Application
    from `argocd/root-app.yaml` via `kubernetes_manifest.argocd_root`
-2. Break-glass: `kubectl apply -f argocd/root-app.yaml` if the TF flag is off
+2. Break-glass: `kubectl apply -f argocd/root-app.yaml` if the TF flag is off.
+   That file is the prod profile. On k3d it resets `spec.source.path` off
+   `argocd/bootstrap/profiles/k3d`; re-run `just provision` instead.
 
 Greenfield: `kubernetes_manifest` needs CRDs at plan time. On `examples/complete/`,
 keep `argocd_root_app_enabled` and `tailscale_dnsconfig_enabled` false, apply,
@@ -243,14 +246,16 @@ then set them true. Sequence: [examples/complete/README.md](examples/complete/RE
 
 Day-2 apps are toggled in Git (ADR-002, amended by ADR-003 for platform ownership):
 
-- `argocd/root-app.yaml` → syncs `argocd/bootstrap/` (ApplicationSet only)
-- `argocd/config/features.yaml` — `enabled` / `autoSync` / `sourcePath` / `wave`
+- `argocd/root-app.yaml` → syncs `argocd/bootstrap/` (ApplicationSet only; k3d
+  uses `argocd/bootstrap/profiles/k3d` via `argocd_features_profile`)
+- `argocd/config/features.yaml` — `enabled` / `autoSync` / `sourcePath` / `wave`.
+  Global unless a profile overlay (`features.<profile>.yaml`) sets `enabled`.
 - Workload paths under `argocd/` (and stubs under `argocd/apps/stubs/`)
 - Keep TF-owned platform chart entries (`platform-sops-secrets-operator`)
   `enabled: "false"` while Terraform owns those Helm releases. CNPG operator
   is Argo-owned (`platform-cnpg-operator` enabled).
 
-Prefer flipping `enabled` in `features.yaml` over deleting Application files.
+Prefer flipping `enabled` in `features.yaml` (or a profile overlay) over deleting Application files.
 Disabling an app preserves cluster resources (`preserveResourcesOnDeletion`);
 full uninstall is a separate explicit step.
 

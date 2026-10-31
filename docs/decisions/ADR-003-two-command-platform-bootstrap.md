@@ -85,7 +85,8 @@ ADR-002.
    - Cloudflare Tunnel / DNS and other cloud API resources
 
 3. **Apps = Argo CD only**  
-   ApplicationSet + `argocd/config/features.yaml` manage application workloads
+   ApplicationSet + `argocd/config/features.yaml` (global unless a profile
+   overlay sets `enabled`, ADR-026) manage application workloads
    and app-owned CRs (e.g. Atuin/Linkding, app Databases). Prefer
    Git toggles for apps; do not reintroduce those as long-lived Terraform
    `helm_release`s once migrated. **Argo CD backup** (Secret + CronJob + RBAC) is
