@@ -13,6 +13,8 @@ spec:
         runAsNonRoot: true
         runAsUser: 10001
         fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: restore
           image: amazon/aws-cli:2.22.35@sha256:6977c83ae3dc99f28fcf8276b9ea5eec33833cd5be40574b34112e98113ec7a2
@@ -50,6 +52,9 @@ spec:
               }
               aws_s3() {
                 aws s3api "$@" --endpoint-url "$AWS_S3_ENDPOINT" --cli-connect-timeout 2 --cli-read-timeout 5
+              }
+              aws_s3_copy() {
+                aws s3api copy-object "$@" --endpoint-url "$AWS_S3_ENDPOINT" --cli-connect-timeout 2 --cli-read-timeout 60
               }
               row() {
                 key=$1
@@ -130,7 +135,7 @@ spec:
               live_rc=$?
               set -e
               if [ "$live_rc" -eq 0 ]; then
-                aws_s3 copy-object --copy-source "$AWS_S3_BUCKET/verdaccio/verdaccio-s3-db.json" \
+                aws_s3_copy --copy-source "$AWS_S3_BUCKET/verdaccio/verdaccio-s3-db.json" \
                   --bucket "$AWS_S3_BUCKET" --key "verdaccio-backup/pre-restore-${ts}.json"
                 echo "saved current db to verdaccio-backup/pre-restore-${ts}.json"
               elif [ "$live_rc" -eq 254 ] && grep -Eq '\((404|NoSuchKey)\) when calling the HeadObject operation' /tmp/restore/live-head.err; then
@@ -140,7 +145,7 @@ spec:
                 cat /tmp/restore/live-head.err >&2
                 exit 1
               fi
-              aws_s3 copy-object --copy-source "$AWS_S3_BUCKET/$PICK" \
+              aws_s3_copy --copy-source "$AWS_S3_BUCKET/$PICK" \
                 --bucket "$AWS_S3_BUCKET" --key verdaccio/verdaccio-s3-db.json
           env:
             - name: HOME
@@ -166,6 +171,7 @@ spec:
             readOnlyRootFilesystem: true
             runAsNonRoot: true
             runAsUser: 10001
+            seccompProfile: { type: RuntimeDefault }
           resources:
             requests: { cpu: 50m, memory: 128Mi }
             limits: { memory: 256Mi }

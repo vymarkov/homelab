@@ -38,12 +38,13 @@ then Terraform `verdaccio_enabled = false`.
 ## Restore Job (two-phase)
 
 Job name is fixed: `verdaccio-restore-db`. Delete it before phase 2.
-POSIX `/bin/sh -c`. Never print `.secret`; only `sha256sum` first 8 chars.
+POSIX `/bin/sh -c`. Never print `.secret`.
 
-Record `EXPECTED_SECRET_SHA8` at first Healthy (row 21):
-`get-object verdaccio/verdaccio-s3-db.json`, then hash `.secret` (first 8 of
-sha256). The aws-cli 2.22.35 image has no `jq`; phase 1 of the Job prints
-`secret_sha256_8` via Python 2.7. Keep the value in local notes, not Git.
+Record `EXPECTED_SECRET_SHA8` from the `secret_sha256_8` column that **phase 1
+prints**. Use that value as-is for phase 2. Do not re-hash with `jq`,
+`sha256sum`, or any other local formula — those disagree with the Job
+(newline vs no newline) and phase 2 will refuse. Keep the value in local
+notes, not Git.
 
 1. `PHASE=1` (default): print the table, exit 0, no overwrite.
 2. `kubectl -n platform-apps delete job verdaccio-restore-db`
@@ -55,3 +56,7 @@ sha256). The aws-cli 2.22.35 image has no `jq`; phase 1 of the Job prints
 
 Apply: `kubectl -n platform-apps apply -f docs/runbooks/verdaccio-restore-job.yaml`
 after patching `PHASE` / `PICK` / `EXPECTED_SECRET_SHA8` for phase 2.
+
+`wait-s3` fail-closed (not a restore): if `verdaccio-s3-db.json` is 404 but
+`verdaccio/` or `verdaccio-backup/` already has objects, the initContainer
+exits non-zero and does not seed. Investigate S3; do not delete prefixes.
