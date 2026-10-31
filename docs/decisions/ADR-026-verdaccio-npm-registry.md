@@ -60,6 +60,8 @@
   Revised after `#pullrequestreview-5723342075`: skip pre-restore
   copy only on 404/`NoSuchKey`; `PICK` must be under
   `verdaccio-backup/`; list errors are fatal.
+  Revised after `#pullrequestreview-5723373797`: skip copy only on
+  exit 254 and a `(404)`/`(NoSuchKey)` HeadObject error.
 
 ## Context
 
@@ -1199,9 +1201,14 @@ This ADR does not claim prod or DR state.
    secret hash (`get-object` `verdaccio/verdaccio-s3-db.json`,
    `jq -r .secret | sha256sum | cut -c1-8`) in the operator's **local
    notes** (not Git). That is `EXPECTED_SECRET_SHA8` for Rollback 2/3.
-   After merge, k3d is re-provisioned from `master`.
+   Phase 1 of the restore Job already prints the current db's
+   `secret_sha256_8`; running phase 1 while Healthy is a valid
+   recording method. After merge, k3d is re-provisioned from
+   `master`.
 7. Vitaly decides on prod: Hetzner bucket + keys, `verdaccio_enabled = true`
    and apply, the DR profile (follow-up 2), then the prod overlay entry.
+   After first prod Healthy: record the same 8-hex hash in local notes
+   (phase 1 while Healthy, or `get-object` as in Rollout 6).
 
 ## Rollback
 
@@ -1239,9 +1246,12 @@ This ADR does not claim prod or DR state.
    not guess it from the oldest backup (that restored a wrong/empty
    oldest object in an offline mock). Compare `secret_sha256_8` to
    the **healthy-state 8-hex hash** recorded at first Healthy (row
-   21 / Rollout 6): `get-object` `verdaccio/verdaccio-s3-db.json`,
+   21 / Rollout 6 on k3d, Rollout 7 on prod): `get-object`
+   `verdaccio/verdaccio-s3-db.json`,
    `jq -r .secret | sha256sum | cut -c1-8`, stored in the operator's
-   **local notes** (not Git, not a cluster Secret). That value is
+   **local notes** (not Git, not a cluster Secret). Phase 1 already
+   prints the current db's `secret_sha256_8`; running it while
+   Healthy is a valid recording method. That value is
    `EXPECTED_SECRET_SHA8`. If no healthy note exists, use the oldest
    backup the operator **trusts** (not merely the oldest key).
 
@@ -1295,15 +1305,19 @@ This ADR does not claim prod or DR state.
    is not under that prefix, if the chosen object's
    `secret_sha256_8` differs, if `list|length` is 0, or if the
    object is INVALID JSON. Before overwrite, `head-object` the
-   current db: skip the pre-restore copy **only** on a clear 404 /
-   `NoSuchKey` / `Not Found` in aws-cli stderr; any other error
-   (403, endpoint, network) is printed (never secrets) and the
-   Job exits non-zero **before any write**. On 200, copy current
+   current db: skip the pre-restore copy **only** on **exit 254
+   and** a `(404)`/`(NoSuchKey)` HeadObject error in stderr
+   (`when calling the HeadObject operation`). Any other error
+   (403, connection exit 255, bucket/endpoint text containing
+   `404`) is printed (never secrets) and the Job exits non-zero
+   **before any write**. On 200, copy current
    `verdaccio/verdaccio-s3-db.json` to
    `verdaccio-backup/pre-restore-<unix-ts>.json` (outside plugin
-   `keyPrefix`). Fixed Job name: **`kubectl -n platform-apps delete
-   job verdaccio-restore-db`** before applying phase 2 (Jobs are
-   immutable). There is **no auto-pick**.
+   `keyPrefix`). `PICK=verdaccio-backup/pre-restore-<ts>.json` is
+   **allowed** (undo a bad restore; it creates another
+   `pre-restore-*` copy). Fixed Job name: **`kubectl -n
+   platform-apps delete job verdaccio-restore-db`** before applying
+   phase 2 (Jobs are immutable). There is **no auto-pick**.
 
    ```yaml
    apiVersion: batch/v1
@@ -1419,7 +1433,7 @@ This ADR does not claim prod or DR state.
                      --bucket "$AWS_S3_BUCKET" --key "verdaccio-backup/pre-restore-${ts}.json" \
                      --endpoint-url "$AWS_S3_ENDPOINT"
                    echo "saved current db to verdaccio-backup/pre-restore-${ts}.json"
-                 elif grep -E 'Not Found|404|NoSuchKey' /tmp/restore/live-head.err >/dev/null; then
+                 elif [ "$live_rc" -eq 254 ] && grep -Eq '\((404|NoSuchKey)\) when calling the HeadObject operation' /tmp/restore/live-head.err; then
                    echo "no current verdaccio/verdaccio-s3-db.json (404); skip pre-restore copy"
                  else
                    echo "head-object current db failed (not 404); not overwriting" >&2
@@ -1467,7 +1481,9 @@ This ADR does not claim prod or DR state.
    under verdaccio-backup/`; a failed list prints `list.err` and
    exits non-zero. Phase 2 `copy-object` of `PICK` onto
    `verdaccio/verdaccio-s3-db.json` only after the pre-restore copy
-   (or a confirmed 404). **UNVERIFIED on k3d** until row 49.
+   (or a confirmed exit-254 `(404)`/`(NoSuchKey)` HeadObject
+   error). `PICK` of a `pre-restore-*` object is allowed.
+   **UNVERIFIED on k3d** until row 49.
 
    **Delete both prefixes** is destructive, **Vitaly only**:
    `list-objects-v2` for `verdaccio/` and `verdaccio-backup/` first,
@@ -1548,4 +1564,4 @@ never run by an agent.
 | 46 | k3d: `garage-ensure-buckets` Job succeeded (`head-bucket verdaccio`) **before** `app-verdaccio` is Healthy | bucket exists first; initContainer (Decision 42) holds the pod until then — Verdaccio must not start | UNVERIFIED |
 | 47 | k3d wipe window (`homelab-sandbox-101`). Induce the outage by **scaling `garage` to 0** (do **not** use a NetworkPolicy: ADR-025 row 18). Before: publish `@vymarkov/*` smoke, mint a token, record `db.json` ETag/sha256 and package count. **(a)** Garage scaled to 0 at **pod start**: `Init:CrashLoopBackOff` or init waiting; main never started (`restartCount` of the verdaccio container stays 0); after scale-up **same ETag and token**. **(b)** Garage at 0, `kubectl exec -n platform-apps -c verdaccio <pod> -- kill 1`. If `restartCount` does not increase, Node as PID 1 ignored SIGTERM: fallback `crictl stop <ctr>` of the **main** container only on the k3d node (must not re-run init). Confirm initContainer did not re-run. Scale Garage up **without** deleting the pod. **Recheck `restartCount` immediately before the post-recovery write** — if it increased after Garage came back (`_createData` unhandled rejection / Node 24 exit), the in-memory empty db is gone and the run is **inconclusive**. Else publish `@vymarkov/wipe-probe-<ts>` (new name) or `npm token create`; compare ETag, package count, smoke token. **(c)** Scratch control, **not** prefixes `verdaccio/` or `verdaccio-backup/`: a **separate** Deployment (or Job) in `platform-apps` using the Verdaccio image, **no** `wait-s3`. `keyPrefix` is in the Verdaccio **config**, not the Secret: give the scratch workload its **own ConfigMap** (`config.yaml` with `keyPrefix: verdaccio-scratch47c/`). `envFrom` `verdaccio-s3` only for AWS keys (do not put the prefix there). Keep a copy of the object, `put-object` **invalid JSON** as `verdaccio-scratch47c/verdaccio-s3-db.json`, start that Deployment. Expected: `db.json` becomes **valid JSON** with an **empty `list`** and a **new `secret`**. Cleanup: delete the scratch Deployment/Job/ConfigMap and `delete-objects` under `verdaccio-scratch47c/` | (a) ETag/token unchanged; (b) write after recover may change ETag/count unless inconclusive; (c) wipe reproduces | UNVERIFIED |
 | 48 | k3d selfHeal (Rollback 2): `kubectl scale deploy/homepage -n homepage --replicas=0` while `app-homepage` has autoSync selfHeal true. Different app, not Verdaccio; Verdaccio restore race stays PR B | Argo reverts replicas in ~13s; app Synced/Healthy | PASS (PR A / k3d, homelab-sandbox-101, context `k3d-homelab-sandbox`); **relayed, not re-run by reviewer** |
-| 49 | k3d restore Job (Rollback 3) against Garage on worker **homelab-sandbox-101**. Delete Job `verdaccio-restore-db` before phase 2. Phase 1: table only. Phase 2 with wrong `EXPECTED_SECRET_SHA8` fails. `PICK` not under `verdaccio-backup/` refused. Current-db `head-object` 403/other (not 404) exits non-zero, no overwrite, no pre-restore copy. Phase 2 with right `EXPECTED_SECRET_SHA8` + `PICK` restores; `verdaccio-backup/pre-restore-<ts>.json` exists (or skip copy only on 404). Refuse `list\|length` 0 and INVALID JSON. POSIX `/bin/sh -c`. | phase 1 exit 0, no overwrite; wrong sha8 / bad prefix / 403-on-live: non-zero, db untouched; right sha8 copies then restores | UNVERIFIED (PR B k3d, homelab-sandbox-101) |
+| 49 | k3d restore Job (Rollback 3) against Garage on worker **homelab-sandbox-101**. Delete Job `verdaccio-restore-db` before phase 2. Phase 1: table only. Phase 2 with wrong `EXPECTED_SECRET_SHA8` fails. `PICK` not under `verdaccio-backup/` refused. `PICK=pre-restore-*` allowed. List failure (phase 1 and 2): non-zero, `list.err` printed. Current-db `head-object` 403 or connection exit **255** (incl. bucket `npm-404` / endpoint `:4040` in stderr) exits non-zero, no overwrite, no pre-restore copy. Skip copy only on exit **254** and `(404)`/`(NoSuchKey)` HeadObject text. Phase 2 with right `EXPECTED_SECRET_SHA8` + `PICK` restores. Refuse `list\|length` 0 and INVALID JSON. POSIX `/bin/sh -c`. | phase 1 exit 0, no overwrite; list fail / wrong sha8 / bad prefix / 403 / exit-255: non-zero, db untouched; real 404 skips copy then restores | UNVERIFIED (PR B k3d, homelab-sandbox-101) |
