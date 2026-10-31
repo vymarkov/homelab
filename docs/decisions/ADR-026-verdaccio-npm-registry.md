@@ -31,7 +31,10 @@
   generate, PR A branch name, merge order #63 before #64, kustomize pin.
   Revised after `#pullrequestreview-5722986312`: wait-s3 endpoint /
   path-style / securityContext / resources; honest residual wipe window;
-  row 47 a/b/c.
+  row 47 a/b/c. Revised after `#pullrequestreview-5723060744`:
+  backups under `verdaccio-backup/`, fail-closed lists both prefixes,
+  row 47 scale-garage + write/invalid-JSON controls, PR A row 16 pin
+  exception, rows 12/16/17/18 verified from PR #64.
 
 ## Context
 
@@ -334,8 +337,10 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
 
 1. **initContainer that waits for a readable store** (chosen, Decision 42).
    Narrows the **pod-start** window only. `--endpoint-url`, path-style
-   under `HOME=/tmp`, fail-closed 404-with-objects, backup copy.
-   Residual restarts/TOCTOU/corrupt JSON stay (I-2).
+   under `HOME=/tmp`, fail-closed 404-with-objects (list `verdaccio/`
+   **and** `verdaccio-backup/`), backups under `verdaccio-backup/`
+   (outside `keyPrefix`). Residual restarts/TOCTOU/corrupt JSON stay
+   (I-2).
 2. **Patch or fork `verdaccio-aws-s3-storage` 12.1.3** so `init()` rethrows
    on non-NoSuchKey errors. Rejected for v1: we would maintain a fork of
    a core-team plugin, `_createData`'s unawaited IIFE is still a bug, and
@@ -690,6 +695,13 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        `revision`s and both template `targetRevision`s) at the throwaway
        branch. The root path `argocd/profiles/k3d` does not exist
        on `master` until merge, so this is the only way to test before merge.
+       **PR A exception (row 16, recorded on k3d):** pin **only** the git
+       generator `revision`s to the throwaway. Do **not** pin template
+       `targetRevision` — that would change every Application spec and
+       fail the zero-diff snapshot. **PR B keeps this Decision as
+       written:** Verdaccio must deploy from the throwaway SHA, so both
+       generator `revision`s **and** template `targetRevision`s are
+       pinned.
 31. **Zero diff for existing apps (the main risk) and how it is proven.**
     1. **CI check** `scripts/check-features-overlays.sh` (yq only, offline):
        1. every `argocd/config/features.*.yaml` is a YAML list;
@@ -935,9 +947,11 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        `readOnlyRootFilesystem: true`.
     4. **Resources** (same as the Garage bucket Job): requests `50m` /
        `128Mi`, limit `256Mi`.
-    5. **aws-cli status.** Exit **254** for 404, 403 and 5xx. Treat 404
-       only when stderr matches `(404)`. Pass `--cli-connect-timeout 2`
-       and `--cli-read-timeout 5`. One **5-minute** budget for the whole
+    5. **aws-cli status.** Exit **254** for HTTP 404/403/5xx. Exit
+       **255** for connection-refused and timeouts. Treat 404 only when
+       exit is 254 **and** stderr matches `(404)`. Any other non-zero
+       retries within the budget. Pass `--cli-connect-timeout 2` and
+       `--cli-read-timeout 5`. One **5-minute** budget for the whole
        init (head-bucket + head-object + copy), retry every 2s. Exhausted
        budget or fail-closed: non-zero exit → Deployment
        **`Init:CrashLoopBackOff`** (kubelet retries the initContainer;
@@ -946,15 +960,25 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        1. Loop `head-bucket --bucket "$AWS_S3_BUCKET"` until HTTP 200
           or the budget is gone.
        2. `head-object` key `verdaccio/verdaccio-s3-db.json`.
-          **`(404)` in stderr:** `list-objects-v2 --prefix verdaccio/
-          --max-keys 2`; if any object exists, **fail closed** (not
-          first boot). If the prefix is empty, first boot, proceed.
+          **`(404)` in stderr:** `list-objects-v2` on **both** prefixes
+          `verdaccio/` and `verdaccio-backup/` (`--max-keys 2` each);
+          if **either** prefix has any object, **fail closed** (not
+          first boot — otherwise leftover backups look like an empty
+          registry). If **both** prefixes are empty, first boot,
+          proceed. A fresh empty bucket does not deadlock.
           **200:** if `ContentLength` is 0, fail closed. Else
           `copy-object` to
-          `verdaccio/backup/verdaccio-s3-db.<unix-ts>.json`, then
-          proceed (v1 has no S3 versioning).
-          **254 without `(404)`** (403, 5xx, timeout): retry, then
-          `Init:CrashLoopBackOff`. Never treat 5xx as empty registry.
+          `verdaccio-backup/verdaccio-s3-db.<unix-ts>.json` (**outside**
+          the plugin `keyPrefix` `verdaccio/`, so `backup` npm packages
+          and `removePackage`/`deleteKeyPrefix` cannot delete restore
+          points), then proceed.
+          Each copy is a **point-in-time snapshot from that pod start**.
+          A wipe on the restart path (42.9) loses everything published
+          or minted since. **No retention in v1:** copies pile up; we
+          do not prune to last N.
+          **254 without `(404)`, or 255:** retry, then
+          `Init:CrashLoopBackOff`. Never treat 5xx or connect errors
+          as empty registry.
     7. Rejected for v1: patch/fork the plugin so `init()` rethrows
        non-NoSuchKey (we would own a fork; the unawaited `_createData`
        IIFE remains; we still need the wait). Later: upstream PR.
@@ -1025,13 +1049,15 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
     secret (plugin risk 4). `envFrom` does not cover it. Decision 42
     **reduces the start-time window**; it does **not** close it (I-2).
     Residual: main-container restarts skip `wait-s3`; TOCTOU after
-    `wait-s3` exits; 200 with corrupt/zero-length JSON; a failed init
-    PutObject leaves an empty in-memory db that the next write pushes
-    to S3. `wait-s3` copies `db.json` to
-    `verdaccio/backup/verdaccio-s3-db.<ts>.json` because v1 has no S3
-    versioning. Row 47 documents the window (a/b/c), it does not prove
-    a closed fix. If a wipe happens, tarballs may remain but the
-    package list and tokens are gone.
+    `wait-s3` exits; **corrupt JSON at start**; **zero-length or corrupt
+    on the restart path** (ContentLength 0 is rejected only at pod
+    start); a failed init PutObject leaves an empty in-memory db that
+    the next write pushes to S3. `wait-s3` copies `db.json` to
+    `verdaccio-backup/verdaccio-s3-db.<ts>.json` (outside `keyPrefix`).
+    Each backup is point-in-time from that start; no retention in v1.
+    Row 47 documents the window (a/b/c), it does not prove a closed
+    fix. If a wipe happens, tarballs may remain but the package list
+    and tokens are gone.
 
 ## Consequences / follow-ups for Vitaly
 
@@ -1067,6 +1093,11 @@ the revision follows the ApplicationSet's `HEAD` (Decision 30).
    `@vymarkov/*` (Decision 16). v1 as written (Decision 14) lets any
    htpasswd user publish unscoped names that shadow npmjs. Not changed
    here because Decision 14 was yours.
+5. **Worker toolchain for PR A offline proofs.** The
+   `homelab-sandbox-101` **devbox lacks `go` and kustomize 5.7.0**, so
+   rows 8–9 / `check-homepage-appset.sh` cannot run there as written.
+   Recommendation: add those pins to the worker devbox (or run the
+   offline proofs in CI only). Not a product decision.
 
 ## Rollout (k3d first, prod untouched)
 
@@ -1121,16 +1152,24 @@ docs PR must land first.
    `verdaccio_enabled = false` removes the Secrets, ConfigMap, Ingress and
    policy.
 2. The bucket and its objects stay, including
-   `verdaccio/backup/verdaccio-s3-db.<ts>.json` copies from `wait-s3`.
-   If a wipe already happened: **scale the Deployment to 0**, copy a
-   backup object back to `verdaccio/verdaccio-s3-db.json`, **then**
-   scale back / start. Do not restore `db.json` while a Verdaccio
-   process is running (its next write overwrites S3 with the in-memory
-   empty db). v1 has no S3 versioning.
-3. **Pause without removal:** the overlay flip alone is the pause (the pod
+   `verdaccio-backup/verdaccio-s3-db.<ts>.json` copies from `wait-s3`
+   (point-in-time; no retention). If a wipe already happened: **scale
+   the Deployment to 0**, copy a backup object back to
+   `verdaccio/verdaccio-s3-db.json`, **then** scale back / start. Do
+   not restore `db.json` while a Verdaccio process is running (its next
+   write overwrites S3 with the in-memory empty db).
+3. **`wait-s3` fail-closed (`Init:CrashLoopBackOff`).** `db.json` is
+   missing (404) but `verdaccio/` or `verdaccio-backup/` still has
+   objects. The pod will not start until someone acts. **Vitaly:**
+   scale the Deployment to 0; either `copy-object` the newest
+   `verdaccio-backup/verdaccio-s3-db.<ts>.json` onto
+   `verdaccio/verdaccio-s3-db.json`, **or** deliberately delete both
+   prefixes if the intent is a reset; then scale back. A **fresh empty
+   bucket** (both prefixes empty) is first boot and does not deadlock.
+4. **Pause without removal:** the overlay flip alone is the pause (the pod
    keeps running unmanaged). Turning off auto-sync in the Argo UI does not
    stick: the ApplicationSet controller rewrites the Application spec.
-4. **Generator change:** revert PR A. The root app restores the single-file
+5. **Generator change:** revert PR A. The root app restores the single-file
    generator; because the generated Applications are identical, nothing is
    recreated. On k3d, run Terraform (**root path back to
    `argocd/bootstrap`**) **before or together with** the revert. If the
@@ -1160,13 +1199,13 @@ never run by an agent.
 | 9 | Go renderer (`check-homepage-appset.sh` **templatePatch only**), every enabled item, before vs after (prod profile) | empty diff of params; not a full Application render | UNVERIFIED |
 | 10 | Prod after PR A merge: `terraform -chdir=terraform plan`; ApplicationSet conditions; **full** Application specs sorted by name (incl. `metadata.generation`); `argocd app get root` `status.sourceType` | no TF changes; no `ErrorOccurred`; specs unchanged; sourceType=Kustomize | UNVERIFIED (Vitaly only) |
 | 11 | DR after PR A merge: `terraform-dr` plan; same Argo checks as row 10 (full specs sorted by name) | no changes | UNVERIFIED (Vitaly only) |
-| 12 | k3d plan with `argocd_features_profile = "k3d"` | only `kubernetes_manifest.argocd_root` `spec.source.path` → `argocd/profiles/k3d` | UNVERIFIED |
+| 12 | k3d plan with `argocd_features_profile = "k3d"` | only `kubernetes_manifest.argocd_root` `spec.source.path` → `argocd/profiles/k3d` | Verified 2026-10-31 on `homelab-sandbox-101`, [PR #64](https://github.com/vymarkov/k8s-homelab/pull/64) head `f03872232da5865728eb3816aa7319522aba4caa` (raw output in that PR body) |
 | 13 | k3d stage 1 greenfield (`argocd_root_app_enabled=false`, `verdaccio_enabled=true`) | plans without Application CRD; Secrets + ConfigMap planned | UNVERIFIED |
 | 14 | Precondition: `verdaccio_enabled=true`, `argocd_enabled=false` | plan error | UNVERIFIED |
 | 15 | `check` block: k3d overlay on, `verdaccio_enabled=false` | warning, plan succeeds | UNVERIFIED |
-| 16 | k3d Applications snapshot before/after the profile switch (**full specs**, sorted by name) | PR A: identical; PR B: only `app-verdaccio` added; `ErrorOccurred=False` | UNVERIFIED |
-| 17 | `argocd appset generate` of the **branch-rendered** prod-profile ApplicationSet (git `revision`s = throwaway/PR-A branch) against k3d Argo | equals the pre-change Applications **full spec**, sorted by name | UNVERIFIED |
-| 18 | Broken overlay (duplicate name) on the throwaway branch | `ErrorOccurred=True`, existing Applications untouched | UNVERIFIED |
+| 16 | k3d Applications snapshot before/after the profile switch (**full specs**, sorted by name). **PR A:** pin git generator `revision` only (not template `targetRevision`; that would change every spec). **PR B:** Decision 30.2 as written (pin both so Verdaccio deploys from the throwaway SHA) | PR A: identical; PR B: only `app-verdaccio` added; `ErrorOccurred=False` | PR A: Verified 2026-10-31 on `homelab-sandbox-101`, [PR #64](https://github.com/vymarkov/k8s-homelab/pull/64) head `f03872232da5865728eb3816aa7319522aba4caa` (raw output in that PR body). PR B: UNVERIFIED |
+| 17 | `argocd appset generate` of the **branch-rendered** prod-profile ApplicationSet (git `revision`s = throwaway/PR-A branch) against k3d Argo | equals the pre-change Applications **full spec**, sorted by name | Verified 2026-10-31 on `homelab-sandbox-101`, [PR #64](https://github.com/vymarkov/k8s-homelab/pull/64) head `f03872232da5865728eb3816aa7319522aba4caa` (raw output in that PR body) |
+| 18 | Broken overlay (duplicate name) on the throwaway branch | `ErrorOccurred=True`, existing Applications untouched | Verified 2026-10-31 on `homelab-sandbox-101`, [PR #64](https://github.com/vymarkov/k8s-homelab/pull/64) head `f03872232da5865728eb3816aa7319522aba4caa` (raw output in that PR body) |
 | 19 | Offline `helm template verdaccio helm/charts/verdaccio` | only `verdaccio`/`verdaccio-*` objects including `ServiceAccount` `verdaccio` and initContainer `wait-s3` (`--endpoint-url`, `HOME=/tmp` path-style config, `AWS_EC2_METADATA_DISABLED`, 35.9 securityContext, 50m/128Mi/256Mi); no RBAC/CRD/hooks; Deployment metadata has both Reloader annotations | UNVERIFIED |
 | 20 | Image builds amd64/arm64, plugin present, `verdaccio --version` = 7.0.2 | OK | UNVERIFIED |
 | 21 | k3d: `argocd app get app-verdaccio` | Synced + Healthy at the throwaway branch SHA; annotation `gitops-toggle: features.yaml`; Reloader `ignoreDifferences` present | UNVERIFIED |
@@ -1195,4 +1234,4 @@ never run by an agent.
 | 44 | Vitaly-only **pre-merge** PR A: `argocd app diff root --revision <PR-A branch>` (manifests only) plus `argocd app manifests --revision <PR-A branch>` on prod (and DR); after merge `argocd app get root` | generator body only in `diff`; sourceType via manifests/`get` (`Kustomize`); path still `argocd/bootstrap` | UNVERIFIED (Vitaly only) |
 | 45 | Vitaly-only **pre-merge** PR A: `argocd appset generate` of **branch-rendered** prod ApplicationSet with git `revision`s set to the PR-A branch, vs today's Applications on prod (and DR) | full specs equal, sorted by name | UNVERIFIED (Vitaly only) |
 | 46 | k3d: `garage-ensure-buckets` Job succeeded (`head-bucket verdaccio`) **before** `app-verdaccio` is Healthy | bucket exists first; initContainer (Decision 42) holds the pod until then — Verdaccio must not start | UNVERIFIED |
-| 47 | k3d wipe window (`homelab-sandbox-101`). Before: publish `@vymarkov/*` smoke, mint a token, record `db.json` ETag/sha256 and package count. **(a)** Garage down at **pod start** (scale `garage` or a NetworkPolicy denying 3900): `Init:CrashLoopBackOff` or init waiting; main never started; after recovery **same ETag and token**. **(b)** Garage down, **kill main PID 1** (init does not re-run), bring Garage back: **record honestly** (I-2 residual; wipe allowed). **(c)** Negative control: same as (a) **without** `wait-s3` — wipe **must reproduce**, else (a) proves nothing about the plugin | (a) ETag/token unchanged; (b) documented residual; (c) wipe without init | UNVERIFIED |
+| 47 | k3d wipe window (`homelab-sandbox-101`). Induce the outage by **scaling `garage` to 0** (do **not** use a NetworkPolicy: ADR-025 row 18, deny is not enforced there). Before: publish `@vymarkov/*` smoke, mint a token, record `db.json` ETag/sha256 and package count. **(a)** Garage scaled to 0 at **pod start**: `Init:CrashLoopBackOff` or init waiting; main never started; after scale-up **same ETag and token**. **(b)** Garage at 0, `kubectl exec -n platform-apps -c verdaccio <pod> -- kill 1`, confirm `restartCount` increased and the **initContainer did not re-run**; scale Garage up **without restarting the pod**; then a **post-recovery write** (`npm publish @vymarkov/wipe-probe-<ts>` — a new name, not a new version — or `npm token create`); compare ETag, package count, smoke token. Records the 42.9 residual. **(c)** Deterministic negative control, **without** `wait-s3`, on a scratch prefix: keep a copy, write **invalid JSON** to `verdaccio-s3-db.json`, start Verdaccio; `JSON.parse` failure then reset must wipe (else (a) proves nothing about the plugin) | (a) ETag/token unchanged; (b) write after recover may change ETag/count (residual); (c) wipe reproduces | UNVERIFIED |
