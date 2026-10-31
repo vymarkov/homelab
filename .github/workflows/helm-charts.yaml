@@ -71,8 +71,16 @@ jobs:
             fi
             old=$(git show "origin/master:$chart/Chart.yaml" | awk '/^version:/ {print $2; exit}')
             new=$(awk '/^version:/ {print $2; exit}' "$chart/Chart.yaml")
-            if [ "$old" = "$new" ]; then
+            old=${old#\"}; old=${old%\"}
+            new=${new#\"}; new=${new%\"}
+            if [ -z "$old" ] || [ -z "$new" ]; then
+              echo "$chart: missing version: on master or HEAD"
+              failed=1
+            elif [ "$old" = "$new" ]; then
               echo "$chart: version $new is unchanged vs master; bump Chart.yaml version"
+              failed=1
+            elif [ "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -n1)" != "$new" ]; then
+              echo "$chart: version decreased ($old -> $new); Chart.yaml version must increase"
               failed=1
             else
               echo "$chart: version $old -> $new"
