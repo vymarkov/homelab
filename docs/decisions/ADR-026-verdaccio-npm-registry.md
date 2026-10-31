@@ -38,17 +38,23 @@
   row 47 a/b/c. Revised after `#pullrequestreview-5723060744`:
   backups under `verdaccio-backup/`, fail-closed lists both prefixes,
   row 47 scale-garage + write/invalid-JSON controls, PR A row 16 pin
-  exception. Rows 12/16: PASS (PR A only), relayed. Row 18: PASS
-  (generate-only: exit 20, relayed), controller behaviour
-  (`ErrorOccurred=True` on the live ApplicationSet) UNVERIFIED in
-  this run. Rows 17 and 48: PASS, **relayed, not re-run by reviewer**.
-  **#64 (PR A) is merged** into `master` at `138cf779` (head
-  `91e44b1d`) at **14:19 WET** on 2026-10-31. Rows 10/11 are **due**,
-  Vitaly-only, UNVERIFIED. Rows 44–45 are historical (pre-merge
-  procedure); not recorded as done before the merge; UNVERIFIED.
-  This ADR does not claim prod or DR state. Revised after
-  `#pullrequestreview-5723242296`: restore by `secret` continuity,
-  row 18 generate-only, rows 17/48 relayed.
+  exception. **#64 (PR A) is merged** into `master` at `138cf779`
+  (head `91e44b1d`) at **14:19 WET** on 2026-10-31. Rows 10/11 are
+  **due**, Vitaly-only, UNVERIFIED. Rows 44–45 are historical;
+  UNVERIFIED. This ADR does not claim prod or DR state. Revised after
+  `#pullrequestreview-5723242296`: restore by `secret` continuity.
+  Post-merge k3d run
+  2026-10-31 (ADR head `17522a2e`, master `138cf779`,
+  homelab-sandbox-101, context `k3d-homelab-sandbox`): **PASSED,
+  relayed, not re-run by reviewer**. Sandbox root on
+  `argocd/bootstrap@HEAD` (`138cf779`) runs the merge generator live
+  (`features.yaml` + `features.prod.yaml`, mergeKeys `[name]`,
+  `ErrorOccurred=False`, 17 apps + root Synced/Healthy). Row 12:
+  plan only at `f0387223`. Row 16: live, no pin. Row 18: live
+  `ErrorOccurred=True` (`f0387223`) plus generate-only exit 20
+  (`91e44b1d`). `argocd --core` needs kube-context namespace
+  `argocd`. Worker devbox: no `go` on PATH, no kustomize 5.7.0
+  (`kubectl kustomize` v5.6.0).
 
 ## Context
 
@@ -755,35 +761,46 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
           That script renders only `.spec.templatePatch`, so this step
           checks **param equality**, not a full Application render. Full
           specs are row 17 / Decision 31.6.
-    3. **k3d row** (`homelab-sandbox-101`, throwaway branch, Decision 30.2):
+    3. **k3d row** (`homelab-sandbox-101`, Decision 30.2).
+       **Post-merge (2026-10-31, ADR head `17522a2e`, master
+       `138cf779`, relayed):** sandbox root on
+       `argocd/bootstrap@HEAD` already runs the merge generator
+       (`features.yaml` + `features.prod.yaml`, mergeKeys `[name]`,
+       `ErrorOccurred=False`, 17 apps + root Synced/Healthy). Row 16
+       with **no pin**: patch root path to `argocd/profiles/k3d`
+       (overlay `features.k3d.yaml`); `ErrorOccurred=False`; 18 names
+       identical before/after (17 apps + root); full generated-app
+       specs identical; only the root path changed; revert to
+       `argocd/bootstrap`; Synced/Healthy. **Throwaway / pin (row 16
+       earlier):** pin both git generator `revision`s, keep
+       `targetRevision: HEAD`. **PR B** still pins generator
+       `revision`s **and** `targetRevision`. `argocd --core` needs
+       kube-context namespace `argocd`.
        1. snapshot `kubectl -n argocd get applications -o json` (**full
           spec** plus annotations; sort objects by `metadata.name`,
           because merge-generator output order is random);
-       2. apply the profile root path (`argocd/profiles/k3d`); wait for
-          root and the ApplicationSet to reconcile;
+       2. apply or patch the profile root path (`argocd/profiles/k3d`);
+          wait for root and the ApplicationSet to reconcile;
        3. snapshot again (full specs, sorted by name);
           ApplicationSet condition `ErrorOccurred` is `False`.
           **PR A:** zero new Applications (identical to the pre-change
           list). **PR B only:** the diff is exactly one new Application
           `app-verdaccio`.
-       4. `argocd appset generate` `--core` of
-          `/tmp/adr026/appset-prod.yaml`, built from
-          `argocd/bootstrap/applicationset.yaml` at `91e44b1d` (or
-          `kustomize build argocd/bootstrap` at that SHA): pin **both**
-          merge git generator `revision`s to `91e44b1d`; leave template
-          `targetRevision: HEAD`. Otherwise the generator reads `HEAD`
-          `features*.yaml`. Against k3d's Argo: generated Applications
-          equal live **item-for-item, full spec and annotations, sorted
-          by name**. (Reading k3d's Argo only, no prod access.) See
-          row 17 for the exact construction.
-    4. **Failure behaviour:** a duplicate overlay name makes
-       `argocd appset generate` exit 20 (`Duplicate key was
-       {"name":"app-homepage"}`). That generate-only run **never
-       applied** the ApplicationSet (row 18). Live controller
-       `ErrorOccurred=True` with existing Applications untouched is
-       **UNVERIFIED** in this run. If the generator instead produced
-       *fewer* apps, `preserveResourcesOnDeletion` keeps the workloads
-       running, and a revert re-adopts them.
+       4. `argocd appset generate` `--core` (context namespace
+          `argocd`) of `/tmp/adr026/appset-prod.yaml` (row 17).
+          Post-merge generate (CLI v3.2.6, relayed): empty overlay 17
+          = live; overlay `{name: app-homepage, enabled: "true"}` 17
+          names, specs identical; unknown name dropped exit 0;
+          duplicate exit 20.
+    4. **Failure behaviour (row 18).** Live controller on the
+       throwaway at `f0387223` (relayed):
+       `ErrorOccurred=True | error getting param sets by merge key: the parameters from a generator were not unique by the given mergeKeys, Merge requires all param sets to be unique. Duplicate key was {"name":"app-homepage"}`
+       (`ParametersGenerated=False` and `ResourcesUpToDate=False`,
+       same message). Generate-only at `91e44b1d` (relayed): exit 20,
+       same Duplicate key, ApplicationSet never applied. If the
+       generator instead produced *fewer* apps,
+       `preserveResourcesOnDeletion` keeps the workloads running, and
+       a revert re-adopts them.
     5. With `verdaccio_enabled = false`, Terraform creates none of: both
        Secrets, `verdaccio-public`, the Ingress, the NetworkPolicy, the
        `homepage_annotations` use, any `random_*`. `verdaccio_url` is `null`.
@@ -1118,6 +1135,11 @@ the revision follows the ApplicationSet's `HEAD` (Decision 30).
    `@vymarkov/*` (Decision 16). v1 as written (Decision 14) lets any
    htpasswd user publish unscoped names that shadow npmjs. Not changed
    here because Decision 14 was yours.
+5. **Worker tooling.** The k3d worker `homelab-sandbox-101` `devbox`
+   lacks `go` on PATH (`go` is nix 1.26.7 elsewhere) and lacks
+   kustomize **5.7.0** (`kubectl kustomize` is v5.6.0). CI pins 5.7.0
+   (Decision 23.2). `argocd --core` needs kube-context namespace
+   `argocd`. Not a product decision.
 
 ## Rollout (k3d first, prod untouched)
 
@@ -1139,9 +1161,13 @@ This ADR does not claim prod or DR state.
    5. `scripts/check-features-overlays.sh` + CI wiring;
    6. docs (Negative 3) and the `argocd/root-app.yaml` comment;
       kustomize **5.7.0** in CI (Decision 23.2).
-2. PR A k3d gates (rows 12, 16–17, Decision 30.2): recorded PASS
-   (relayed). Row 18: generate-only exit 20; live controller
-   UNVERIFIED. Vitaly-only rows 44–45: historical, UNVERIFIED.
+2. PR A k3d gates (relayed, not re-run by reviewer). Row 12: **plan
+   only**, `f0387223`. Row 16: **PASS live** on master `138cf779` /
+   ADR head `17522a2e` with **no pin** (root path patched to
+   `argocd/profiles/k3d` then reverted). Row 17: generate CLI v3.2.6
+   as row 17. Row 18: **PASS** live `ErrorOccurred=True` (`f0387223`,
+   throwaway) **plus** generate-only exit 20 (`91e44b1d`). Vitaly-only
+   rows 44–45: historical, UNVERIFIED.
 3. After #64, rows 10–11 are **due** (prod/DR `terraform plan`,
    ApplicationSet conditions, full Application specs, `argocd app
    get root`): Vitaly-only, UNVERIFIED. This ADR does not claim
@@ -1342,7 +1368,8 @@ else `$HOSTNAME`; on this worker `homelab-sandbox-101`):
 `TF_CLI_ARGS='-var=env=homelab-sandbox-101' terraform -chdir=examples/complete plan`
 `TF_CLI_ARGS='-var=env=homelab-sandbox-101' terraform -chdir=examples/complete apply`
 (or `just provision homelab-sandbox-101`, which overwrites
-`TF_CLI_ARGS` to `-var=env=<env>` only). Rows marked "Vitaly only" are
+`TF_CLI_ARGS` to `-var=env=<env>` only). `argocd --core` needs
+kube-context namespace `argocd`. Rows marked "Vitaly only" are
 never run by an agent.
 
 | # | Check | Expected | Status |
@@ -1354,18 +1381,18 @@ never run by an agent.
 | 4b | Runtime wipe of `verdaccio-s3-db.json` / tokens on S3 error at start | see row 47 | UNVERIFIED (k3d) |
 | 5 | Repo facts in F8: one git files generator on `features.yaml` at `HEAD` with the `enabled` selector on the child; `preserveResourcesOnDeletion: true`; no template finalizer; Reloader `ignoreDifferences` for every app; root app = plain directory `argocd/bootstrap`, applied by TF `kubernetes_manifest` from the file; `argocd/bootstrap` has only `applicationset.yaml`; `var.env` free-form; `check-helm-charts` path-based; argo-cd chart 9.3.7 = Argo CD v3.2.6 | as stated | Verified 2026-10-31 (read `master` and the argo-helm `Chart.yaml`) |
 | 6 | Argo v3.2.6 semantics in F8a (merge override/drop, duplicate error, zero-param child OK, top-level selector after merge, `path` params) | as stated | Verified 2026-10-31 by reading tag `v3.2.6` (chart 9.3.7) source only; not run. PR #63 review: `merge.go` / `generator_spec_processor.go` / `git.go` identical to `release-3.2` |
-| 7 | `check-features-overlays.sh`: prod effective set == base enabled set; k3d == base (+ `app-verdaccio` in PR B) | pass | UNVERIFIED |
+| 7 | `check-features-overlays.sh --against origin/master` at ADR head `17522a2e` (also `check-backstage.sh`). Worker: `kubectl kustomize` v5.6.0; kustomize 5.7.0 and `go` not on PATH (follow-up 5) | pass (prod effective set == base; k3d == base until PR B) | PASS (relayed, ADR head `17522a2e`, not re-run by reviewer). PR B: UNVERIFIED |
 | 8 | `kustomize build argocd/bootstrap` vs `master` `applicationset.yaml`; `kustomize build argocd/profiles/k3d` | equal except `.spec.generators` **and comments**; k3d build differs only in the overlay path; nested `bootstrap/profiles` must **fail** | UNVERIFIED |
 | 9 | Go renderer (`check-homepage-appset.sh` **templatePatch only**), every enabled item, before vs after (prod profile) | empty diff of params; not a full Application render | UNVERIFIED |
 | 10 | Prod after #64 (`138cf779` / `91e44b1d`, 14:19 WET 2026-10-31): **due** — `terraform -chdir=terraform plan`; ApplicationSet conditions; **full** Application specs sorted by name (incl. `metadata.generation`); `argocd app get root` `status.sourceType` | no TF changes; no `ErrorOccurred`; specs unchanged; sourceType=Kustomize | UNVERIFIED (Vitaly only, **due**). This ADR does not claim prod state. |
 | 11 | DR after #64 (`138cf779` / `91e44b1d`, 14:19 WET 2026-10-31): **due** — `terraform-dr` plan; same Argo checks as row 10 (full specs sorted by name) | no changes | UNVERIFIED (Vitaly only, **due**). This ADR does not claim DR state. |
-| 12 | k3d plan then apply: module argument `argocd_features_profile = "k3d"` in `examples/complete/main.tf` (not `TF_VAR`); `env` must match `just provision` (`ENV`, else `$HOSTNAME`); `eval "$(just k3d-env)"` then `TF_CLI_ARGS='-var=env=homelab-sandbox-101' terraform -chdir=examples/complete plan` then the same `apply` (`just provision` overwrites `TF_CLI_ARGS` to `-var=env=<env>` only) | only `kubernetes_manifest.argocd_root` `spec.source.path` → `argocd/profiles/k3d` | PASS (PR A only), relayed |
+| 12 | k3d **plan only** at #64 `f0387223` (not re-run post-merge): module argument `argocd_features_profile = "k3d"` in `examples/complete/main.tf` (not `TF_VAR`); `env` must match `just provision` (`ENV`, else `$HOSTNAME`); `eval "$(just k3d-env)"` then `TF_CLI_ARGS='-var=env=homelab-sandbox-101' terraform -chdir=examples/complete plan` (`just provision` overwrites `TF_CLI_ARGS` to `-var=env=<env>` only) | only `kubernetes_manifest.argocd_root` `spec.source.path` → `argocd/profiles/k3d` | PASS (PR A only), relayed, plan only at `f0387223` |
 | 13 | k3d stage 1 greenfield (`argocd_root_app_enabled=false`, `verdaccio_enabled=true`) | plans without Application CRD; Secrets + ConfigMap planned | UNVERIFIED |
 | 14 | Precondition: `verdaccio_enabled=true`, `argocd_enabled=false` | plan error | UNVERIFIED |
 | 15 | `check` block: k3d overlay on, `verdaccio_enabled=false` | warning, plan succeeds | UNVERIFIED |
-| 16 | k3d Applications snapshot before/after the profile switch (**full specs**, sorted by name). **PR A:** pin both git generator `revision`s to the PR A SHA (or throwaway); keep template `targetRevision: HEAD` (pinning it would change every spec). **PR B:** Decision 30.2 as written (pin generator `revision`s **and** template `targetRevision` so Verdaccio deploys from the throwaway SHA) | PR A: identical; PR B: only `app-verdaccio` added; `ErrorOccurred=False` | PASS (PR A only), relayed. PR B: UNVERIFIED |
-| 17 | `/tmp/adr026/appset-prod.yaml` from `argocd/bootstrap/applicationset.yaml` at `91e44b1d`: `mkdir -p /tmp/adr026`; `git show 91e44b1d:argocd/bootstrap/applicationset.yaml > /tmp/adr026/appset-prod.yaml` (or `kustomize build argocd/bootstrap` at that SHA). Pin both merge git generator `revision`s, keep template `targetRevision: HEAD`: `yq -i '.spec.generators[0].merge.generators[0].git.revision="91e44b1d" \| .spec.generators[0].merge.generators[1].git.revision="91e44b1d"' /tmp/adr026/appset-prod.yaml`. `argocd appset generate --core /tmp/adr026/appset-prod.yaml`. Compare generated Applications to live `kubectl -n argocd get applications` (full spec and annotations, sorted by name). homelab-sandbox-101, cluster `homelab-sandbox`, context `k3d-homelab-sandbox` | 17 Applications, full spec and annotations equal live (0 mismatches); overlay name missing from base → silently dropped (exit 0, 17 apps equal live); duplicate overlay name → exit 20, `the parameters from a generator were not unique by the given mergeKeys ... Duplicate key was {"name":"app-homepage"}`; the duplicate ApplicationSet was generated only, never applied | PASS (PR A only), argocd CLI v3.2.6+65b0293 `--core` (binary sha256 `ebe1676c…09349` matches the release `cli_checksums.txt`) against Argo CD server v3.2.6; **relayed, not re-run by reviewer** |
-| 18 | Broken overlay (duplicate name): `appset generate` of an ApplicationSet with a duplicate overlay `name` (generate-only; never applied) | exit 20, `the parameters from a generator were not unique by the given mergeKeys ... Duplicate key was {"name":"app-homepage"}` | PASS (generate-only: exit 20, relayed), controller behaviour (`ErrorOccurred=True` on the live ApplicationSet) UNVERIFIED in this run |
+| 16 | k3d Applications snapshot before/after the profile switch (**full specs**, sorted by name). **Post-merge LIVE** (2026-10-31, ADR head `17522a2e`, master `138cf779`, **no pin**): patch root path to `argocd/profiles/k3d` (overlay `features.k3d.yaml`), then revert to `argocd/bootstrap`. homelab-sandbox-101, context `k3d-homelab-sandbox`. **PR B:** pin generator `revision`s **and** template `targetRevision` so Verdaccio deploys from the throwaway SHA | `ErrorOccurred=False`; 18 names identical (17 apps + root); full generated-app specs identical; only root path changed; after revert Synced/Healthy | PASS (PR A, live on master, relayed, not re-run by reviewer). PR B: UNVERIFIED |
+| 17 | `argocd appset generate --core` (kube-context namespace **must** be `argocd`) of `/tmp/adr026/appset-prod.yaml` from `argocd/bootstrap/applicationset.yaml` (CLI v3.2.6+65b0293, binary sha256 `ebe1676c…09349` matches `cli_checksums.txt`, server v3.2.6). Construction: `mkdir -p /tmp/adr026`; `git show 91e44b1d:argocd/bootstrap/applicationset.yaml > /tmp/adr026/appset-prod.yaml` (or `kustomize build argocd/bootstrap`); pin both merge git generator `revision`s with `yq`, keep template `targetRevision: HEAD`. Post-merge generate on live merge generator (ADR head `17522a2e` / master `138cf779`): empty overlay; non-empty list overlay `{name: app-homepage, enabled: "true"}`; unknown name; duplicate name. homelab-sandbox-101, context `k3d-homelab-sandbox` | empty overlay: 17 = live; `{name: app-homepage, enabled: "true"}`: 17 names, specs identical; unknown name dropped exit 0; duplicate exit 20. Earlier pin-to-`91e44b1d` run: 17 apps, full spec and annotations equal live (0 mismatches) | PASS (PR A), CLI v3.2.6 `--core`; **relayed, not re-run by reviewer** |
+| 18 | Duplicate overlay `name` `app-homepage`. (1) Live controller on throwaway `f0387223` (relayed). (2) `appset generate` only at `91e44b1d` (never applied) | (1) `ErrorOccurred=True \| error getting param sets by merge key: the parameters from a generator were not unique by the given mergeKeys, Merge requires all param sets to be unique. Duplicate key was {"name":"app-homepage"}` (`ParametersGenerated=False`, `ResourcesUpToDate=False`, same message). (2) exit 20, same Duplicate key | PASS live `ErrorOccurred=True` (`f0387223`, relayed, throwaway) plus generate-only exit 20 at `91e44b1d` (relayed) |
 | 19 | Offline `helm template verdaccio helm/charts/verdaccio` | only `verdaccio`/`verdaccio-*` objects including `ServiceAccount` `verdaccio` and initContainer `wait-s3` (`--endpoint-url`, `HOME=/tmp` path-style config, `AWS_EC2_METADATA_DISABLED`, 35.9 securityContext, 50m/128Mi/256Mi); no RBAC/CRD/hooks; Deployment metadata has both Reloader annotations | UNVERIFIED |
 | 20 | Image builds amd64/arm64, plugin present, `verdaccio --version` = 7.0.2 | OK | UNVERIFIED |
 | 21 | k3d: `argocd app get app-verdaccio` | Synced + Healthy at the throwaway branch SHA; annotation `gitops-toggle: features.yaml`; Reloader `ignoreDifferences` present | UNVERIFIED |
