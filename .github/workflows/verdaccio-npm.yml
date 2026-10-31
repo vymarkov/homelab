@@ -1,0 +1,49 @@
+# ADR-026 Decision 13 / 41: reach the tailnet-only registry with an
+# ephemeral tagged Tailscale auth key (OAuth + tags). Native
+# tailscale/github-action; no public Ingress.
+# workflow_dispatch only until a packages/ tree exists. Requires repo
+# secrets TS_OAUTH_CLIENT_ID, TS_OAUTH_SECRET, VERDACCIO_URL,
+# VERDACCIO_NPM_TOKEN (90-day JWT from `npm login` as htpasswd user ci).
+name: Verdaccio npm (tailnet)
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "npm command after login (e.g. whoami, ping)"
+        required: false
+        default: "whoami"
+
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: npm against Verdaccio
+        env:
+          VERDACCIO_URL: ${{ secrets.VERDACCIO_URL }}
+          VERDACCIO_NPM_TOKEN: ${{ secrets.VERDACCIO_NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "${VERDACCIO_URL}"
+          test -n "${VERDACCIO_NPM_TOKEN}"
+          npm config set "//${VERDACCIO_URL#https://}/:_authToken" "${VERDACCIO_NPM_TOKEN}"
+          npm --registry "${VERDACCIO_URL}" ${{ github.event.inputs.command }}

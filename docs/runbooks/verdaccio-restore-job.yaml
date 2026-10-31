@@ -1,0 +1,153 @@
+
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: verdaccio-restore-db
+  namespace: platform-apps
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+      containers:
+        - name: restore
+          image: amazon/aws-cli:2.22.35@sha256:6977c83ae3dc99f28fcf8276b9ea5eec33833cd5be40574b34112e98113ec7a2
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              mkdir -p /tmp/.aws /tmp/restore
+              printf '[default]\ns3 =\n  addressing_style = path\n' > /tmp/.aws/config
+              TAB=$(printf '\t')
+              rows=/tmp/restore/rows.tsv
+              : > "$rows"
+              row() {
+                key=$1
+                if ! aws s3api head-object --bucket "$AWS_S3_BUCKET" --key "$key" \
+                  --endpoint-url "$AWS_S3_ENDPOINT" >/tmp/restore/head.json 2>/tmp/restore/head.err; then
+                  printf '%s\tMISSING\t\t\n' "$key" | tee -a "$rows"
+                  return 0
+                fi
+                lm=$(jq -r '.LastModified' /tmp/restore/head.json)
+                aws s3api get-object --bucket "$AWS_S3_BUCKET" --key "$key" \
+                  --endpoint-url "$AWS_S3_ENDPOINT" /tmp/restore/obj.json >/dev/null
+                if ! jq -e . /tmp/restore/obj.json >/dev/null 2>&1; then
+                  printf '%s\t%s\tINVALID\tINVALID\n' "$key" "$lm" | tee -a "$rows"
+                  return 0
+                fi
+                llen=$(jq '.list | length' /tmp/restore/obj.json)
+                sh8=$(jq -r '.secret' /tmp/restore/obj.json | sha256sum | cut -c1-8)
+                printf '%s\t%s\t%s\t%s\n' "$key" "$lm" "$llen" "$sh8" | tee -a "$rows"
+              }
+              echo 'key'"$TAB"'LastModified'"$TAB"'list_len'"$TAB"'secret_sha256_8'
+              row verdaccio/verdaccio-s3-db.json
+              set +e
+              keys=$(aws s3api list-objects-v2 --bucket "$AWS_S3_BUCKET" --prefix verdaccio-backup/ \
+                --endpoint-url "$AWS_S3_ENDPOINT" --query 'Contents[].Key' --output text 2>/tmp/restore/list.err)
+              list_rc=$?
+              set -e
+              if [ "$list_rc" -ne 0 ]; then
+                echo "list-objects-v2 verdaccio-backup/ failed" >&2
+                cat /tmp/restore/list.err >&2
+                exit 1
+              fi
+              if [ -z "$keys" ] || [ "$keys" = "None" ]; then
+                echo "no backups under verdaccio-backup/" >&2
+              else
+                echo "$keys" | tr '\t' '\n' | while read -r k; do
+                  [ -n "$k" ] && row "$k"
+                done
+              fi
+              echo "phase 1: table only. Review, then PHASE=2 PICK=<key> EXPECTED_SECRET_SHA8=<sha8>"
+              PHASE=${PHASE:-1}
+              if [ "$PHASE" != 2 ]; then
+                exit 0
+              fi
+              if [ -z "${EXPECTED_SECRET_SHA8:-}" ]; then
+                echo "EXPECTED_SECRET_SHA8 is required for phase 2" >&2
+                exit 1
+              fi
+              if [ -z "${PICK:-}" ]; then
+                echo "PICK is required for phase 2" >&2
+                exit 1
+              fi
+              case "$PICK" in
+                verdaccio-backup/*) ;;
+                *)
+                  echo "PICK must start with verdaccio-backup/: $PICK" >&2
+                  exit 1
+                  ;;
+              esac
+              rec=$(awk -F'\t' -v p="$PICK" '$1==p { print; exit }' "$rows")
+              if [ -z "$rec" ]; then
+                echo "PICK not in table: $PICK" >&2
+                exit 1
+              fi
+              llen=$(printf '%s\n' "$rec" | cut -f3)
+              sh8=$(printf '%s\n' "$rec" | cut -f4)
+              if [ "$llen" = "INVALID" ] || [ "$llen" = "MISSING" ] || [ -z "$llen" ]; then
+                echo "PICK is not restorable ($llen)" >&2
+                exit 1
+              fi
+              if [ "$llen" = "0" ]; then
+                echo "refusing backup with 0 packages: $PICK" >&2
+                exit 1
+              fi
+              if [ "$sh8" != "$EXPECTED_SECRET_SHA8" ]; then
+                echo "secret sha8 $sh8 != EXPECTED_SECRET_SHA8 $EXPECTED_SECRET_SHA8" >&2
+                exit 1
+              fi
+              ts=$(date +%s)
+              set +e
+              aws s3api head-object --bucket "$AWS_S3_BUCKET" --key verdaccio/verdaccio-s3-db.json \
+                --endpoint-url "$AWS_S3_ENDPOINT" >/tmp/restore/live-head.json 2>/tmp/restore/live-head.err
+              live_rc=$?
+              set -e
+              if [ "$live_rc" -eq 0 ]; then
+                aws s3api copy-object --copy-source "$AWS_S3_BUCKET/verdaccio/verdaccio-s3-db.json" \
+                  --bucket "$AWS_S3_BUCKET" --key "verdaccio-backup/pre-restore-${ts}.json" \
+                  --endpoint-url "$AWS_S3_ENDPOINT"
+                echo "saved current db to verdaccio-backup/pre-restore-${ts}.json"
+              elif [ "$live_rc" -eq 254 ] && grep -Eq '\((404|NoSuchKey)\) when calling the HeadObject operation' /tmp/restore/live-head.err; then
+                echo "no current verdaccio/verdaccio-s3-db.json (404); skip pre-restore copy"
+              else
+                echo "head-object current db failed (not 404); not overwriting" >&2
+                cat /tmp/restore/live-head.err >&2
+                exit 1
+              fi
+              aws s3api copy-object --copy-source "$AWS_S3_BUCKET/$PICK" \
+                --bucket "$AWS_S3_BUCKET" --key verdaccio/verdaccio-s3-db.json \
+                --endpoint-url "$AWS_S3_ENDPOINT"
+          env:
+            - name: HOME
+              value: /tmp
+            - name: AWS_EC2_METADATA_DISABLED
+              value: "true"
+            - name: PHASE
+              value: "1"
+            - name: PICK
+              value: ""
+            - name: EXPECTED_SECRET_SHA8
+              value: ""
+          envFrom:
+            - secretRef:
+                name: verdaccio-s3
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 10001
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

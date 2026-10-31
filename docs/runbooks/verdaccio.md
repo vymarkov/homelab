@@ -1,0 +1,56 @@
+# Verdaccio (ADR-026)
+
+Private npm registry in `platform-apps`. Workload is Argo Application
+`app-verdaccio` (`helm/charts/verdaccio`). Terraform owns Secrets
+`verdaccio-s3` / `verdaccio-htpasswd`, ConfigMap `verdaccio-public`, the
+Tailscale Ingress and the NetworkPolicy.
+
+## Native vs custom
+
+| Piece | What |
+| --- | --- |
+| Native | Verdaccio 7.0.2 htpasswd, uplinks, package ACLs, JWT `expiresIn`, `GET /-/ping`; plugin `verdaccio-aws-s3-storage` 12.1.3 (`s3ForcePathStyle`, `dynamoTableName: none`, env substitution, default `tarballACL: private`); Reloader annotations; Argo ApplicationSet overlay `name`+`enabled`; Tailscale Ingress class; Terraform `check` warnings |
+| Custom | Own Helm chart (official chart is PVC-oriented and has no S3 plugin); own image (plugin not in upstream image); `wait-s3` initContainer (plugin `init()` wipe window); restore Job (two-phase, not in the chart) |
+
+## Enable (k3d)
+
+1. `verdaccio_enabled = true` in `examples/complete` (Secrets first).
+2. Overlay `argocd/config/features.k3d.yaml` sets `app-verdaccio` `enabled: "true"`.
+3. Prod stays off: `features.prod.yaml` is `[]`. Do not enable prod from this
+   runbook; Hetzner keys then overlay, Vitaly only.
+
+## Soft-stop / rollback (workload)
+
+Do **not** `kubectl scale` while Argo still manages the Application
+(selfHeal restores `replicas: 1`).
+
+1. Overlay `app-verdaccio` `enabled: "false"` on the branch Argo tracks.
+   Wait until `kubectl -n argocd get application app-verdaccio` is NotFound
+   **and** `kubectl -n platform-apps get deploy verdaccio` still exists.
+2. `kubectl -n platform-apps scale deploy/verdaccio --replicas=0`.
+3. Restore `db.json` with [verdaccio-restore-job.yaml](verdaccio-restore-job.yaml)
+   (below).
+4. Overlay back to `"true"`. Argo adopts the Deployment.
+
+Full removal: `kubectl -n platform-apps delete deploy,svc,cm,sa -l app.kubernetes.io/name=verdaccio`,
+then Terraform `verdaccio_enabled = false`.
+
+## Restore Job (two-phase)
+
+Job name is fixed: `verdaccio-restore-db`. Delete it before phase 2.
+POSIX `/bin/sh -c`. Never print `.secret`; only `sha256sum` first 8 chars.
+
+Record `EXPECTED_SECRET_SHA8` at first Healthy (row 21):
+`get-object verdaccio/verdaccio-s3-db.json`, `jq -r .secret | sha256sum | cut -c1-8`
+in local notes, not Git. Phase 1 while Healthy is a valid recording method.
+
+1. `PHASE=1` (default): print the table, exit 0, no overwrite.
+2. `kubectl -n platform-apps delete job verdaccio-restore-db`
+3. `PHASE=2` requires `PICK` starting with `verdaccio-backup/` and
+   `EXPECTED_SECRET_SHA8`. Fails if either is unset, if `PICK` is not under
+   that prefix, if `secret_sha256_8` differs, if `list|length` is 0, or if
+   the object is INVALID JSON. Skip the pre-restore copy **only** on exit
+   254 and a `(404)`/`(NoSuchKey)` HeadObject error.
+
+Apply: `kubectl -n platform-apps apply -f docs/runbooks/verdaccio-restore-job.yaml`
+after patching `PHASE` / `PICK` / `EXPECTED_SECRET_SHA8` for phase 2.

@@ -258,7 +258,7 @@ echo "$k3d_items" >"$tmpdir/k3d.json"
 extras=$(yq -n -o=json '
   (load("'"$tmpdir/k3d.json"'") | map(.name)) - (load("'"$tmpdir/before.json"'") | map(.name))
 ')
-if [[ "$(echo "$extras" | yq 'length == 0 or . == ["app-verdaccio"]')" != "true" ]]; then
+if [[ "$(echo "$extras" | yq '(length == 0) or ((length == 1) and (.[0] == "app-verdaccio"))')" != "true" ]]; then
   echo "k3d extras vs ${against} must be empty or only app-verdaccio; got: $extras" >&2
   exit 1
 fi
