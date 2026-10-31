@@ -25,29 +25,50 @@ spec:
               TAB=$(printf '\t')
               rows=/tmp/restore/rows.tsv
               : > "$rows"
+              # aws-cli 2.22.35 has Python 2.7 and no jq (ADR pin).
+              json_meta() {
+                python -c '
+import json, hashlib, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.stdout.write("INVALID\tINVALID\n")
+    sys.exit(0)
+if not isinstance(d, dict) or not isinstance(d.get("list"), list):
+    sys.stdout.write("INVALID\tINVALID\n")
+    sys.exit(0)
+s = d.get("secret")
+if not isinstance(s, basestring):
+    sys.stdout.write("INVALID\tINVALID\n")
+    sys.exit(0)
+if isinstance(s, unicode):
+    s = s.encode("utf-8")
+h = hashlib.sha256(s).hexdigest()[:8]
+sys.stdout.write("%d\t%s\n" % (len(d["list"]), h))
+'
+              }
+              aws_s3() {
+                aws s3api "$@" --endpoint-url "$AWS_S3_ENDPOINT" --cli-connect-timeout 2 --cli-read-timeout 5
+              }
               row() {
                 key=$1
-                if ! aws s3api head-object --bucket "$AWS_S3_BUCKET" --key "$key" \
-                  --endpoint-url "$AWS_S3_ENDPOINT" >/tmp/restore/head.json 2>/tmp/restore/head.err; then
+                if ! aws_s3 head-object --bucket "$AWS_S3_BUCKET" --key "$key" \
+                  --query LastModified --output text >/tmp/restore/lm.txt 2>/tmp/restore/head.err; then
                   printf '%s\tMISSING\t\t\n' "$key" | tee -a "$rows"
                   return 0
                 fi
-                lm=$(jq -r '.LastModified' /tmp/restore/head.json)
-                aws s3api get-object --bucket "$AWS_S3_BUCKET" --key "$key" \
-                  --endpoint-url "$AWS_S3_ENDPOINT" /tmp/restore/obj.json >/dev/null
-                if ! jq -e . /tmp/restore/obj.json >/dev/null 2>&1; then
-                  printf '%s\t%s\tINVALID\tINVALID\n' "$key" "$lm" | tee -a "$rows"
-                  return 0
-                fi
-                llen=$(jq '.list | length' /tmp/restore/obj.json)
-                sh8=$(jq -r '.secret' /tmp/restore/obj.json | sha256sum | cut -c1-8)
+                lm=$(cat /tmp/restore/lm.txt)
+                aws_s3 get-object --bucket "$AWS_S3_BUCKET" --key "$key" /tmp/restore/obj.json >/dev/null
+                meta=$(json_meta < /tmp/restore/obj.json)
+                llen=$(printf '%s\n' "$meta" | cut -f1)
+                sh8=$(printf '%s\n' "$meta" | cut -f2)
                 printf '%s\t%s\t%s\t%s\n' "$key" "$lm" "$llen" "$sh8" | tee -a "$rows"
               }
               echo 'key'"$TAB"'LastModified'"$TAB"'list_len'"$TAB"'secret_sha256_8'
               row verdaccio/verdaccio-s3-db.json
               set +e
-              keys=$(aws s3api list-objects-v2 --bucket "$AWS_S3_BUCKET" --prefix verdaccio-backup/ \
-                --endpoint-url "$AWS_S3_ENDPOINT" --query 'Contents[].Key' --output text 2>/tmp/restore/list.err)
+              keys=$(aws_s3 list-objects-v2 --bucket "$AWS_S3_BUCKET" --prefix verdaccio-backup/ \
+                --query 'Contents[].Key' --output text 2>/tmp/restore/list.err)
               list_rc=$?
               set -e
               if [ "$list_rc" -ne 0 ]; then
@@ -103,14 +124,13 @@ spec:
               fi
               ts=$(date +%s)
               set +e
-              aws s3api head-object --bucket "$AWS_S3_BUCKET" --key verdaccio/verdaccio-s3-db.json \
-                --endpoint-url "$AWS_S3_ENDPOINT" >/tmp/restore/live-head.json 2>/tmp/restore/live-head.err
+              aws_s3 head-object --bucket "$AWS_S3_BUCKET" --key verdaccio/verdaccio-s3-db.json \
+                >/tmp/restore/live-head.json 2>/tmp/restore/live-head.err
               live_rc=$?
               set -e
               if [ "$live_rc" -eq 0 ]; then
-                aws s3api copy-object --copy-source "$AWS_S3_BUCKET/verdaccio/verdaccio-s3-db.json" \
-                  --bucket "$AWS_S3_BUCKET" --key "verdaccio-backup/pre-restore-${ts}.json" \
-                  --endpoint-url "$AWS_S3_ENDPOINT"
+                aws_s3 copy-object --copy-source "$AWS_S3_BUCKET/verdaccio/verdaccio-s3-db.json" \
+                  --bucket "$AWS_S3_BUCKET" --key "verdaccio-backup/pre-restore-${ts}.json"
                 echo "saved current db to verdaccio-backup/pre-restore-${ts}.json"
               elif [ "$live_rc" -eq 254 ] && grep -Eq '\((404|NoSuchKey)\) when calling the HeadObject operation' /tmp/restore/live-head.err; then
                 echo "no current verdaccio/verdaccio-s3-db.json (404); skip pre-restore copy"
@@ -119,14 +139,17 @@ spec:
                 cat /tmp/restore/live-head.err >&2
                 exit 1
               fi
-              aws s3api copy-object --copy-source "$AWS_S3_BUCKET/$PICK" \
-                --bucket "$AWS_S3_BUCKET" --key verdaccio/verdaccio-s3-db.json \
-                --endpoint-url "$AWS_S3_ENDPOINT"
+              aws_s3 copy-object --copy-source "$AWS_S3_BUCKET/$PICK" \
+                --bucket "$AWS_S3_BUCKET" --key verdaccio/verdaccio-s3-db.json
           env:
             - name: HOME
               value: /tmp
             - name: AWS_EC2_METADATA_DISABLED
               value: "true"
+            - name: AWS_REQUEST_CHECKSUM_CALCULATION
+              value: WHEN_REQUIRED
+            - name: AWS_RESPONSE_CHECKSUM_VALIDATION
+              value: WHEN_REQUIRED
             - name: PHASE
               value: "1"
             - name: PICK

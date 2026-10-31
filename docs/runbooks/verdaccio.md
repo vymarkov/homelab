@@ -41,8 +41,9 @@ Job name is fixed: `verdaccio-restore-db`. Delete it before phase 2.
 POSIX `/bin/sh -c`. Never print `.secret`; only `sha256sum` first 8 chars.
 
 Record `EXPECTED_SECRET_SHA8` at first Healthy (row 21):
-`get-object verdaccio/verdaccio-s3-db.json`, `jq -r .secret | sha256sum | cut -c1-8`
-in local notes, not Git. Phase 1 while Healthy is a valid recording method.
+`get-object verdaccio/verdaccio-s3-db.json`, then hash `.secret` (first 8 of
+sha256). The aws-cli 2.22.35 image has no `jq`; phase 1 of the Job prints
+`secret_sha256_8` via Python 2.7. Keep the value in local notes, not Git.
 
 1. `PHASE=1` (default): print the table, exit 0, no overwrite.
 2. `kubectl -n platform-apps delete job verdaccio-restore-db`
