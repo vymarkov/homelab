@@ -196,13 +196,39 @@ resource "kubernetes_secret_v1" "argocd_repo_homelab" {
   depends_on = [helm_release.argocd]
 }
 
+# Cluster profile for ApplicationSet features overlay (ADR-026).
+# prod (default): root path stays argocd/bootstrap so the root Application
+# object is byte-identical to today's. k3d: argocd/bootstrap/profiles/k3d.
+variable "argocd_features_profile" {
+  description = "ApplicationSet features overlay profile (ADR-026). prod keeps root path argocd/bootstrap; k3d uses argocd/bootstrap/profiles/k3d."
+  type        = string
+  default     = "prod"
+
+  validation {
+    condition     = contains(["prod", "k3d"], var.argocd_features_profile)
+    error_message = "argocd_features_profile must be \"prod\" or \"k3d\"."
+  }
+}
+
+locals {
+  argocd_root_app         = yamldecode(file("${path.module}/../argocd/root-app.yaml"))
+  argocd_root_app_profile = merge(local.argocd_root_app, {
+    spec = merge(local.argocd_root_app.spec, {
+      source = merge(local.argocd_root_app.spec.source, {
+        path = "argocd/bootstrap/profiles/${var.argocd_features_profile}"
+      })
+    })
+  })
+}
+
 # Root Application → ApplicationSet (argocd/bootstrap). YAML source of truth:
 # argocd/root-app.yaml. kubernetes_manifest needs Application CRDs at plan time —
 # on greenfield, apply Helm first (-target or argocd_root_app_enabled=false), then full apply.
+# prod uses the file as-is (no Terraform diff). Non-prod only changes spec.source.path.
 resource "kubernetes_manifest" "argocd_root" {
   count = var.argocd_enabled && var.argocd_root_app_enabled ? 1 : 0
 
-  manifest = yamldecode(file("${path.module}/../argocd/root-app.yaml"))
+  manifest = var.argocd_features_profile == "prod" ? local.argocd_root_app : local.argocd_root_app_profile
 
   depends_on = [
     helm_release.argocd,
