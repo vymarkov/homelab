@@ -81,4 +81,7 @@ config: |
         sign: { expiresIn: 90d }
   server:
     keepAliveTimeout: 60
+    # Tailscale Ingress is the only reverse proxy. Without this, express-rate-limit
+    # keys on the untrusted X-Forwarded-For hop and login PUT from the tailnet 429s.
+    trustProxy: true
   log: { type: stdout, format: json, level: info }

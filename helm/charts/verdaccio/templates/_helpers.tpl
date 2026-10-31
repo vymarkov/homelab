@@ -26,4 +26,6 @@ capabilities:
 readOnlyRootFilesystem: true
 runAsNonRoot: true
 runAsUser: 10001
+seccompProfile:
+  type: RuntimeDefault
 {{- end }}

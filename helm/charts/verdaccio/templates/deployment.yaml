@@ -30,6 +30,8 @@ spec:
         runAsNonRoot: true
         runAsUser: 10001
         fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       initContainers:
         - name: wait-s3
           image: {{ include "verdaccio.waitS3Image" . }}

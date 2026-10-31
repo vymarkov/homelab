@@ -96,7 +96,15 @@ while budget_left; do
     # so init() reads it. secret is 32 chars (Verdaccio 7). Never print it.
     seed=$(dd if=/dev/urandom bs=16 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')
     printf '{"list":[],"secret":"%s","tokens":[]}\n' "$seed" >/tmp/wait-s3-db.json
-    aws_s3 put-object --bucket "$AWS_S3_BUCKET" --key verdaccio/verdaccio-s3-db.json --body /tmp/wait-s3-db.json >/dev/null
+    # If-None-Match: * — do not overwrite if another writer created the key
+    # between HEAD/LIST and PUT (TOCTOU). Failure is fail-closed.
+    if ! aws_s3 put-object --bucket "$AWS_S3_BUCKET" --key verdaccio/verdaccio-s3-db.json \
+      --body /tmp/wait-s3-db.json --if-none-match '*' >/tmp/wait-s3-put.out 2>/tmp/wait-s3-put.err; then
+      echo "wait-s3: seed put-object failed (If-None-Match); not overwriting" >&2
+      cat /tmp/wait-s3-put.err >&2
+      rm -f /tmp/wait-s3-db.json
+      exit 1
+    fi
     rm -f /tmp/wait-s3-db.json
     exit 0
   fi
