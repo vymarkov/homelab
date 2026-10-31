@@ -6,7 +6,7 @@ image:
   tag: sha-local
   # Local amd64 image ID until GHCR publish (row 20). Replace with the
   # multi-arch index digest from .github/workflows/verdaccio-image.yml.
-  digest: sha256:bba11e8556939e63b6a10978e14379ec07a91cad8b601ab965d051403ffc795f
+  digest: sha256:0f69f2712e46264d9232078aa9c199cebaea497ac0449368368aca733a196bf5
   pullPolicy: IfNotPresent
 
 waitS3:
