@@ -44,10 +44,9 @@ fi
 
 prefix_has_objects() {
   prefix=$1
-  set +e
+  # Keep set +e for the whole function: `return 1` under set -e aborts the script.
   count=$(aws_s3 list-objects-v2 --bucket "$AWS_S3_BUCKET" --prefix "$prefix" --max-keys 2 --query 'KeyCount' --output text 2>/tmp/wait-s3-list.err)
   lrc=$?
-  set -e
   if [ "$lrc" -ne 0 ]; then
     echo "wait-s3: list-objects-v2 $prefix failed" >&2
     cat /tmp/wait-s3-list.err >&2
