@@ -23,6 +23,9 @@ spec:
     spec:
       serviceAccountName: verdaccio
       automountServiceAccountToken: false
+      # k8s injects VERDACCIO_PORT=tcp://... from Service verdaccio; Verdaccio
+      # treats VERDACCIO_PORT as listen address (7.0.2 getListenAddress).
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
