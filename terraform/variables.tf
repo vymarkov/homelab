@@ -411,7 +411,7 @@ variable "cursor_self_hosted_agents_github_username" {
   default     = ""
 }
 
-# ADR-019 / ADR-025: NetworkPolicy in platform-apps / platform-system / garage.
+# NetworkPolicy in platform-apps / platform-system / garage.
 # Off until the CNI ADR: prod flannel does not enforce it. The shared namespaces
 # themselves have no flag. Garage policies also need object_storage_enabled.
 variable "network_policies_enabled" {
@@ -420,7 +420,7 @@ variable "network_policies_enabled" {
   default     = false
 }
 
-# ADR-025: in-cluster S3 (Garage). Default false so prod/DR plans are unchanged.
+# In-cluster S3 (Garage). Default false so prod/DR plans are unchanged.
 variable "object_storage_enabled" {
   description = "Enable in-cluster Garage S3 in namespace garage (dev/k3d). Leave false on prod and DR."
   type        = bool
@@ -431,6 +431,11 @@ variable "object_storage_bucket" {
   description = "GARAGE_DEFAULT_BUCKET / S3_BUCKET for the generic credentials Secret"
   type        = string
   default     = "default"
+
+  validation {
+    condition     = length(trimspace(var.object_storage_bucket)) > 0
+    error_message = "object_storage_bucket must be a non-empty string."
+  }
 }
 
 variable "object_storage_access_key_id" {

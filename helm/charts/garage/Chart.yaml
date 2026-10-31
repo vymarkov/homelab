@@ -1,6 +1,6 @@
 apiVersion: v2
 name: garage
-description: Single-node Garage S3-compatible object storage (ADR-025)
+description: Single-node Garage S3-compatible object storage
 type: application
-version: 0.1.0
+version: 0.1.1
 appVersion: v2.5.0

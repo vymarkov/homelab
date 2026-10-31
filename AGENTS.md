@@ -134,7 +134,7 @@ releases or requires special labels/annotations.
 Exceptions (`helm_release` `create_namespace = false` so Terraform can create
 Secrets in the namespace first): `sops` (`sops-secrets-operator.tf`),
 PostgreSQL (namespace created separately; `create_namespace` omitted), and
-`garage` (ADR-025, namespace `garage`, `helm_release.garage` in
+`garage` (namespace `garage`, `helm_release.garage` in
 `terraform/object-storage.tf`). Local Helm charts still follow the
 `helm/charts/` version-bump rule; this exception is only the namespace.
 
@@ -483,7 +483,7 @@ When writing or updating an ADR for an app that needs authentication:
   Exceptions: namespaces Terraform writes into before Argo syncs (for example
   `coder`, `homepage`, `pocket-id`); the shared `platform-apps` /
   `platform-system` (ADR-019, `terraform/namespaces.tf` only); and `garage`
-  (ADR-025; `helm_release.garage` sets `create_namespace = false`).
+  (`helm_release.garage` sets `create_namespace = false`).
 - Do not put `conn_str` in `backend.tf`.
 - Do not run `terraform` outside `devbox shell` — tool versions will differ.
 - Do not add Mullvad exit node IPs to `tailscale_acl` without verifying they

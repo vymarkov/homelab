@@ -21,9 +21,9 @@ enforce NetworkPolicy (confirmed by Vitaly). Versions observed 2026-10-24 via
 `kubectl get nodes -o wide` / `kubectl get ds -n kube-system -o wide`
 (read-only): Talos v1.14.0, k8s v1.36.0, `ghcr.io/siderolabs/flannel:0.28.9`.
 k3s embeds a NetworkPolicy controller (kube-router). On homelab-sandbox k3d
-the controller starts but policies are not attached in iptables (ADR-025
-row 18), so a k3d test does not verify deny and still says nothing about
-prod (Talos + flannel).
+the controller starts but policies are not attached in iptables, so a k3d
+test does not verify deny and still says nothing about prod (Talos +
+flannel).
 
 ## Decision
 

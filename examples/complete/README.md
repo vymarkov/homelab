@@ -50,10 +50,14 @@ platform CRDs and a Healthy Pocket ID:
 | `tailscale_dnsconfig_enabled` | `false` |
 | `coder_template_enabled` | `false` |
 | `mailpit_enabled` | `true` (ADR-023 k3d SMTP catcher for UI OTP; set false to skip) |
-| `object_storage_enabled` | `true` (ADR-025 in-cluster Garage S3; `terraform/` default is `false`) |
+| `object_storage_enabled` | `true` (in-cluster Garage S3; `terraform/` default is `false`) |
 | `object_storage_bucket` | `"default"` (passed through; override with `TF_VAR_object_storage_bucket`) |
 | `object_storage_access_key_id` | `null` (Terraform generates `GK` + 24 lowercase hex; or set both keys) |
 | `object_storage_secret_access_key` | `null` (Terraform generates 64 lowercase hex; sensitive; set both or neither) |
+
+Outputs (when enabled): `object_storage_endpoint`, `object_storage_region`,
+`object_storage_bucket`, and sensitive `object_storage_access_key_id` /
+`object_storage_secret_access_key` (do not print the keys).
 
 Hardcoded in `main.tf`: Tailscale operator, Argo CD (+ UI),
 sops-secrets-operator, `coder_external_auth_enabled = true`,

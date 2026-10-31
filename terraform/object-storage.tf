@@ -1,4 +1,4 @@
-# In-cluster S3 via Garage (ADR-025). Flag default false: prod/DR create nothing.
+# In-cluster S3 via Garage. Flag default false: prod/DR create nothing.
 
 locals {
   garage_namespace = "garage"
@@ -34,7 +34,7 @@ resource "random_id" "object_storage_access_key_id" {
 }
 
 resource "random_id" "object_storage_secret_access_key" {
-  count = var.object_storage_enabled && var.object_storage_access_key_id == null ? 1 : 0
+  count = var.object_storage_enabled && var.object_storage_secret_access_key == null ? 1 : 0
 
   byte_length = 32
 }
@@ -45,6 +45,9 @@ resource "random_id" "garage_rpc" {
   byte_length = 32
 }
 
+# GARAGE_DEFAULT_* are honored only on first Garage start (--default-bucket).
+# Changing bucket/keys in TF updates this Secret but not Garage data; recreate
+# namespace/PVCs (or the k3d cluster) to re-bootstrap.
 resource "kubernetes_secret_v1" "object_storage_credentials" {
   count = var.object_storage_enabled ? 1 : 0
 
@@ -84,7 +87,7 @@ resource "helm_release" "garage" {
 
   name             = "garage"
   chart            = "${path.module}/../helm/charts/garage"
-  namespace        = local.garage_namespace
+  namespace        = kubernetes_namespace_v1.garage[0].metadata[0].name
   create_namespace = false
 
   values = [yamlencode({

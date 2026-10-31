@@ -1,5 +1,5 @@
-# v1 defaults (ADR-025 Decision 2, 3, 8, 9). Image is the multi-arch list digest
-# for dxflrs/garage:v2.5.0 (amd64, arm64, arm, 386).
+# v1 defaults. Image is the multi-arch list digest for dxflrs/garage:v2.5.0
+# (amd64, arm64, arm, 386).
 image:
   repository: dxflrs/garage
   tag: v2.5.0
@@ -23,7 +23,7 @@ probes:
   path: /health
   port: 3903
 
-# Terraform kubernetes_secret_v1 names in namespace garage (ADR-025 Decision 5).
+# Terraform kubernetes_secret_v1 names in namespace garage.
 secrets:
   credentials: object-storage-credentials
   rpc: garage-rpc
