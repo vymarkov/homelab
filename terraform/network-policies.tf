@@ -1,5 +1,7 @@
-# ADR-019 §4.5: NetworkPolicy for the shared namespaces, off until the CNI ADR.
-# Prod (Talos + flannel) does not enforce NetworkPolicy; k3d (kube-router) does.
+# NetworkPolicy for the shared namespaces, off until the CNI ADR.
+# Prod (Talos + flannel) does not enforce NetworkPolicy. homelab-sandbox k3d
+# creates the objects but does not attach them in iptables; do not use that
+# cluster to verify deny.
 # Ingress only; egress stays open. Per-app allow rules live here too and also
 # need that app's flag (for example backstage_enabled).
 # Before turning it on, the CNI ADR must add allow rules for whatever reaches

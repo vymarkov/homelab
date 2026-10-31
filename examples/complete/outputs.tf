@@ -19,3 +19,4 @@ output "backstage_remote_reader" {
   value       = module.k8s.backstage_remote_reader
   sensitive   = true
 }
+
