@@ -25,7 +25,10 @@
   Revised again 2026-10-31 after PR #63 review
   (`#pullrequestreview-5722885075`): kustomize profile path, finalizer
   wording, pre-merge Vitaly checks, ADR-025 supersede, Secret/bucket
-  ordering, Garage checksum/ACL citations.
+  ordering, Garage checksum/ACL citations. Revised again after
+  `#pullrequestreview-5722954036`: plugin `init()` wipe risk (Decision 42),
+  `argocd app get`/`manifests` for sourceType, branch-rendered appset
+  generate, PR A branch name, merge order #63 before #64, kustomize pin.
 
 ## Context
 
@@ -219,6 +222,15 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
      `CreateMultipartUpload` is **UNVERIFIED** (row 26, k3d).
   3. With `dynamoTableName: none` the registry DB is JSON in the bucket, no
      locking. Safe for one writer; two replicas could race.
+  4. **`S3DatabaseBucket.init()` swallows any `_getData()` error**
+     (12.1.3 `lib/index.js` L43-53: missing bucket, short Garage
+     outage, JSON parse error), then `_createData()` (~L140-160, async
+     IIFE never awaited — unhandled rejection; whether it crashes the
+     pod is UNVERIFIED) and `_putData()` (~L190-212) writes a **fresh
+     empty db and a new JWT secret** to `verdaccio/verdaccio-s3-db.json`
+     without waiting. A short S3 error at pod start can wipe the package
+     list and invalidate CI/user tokens. `envFrom` (27.5) only covers a
+     missing Secret. Mitigation is Decision 42 (source read, not run).
 - **Official chart.** `verdaccio/charts` chart **7.0.0** (appVersion 7.0.0,
   2026-10-25, `https://charts.verdaccio.org`). Supports `serviceAccount`,
   Deployment `annotations`, `existingSecret`, `secretEnvVars`, `extraEnvVars`,
@@ -312,6 +324,20 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
 2. **initContainer `npm install` at start.** Rejected: every start depends on
    npmjs and is not reproducible.
 
+### Plugin `init()` wiping the S3 db (PR #63 re-review I-1)
+
+1. **initContainer that waits for a readable store** (chosen, Decision 42).
+   `head-bucket` until success; `head-object` of
+   `verdaccio/verdaccio-s3-db.json` — 404 is first boot (OK), 200 is OK,
+   any other error retries then **fails the pod** so Verdaccio never
+   starts against an unreadable store.
+2. **Patch or fork `verdaccio-aws-s3-storage` 12.1.3** so `init()` rethrows
+   on non-NoSuchKey errors. Rejected for v1: we would maintain a fork of
+   a core-team plugin, `_createData`'s unawaited IIFE is still a bug, and
+   we still need a wait for the bucket. Later option: an upstream PR.
+3. **Pin an older plugin.** Rejected: 12.x is the line that supports
+   Verdaccio >= 7.
+
 ### Authentication
 
 1. **htpasswd from a Secret, `max_users: -1`** (chosen for v1).
@@ -339,6 +365,8 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
    pod-template annotation, so self-heal does not undo it.
 7. Auth is htpasswd only. `@vymarkov/*` is local-only; everything else is
    proxied to npmjs and cached.
+8. An initContainer waits for a readable S3 store so plugin `init()` cannot
+   wipe `verdaccio-s3-db.json` (Decision 42).
 
 ## Decisions
 
@@ -485,7 +513,9 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        kustomize once that file exists (`root-app.yaml` has no explicit
        source type). That directory-to-kustomize switch is a named risk
        (Negative 16) and is the point of the pre-merge
-       `argocd app diff root --revision <branch>` check (Decision 31.6).
+       `argocd app manifests --revision <branch>` / post-merge
+       `argocd app get root` sourceType check (Decision 31.6).
+       `argocd app diff` does not show comments or source type.
     2. New **sibling** overlay `argocd/profiles/k3d/kustomization.yaml`
        (not nested under `bootstrap`; a child with `resources: [../..]`
        hits a kustomize cycle / load restrictor):
@@ -505,7 +535,11 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
                value: argocd/config/features.k3d.yaml
        ```
        JSON6902 `test` still fails the build if generators are reordered
-       (verified offline with kustomize v5.7.0 / v5.7.1).
+       (verified offline with kustomize v5.7.0 / v5.7.1). **Pin:
+       kustomize 5.7.0** — Argo CD v3.2.6 bundles 5.7.0; this ADR's
+       cycle/test-op checks used 5.7.0 and 5.7.1. PR A (#64) CI
+       currently installs **5.6.0**; that job must pin **5.7.0** so CI
+       matches the controller. 5.6.0 is not the verification version.
     3. New variable `argocd_features_profile` (string, default `"prod"`,
        validation `contains(["prod", "k3d"], ...)`) in `terraform/argocd.tf`.
        The root app manifest becomes
@@ -595,10 +629,12 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        means the `verdaccio` bucket exists before TF returns. Remaining
        race: on an existing cluster Argo can start the Verdaccio pod
        while a Garage upgrade Job is still running, or before TF has
-       applied an updated `object_storage_buckets` list. Mitigation:
-       non-optional S3 `envFrom` (pod fails until the bucket exists;
-       kubelet retries); do not mark `app-verdaccio` Healthy until
-       `head-bucket verdaccio` succeeds (row 46). No initContainer in v1.
+       applied an updated `object_storage_buckets` list. **`envFrom` does
+       not cover this:** if Verdaccio starts while S3 is unreachable,
+       plugin `init()` can write an empty `verdaccio-s3-db.json` (plugin
+       risk 4). Mitigation is Decision 42 (initContainer). Row 46 is
+       "bucket exists before Healthy"; row 47 is "Garage down at start:
+       db and tokens intact".
 28. **Reloader.**
     1. The chart `values.yaml` sets on the **Deployment metadata**
        (Backstage model, F7):
@@ -666,7 +702,8 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
           `argocd/profiles/k3d`), take the merge generator's file
           paths, emulate merge + selector with yq.
        3. Assert: prod "after" == "before" item-for-item (all fields,
-          sorted by `name`); k3d "after" == "before" + `app-verdaccio` only.
+          sorted by `name`). k3d "after": **PR A** == "before"; **PR B**
+          == "before" + `app-verdaccio` only.
        4. Assert: `kustomize build argocd/bootstrap` and
           `git show origin/master:argocd/bootstrap/applicationset.yaml` are
           equal (`yq -P 'sort_keys(..)'`) **except** `.spec.generators`
@@ -683,13 +720,18 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
           because merge-generator output order is random);
        2. apply the profile root path (`argocd/profiles/k3d`); wait for
           root and the ApplicationSet to reconcile;
-       3. snapshot again: the diff is exactly one new Application
-          `app-verdaccio` (full specs compared, sorted by name);
-          ApplicationSet condition `ErrorOccurred` is `False`;
-       4. `argocd appset generate` on the **prod-profile** ApplicationSet
-          file against k3d's Argo: generated Applications equal the
-          pre-change list **item-for-item, full spec, sorted by name**.
-          (Reading k3d's Argo only, no prod access.)
+       3. snapshot again (full specs, sorted by name);
+          ApplicationSet condition `ErrorOccurred` is `False`.
+          **PR A:** zero new Applications (identical to the pre-change
+          list). **PR B only:** the diff is exactly one new Application
+          `app-verdaccio`.
+       4. `argocd appset generate` using the **branch-rendered**
+          prod-profile ApplicationSet (`kustomize build argocd/bootstrap`
+          from the PR-A / throwaway branch) with **both git generator
+          `revision`s set to that branch** (otherwise the generator reads
+          master's `features*.yaml`). Against k3d's Argo: generated
+          Applications equal the pre-change list **item-for-item, full
+          spec, sorted by name**. (Reading k3d's Argo only, no prod access.)
     4. **Failure behaviour, tested on k3d:** push a broken overlay (duplicate
        name) to the throwaway branch; expected: ApplicationSet
        `ErrorOccurred=True`, existing Applications untouched. If the
@@ -703,15 +745,20 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        the prod/DR rollout (Decision 24.2): the root app auto-syncs `HEAD`
        and the new `kustomization.yaml` switches the source type from
        directory to kustomize. Do these **before** merge, on prod and DR:
-       1. `argocd app diff root --revision <PR-A branch>` — expected: only
-          the ApplicationSet generators (and dropped comments), plus the
-          source-type change directory → kustomize. Path stays
-          `argocd/bootstrap`.
-       2. `argocd appset generate` of the rendered prod-profile
-          ApplicationSet against that cluster's Argo, diffed against
-          today's Applications: **full specs**, sorted by `metadata.name`
-          (name list is not enough). After merge, also compare
-          `metadata.generation`.
+       1. `argocd app diff root --revision <PR-A branch>` compares
+          **rendered manifests**, not comments and not source type (live
+          objects have no comments). Use it for the ApplicationSet
+          generator body. For source type / comments: `argocd app
+          manifests --revision <PR-A branch>` before merge, and after
+          merge `argocd app get root` (`status.sourceType` = Kustomize).
+          Path stays `argocd/bootstrap`.
+       2. `argocd appset generate` of the **branch-rendered** prod-profile
+          ApplicationSet (`kustomize build argocd/bootstrap` from PR A)
+          with **both git generator `revision`s set to the PR-A branch**
+          (otherwise it reads master's `features*.yaml`), against that
+          cluster's Argo, diffed against today's Applications: **full
+          specs**, sorted by `metadata.name` (name list is not enough).
+          After merge, also compare `metadata.generation`.
 
 32. **Storage source** (in `verdaccio.tf`).
     1. When `object_storage_enabled = true`:
@@ -778,6 +825,8 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
         set `serviceAccount.name` because this is `sourceKind: directory`
         (chart hard-codes the SA). Accepted deviation; PR B records it
         on the AGENTS.md exception lines (Rollout 4.8).
+    15. InitContainer from Decision 42 (digest-pinned `amazon/aws-cli`
+        2.22.35, same as `garage-ensure-buckets`; `envFrom` `verdaccio-s3`).
 36. **Image.** `images/verdaccio/Dockerfile`:
     `FROM verdaccio/verdaccio:7.0.2@sha256:5623458a61100ff2c89526752e8ea2db58ae2d494fa202c18bf4a508ec46892c`
     plus `verdaccio-aws-s3-storage@12.1.3` in the plugins directory. The
@@ -847,6 +896,23 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
 41. **CI tokens.** A dedicated htpasswd user `ci` logs in with `npm login`
     over the tailnet (Decision 13) and gets a 90-day JWT. The token is
     stored as a GitHub Actions secret.
+42. **Do not start Verdaccio against an unreadable S3 store** (plugin
+    risk 4). The chart adds an **initContainer** `wait-s3` that shares
+    `envFrom` `verdaccio-s3` and uses digest-pinned
+    `amazon/aws-cli` 2.22.35 (path-style, same image as
+    `garage-ensure-buckets`):
+    1. Loop `head-bucket` on `$AWS_S3_BUCKET` until 200 or timeout
+       (5 minutes, retry every 2s). Timeout **fails the pod**; the
+       Verdaccio container does not start.
+    2. Then `head-object` `$AWS_S3_BUCKET` key
+       `verdaccio/verdaccio-s3-db.json`: **200** → proceed; **404** →
+       first boot, proceed; any other error (timeout, 5xx, 403,
+       network) → retry, then fail the pod on timeout. Never treat a
+       5xx as "empty registry".
+    3. Rejected for v1: patch/fork the plugin so `init()` rethrows
+       non-NoSuchKey (we would own a fork; the unawaited `_createData`
+       IIFE remains; we still need the wait). Later: upstream PR.
+    4. Rejected: pin an older plugin (not Verdaccio 7 compatible).
 
 ## Consequences
 
@@ -897,8 +963,16 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
 16. **Directory-to-kustomize source type on prod/DR at PR A merge.** Path
     stays `argocd/bootstrap`; Argo auto-detects kustomize because
     `kustomization.yaml` appears and `root-app.yaml` has no explicit type.
-    Check with `argocd app diff root --revision <PR-A branch>` before
-    merge (Decision 31.6). **Merge = deploy.**
+    `argocd app diff` does **not** show comments or source type. Check
+    `argocd app manifests --revision <PR-A branch>` before merge and
+    `argocd app get root` (`status.sourceType`) after (Decision 31.6).
+    **Merge = deploy.**
+17. **Plugin `init()` can wipe `verdaccio-s3-db.json`.** A short S3 error
+    at Verdaccio start makes 12.1.3 write an empty db and a new JWT
+    secret (plugin risk 4). `envFrom` does not cover it. Mitigated by
+    Decision 42; proven on k3d by row 47. If the wipe happens, tarballs
+    may remain in the bucket but the package list and tokens are gone;
+    v1 has no S3 versioning.
 
 ## Consequences / follow-ups for Vitaly
 
@@ -937,7 +1011,11 @@ the revision follows the ApplicationSet's `HEAD` (Decision 30).
 
 ## Rollout (k3d first, prod untouched)
 
-1. PR A (follow-up 1), branch `refactor/features-overlays-adr-026`:
+**Merge order:** **#63 before #64**. Both edit ADR-025 (separate hunks; no
+textual conflict expected). #64 refers to the amended ADR-026, so this
+docs PR must land first.
+
+1. PR A (follow-up 1), branch `refactor/argocd-features-overlays`:
    1. `argocd/bootstrap/applicationset.yaml` generators (Decision 21);
    2. `argocd/bootstrap/kustomization.yaml` and
       `argocd/profiles/k3d/kustomization.yaml` (Decision 23);
@@ -945,7 +1023,8 @@ the revision follows the ApplicationSet's `HEAD` (Decision 30).
    4. `argocd_features_profile` in `terraform/argocd.tf`,
       `examples/complete` sets `"k3d"`;
    5. `scripts/check-features-overlays.sh` + CI wiring;
-   6. docs (Negative 3) and the `argocd/root-app.yaml` comment.
+   6. docs (Negative 3) and the `argocd/root-app.yaml` comment;
+      kustomize **5.7.0** in CI (Decision 23.2).
 2. PR A gates: offline proofs (rows 7–9) green in the PR, then the k3d
    rows 12, 16–18 on a throwaway branch (Decision 30.2), then Vitaly-only
    **pre-merge** read-only rows 44–45 (Decision 31.6). **Merge = deploy**
@@ -968,7 +1047,7 @@ the revision follows the ApplicationSet's `HEAD` (Decision 30).
       `serviceAccount.name` deviation for `sourceKind: directory`).
 5. The image workflow runs, and the digest is pinned in the chart values.
 6. PR B gates, on `homelab-sandbox-101` on a throwaway branch of PR B
-   (Decision 30.2): rows 13–15, 19–41, 46. After merge, k3d is
+   (Decision 30.2): rows 13–15, 19–41, 46–47. After merge, k3d is
    re-provisioned from `master`.
 7. Vitaly decides on prod: Hetzner bucket + keys, `verdaccio_enabled = true`
    and apply, the DR profile (follow-up 2), then the prod overlay entry.
@@ -982,7 +1061,12 @@ the revision follows the ApplicationSet's `HEAD` (Decision 30).
    (k3d by the tester, prod by Vitaly), then Terraform with
    `verdaccio_enabled = false` removes the Secrets, ConfigMap, Ingress and
    policy.
-2. The bucket and its objects stay.
+2. The bucket and its objects stay. If Verdaccio ever started against an
+   unreadable store (Decision 42 skipped), `verdaccio-s3-db.json` may
+   already be an empty db with a new JWT secret: tarballs can remain,
+   but the package list and tokens are gone. v1 has no S3 versioning;
+   do not start the main container until the initContainer succeeds.
+   Restoring tokens needs the previous `verdaccio-s3-db.json`.
 3. **Pause without removal:** the overlay flip alone is the pause (the pod
    keeps running unmanaged). Turning off auto-sync in the Argo UI does not
    stick: the ApplicationSet controller rewrites the Application spec.
@@ -1007,22 +1091,22 @@ never run by an agent.
 | 1 | Verdaccio 7.0.2 is npm `latest`, MIT, Node >= 24 | as stated | Verified 2026-10-31 (npm registry metadata) |
 | 2 | `verdaccio/verdaccio:7.0.2` index digest | `sha256:5623458a…892c`, amd64+arm64 | Verified 2026-10-31 (Docker Hub API) |
 | 3 | `verdaccio-aws-s3-storage` 12.1.3, Verdaccio >= 7, `s3ForcePathStyle`, `dynamoTableName: none`, env substitution | as stated | Verified 2026-10-31 (README + 12.1.3 tarball) |
-| 4 | Plugin sets no checksum mode; uploads send `ACL` | as stated | Verified 2026-10-31 (12.1.3 `lib/index.js`) |
+| 4 | Plugin sets no checksum mode; uploads send `ACL`; `init()` swallows any `_getData` error then `_putData` of empty db | as stated (plugin risk 4; Decision 42) | Verified 2026-10-31 (12.1.3 `lib/index.js`); runtime wipe UNVERIFIED |
 | 5 | Repo facts in F8: one git files generator on `features.yaml` at `HEAD` with the `enabled` selector on the child; `preserveResourcesOnDeletion: true`; no template finalizer; Reloader `ignoreDifferences` for every app; root app = plain directory `argocd/bootstrap`, applied by TF `kubernetes_manifest` from the file; `argocd/bootstrap` has only `applicationset.yaml`; `var.env` free-form; `check-helm-charts` path-based; argo-cd chart 9.3.7 = Argo CD v3.2.6 | as stated | Verified 2026-10-31 (read `master` and the argo-helm `Chart.yaml`) |
 | 6 | Argo v3.2.6 semantics in F8a (merge override/drop, duplicate error, zero-param child OK, top-level selector after merge, `path` params) | as stated | Verified 2026-10-31 by reading tag `v3.2.6` (chart 9.3.7) source only; not run. PR #63 review: `merge.go` / `generator_spec_processor.go` / `git.go` identical to `release-3.2` |
 | 7 | `check-features-overlays.sh`: prod effective set == base enabled set; k3d == base (+ `app-verdaccio` in PR B) | pass | UNVERIFIED |
 | 8 | `kustomize build argocd/bootstrap` vs `master` `applicationset.yaml`; `kustomize build argocd/profiles/k3d` | equal except `.spec.generators` **and comments**; k3d build differs only in the overlay path; nested `bootstrap/profiles` must **fail** | UNVERIFIED |
 | 9 | Go renderer (`check-homepage-appset.sh` **templatePatch only**), every enabled item, before vs after (prod profile) | empty diff of params; not a full Application render | UNVERIFIED |
-| 10 | Prod after PR A merge: `terraform -chdir=terraform plan`; ApplicationSet conditions; **full** Application specs sorted by name (incl. `metadata.generation`) | no TF changes; no `ErrorOccurred`; specs unchanged | UNVERIFIED (Vitaly only) |
+| 10 | Prod after PR A merge: `terraform -chdir=terraform plan`; ApplicationSet conditions; **full** Application specs sorted by name (incl. `metadata.generation`); `argocd app get root` `status.sourceType` | no TF changes; no `ErrorOccurred`; specs unchanged; sourceType=Kustomize | UNVERIFIED (Vitaly only) |
 | 11 | DR after PR A merge: `terraform-dr` plan; same Argo checks as row 10 (full specs sorted by name) | no changes | UNVERIFIED (Vitaly only) |
 | 12 | k3d plan with `argocd_features_profile = "k3d"` | only `kubernetes_manifest.argocd_root` `spec.source.path` → `argocd/profiles/k3d` | UNVERIFIED |
 | 13 | k3d stage 1 greenfield (`argocd_root_app_enabled=false`, `verdaccio_enabled=true`) | plans without Application CRD; Secrets + ConfigMap planned | UNVERIFIED |
 | 14 | Precondition: `verdaccio_enabled=true`, `argocd_enabled=false` | plan error | UNVERIFIED |
 | 15 | `check` block: k3d overlay on, `verdaccio_enabled=false` | warning, plan succeeds | UNVERIFIED |
 | 16 | k3d Applications snapshot before/after the profile switch (**full specs**, sorted by name) | PR A: identical; PR B: only `app-verdaccio` added; `ErrorOccurred=False` | UNVERIFIED |
-| 17 | `argocd appset generate` of the prod-profile ApplicationSet against k3d Argo | equals the pre-change Applications **full spec**, sorted by name | UNVERIFIED |
+| 17 | `argocd appset generate` of the **branch-rendered** prod-profile ApplicationSet (git `revision`s = throwaway/PR-A branch) against k3d Argo | equals the pre-change Applications **full spec**, sorted by name | UNVERIFIED |
 | 18 | Broken overlay (duplicate name) on the throwaway branch | `ErrorOccurred=True`, existing Applications untouched | UNVERIFIED |
-| 19 | Offline `helm template verdaccio helm/charts/verdaccio` | only `verdaccio`/`verdaccio-*` objects including `ServiceAccount` `verdaccio`; no RBAC/CRD/hooks; Deployment metadata has both Reloader annotations | UNVERIFIED |
+| 19 | Offline `helm template verdaccio helm/charts/verdaccio` | only `verdaccio`/`verdaccio-*` objects including `ServiceAccount` `verdaccio` and initContainer `wait-s3`; no RBAC/CRD/hooks; Deployment metadata has both Reloader annotations | UNVERIFIED |
 | 20 | Image builds amd64/arm64, plugin present, `verdaccio --version` = 7.0.2 | OK | UNVERIFIED |
 | 21 | k3d: `argocd app get app-verdaccio` | Synced + Healthy at the throwaway branch SHA; annotation `gitops-toggle: features.yaml`; Reloader `ignoreDifferences` present | UNVERIFIED |
 | 22 | `GET /-/ping` 200 via the Tailscale host | OK | UNVERIFIED |
@@ -1047,6 +1131,7 @@ never run by an agent.
 | 41 | CI: `check-helm-charts` and `check-features-overlays` green; `config.yaml` store key names match `verdaccio-s3` keys; pod env has no `DEBUG` | OK | UNVERIFIED |
 | 42 | Hetzner Object Storage with the plugin | OK | UNVERIFIED (prod, Vitaly only) |
 | 43 | `verdaccio-openid` 0.19.0 with 7.0.2 and Pocket ID | — | UNVERIFIED (deferred) |
-| 44 | Vitaly-only **pre-merge** PR A: `argocd app diff root --revision <PR-A branch>` on prod (and DR) | only ApplicationSet generators + comments; path still `argocd/bootstrap`; source type directory → kustomize named and inspected | UNVERIFIED (Vitaly only) |
-| 45 | Vitaly-only **pre-merge** PR A: `argocd appset generate` of rendered prod ApplicationSet vs today's Applications on prod (and DR) | full specs equal, sorted by name | UNVERIFIED (Vitaly only) |
-| 46 | k3d: `garage-ensure-buckets` Job succeeded (`head-bucket verdaccio`) **before** `app-verdaccio` is Healthy | bucket exists first; if raced, pod error then recover | UNVERIFIED |
+| 44 | Vitaly-only **pre-merge** PR A: `argocd app diff root --revision <PR-A branch>` (manifests only) plus `argocd app manifests --revision <PR-A branch>` on prod (and DR); after merge `argocd app get root` | generator body only in `diff`; sourceType via manifests/`get` (`Kustomize`); path still `argocd/bootstrap` | UNVERIFIED (Vitaly only) |
+| 45 | Vitaly-only **pre-merge** PR A: `argocd appset generate` of **branch-rendered** prod ApplicationSet with git `revision`s set to the PR-A branch, vs today's Applications on prod (and DR) | full specs equal, sorted by name | UNVERIFIED (Vitaly only) |
+| 46 | k3d: `garage-ensure-buckets` Job succeeded (`head-bucket verdaccio`) **before** `app-verdaccio` is Healthy | bucket exists first; initContainer (Decision 42) holds the pod until then — Verdaccio must not start | UNVERIFIED |
+| 47 | k3d: Garage down at Verdaccio start (scale down `garage` or block 3900), then recover | initContainer retries then pod fails or waits; after Garage is back, **existing `verdaccio-s3-db.json` and tokens intact** (no empty db, smoke token still works) | UNVERIFIED |
