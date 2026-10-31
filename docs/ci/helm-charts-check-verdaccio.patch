@@ -1,0 +1,21 @@
+# Apply onto .github/workflows/helm-charts.yaml (workflow-scope push).
+# After azure/setup-helm, add setup-go + yq, then call check-verdaccio.sh.
+---
+After `azure/setup-helm@v4` insert:
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Install yq
+        run: go install github.com/mikefarah/yq/v4@v4.45.4
+
+In the helm lint step, after the for-loop, add:
+
+          if [ -d helm/charts/verdaccio ]; then
+            ./scripts/check-verdaccio.sh
+          fi
+
+Also add paths:
+      - scripts/check-verdaccio.sh
+      - docs/runbooks/verdaccio*
