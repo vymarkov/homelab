@@ -486,7 +486,7 @@ Append to the `locals` block in `terraform/locals.tf`:
     coder = {
       "gethomepage.dev/enabled"      = "true"
       "gethomepage.dev/name"         = "Coder"
-      "gethomepage.dev/group"        = "Dev"
+      "gethomepage.dev/group"        = "Development"
       "gethomepage.dev/icon"         = "coder.png"
       "gethomepage.dev/description"  = "Dev environments"
       "gethomepage.dev/href"         = "https://coder${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
