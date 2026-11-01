@@ -81,9 +81,12 @@ cluster **`k3d-homelab-sandbox`** (kubecontext `k3d-homelab-sandbox`):
   (helm pull 2026-11-01). Scale-set chart digest
   `sha256:2ae7e43db61047aa3c4182e73c8f58ace35e796fa07d41b64fb3c39e81e1f365`.
   Runners are **ephemeral** (`EphemeralRunner` CRs; job pod, then delete).
-  `containerMode.type` is `dind`, `kubernetes`, or `kubernetes-novolume`.
-  The scale-set name **is** the `runs-on` label. `minRunners: 0` scales
-  **job pods** to zero; the **controller and listener pods still run**.
+  Chart `containerMode.type` can be `dind`, `kubernetes`, or
+  `kubernetes-novolume`. v1 **does not set** `containerMode` (any
+  DinD customization must be a full `template` copy). The scale-set name
+  **is** the `runs-on` label. `minRunners: 0` scales **job pods** to
+  zero; the **controller and listener pods still run** (listener in
+  **`arc-systems`**).
 - **F5. Auth to GitHub (official docs, 2026-11-01).** ARC accepts a GitHub
   App, a classic PAT, or a **fine-grained PAT**. The GitHub App procedure
   is written as an **organization-owned** App, installed on the org, with
@@ -156,7 +159,7 @@ cluster **`k3d-homelab-sandbox`** (kubecontext `k3d-homelab-sandbox`):
 | --- | --- | --- |
 | Controller + CRDs | Official `gha-runner-scale-set-controller` 0.15.1 OCI | Values files under `argocd/…`; pin + `controllerServiceAccount` |
 | Scale set / ephemeral pods | Official `gha-runner-scale-set` 0.15.1; `minRunners` / `maxRunners`; `runnerScaleSetName` as `runs-on` | One name `self-hosted-github-runners` (also Helm release / ApplicationSet `name`); resource + `ephemeral-storage` requests |
-| DinD | Chart `containerMode.type: dind` (privileged `docker:dind` sidecar, `DOCKER_HOST` unix socket) | Pin images by digest; PSA labels; `automountServiceAccountToken: false` on the runner pod template |
+| DinD | Chart’s documented DinD pod spec (native sidecar, `restartPolicy: Always`, `DOCKER_HOST`) copied into `template` with `containerMode` **unset** | Pin images by digest; CPU/memory/`ephemeral-storage`; PSA; `automountServiceAccountToken: false` |
 | Kubernetes mode | Chart `containerMode.type: kubernetes` | Not used in v1 |
 | Enable per cluster | ApplicationSet **merge** generator + `features.<profile>.yaml` (`enabled` only) | Two new `features.yaml` helm rows (controller + scale set) |
 | Secrets | Chart `githubConfigSecret: <name>` (pre-defined Secret, variation C) | Terraform `kubernetes_secret_v1` from SOPS tfvars |
@@ -187,12 +190,14 @@ Do **not** write a custom runner Deployment.
 Placement inside the cluster:
 
 - **Not** `platform-apps` / `platform-system`: AutoscalingRunnerSet CRs
-  have **finalizers**; the scale-set Role **`get`/`list`/`patch` Secrets**
-  with no `resourceNames` (chart 0.15.1 `manager_role.yaml`, helm template
-  2026-11-01). ADR-019 forbids that Role in a shared namespace.
-- Controller namespace **`arc-systems`**, runner namespace
-  **`arc-runners`** (GitHub quickstart names). Terraform creates both
-  when the TF flag is on; Argo `createNamespace: "false"`.
+  have **finalizers**; the scale-set Role **`get`/`list`/`patch`/`update`
+  Secrets** with no `resourceNames` (chart 0.15.1 `manager_role.yaml`,
+  helm template 2026-11-01). ADR-019 forbids that Role in a shared
+  namespace.
+- Controller namespace **`arc-systems`** (controller Deployment **and**
+  AutoscalingListener / listener pod). Runner namespace **`arc-runners`**
+  (EphemeralRunner job pods). GitHub quickstart names. Terraform creates
+  both when the TF flag is on; Argo `createNamespace: "false"`.
 
 Target cluster: **k3d `homelab-sandbox` first**. Homelab k3s/Talos only
 when Vitaly sets `features.prod.yaml`. DR does not get runners in v1
@@ -213,12 +218,13 @@ work but duplicate the chart pin; rejected as extra surface.
 
 Name check (chart 0.15.1 `_helpers.tpl`, 2026-11-01): DNS-1123
 (`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`), length **26** (≤ 63). Helm
-`fullname` is `{scale-set-name}-gha-rs` then suffixes
-(`-no-permission`, `-manager`); longest rendered object
-`self-hosted-github-runners-gha-rs-controller-listener` is **53**
-characters (≤ 63). Distinct from GitHub’s reserved label `self-hosted`
-(automatic on every self-hosted runner). `helm template` with this
-release name and `runnerScaleSetName` rendered AutoscalingRunnerSet
+`fullname` is `{scale-set-name}-gha-rs` then suffixes such as
+`-no-permission` / `-manager`. SA
+`self-hosted-github-runners-gha-rs-no-permission` is **47** characters
+(≤ 63). Listener pods are named `<scale-set>-<hash>-listener` in
+**`arc-systems`**, not a `…-gha-rs-controller-listener` object.
+Distinct from GitHub’s reserved label `self-hosted`. `helm template`
+rendered AutoscalingRunnerSet
 `metadata.name: self-hosted-github-runners`.
 
 GitHub allows **one** runner scale set of a given name per repository.
@@ -260,15 +266,21 @@ PAT:
 
 ### 4. Ephemeral vs persistent, scale, cache, DinD
 
-1. **Ephemeral ARC scale set, `containerMode.type: dind`, `minRunners: 0`,
-   `maxRunners: 3`.** **Chosen** (Vitaly, 2026-11-01: privileged DinD
-   accepted in `arc-runners`; k3d max 3). Official dind sidecar is
-   privileged (`privileged: true` on container `dind` in chart 0.15.1).
+1. **Ephemeral ARC scale set, `minRunners: 0`, `maxRunners: 3`, DinD
+   via a full `template` with `containerMode` unset.** **Chosen**
+   (Vitaly, 2026-11-01: privileged DinD accepted in `arc-runners`; k3d
+   max 3). Chart 0.15.1: if DinD is customized (pins, resources),
+   **leave `containerMode` empty** and copy the documented spec
+   (`init-dind-externals`, native sidecar `dind` with
+   `restartPolicy: Always`, `privileged: true`, `startupProbe`, volumes
+   `work` / `dind-sock` / `dind-externals`, runner `DOCKER_HOST`).
+   Setting `containerMode.type: dind` **and** a `dind` override renders
+   **two** init containers named `dind` (API reject).
 2. Persistent VM runners. Rejected.
 3. `containerMode: kubernetes` / `kubernetes-novolume`. Rejected for v1:
    image builds need a Docker daemon.
-4. Hand-written privileged sidecar. Rejected: reimplements official dind
-   mode.
+4. `containerMode.type: dind` with no template override. Rejected: ships
+   unpinned `docker:dind` and `:latest` runner with no resource limits.
 
 Resources (homelab starting point for the values `template`; sized so
 **three** concurrent runner+DinD pods stay inside the k3d node’s
@@ -285,8 +297,10 @@ Garage; tune in implement):
 - Cache: GitHub Actions cache (`type=gha`) stays on GitHub. No extra
   PVC for `/var/lib/docker` in v1.
 - **Cost:** `minRunners: 0` means **no idle runner/DinD pods**. The
-  **controller** (in `arc-systems`) and the **listener** (in
-  `arc-runners`) still run all the time while the apps are enabled.
+  **controller and the listener** both run in **`arc-systems`** all the
+  time while the apps are enabled (ARC creates the listener pod in the
+  controller namespace). Runner/DinD job pods are the only workload in
+  `arc-runners`.
 
 Privileged-pod risk: dind is root on the **node kernel**. Mitigations:
 repository-only registration, no fork PRs on self-hosted,
@@ -313,9 +327,11 @@ Network:
 - **Ingress:** runners serve nothing. When `network_policies_enabled`,
   Terraform adds **default-deny ingress** on `arc-systems` and
   `arc-runners`.
-- **Egress (plan, not enforced on flannel or k3d):** allow DNS, HTTPS to
-  `github.com`, `*.actions.githubusercontent.com`, `ghcr.io`, Docker Hub
-  (and Tailscale only if a job uses `tailscale/github-action`). Deny
+- **Egress (plan, not enforced on flannel or k3d):** from **`arc-systems`**
+  (controller **and listener**) and from **`arc-runners`** (job pods),
+  allow DNS and HTTPS to `github.com`,
+  `*.actions.githubusercontent.com`, `ghcr.io`, Docker Hub (and
+  Tailscale only if a job uses `tailscale/github-action`). Deny
   ClusterIP to `postgresql`, `garage`, `argocd`, `platform-apps` except
   what a later job explicitly needs. **Until a CNI enforces NetworkPolicy
   (prod flannel does not; k3d did not on 2026-11-01), this is
@@ -378,11 +394,11 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
      `githubConfigSecret: gha-runner-github` (string, variation C),
      `runnerScaleSetName: self-hosted-github-runners` (same on every
      profile; also `runs-on`),
-     `containerMode.type: dind`, `minRunners: 0`, `maxRunners: 3`,
-     `controllerServiceAccount` set explicitly, image digests pinned,
-     runner `template.spec.automountServiceAccountToken: false`,
-     CPU/memory/`ephemeral-storage` on runner and dind containers
-     (Options §4; three concurrent jobs).
+     **`containerMode` unset**, `minRunners: 0`, `maxRunners: 3`,
+     `controllerServiceAccount` set explicitly, full DinD `template`
+     (Options §4) with both images pinned by digest and
+     CPU/memory/`ephemeral-storage` on runner and `dind`,
+     `automountServiceAccountToken: false`.
 4. **Repository-level** runners only. Follow-up workflows (not this PR)
    select the runner with:
 
@@ -411,12 +427,15 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
 
 1. **Destroy order.** `AutoscalingRunnerSet` / `EphemeralRunner` carry
    finalizers the controller must clear. **`arc-runners` is destroyed
-   while `arc-systems` still runs.** Ticket 1:
-   `kubernetes_namespace_v1.arc_systems` `depends_on` the runners
-   namespace (and the controller release’s namespace follows ADR-019:
-   shared/app namespaces depend on operators so the operator outlives
-   its CRs). Implement: `arc_systems` depends_on `arc_runners` so
-   Terraform deletes **runners first**.
+   while `arc-systems` still runs.** ADR-019: the namespace that holds
+   the CRs `depends_on` the operator, so Terraform deletes the
+   **dependent** resource first. Ticket 1:
+   `kubernetes_namespace_v1.arc_runners` **`depends_on`
+   `kubernetes_namespace_v1.arc_systems`** (and on the controller
+   Helm release **if** Terraform ever owns it). That deletes
+   `arc-runners` first, then `arc-systems`. The inverted edge
+   (`arc_systems` depends_on `arc_runners`) would kill the controller
+   first and leave CRs `Terminating`.
 2. **Disable path** (ApplicationSet
    `preserveResourcesOnDeletion: true`): turning the overlay to
    `"false"` **removes the Application CRs and leaves cluster objects**.
@@ -473,19 +492,22 @@ history proof. CRD `creationTimestamp`s after that install were
 `17:25:17Z`. Those four CRDs were then deleted. They are **not** claimed
 to have been absent by any stronger evidence. **This document does not
 delete `actions.github.com` CRDs again.** The later Argo probe
-recreated them (`creationTimestamp` `2026-11-01T17:39:54Z`); they are
-**left installed** on `k3d-homelab-sandbox` with no controller.
+recreated them (`creationTimestamp` `2026-11-01T17:39:54Z`). **Dated
+live state (2026-11-01, homelab-sandbox-101 / k3d-homelab-sandbox):**
+those four CRDs were left installed with **no** controller. Ticket 2
+may adopt them via SSA. Cleanup is **Vitaly’s** call; this ADR does
+not treat that snapshot as forever-true cluster inventory.
 
 | # | Command / check | Host | Result | Date |
 | --- | --- | --- | --- | --- |
 | 1 | `helm pull oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller --version 0.15.1` | homelab-sandbox-101 | Digest `sha256:c2497a6dedaaa723322abfe9ea2f5a81b9b8fbb90b38e45d7835b6c7629a3aae`. Chart/appVersion 0.15.1. | 2026-11-01 |
 | 2 | `helm pull …/gha-runner-scale-set --version 0.15.1` | homelab-sandbox-101 | Digest `sha256:2ae7e43db61047aa3c4182e73c8f58ace35e796fa07d41b64fb3c39e81e1f365`. | 2026-11-01 |
 | 3 | `helm template` controller `--include-crds` | homelab-sandbox-101 | 4 CRDs, ClusterRole, ClusterRoleBinding, Deployment, Role, RoleBinding, ServiceAccount. | 2026-11-01 |
-| 4 | `helm template` scale set `containerMode.type=dind` Helm release / `runnerScaleSetName=self-hosted-github-runners` `maxRunners=3` with `controllerServiceAccount` set | homelab-sandbox-101 | Without `controllerServiceAccount`, template fails (no live controller for discovery). Rendered AutoscalingRunnerSet `metadata.name` / `runnerScaleSetName`: **`self-hosted-github-runners`**, `maxRunners: 3`, runner image **`ghcr.io/actions/actions-runner:latest`**, sidecar **`docker:dind`** (unpinned), `privileged: true` on `dind`, SA `self-hosted-github-runners-gha-rs-no-permission`. Manager Role secrets verbs: **create, delete, get, list, patch** (no `resourceNames`). | 2026-11-01 |
+| 4 | `helm template` scale set, `containerMode` **unset**, full DinD `template` (chart 0.15.1 documented spec + pins/resources), Helm release / `runnerScaleSetName=self-hosted-github-runners`, `maxRunners=3`, `controllerServiceAccount` set | homelab-sandbox-101 (offline, no cluster change) | **Exactly one** container `name: dind` (plus `init-dind-externals`, one `runner`). `privileged: true`, `restartPolicy: Always`, `startupProbe` `docker info`, volumes `work`/`dind-sock`/`dind-externals`, runner `DOCKER_HOST`. DinD image `docker:27.4.1-dind` (implement PR pins digest). AutoscalingRunnerSet name `self-hosted-github-runners`. Manager Role secrets verbs: **create, delete, get, list, patch, update** (no `resourceNames`). Combining `containerMode.type: dind` with a `dind` override was **not** used; that path is known to emit two `dind` init containers. | 2026-11-01 |
 | 5 | Privileged `docker:27.4.1-dind` in unlabeled ns `adr027-arc-baseline` and PSA-privileged `adr027-arc-runners`; `docker info`; `docker run --rm hello-world` | homelab-sandbox-101 / k3d-homelab-sandbox | Both pods Running. Unlabeled ns **accepted** privileged (no PSA enforce). `ServerVersion=27.4.1`. `hello-world` succeeded. Nested k3d-in-DinD **NOT RUN**. Namespaces deleted. | 2026-11-01 |
 | 6 | `helm upgrade --install adr027-arc` controller 0.15.1 in `adr027-arc-systems --wait` | homelab-sandbox-101 / k3d-homelab-sandbox | STATUS deployed; controller pod 1/1 Running. Then `helm uninstall` + delete those throwaway namespaces. Scale-set chart **not** installed (would call GitHub). | 2026-11-01 |
 | 7 | `kubectl get networkpolicy -A` | homelab-sandbox-101 / k3d-homelab-sandbox | No resources. `arc-*` would not inherit `platform-apps` default-deny. Deny enforcement **NOT RUN**. | 2026-11-01 |
-| 8 | Standalone Argo CD `Application` `adr027-arc-oci-probe` in namespace `argocd`, `repoURL: ghcr.io/actions/actions-runner-controller-charts` (no `oci://`), `chart: gha-runner-scale-set-controller`, `targetRevision: 0.15.1`, dest ns `adr027-argo-oci`, `CreateNamespace=true`, `ServerSideApply=true`. **Did not** retarget `root`, **did not** `just provision`. No extra repository Secret. `argocd app sync --core` from ns `argocd`. | homelab-sandbox-101 / k3d-homelab-sandbox | Sync **Succeeded** in 1s, “successfully synced (all tasks run)”. CRDs **serverside-applied**. Deploy Available; pod 1/1 Running `10.42.0.210`. Application `sync=Synced`; `health=Degraded` at check time while the Deployment was Healthy/Available (Argo health on the App object, not a failed sync). **No** `enableOCI` Secret was required for this public GHCR chart. `root` remained `Synced/Healthy` `path=argocd/bootstrap`. Deleted the Application, ns `adr027-argo-oci`, and the probe ClusterRole/Binding. **Left** the four `actions.github.com` CRDs (`creationTimestamp` 2026-11-01T17:39:54Z). | 2026-11-01 |
+| 8 | Standalone Argo CD `Application` `adr027-arc-oci-probe` in namespace `argocd`, `repoURL: ghcr.io/actions/actions-runner-controller-charts` (no `oci://`), `chart: gha-runner-scale-set-controller`, `targetRevision: 0.15.1`, dest ns `adr027-argo-oci`, `CreateNamespace=true`, `ServerSideApply=true`. **Did not** retarget `root`, **did not** `just provision`. No extra repository Secret. `argocd app sync --core` from ns `argocd`. | homelab-sandbox-101 / k3d-homelab-sandbox | Sync **Succeeded** in 1s. CRDs **serverside-applied**. Deploy Available; pod 1/1 Running. **No** `enableOCI` Secret. `root` stayed `Synced/Healthy` `path=argocd/bootstrap`. Application object `sync=Synced` **`health=Degraded`** ~10s after sync while the Deployment was Available. **Unexplained:** the Application was deleted before a second health poll; `status.resources[].health` was **not** dumped, so the degraded kind/name is unknown. Sync progress listed some CRDs as `Running` then `Synced/Healthy`, which is consistent with CRDs still establishing, but that is an inference. Ticket 2 waits for Application **Healthy** or records the degraded resource. Deleted Application, dest ns, probe ClusterRole/Binding. Four CRDs left (dated note above). | 2026-11-01 |
 | 9 | GitHub registration | — | **NOT RUN** (no App/PAT). | 2026-11-01 |
 | 10 | Schedule **three** concurrent privileged runner-like / DinD pods on k3d | homelab-sandbox-101 | **NOT RUN** (not cheap next to existing platform pods). Capacity is on paper from allocatable 24 CPU / ~92 Gi and Options §4 requests. | 2026-11-01 |
 
@@ -495,30 +517,37 @@ Each ticket is a later PR. This ADR does not implement them and does
 **not** change `.github/workflows/`.
 
 1. **`feat(runners): Terraform arc-systems/arc-runners, PAT Secret, PSA, NetworkPolicy`**
-   - Scope: `gha_runners_enabled`; namespaces; `kubernetes_namespace_v1.arc_systems`
-     depends_on `arc_runners` so runners destroy first (ADR-019 ordering);
-     PSA; `kubernetes_secret_v1` `gha-runner-github`; ingress-deny when
-     `network_policies_enabled`; wire `examples/complete` true; do not
-     wire DR/prod apply. Update **AGENTS.md “What NOT to do”** exception
-     lists: secret-inlining exception for TF `Secret/gha-runner-github`;
-     namespace-creation exception for TF-owned `arc-systems` /
-     `arc-runners`.
+   - Scope: `gha_runners_enabled`; namespaces;
+     **`kubernetes_namespace_v1.arc_runners` `depends_on`
+     `arc_systems`** (ADR-019: CR namespace depends on the operator so
+     **runners destroy first**); if TF ever owns the controller
+     release, `arc_runners` depends_on that too; PSA;
+     `kubernetes_secret_v1` `gha-runner-github`; ingress-deny when
+     `network_policies_enabled` (listener egress is from `arc-systems`);
+     wire `examples/complete` true; do not wire DR/prod apply. Update
+     **AGENTS.md “What NOT to do”** exception lists: secret-inlining
+     exception for TF `Secret/gha-runner-github`; namespace-creation
+     exception for TF-owned `arc-systems` / `arc-runners`.
    - Acceptance: `terraform plan` on `examples/complete` shows the objects
      when the flag is on; prod module default remains no objects; no
-     plaintext token in git; destroy order is runners then controller ns.
+     plaintext token in git; destroy plan deletes **`arc-runners` before
+     `arc-systems`**.
 2. **`feat(runners): Argo CD ARC controller and k3d scale set (charts 0.15.1)`**
    - Scope: `features.yaml` entries `enabled: "false"`, k3d overlay
      `"true"`, ApplicationSet name / Helm release /
      `runnerScaleSetName: self-hosted-github-runners`, **one** values file,
-     dind, pins, `controllerServiceAccount`,
+     **`containerMode` unset**, full DinD `template` (chart documented
+     spec), image digest pins, `controllerServiceAccount`,
      `automountServiceAccountToken: false`, `ephemeral-storage`,
      `createNamespace: "false"`. `chartRepo` without `oci://`. CRD
-     upgrade note in the values README.
-   - Acceptance: Argo apps Synced on k3d after ticket 1 Secret exists
-     (controller row equivalent to Evidence row 8: public OCI, SSA CRDs,
-     no repository Secret required on this cluster); no Helm values
-     token; prod overlay still false. Health Degraded vs Ready is
-     checked on the Deployment/pod, not only the Application badge.
+     upgrade note. SSA may **adopt** the four `actions.github.com` CRDs
+     left by the 2026-11-01 ADR probe (Vitaly decides any cleanup).
+   - Acceptance: `helm template` of the values file renders **exactly
+     one** container `name: dind` (plus `init-dind-externals` and
+     `runner`). Argo apps **Synced and Healthy** on k3d after ticket 1
+     Secret exists (or the degraded kind/name is recorded); public OCI,
+     SSA CRDs, no repository Secret required on this cluster; no Helm
+     values token; prod overlay still false.
 3. **`chore(runners): Vitaly PAT + confirm runner in repo Settings`** (manual)
    - Scope: mint fine-grained PAT, SOPS tfvars, apply **only** on
      Vitaly’s own machines (`homelab-sandbox-101` or
@@ -577,10 +606,10 @@ k3d-in-DinD; GitHub registration of the scale set.
 - Enabling the scale-set app on two clusters at once with the **same**
   GitHub name `self-hosted-github-runners` is unsupported.
 - ARC CRDs and a ClusterRole appear when the controller syncs. Helm/Argo
-  **do not** delete CRDs on uninstall. k3d currently **has** the four
-  CRDs from Evidence row 8 and **no** controller.
+  **do not** delete CRDs on uninstall. Do not treat a dated k3d leftover
+  as current inventory (Verification, 2026-11-01).
 - `minRunners: 0` avoids idle runner/DinD cost; controller + listener
-  remain.
+  remain in **`arc-systems`**.
 - Chart 0.15.1 defaults to **`:latest` runner and unpinned `docker:dind`**;
   the implement PR must pin digests.
 - Prod is unchanged until Vitaly edits the overlay and tfvars.
