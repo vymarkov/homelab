@@ -468,7 +468,9 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
       `ephemeral-storage` and CPU/memory limits (Options §4) evict or
       throttle a bake; without them the node fills (GitHub-hosted
       already hits this; that is why `free-disk-space` exists). Three
-      concurrent **runner-like** pods were **NOT RUN** on k3d.
+      concurrent **runner-like** pods **did schedule** on k3d (Evidence
+      row 10); that check was idle `hello-world`, not a bake, so
+      eviction under a real image build is still unproven.
 
 ## Verification
 
@@ -509,7 +511,7 @@ not treat that snapshot as forever-true cluster inventory.
 | 7 | `kubectl get networkpolicy -A` | homelab-sandbox-101 / k3d-homelab-sandbox | No resources. `arc-*` would not inherit `platform-apps` default-deny. Deny enforcement **NOT RUN**. | 2026-11-01 |
 | 8 | Standalone Argo CD `Application` `adr027-arc-oci-probe` in namespace `argocd`, `repoURL: ghcr.io/actions/actions-runner-controller-charts` (no `oci://`), `chart: gha-runner-scale-set-controller`, `targetRevision: 0.15.1`, dest ns `adr027-argo-oci`, `CreateNamespace=true`, `ServerSideApply=true`. **Did not** retarget `root`, **did not** `just provision`. No extra repository Secret. `argocd app sync --core` from ns `argocd`. | homelab-sandbox-101 / k3d-homelab-sandbox | Sync **Succeeded** in 1s. CRDs **serverside-applied**. Deploy Available; pod 1/1 Running. **No** `enableOCI` Secret. `root` stayed `Synced/Healthy` `path=argocd/bootstrap`. Application object `sync=Synced` **`health=Degraded`** ~10s after sync while the Deployment was Available. **Unexplained:** the Application was deleted before a second health poll; `status.resources[].health` was **not** dumped, so the degraded kind/name is unknown. Sync progress listed some CRDs as `Running` then `Synced/Healthy`, which is consistent with CRDs still establishing, but that is an inference. Ticket 2 waits for Application **Healthy** or records the degraded resource. Deleted Application, dest ns, probe ClusterRole/Binding. Four CRDs left (dated note above). | 2026-11-01 |
 | 9 | GitHub registration | — | **NOT RUN** (no App/PAT). | 2026-11-01 |
-| 10 | Schedule **three** concurrent privileged runner-like / DinD pods on k3d | homelab-sandbox-101 | **NOT RUN** (not cheap next to existing platform pods). Capacity is on paper from allocatable 24 CPU / ~92 Gi and Options §4 requests. | 2026-11-01 |
+| 10 | Throwaway ns `adr027-cap3` (PSA privileged). Three pods `adr027-cap-{0,1,2}` mirroring Options §4 / chart 0.15.1 DinD `template`: `init-dind-externals` (`actions-runner:latest`), native sidecar `dind` (`docker:27.4.1-dind`, `privileged: true`, `restartPolicy: Always`, requests `500m`/`1Gi`/`4Gi` eph, limits `2`/`4Gi`/`8Gi`), `runner` (`actions-runner:latest`, `DOCKER_HOST=unix:///var/run/docker.sock`, requests `250m`/`512Mi`/`1Gi` eph, limits `1`/`2Gi`/`2Gi`, `docker run --rm hello-world` then `sleep`), volumes `work`/`dind-sock`/`dind-externals`, `automountServiceAccountToken: false`. Concurrent `kubectl wait --for=condition=Ready`. Before/during: `kubectl top node`, `kubectl describe node` Allocated, `docker exec k3d-homelab-sandbox-server-0 df -h /`. Then `kubectl delete ns adr027-cap3` only. | homelab-sandbox-101 / k3d-homelab-sandbox (`2cec80576e94`) | All three **Scheduled** then **2/2 Ready** on `k3d-homelab-sandbox-server-0` (IPs `10.42.0.211`–`213`) in ~27s. Node allocatable **24 CPU / ~92 Gi**. **Before** (same node after later ns delete; matches pre-delta): allocated **827m (3%) / 1843Mi (1%) / eph 0**; `kubectl top` ~88–216m / ~3100–3251Mi (3%). **During:** allocated **3077m (12%) / 11900m (49%)**, mem **6451Mi (6%) / 23210Mi (24%)**, eph **15Gi (1%) / 30Gi (3%)** (= +2.25 CPU / 4.5 Gi / 15 Gi req, +9 CPU / 18 Gi / 30 Gi lim). `kubectl top` while Ready: **95–112m / 3336Mi (3%)** (hello-world already finished; containers ~1m/33Mi dind, ~0m runner). `df` overlay **930G 568G used 62%** (before ~566G / 62%). Conditions: MemoryPressure/DiskPressure/PIDPressure **False**; node Events **none**; ns Warning/Evicted **none**. All three runners printed `Hello from Docker!`. Nested k3d-in-DinD still **NOT RUN**. GitHub registration still **NOT RUN**. Namespace deleted; no other ns/CRD/Tailscale change. | 2026-11-01 |
 
 ## Follow-up implementation tickets
 
@@ -602,7 +604,13 @@ k3d-in-DinD; GitHub registration of the scale set.
 - **Capacity (Vitaly, 2026-11-01, `maxRunners: 3`):** up to three
   privileged DinD pods compete with the rest of k3d for CPU, memory and
   disk on `homelab-sandbox-101`. Requests/limits in Options §4 are the
-  intended cap; three concurrent runner-like pods were **NOT RUN**.
+  intended cap. On 2026-11-01 those three **runner-like** pods
+  **scheduled and stayed Ready** next to the existing platform
+  (Evidence row 10): node allocated requests rose **827m → 3077m**
+  CPU and **1843Mi → 6451Mi** memory, plus **15Gi** ephemeral-storage
+  requests, with **no** Memory/Disk/PID pressure and **no** eviction.
+  That load was idle `hello-world`, not a bake; a real image build can
+  still fill ephemeral-storage up to the 30 Gi limit.
 - Enabling the scale-set app on two clusters at once with the **same**
   GitHub name `self-hosted-github-runners` is unsupported.
 - ARC CRDs and a ClusterRole appear when the controller syncs. Helm/Argo
