@@ -418,9 +418,9 @@ per-environment links become needed.
   (Proposed; local instance, packaged in this repo).
 - **GitHub Actions plugin**: needs the GitHub auth provider (a GitHub OAuth
   App) as an extra, non-sign-in provider.
-- **`@coder/backstage-plugin-coder`**: only once it leaves alpha and issue #142
-  is fixed. Needs `CODER_OAUTH2_PROVIDER_ENABLE=true` on Coder (ADR-007
-  amendment) and a Coder OAuth2 app.
+- **Coder workspaces card**: [ADR-024](ADR-024-backstage-coder-workspaces-plugin.md)
+  (local backend plugin + entity card; community `@coder/backstage-plugin-coder`
+  rejected).
 - **Codespaces plugin**: not before it is maintained again (last release
   2024-03).
 - **GitHub discovery** for more repos (`catalog-backend-module-github`).

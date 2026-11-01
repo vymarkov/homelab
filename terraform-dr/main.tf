@@ -34,6 +34,7 @@ module "k8s" {
   coder_enabled                  = var.coder_enabled
   coder_template_enabled         = var.coder_template_enabled
   coderd_api_token               = var.coderd_api_token
+  backstage_coder_token          = var.backstage_coder_token
   coder_external_auth_enabled    = var.coder_external_auth_enabled
   coder_github_app_client_id     = var.coder_github_app_client_id
   coder_github_app_client_secret = var.coder_github_app_client_secret

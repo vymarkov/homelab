@@ -84,6 +84,7 @@ Nested keys consumed by `main.tf`:
 | `argocd.backup.s3_access_key` / `s3_secret_key` | Argo CD backup (release off by default) |
 | `pocket_id.api_token` | Pocket ID API (≥16 chars whenever Argo CD is enabled, even with OIDC off) |
 | `coder.api_token` / `coder.github_app.*` | Coder API + GitHub external auth |
+| `backstage.coder_token` | Optional Coder token for the Backstage workspaces card (ADR-024). Missing or empty keeps the card hidden. Do not commit plaintext. |
 | `cursor.api_key` / `github_token` / `github_username` | Cursor self-hosted agents |
 | `cursor.extra_env` | Extra agent env (SOPS); `main.tf` also merges `KUBE_CONFIG_PATH=/workspace/kubeconfig` (file not provisioned) |
 | `verdaccio.htpasswd` | Pre-built bcrypt lines for Secret `verdaccio-htpasswd` (user `ci`) |

@@ -30,6 +30,7 @@ module "k8s" {
   coder_github_app_install_url   = local.secrets.coder.github_app.install_url
 
   backstage_enabled               = var.backstage_enabled
+  backstage_coder_token           = try(local.secrets.backstage.coder_token, "")
   backstage_remote_clusters       = var.backstage_remote_clusters
   backstage_remote_reader_enabled = var.backstage_remote_reader_enabled
 

@@ -11,7 +11,9 @@ WORKDIR /app
 COPY backstage.json package.json yarn.lock .yarnrc.yml ./
 COPY .yarn ./.yarn
 COPY packages packages
+COPY plugins plugins
 RUN find packages \! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} \+
+RUN find plugins \! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} \+
 
 # Stage 2 - install all dependencies, type-check and build the backend bundle.
 FROM node:24-trixie-slim AS build

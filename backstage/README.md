@@ -1,9 +1,13 @@
 # Backstage app (ADR-018)
 
-Minimal Backstage for k8s-homelab: catalog, Pocket ID OIDC sign-in and the
-app shell. Scaffolded with `@backstage/create-app` 0.9.3 (Backstage 1.56.0),
-then cut down as described in
+Minimal Backstage for k8s-homelab: catalog, Pocket ID OIDC sign-in, Kubernetes
+and Argo CD plugins, and the Coder workspaces card (ADR-024). Scaffolded with
+`@backstage/create-app` 0.9.3 (Backstage 1.56.0), then cut down as described in
 `docs/superpowers/specs/2026-10-21-backstage-design.md` §4.1.
+
+Local plugins live in `plugins/` (`@internal/plugin-coder-workspaces` and
+`-backend`). The Dockerfile copies that directory into the image. The card is
+hidden when Coder is not configured.
 
 Image: `ghcr.io/vymarkov/backstage:sha-<7>`, built by
 `.github/workflows/backstage-image.yml` (pushed only from `master`).
