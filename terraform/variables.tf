@@ -432,7 +432,7 @@ variable "cursor_self_hosted_agents_github_username" {
 # NetworkPolicy in platform-apps / platform-system / garage / arc-*.
 # Off until the CNI ADR: prod flannel does not enforce it. The shared namespaces
 # themselves have no flag. Garage policies also need object_storage_enabled.
-# arc-systems / arc-runners policies also need gha_runners_enabled (ADR-027).
+# arc-systems / arc-runners policies also need github_actions_runners_enabled (ADR-027).
 variable "network_policies_enabled" {
   description = "Create default-deny ingress + per-app allow NetworkPolicies in platform-apps, platform-system, garage, and arc-systems/arc-runners"
   type        = bool

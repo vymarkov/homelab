@@ -1,7 +1,7 @@
 # ARC namespaces + GitHub PAT Secret + ingress-deny (ADR-027).
 # Workloads are Argo: platform-gha-runner-scale-set-controller (arc-systems)
 # and self-hosted-github-runners (arc-runners). Terraform does not helm_release
-# those charts. DR/prod leave gha_runners_enabled false.
+# those charts. DR/prod leave github_actions_runners_enabled false.
 
 locals {
   arc_systems_namespace = "arc-systems"
@@ -17,7 +17,7 @@ locals {
   gha_scaleset_overlay_enabled   = contains(local.gha_runners_overlay_names, "self-hosted-github-runners")
 }
 
-variable "gha_runners_enabled" {
+variable "github_actions_runners_enabled" {
   description = "Create arc-systems / arc-runners, PAT Secret gha-runner-github, and ingress-deny NetworkPolicies (workloads are Argo ARC apps)"
   type        = bool
   default     = false
@@ -35,15 +35,15 @@ variable "gha_runner_github_token" {
 check "gha_runners_profile" {
   assert {
     condition = (
-      var.gha_runners_enabled == local.gha_controller_overlay_enabled &&
-      var.gha_runners_enabled == local.gha_scaleset_overlay_enabled
+      var.github_actions_runners_enabled == local.gha_controller_overlay_enabled &&
+      var.github_actions_runners_enabled == local.gha_scaleset_overlay_enabled
     )
-    error_message = "gha_runners_enabled (${var.gha_runners_enabled}) disagrees with overlay features.${var.argocd_features_profile}.yaml enabling platform-gha-runner-scale-set-controller (${local.gha_controller_overlay_enabled}) and/or self-hosted-github-runners (${local.gha_scaleset_overlay_enabled}). Workload is git; namespaces/Secret are Terraform."
+    error_message = "github_actions_runners_enabled (${var.github_actions_runners_enabled}) disagrees with overlay features.${var.argocd_features_profile}.yaml enabling platform-gha-runner-scale-set-controller (${local.gha_controller_overlay_enabled}) and/or self-hosted-github-runners (${local.gha_scaleset_overlay_enabled}). Workload is git; namespaces/Secret are Terraform."
   }
 }
 
 resource "kubernetes_namespace_v1" "arc_systems" {
-  count = var.gha_runners_enabled ? 1 : 0
+  count = var.github_actions_runners_enabled ? 1 : 0
 
   metadata {
     name = local.arc_systems_namespace
@@ -55,7 +55,7 @@ resource "kubernetes_namespace_v1" "arc_systems" {
 # any leftover controller) can still exist. Invert this edge and destroy hangs
 # on AutoscalingRunnerSet / EphemeralRunner (ADR-019 / ADR-027 teardown).
 resource "kubernetes_namespace_v1" "arc_runners" {
-  count = var.gha_runners_enabled ? 1 : 0
+  count = var.github_actions_runners_enabled ? 1 : 0
 
   metadata {
     name = local.arc_runners_namespace
@@ -74,7 +74,7 @@ resource "kubernetes_namespace_v1" "arc_runners" {
 # variation C. Reloader is not watching arc-runners; rotate by updating the
 # Secret then bouncing the listener / scale set.
 resource "kubernetes_secret_v1" "gha_runner_github" {
-  count = var.gha_runners_enabled ? 1 : 0
+  count = var.github_actions_runners_enabled ? 1 : 0
 
   metadata {
     name      = "gha-runner-github"
@@ -88,13 +88,13 @@ resource "kubernetes_secret_v1" "gha_runner_github" {
   lifecycle {
     precondition {
       condition     = length(var.gha_runner_github_token) > 0
-      error_message = "gha_runners_enabled requires gha_runner_github_token (fine-grained PAT, SOPS; never Helm values)."
+      error_message = "github_actions_runners_enabled requires gha_runner_github_token (fine-grained PAT, SOPS; never Helm values)."
     }
   }
 }
 
 resource "kubernetes_network_policy_v1" "arc_systems_default_deny_ingress" {
-  count = var.network_policies_enabled && var.gha_runners_enabled ? 1 : 0
+  count = var.network_policies_enabled && var.github_actions_runners_enabled ? 1 : 0
 
   metadata {
     name      = "default-deny-ingress"
@@ -108,7 +108,7 @@ resource "kubernetes_network_policy_v1" "arc_systems_default_deny_ingress" {
 }
 
 resource "kubernetes_network_policy_v1" "arc_runners_default_deny_ingress" {
-  count = var.network_policies_enabled && var.gha_runners_enabled ? 1 : 0
+  count = var.network_policies_enabled && var.github_actions_runners_enabled ? 1 : 0
 
   metadata {
     name      = "default-deny-ingress"

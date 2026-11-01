@@ -109,7 +109,7 @@ variable "verdaccio_enabled" {
   default     = true
 }
 
-variable "gha_runners_enabled" {
+variable "github_actions_runners_enabled" {
   description = "Create arc-systems / arc-runners, Secret gha-runner-github, and ingress-deny NetworkPolicies (workloads are Argo ARC apps, ADR-027). Requires gha_runners.github_token in secrets.enc.yaml."
   type        = bool
   default     = true

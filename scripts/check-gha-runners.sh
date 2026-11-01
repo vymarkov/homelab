@@ -21,8 +21,8 @@ features=argocd/config/features.yaml
 values=argocd/platform/gha-runner-scale-set/values.yaml
 controller_values=argocd/platform/gha-runner-scale-set-controller/values.yaml
 
-rg -q 'variable "gha_runners_enabled"' "$tf"
-awk '/variable "gha_runners_enabled"/,/^}/' "$tf" | rg -q 'default[[:space:]]*=[[:space:]]*false'
+rg -q 'variable "github_actions_runners_enabled"' "$tf"
+awk '/variable "github_actions_runners_enabled"/,/^}/' "$tf" | rg -q 'default[[:space:]]*=[[:space:]]*false'
 rg -q 'variable "gha_runner_github_token"' "$tf"
 rg -q 'sensitive[[:space:]]*=[[:space:]]*true' "$tf"
 rg -q 'name[[:space:]]*=[[:space:]]*"gha-runner-github"' "$tf"
@@ -32,8 +32,8 @@ rg -q 'pod-security.kubernetes.io/enforce"[[:space:]]*=[[:space:]]*"privileged"'
 rg -q 'kubernetes_network_policy_v1" "arc_systems_default_deny_ingress"' "$tf"
 rg -q 'kubernetes_network_policy_v1" "arc_runners_default_deny_ingress"' "$tf"
 
-if rg -q 'gha_runners_enabled' terraform-dr/main.tf terraform-dr/variables.tf; then
-  echo "terraform-dr must not wire gha_runners_enabled (ADR-027 v1)" >&2
+if rg -q 'github_actions_runners_enabled' terraform-dr/main.tf terraform-dr/variables.tf; then
+  echo "terraform-dr must not wire github_actions_runners_enabled (ADR-027 v1)" >&2
   exit 1
 fi
 

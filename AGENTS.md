@@ -506,8 +506,9 @@ When writing or updating an ADR for an app that needs authentication:
   `coder`, `homepage`, `pocket-id`); the shared `platform-apps` /
   `platform-system` (ADR-019, `terraform/namespaces.tf` only); `garage`
   (`helm_release.garage` sets `create_namespace = false`); and TF-owned
-  `arc-systems` / `arc-runners` (ADR-027; Argo `createNamespace: "false"`;
-  `arc_runners` `depends_on` `arc_systems` so runners destroy first).
+  `arc-systems` / `arc-runners` (ADR-027, `github_actions_runners_enabled`;
+  Argo `createNamespace: "false"`; `arc_runners` `depends_on` `arc_systems`
+  so runners destroy first).
 - Do not put `conn_str` in `backend.tf`.
 - Do not run `terraform` outside `devbox shell` — tool versions will differ.
 - Do not add Mullvad exit node IPs to `tailscale_acl` without verifying they
