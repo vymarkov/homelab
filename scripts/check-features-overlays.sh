@@ -252,14 +252,17 @@ if ! diff -u \
   exit 1
 fi
 
-# k3d may add only app-verdaccio vs master (PR B). PR A extras must be empty.
+# k3d may add app-verdaccio (ADR-026) and ARC apps (ADR-027) vs master.
 echo "$before" >"$tmpdir/before.json"
 echo "$k3d_items" >"$tmpdir/k3d.json"
-extras=$(yq -n -o=json '
+cat >"$tmpdir/allowed.json" <<'EOF'
+["app-verdaccio", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners"]
+EOF
+yq -n -o=json '
   (load("'"$tmpdir/k3d.json"'") | map(.name)) - (load("'"$tmpdir/before.json"'") | map(.name))
-')
-if [[ "$(echo "$extras" | yq '(length == 0) or ((length == 1) and (.[0] == "app-verdaccio"))')" != "true" ]]; then
-  echo "k3d extras vs ${against} must be empty or only app-verdaccio; got: $extras" >&2
+' >"$tmpdir/extras.json"
+if [[ "$(yq -n 'load("'"$tmpdir/extras.json"'") - load("'"$tmpdir/allowed.json"'") | length')" -ne 0 ]]; then
+  echo "k3d extras vs ${against} must be a subset of $(cat "$tmpdir/allowed.json"); got: $(cat "$tmpdir/extras.json")" >&2
   exit 1
 fi
 missing=$(yq -n -o=json '
@@ -269,10 +272,10 @@ if [[ "$(echo "$missing" | yq 'length')" -ne 0 ]]; then
   echo "k3d dropped apps vs ${against}: $missing" >&2
   exit 1
 fi
-# Shared names: k3d minus optional app-verdaccio extra equals master items.
+# Shared names: k3d minus allowed extras equals master items.
 if ! diff -u \
   <(yq -P 'sort_by(.name) | map(sort_keys(.))' "$tmpdir/before.json") \
-  <(yq -P 'map(select(.name != "app-verdaccio")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/k3d.json"); then
+  <(yq -P 'map(select(.name != "app-verdaccio" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/k3d.json"); then
   echo "k3d changed existing app fields vs ${against}" >&2
   exit 1
 fi

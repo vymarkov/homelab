@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# Offline ADR-027 guards. No secrets, no cluster apply.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+
+need() {
+  command -v "$1" >/dev/null 2>&1 || {
+    echo "$1 is required on PATH" >&2
+    exit 1
+  }
+}
+
+need yq
+need helm
+need rg
+
+tf=terraform/gha-runners.tf
+features=argocd/config/features.yaml
+values=argocd/platform/gha-runner-scale-set/values.yaml
+controller_values=argocd/platform/gha-runner-scale-set-controller/values.yaml
+
+rg -q 'variable "gha_runners_enabled"' "$tf"
+awk '/variable "gha_runners_enabled"/,/^}/' "$tf" | rg -q 'default[[:space:]]*=[[:space:]]*false'
+rg -q 'variable "gha_runner_github_token"' "$tf"
+rg -q 'sensitive[[:space:]]*=[[:space:]]*true' "$tf"
+rg -q 'name[[:space:]]*=[[:space:]]*"gha-runner-github"' "$tf"
+rg -q 'github_token' "$tf"
+rg -q 'depends_on = \[kubernetes_namespace_v1.arc_systems\]' "$tf"
+rg -q 'pod-security.kubernetes.io/enforce"[[:space:]]*=[[:space:]]*"privileged"' "$tf"
+rg -q 'kubernetes_network_policy_v1" "arc_systems_default_deny_ingress"' "$tf"
+rg -q 'kubernetes_network_policy_v1" "arc_runners_default_deny_ingress"' "$tf"
+
+if rg -q 'gha_runners_enabled' terraform-dr/main.tf terraform-dr/variables.tf; then
+  echo "terraform-dr must not wire gha_runners_enabled (ADR-027 v1)" >&2
+  exit 1
+fi
+
+for name in platform-gha-runner-scale-set-controller self-hosted-github-runners; do
+  enabled=$(yq -r ".[] | select(.name == \"$name\") | .enabled" "$features")
+  [[ "$enabled" == "false" ]] || {
+    echo "$name must be enabled: \"false\" in $features" >&2
+    exit 1
+  }
+  create=$(yq -r ".[] | select(.name == \"$name\") | .createNamespace" "$features")
+  [[ "$create" == "false" ]] || {
+    echo "$name must set createNamespace: \"false\"" >&2
+    exit 1
+  }
+  repo=$(yq -r ".[] | select(.name == \"$name\") | .chartRepo" "$features")
+  [[ "$repo" == "ghcr.io/actions/actions-runner-controller-charts" ]] || {
+    echo "$name chartRepo must be ghcr.io without oci://; got $repo" >&2
+    exit 1
+  }
+  ver=$(yq -r ".[] | select(.name == \"$name\") | .chartVersion" "$features")
+  [[ "$ver" == "0.15.1" ]] || {
+    echo "$name chartVersion must be 0.15.1; got $ver" >&2
+    exit 1
+  }
+done
+
+k3d_controller=$(yq -r '.[] | select(.name == "platform-gha-runner-scale-set-controller") | .enabled' argocd/config/features.k3d.yaml)
+k3d_scaleset=$(yq -r '.[] | select(.name == "self-hosted-github-runners") | .enabled' argocd/config/features.k3d.yaml)
+[[ "$k3d_controller" == "true" && "$k3d_scaleset" == "true" ]] || {
+  echo "features.k3d.yaml must enable both ARC apps" >&2
+  exit 1
+}
+
+if [[ "$(yq -r '[.[] | select(.name == "platform-gha-runner-scale-set-controller" or .name == "self-hosted-github-runners")] | length' argocd/config/features.prod.yaml)" != "0" ]]; then
+  echo "features.prod.yaml must not mention ARC apps (base stays false)" >&2
+  exit 1
+fi
+
+if [[ "$(yq -r 'has("containerMode")' "$values")" == "true" ]]; then
+  echo "$values must not set containerMode" >&2
+  exit 1
+fi
+
+secret_kind=$(yq -r '.githubConfigSecret | tag' "$values")
+[[ "$secret_kind" == "!!str" ]] || {
+  echo "githubConfigSecret must be a string (variation C); got $secret_kind" >&2
+  exit 1
+}
+[[ "$(yq -r '.githubConfigSecret' "$values")" == "gha-runner-github" ]]
+[[ "$(yq -r '.runnerScaleSetName' "$values")" == "self-hosted-github-runners" ]]
+[[ "$(yq -r '.maxRunners' "$values")" == "3" ]]
+[[ "$(yq -r '.minRunners' "$values")" == "0" ]]
+
+if rg -n 'ghp_|github_pat_' "$values" "$controller_values"; then
+  echo "Helm values must not contain a token" >&2
+  exit 1
+fi
+
+tmpdir=$(mktemp -d)
+trap 'rm -rf "$tmpdir"' EXIT
+helm template self-hosted-github-runners \
+  oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set \
+  --version 0.15.1 \
+  --namespace arc-runners \
+  --skip-crds \
+  -f "$values" >"$tmpdir/scaleset.yaml"
+
+ars_name=$(yq -r 'select(.kind == "AutoscalingRunnerSet") | .metadata.name' "$tmpdir/scaleset.yaml")
+[[ "$ars_name" == "self-hosted-github-runners" ]] || {
+  echo "AutoscalingRunnerSet name is $ars_name" >&2
+  exit 1
+}
+
+dind_containers=$(yq -r '
+  select(.kind == "AutoscalingRunnerSet")
+  | .spec.template.spec
+  | ((.initContainers // []) + (.containers // []))
+  | .[] | select(.name == "dind") | .name
+' "$tmpdir/scaleset.yaml")
+dind_count=$(printf '%s\n' "$dind_containers" | sed '/^$/d' | wc -l)
+[[ "$dind_count" -eq 1 ]] || {
+  echo "expected exactly one container name: dind; got $dind_count" >&2
+  exit 1
+}
+
+secret_names=$(yq -r 'select(.kind == "Secret") | .metadata.name' "$tmpdir/scaleset.yaml" | sed '/^$/d')
+if [[ -n "$secret_names" ]]; then
+  echo "scale-set template must not create a GitHub Secret (variation C); got: $secret_names" >&2
+  exit 1
+fi
+
+if ! rg -q 'name: init-dind-externals' "$tmpdir/scaleset.yaml"; then
+  echo "missing init-dind-externals" >&2
+  exit 1
+fi
+if ! rg -q 'name: runner' "$tmpdir/scaleset.yaml"; then
+  echo "missing runner container" >&2
+  exit 1
+fi
+
+echo "ok"

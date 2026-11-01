@@ -254,3 +254,33 @@
   namespace: platform-apps
   createNamespace: "false"
   wave: "10"
+
+# ARC (ADR-027). Off in the base; k3d overlay turns both on. Prod/DR stay off
+# until Vitaly flips the overlay and gha_runners_enabled (Terraform first).
+# chartRepo has no oci:// prefix (Argo OCI probe). createNamespace false:
+# Terraform owns arc-systems / arc-runners + Secret/gha-runner-github.
+- name: platform-gha-runner-scale-set-controller
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: ghcr.io/actions/actions-runner-controller-charts
+  chart: gha-runner-scale-set-controller
+  chartVersion: "0.15.1"
+  valuesPath: argocd/platform/gha-runner-scale-set-controller
+  valueFile: values.yaml
+  namespace: arc-systems
+  createNamespace: "false"
+  wave: "-5"
+
+- name: self-hosted-github-runners
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: ghcr.io/actions/actions-runner-controller-charts
+  chart: gha-runner-scale-set
+  chartVersion: "0.15.1"
+  valuesPath: argocd/platform/gha-runner-scale-set
+  valueFile: values.yaml
+  namespace: arc-runners
+  createNamespace: "false"
+  wave: "0"

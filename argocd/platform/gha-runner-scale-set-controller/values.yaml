@@ -1,0 +1,14 @@
+# Official gha-runner-scale-set-controller 0.15.1 (ADR-027).
+# ApplicationSet name / Helm release: platform-gha-runner-scale-set-controller
+# → ServiceAccount platform-gha-runner-scale-set-controller-gha-rs-controller
+# (chart fullname = release + gha-rs-controller). Scale-set values set
+# controllerServiceAccount to that name.
+#
+# CRD upgrade: Helm and Argo do not upgrade CRDs on a chart bump. Before or
+# with the controller sync, apply the new CRD YAML (SSA) from the new
+# controller chart (`helm template … --include-crds`). Do not delete
+# actions.github.com CRDs while AutoscalingRunnerSet / EphemeralRunner CRs
+# exist. Disable path: scale set first, then controller, then CRDs, then TF flag.
+#
+# Image tag defaults to chart appVersion 0.15.1.
+{}
