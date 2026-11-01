@@ -217,6 +217,9 @@ E. **Our own Helm chart in this repo + Terraform `helm_release` (local
   consumers later get their own bucket/key the same way (pass the var)
   or a future list; do **not** add a plural `object_storage_buckets` in
   this ADR.
+  **Superseded by [ADR-026](ADR-026-verdaccio-npm-registry.md) / `master`:**
+  `var.object_storage_buckets` exists and `examples/complete` sets
+  `["argocd", "verdaccio"]`.
 - (iii) Terraform `aws` provider or a community Garage provider. Rejected.
   Terraform runs outside the cluster and the ClusterIP endpoint is not
   reachable at plan time on greenfield; that would need a port-forward.
@@ -589,7 +592,7 @@ E. **Our own Helm chart in this repo + Terraform `helm_release` (local
     (delete the `garage` namespace / PVCs, or rebuild the k3d cluster),
     then apply. Updating the credentials Secret alone does not change
     Garage’s on-disk bootstrap key/bucket. Consumer Secret rotation is
-    ADR-026.
+    ADR-026. **ADR-026 Decision 4:** no rotation of `verdaccio-s3` in v1.
 
 15. **`examples/complete` bucket in v1:** the wrapper does **not**
     hardcode the bucket. `examples/complete/variables.tf` declares
@@ -604,6 +607,15 @@ E. **Our own Helm chart in this repo + Terraform `helm_release` (local
     set only in test row 17 via `TF_VAR_object_storage_bucket` (and
     later in ADR-026). `just` drops extra `-var`. Without that wiring,
     `TF_VAR_*` are silently ignored and rows 17 and 19 cannot pass.
+
+    **Amended / superseded by [ADR-026](ADR-026-verdaccio-npm-registry.md)
+    (2026-10-31):** `master` has `var.object_storage_buckets` and
+    `examples/complete/main.tf` sets
+    `object_storage_buckets = ["argocd", "verdaccio"]`. The singular
+    `object_storage_bucket` remains the Garage bootstrap bucket; the
+    plural list is what creates extra buckets (including `verdaccio`).
+    ADR-026 Decision 32.1.3: only the plural list satisfies the
+    Verdaccio precondition.
 
 All Decisions above were confirmed by Vitaly on 2026-10-30. Status remains
 **Proposed** (not Accepted).
