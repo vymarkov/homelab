@@ -37,6 +37,9 @@ module "k8s" {
   verdaccio_enabled  = var.verdaccio_enabled
   verdaccio_htpasswd = local.secrets.verdaccio.htpasswd
 
+  gha_runners_enabled     = var.gha_runners_enabled
+  gha_runner_github_token = try(local.secrets.gha_runners.github_token, "")
+
   cloudflare_account_id = "placeholder"
   cloudflare_zone_id    = "placeholder"
   linkding_hostname     = "linkding.localhost"

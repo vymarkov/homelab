@@ -109,6 +109,12 @@ variable "verdaccio_enabled" {
   default     = true
 }
 
+variable "gha_runners_enabled" {
+  description = "Create arc-systems / arc-runners, Secret gha-runner-github, and ingress-deny NetworkPolicies (workloads are Argo ARC apps, ADR-027). Requires gha_runners.github_token in secrets.enc.yaml."
+  type        = bool
+  default     = true
+}
+
 variable "mailpit_enabled" {
   description = "Mailpit is the k3d-only SMTP catcher so Pocket ID OTP login emails can be read during UI checks (ADR-023). Set false to skip it. Never add this to terraform/ or terraform-talos/."
   type        = bool

@@ -48,6 +48,7 @@ platform CRDs and a Healthy Pocket ID:
 | `coder_enabled` | `true` |
 | `backstage_enabled` | `true` |
 | `verdaccio_enabled` | `true` (ADR-026; Secrets/Ingress only — workload is Argo `app-verdaccio`) |
+| `gha_runners_enabled` | `true` (ADR-027; namespaces/Secret/NP only — workloads are Argo ARC apps). Plan fails until `gha_runners.github_token` is in `secrets.enc.yaml`. |
 | `tailscale_dnsconfig_enabled` | `false` |
 | `coder_template_enabled` | `false` |
 | `mailpit_enabled` | `true` (ADR-023 k3d SMTP catcher for UI OTP; set false to skip) |
@@ -88,6 +89,7 @@ Nested keys consumed by `main.tf`:
 | `cursor.api_key` / `github_token` / `github_username` | Cursor self-hosted agents |
 | `cursor.extra_env` | Extra agent env (SOPS); `main.tf` also merges `KUBE_CONFIG_PATH=/workspace/kubeconfig` (file not provisioned) |
 | `verdaccio.htpasswd` | Pre-built bcrypt lines for Secret `verdaccio-htpasswd` (user `ci`) |
+| `gha_runners.github_token` | Fine-grained PAT for ARC (`gha_runner_github_token`). Missing → plan precondition when `gha_runners_enabled`. Add via `sops examples/complete/secrets.enc.yaml`. |
 
 ## Greenfield flags (CRD chicken-egg)
 

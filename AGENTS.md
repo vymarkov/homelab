@@ -127,6 +127,10 @@ Exceptions (document clearly when they apply):
   per-cluster so they cannot live in one git SopsSecret. Shared Garage
   bootstrap key in v1; no rotation. `verdaccio_htpasswd` is pre-built bcrypt
   (Terraform does not hash).
+- **GitHub Actions runner PAT** (ADR-027): TF `Secret/gha-runner-github` in
+  `arc-runners` (key `github_token`) from `gha_runner_github_token` (SOPS
+  tfvars / `examples/complete` secrets). Same PAT on every cluster, but
+  Vitaly chose the TF Secret path; never Helm values.
 
 ## Terraform conventions
 
@@ -500,8 +504,10 @@ When writing or updating an ADR for an app that needs authentication:
 - Do not create `kubernetes_namespace` resources for Helm-managed namespaces.
   Exceptions: namespaces Terraform writes into before Argo syncs (for example
   `coder`, `homepage`, `pocket-id`); the shared `platform-apps` /
-  `platform-system` (ADR-019, `terraform/namespaces.tf` only); and `garage`
-  (`helm_release.garage` sets `create_namespace = false`).
+  `platform-system` (ADR-019, `terraform/namespaces.tf` only); `garage`
+  (`helm_release.garage` sets `create_namespace = false`); and TF-owned
+  `arc-systems` / `arc-runners` (ADR-027; Argo `createNamespace: "false"`;
+  `arc_runners` `depends_on` `arc_systems` so runners destroy first).
 - Do not put `conn_str` in `backend.tf`.
 - Do not run `terraform` outside `devbox shell` — tool versions will differ.
 - Do not add Mullvad exit node IPs to `tailscale_acl` without verifying they
@@ -518,4 +524,5 @@ When writing or updating an ADR for an app that needs authentication:
   age private key bootstrap (TF/one-shot, never Git); temporary TF seeding only
   until operator Healthy (Phase B/C); offline `terraform.enc.tfvars` SOPS+age;
   TF `Secret/backstage-github` = `argocd_github_token` (ADR-018 §6);
-  TF `Secret/verdaccio-s3` and `Secret/verdaccio-htpasswd` (ADR-026).
+  TF `Secret/verdaccio-s3` and `Secret/verdaccio-htpasswd` (ADR-026);
+  TF `Secret/gha-runner-github` from `gha_runner_github_token` (ADR-027).
