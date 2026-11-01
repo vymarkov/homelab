@@ -122,6 +122,11 @@ Exceptions (document clearly when they apply):
   key `GITHUB_TOKEN`) reuses `argocd_github_token` (read-only repo token),
   same kind as `coder-github-external-auth`; no `GITHUB_TOKEN` in the
   Backstage SopsSecret ([ADR-018](docs/decisions/ADR-018-backstage.md) §5/§6).
+- **Verdaccio S3 + htpasswd** (ADR-026): TF `Secret/verdaccio-s3` and
+  `Secret/verdaccio-htpasswd` in `platform-apps`. Garage/Hetzner values are
+  per-cluster so they cannot live in one git SopsSecret. Shared Garage
+  bootstrap key in v1; no rotation. `verdaccio_htpasswd` is pre-built bcrypt
+  (Terraform does not hash).
 
 ## Terraform conventions
 
@@ -160,6 +165,9 @@ any Secret in it, so review is the only wall. Check every change there:
   `existingSecret` or `extraEnvVars*`.
 - The Argo entry sets `createNamespace: "false"` and its own
   `serviceAccount.name: <app>`; no manifest sets another `metadata.namespace`.
+  **Exception (ADR-026):** `app-verdaccio` is `sourceKind: directory` (own
+  chart at `helm/charts/verdaccio`); the chart hard-codes ServiceAccount
+  `verdaccio`. The ApplicationSet template cannot set `serviceAccount.name`.
 - No two apps share a name, and no app key starts with `<other-key>-`.
 - The namespaces live only in `terraform/namespaces.tf` (no `count` or
   `for_each`) and are referenced via
@@ -509,4 +517,5 @@ When writing or updating an ADR for an app that needs authentication:
   use encrypted `SopsSecret` CRs + SOPS Secrets Operator (ADR-005). Exceptions:
   age private key bootstrap (TF/one-shot, never Git); temporary TF seeding only
   until operator Healthy (Phase B/C); offline `terraform.enc.tfvars` SOPS+age;
-  TF `Secret/backstage-github` = `argocd_github_token` (ADR-018 §6).
+  TF `Secret/backstage-github` = `argocd_github_token` (ADR-018 §6);
+  TF `Secret/verdaccio-s3` and `Secret/verdaccio-htpasswd` (ADR-026).

@@ -7,6 +7,12 @@ variable "env" {
   default     = "sandbox"
 }
 
+variable "argocd_enabled" {
+  description = "Enable Argo CD (ADR-026 row 14: verdaccio_enabled requires this)"
+  type        = bool
+  default     = true
+}
+
 variable "argocd_root_app_enabled" {
   description = "Apply argocd/root-app.yaml after Argo CD Helm is ready (ADR-003). Keep false until Application CRDs exist."
   type        = bool
@@ -66,6 +72,18 @@ variable "network_policies_enabled" {
   default     = false
 }
 
+variable "object_storage_enabled" {
+  description = "Deploy in-cluster Garage (k3d default true). Set false only for ADR-026 precondition rows."
+  type        = bool
+  default     = true
+}
+
+variable "object_storage_buckets" {
+  description = "Extra Garage buckets (must include verdaccio when verdaccio_enabled and Garage is on)"
+  type        = list(string)
+  default     = ["argocd", "verdaccio"]
+}
+
 variable "object_storage_bucket" {
   description = "GARAGE_DEFAULT_BUCKET / S3_BUCKET. Override with TF_VAR_object_storage_bucket."
   type        = string
@@ -83,6 +101,12 @@ variable "object_storage_secret_access_key" {
   type        = string
   sensitive   = true
   default     = null
+}
+
+variable "verdaccio_enabled" {
+  description = "Create Verdaccio Secrets / ConfigMap / Ingress in platform-apps (workload is Argo app-verdaccio, ADR-026)"
+  type        = bool
+  default     = true
 }
 
 variable "mailpit_enabled" {

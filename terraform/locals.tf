@@ -23,7 +23,7 @@ locals {
     coder = {
       "gethomepage.dev/enabled"      = "true"
       "gethomepage.dev/name"         = "Coder"
-      "gethomepage.dev/group"        = "Dev"
+      "gethomepage.dev/group"        = "Development"
       "gethomepage.dev/icon"         = "coder.png"
       "gethomepage.dev/description"  = "Dev environments"
       "gethomepage.dev/href"         = "https://coder${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
@@ -46,6 +46,15 @@ locals {
       "gethomepage.dev/description"  = "GitOps continuous delivery"
       "gethomepage.dev/href"         = "https://argocd${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
       "gethomepage.dev/pod-selector" = "app.kubernetes.io/name=argocd-server"
+    }
+    verdaccio = {
+      "gethomepage.dev/enabled"      = "true"
+      "gethomepage.dev/name"         = "Verdaccio"
+      "gethomepage.dev/group"        = "Development"
+      "gethomepage.dev/icon"         = "npm.png"
+      "gethomepage.dev/description"  = "Private npm registry"
+      "gethomepage.dev/href"         = "https://verdaccio${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+      "gethomepage.dev/pod-selector" = "app.kubernetes.io/name=verdaccio"
     }
   }
 }

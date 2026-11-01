@@ -8,10 +8,20 @@ on:
     paths:
       - helm/charts/**
       - .github/workflows/helm-charts.yaml
+      - scripts/check-verdaccio.sh
+      - docs/runbooks/verdaccio*
+      - terraform/verdaccio.tf
+      - argocd/config/features.yaml
+      - argocd/config/features.*.yaml
   pull_request:
     paths:
       - helm/charts/**
       - .github/workflows/helm-charts.yaml
+      - scripts/check-verdaccio.sh
+      - docs/runbooks/verdaccio*
+      - terraform/verdaccio.tf
+      - argocd/config/features.yaml
+      - argocd/config/features.*.yaml
 
 permissions:
   contents: read
@@ -21,16 +31,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Fetch master for Chart.yaml version check
         run: git fetch origin master
 
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
         with:
           version: v3.19.1
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.24"
+
+      - name: Install yq
+        run: go install github.com/mikefarah/yq/v4@v4.45.4
 
       - name: helm lint and helm template
         run: |
@@ -45,6 +62,9 @@ jobs:
             helm lint "$chart"
             helm template "$(basename "$chart")" "$chart" >/tmp/helm-template-out.yaml
           done
+          if [ -d helm/charts/verdaccio ]; then
+            ./scripts/check-verdaccio.sh
+          fi
 
       - name: Chart.yaml version must change when a chart already exists on master
         run: |

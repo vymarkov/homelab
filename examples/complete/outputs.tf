@@ -14,6 +14,11 @@ output "homepage_url" {
   value       = nonsensitive(module.k8s.homepage_url)
 }
 
+output "verdaccio_url" {
+  description = "Verdaccio Tailscale URL (null when verdaccio_enabled is false)"
+  value       = nonsensitive(module.k8s.verdaccio_url)
+}
+
 output "backstage_remote_reader" {
   description = "FQDN and token so another k3d cluster's Backstage can reach this API (ADR-021). Never print."
   value       = module.k8s.backstage_remote_reader

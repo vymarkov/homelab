@@ -1,0 +1,87 @@
+# Chart-owned defaults (ADR-026 Decision 26). Directory source: no Helm
+# parameters from the ApplicationSet. Nothing secret lives here.
+
+image:
+  repository: ghcr.io/vymarkov/verdaccio
+  tag: sha-cf56b63
+  # Multi-arch index from GHA run 41227982624 (linux/amd64 + linux/arm64).
+  # Tags: :7.0.2-s3 and :sha-cf56b63. GHCR package is private.
+  digest: sha256:54d7f9de168225d28ce63ee58b1597f8dfe7639730e5efb21b4b918a58328182
+  pullPolicy: IfNotPresent
+
+waitS3:
+  image:
+    repository: amazon/aws-cli
+    tag: "2.22.35"
+    digest: sha256:6977c83ae3dc99f28fcf8276b9ea5eec33833cd5be40574b34112e98113ec7a2
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
+
+probes:
+  path: /-/ping
+  port: 4873
+
+secrets:
+  s3: verdaccio-s3
+  htpasswd: verdaccio-htpasswd
+
+configMap:
+  public: verdaccio-public
+
+# Reloader annotations on Deployment metadata (ADR-015 / ADR-026 Decision 28).
+reloader:
+  secrets: verdaccio-s3,verdaccio-htpasswd
+  configmaps: verdaccio-public
+
+# Plugin names env vars; verdaccio-s3 must supply these keys (Decision 33).
+config: |
+  storage: /verdaccio/storage
+  plugins: /verdaccio/plugins
+  store:
+    aws-s3-storage:
+      bucket: AWS_S3_BUCKET
+      region: AWS_DEFAULT_REGION
+      endpoint: AWS_S3_ENDPOINT
+      accessKeyId: AWS_ACCESS_KEY_ID
+      secretAccessKey: AWS_SECRET_ACCESS_KEY
+      s3ForcePathStyle: true
+      keyPrefix: verdaccio/
+      dynamoTableName: none
+  auth:
+    htpasswd:
+      file: /verdaccio/auth/htpasswd
+      max_users: -1
+  uplinks:
+    npmjs:
+      url: https://registry.npmjs.org/
+      cache: true
+  packages:
+    '@vymarkov/*':
+      access: $authenticated
+      publish: $authenticated
+      unpublish: $authenticated
+    '**':
+      access: $authenticated
+      publish: $authenticated
+      proxy: npmjs
+  security:
+    api:
+      jwt:
+        sign: { expiresIn: 90d }
+  server:
+    keepAliveTimeout: 60
+    # Tailscale Ingress is the only reverse proxy. Without this, express-rate-limit
+    # keys on the untrusted X-Forwarded-For hop and login PUT from the tailnet 429s.
+    trustProxy: true
+  log: { type: stdout, format: json, level: info }

@@ -11,6 +11,7 @@ grep -q 'merge(local.tailscale_ingress_annotations, local.homepage_annotations\[
 grep -q 'homepage_annotations\["argocd"\]' terraform/argocd.tf
 grep -q 'merge(local.tailscale_ingress_annotations, local.homepage_annotations\["argocd"\])' terraform/argocd.tf
 grep -q 'merge(local.tailscale_ingress_annotations, local.homepage_annotations\["backstage"\])' terraform/backstage.tf
+grep -q 'merge(local.tailscale_ingress_annotations, local.homepage_annotations\["verdaccio"\])' terraform/verdaccio.tf
 grep -q 'gethomepage.dev/pod-selector' terraform/locals.tf
 grep -q 'app.kubernetes.io/instance=platform-pocket-id' terraform/locals.tf
 grep -q 'app.kubernetes.io/instance=platform-coder' terraform/locals.tf
@@ -20,8 +21,10 @@ grep -q 'pocket-id\${local.ts_suffix}' terraform/locals.tf
 grep -q 'coder\${local.ts_suffix}' terraform/locals.tf
 grep -q 'argocd\${local.ts_suffix}' terraform/locals.tf
 grep -q 'backstage\${local.ts_suffix}' terraform/locals.tf
+grep -q 'verdaccio\${local.ts_suffix}' terraform/locals.tf
+grep -q 'app.kubernetes.io/name=verdaccio' terraform/locals.tf
 
-for f in terraform/pocket-id.tf terraform/coder.tf terraform/argocd.tf terraform/backstage.tf; do
+for f in terraform/pocket-id.tf terraform/coder.tf terraform/argocd.tf terraform/backstage.tf terraform/verdaccio.tf; do
   if awk '/resource "kubernetes_ingress_v1"/,/^}/' "$f" | grep -q 'ignore_changes'; then
     echo "Ingress resources must not ignore annotation drift ($f)" >&2
     exit 1
