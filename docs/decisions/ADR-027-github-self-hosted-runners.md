@@ -376,7 +376,7 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
    **0.15.1**. **Terraform** owns `arc-systems` + `arc-runners`, PSA
    `privileged` on `arc-runners`, the GitHub credential Secret, and
    ingress-deny NetworkPolicies when that flag is on.
-2. **`gha_runners_enabled`** in `terraform/` default **`false`**.
+2. **`github_actions_runners_enabled`** in `terraform/` default **`false`**.
    `examples/complete` sets **`true`**. **Not** wired in `terraform-dr/`.
    `features.yaml` lists both apps `enabled: "false"`; **`features.k3d.yaml`**
    sets them `"true"`; **`features.prod.yaml` stays off**.
@@ -450,12 +450,12 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
    `features.yaml`. Helm and Argo **do not upgrade CRDs** on chart
    bump; apply the new CRD YAML (SSA) from the new controller chart
    **before** or with the controller sync (Ticket 2 runbook).
-4. **TF flag vs overlay.** They are independent. Overlay on + TF flag
-   off + `createNamespace: "false"` → Argo sync **fails** (namespace
-   and Secret missing). TF flag on + overlay off → empty namespaces +
-   Secret, no controller. Intended: both on for k3d, both off for
-   prod/DR in v1. Ticket 1 may warn on mismatch (same idea as
-   Verdaccio overlay-vs-flag).
+4. **TF flag vs overlay.** They are independent. Overlay on +
+   `github_actions_runners_enabled` off + `createNamespace: "false"` →
+   Argo sync **fails** (namespace and Secret missing). Flag on + overlay
+   off → empty namespaces + Secret, no controller. Intended: both on
+   for k3d, both off for prod/DR in v1. Ticket 1 may warn on mismatch
+   (same idea as Verdaccio overlay-vs-flag).
 5. **Failure modes.**
    1. PAT expired/revoked: listener cannot refresh jobs; queued
       workflows sit on `self-hosted-github-runners` until the Secret is
@@ -519,7 +519,7 @@ Each ticket is a later PR. This ADR does not implement them and does
 **not** change `.github/workflows/`.
 
 1. **`feat(runners): Terraform arc-systems/arc-runners, PAT Secret, PSA, NetworkPolicy`**
-   - Scope: `gha_runners_enabled`; namespaces;
+   - Scope: `github_actions_runners_enabled`; namespaces;
      **`kubernetes_namespace_v1.arc_runners` `depends_on`
      `arc_systems`** (ADR-019: CR namespace depends on the operator so
      **runners destroy first**); if TF ever owns the controller
