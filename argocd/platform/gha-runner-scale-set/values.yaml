@@ -6,8 +6,16 @@
 #
 # githubConfigSecret is the pre-defined Secret name (variation C). Terraform
 # owns Secret/gha-runner-github in arc-runners (key github_token). No token here.
-# Pin a runner GitHub still accepts: 2.329.0 is rejected as deprecated
-# ("cannot receive messages") by broker.actions.githubusercontent.com.
+#
+# Runner image pin (ARC disables auto-update). Bump both runner images below
+# when GitHub deprecates the version: pods exit 0 without taking jobs;
+# broker GET /message returns 403 "Runner version vX is deprecated and
+# cannot receive messages". Latest stable: github.com/actions/runner/releases
+# (not prerelease); digest:
+#   docker buildx imagetools inspect ghcr.io/actions/actions-runner:<ver>
+# Pin as <ver>@sha256:<digest> (this file). No Renovate/Dependabot in this
+# repo; optional later. Owner (Vitaly) or the implementer on a deprecation
+# incident / new runner release — not a scheduled job.
 
 githubConfigUrl: https://github.com/vymarkov/k8s-homelab
 githubConfigSecret: gha-runner-github
@@ -25,7 +33,7 @@ template:
     automountServiceAccountToken: false
     initContainers:
       - name: init-dind-externals
-        image: ghcr.io/actions/actions-runner:2.336.0@sha256:0cfdcc701ce933c6d243c6b0b2da767366dc9f2e99961d4c3754b0b78084cdda
+        image: ghcr.io/actions/actions-runner:2.338.2@sha256:759a1d94a15b05941aba5196974ff43fe15b4cbba29b694b35cbc32a1166b232
         command: ["cp", "-r", "/home/runner/externals/.", "/home/runner/tmpDir/"]
         volumeMounts:
           - name: dind-externals
@@ -68,7 +76,7 @@ template:
             mountPath: /home/runner/externals
     containers:
       - name: runner
-        image: ghcr.io/actions/actions-runner:2.336.0@sha256:0cfdcc701ce933c6d243c6b0b2da767366dc9f2e99961d4c3754b0b78084cdda
+        image: ghcr.io/actions/actions-runner:2.338.2@sha256:759a1d94a15b05941aba5196974ff43fe15b4cbba29b694b35cbc32a1166b232
         command: ["/home/runner/run.sh"]
         env:
           - name: DOCKER_HOST
