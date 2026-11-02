@@ -16,7 +16,8 @@
   - [ADR-025](ADR-025-in-cluster-s3.md) (Garage)
   - [ADR-026](ADR-026-verdaccio-npm-registry.md) (`features.yaml` + `features.<profile>.yaml`)
 - Numbering: **ADR-027** is reserved by open PR #74 (`docs/adr-027-github-runners`).
-  **ADR-028** is OneTimeSecret, written in parallel. This record is **ADR-029**.
+  **ADR-028** is OneTimeSecret ([issue #67](https://github.com/vymarkov/k8s-homelab/issues/67),
+  branch `docs/adr-028-onetimesecret`). This record is **ADR-029**.
 
 ## Recommendation
 
@@ -30,16 +31,24 @@
    off until Vitaly flips them. Terraform owns namespace, Tailscale Ingress,
    public `DOMAIN` ConfigMap, and the Pocket ID OIDC client Secret.
 3. **Database:** shared CNPG PostgreSQL (`Database` CR + managed role +
-   SopsSecret DSN), not SQLite. Attachments / Sends / icon cache on a **PVC**
-   (`ReadWriteOnce`, one replica, `Recreate`). Do **not** use Garage S3 in v1
-   (official images are not built with the `s3` cargo feature).
-4. **Auth:** Pocket ID OIDC **in v1**, `SSO_ENABLED=true`, **`SSO_ONLY=false`**.
-   SSO does **not** replace the master password / KDF. Group
-   `vaultwarden-users`, client `vaultwarden`, callback
-   `{DOMAIN}/identity/connect/oidc-signin`. Wave **≥ 10**.
-5. **Exposure:** Tailscale HTTPS only. `SIGNUPS_ALLOWED=false`. Admin token as
-   Argon2id PHC in a SopsSecret. Recovery secrets for the cluster and IdP must
-   **not** live only in this vault.
+   SopsSecret DSN), not SQLite. Attachments / Sends / `rsa_key.pem` / icon
+   cache on a **PVC** (`ReadWriteOnce`, one replica, `Recreate`). Do **not**
+   use Garage S3 in v1 (official images are not built with the `s3` cargo
+   feature; [Discussion #7900](https://github.com/dani-garcia/vaultwarden/discussions/7900)).
+   A tested restore of the Vaultwarden DB **and** PVC is a **rollout gate**;
+   today CNPG backups on this cluster are **not** working (F3).
+4. **Auth:** Pocket ID OIDC **in v1**, `SSO_ENABLED=true`, **`SSO_ONLY=false`**,
+   recommended **`SSO_SIGNUPS_ALLOWED=false`** until Q9. SSO does **not**
+   replace the master password / KDF. Confidential client `vaultwarden`
+   (`is_public = false`, PKCE on), group `vaultwarden-users`,
+   `allowed_user_groups` required. Callback
+   `{DOMAIN}/identity/connect/oidc-signin`. Wave **≥ 10**. Pocket ID users
+   in that group must have **email verified** (fact, not an owner choice).
+5. **Exposure:** Tailscale HTTPS only. `SIGNUPS_ALLOWED=false` (email
+   registration) plus `SSO_SIGNUPS_ALLOWED=false` (SSO registration).
+   `IP_HEADER=X-Forwarded-For` (leave `IP_HEADER_TRUSTED_PROXIES` at default
+   `local`). Admin token as Argon2id PHC in a SopsSecret. Recovery secrets
+   for the cluster and IdP must **not** live only in this vault.
 
 This PR is the decision record. It does not install Vaultwarden on prod, DR,
 or the sandbox GitOps path.
@@ -78,19 +87,31 @@ docs and GitHub releases were fetched the same day (not copied in full).
 - **F3. CNPG.** Cluster `postgresql` Healthy. `Database` CRs: `atuin`,
   `coder`, `pocketid` (`applied: true`). Roles live in
   `argocd/platform/cnpg-cluster/values.yaml`. App DSNs are SopsSecrets
-  (`secretKeyRef`), not Helm values. `ScheduledBackup/postgresql-daily`
-  exists; `LAST BACKUP` on 2026-11-02 was **13h** before the probe. That
-  backup covers PostgreSQL, not the Vaultwarden PVC.
+  (`secretKeyRef`), not Helm values. On `master`, that chart has
+  `backups.enabled: false` and **no** object store.
+  `argocd/postgresql/scheduled-backup.yaml` is a CNPG `ScheduledBackup`
+  (physical **barmanObjectStore**, not `pg_dump` logical). It says it
+  needs `postgresql_backup_enabled = true` in Terraform for S3
+  credentials. On this sandbox (2026-11-02, rechecked the same day):
+  `ScheduledBackup/postgresql-daily` `lastScheduleTime=2026-11-02T03:00:00Z`;
+  every `Backup` it spawned (`postgresql-daily-20261026…` through
+  `…20261102…`) is **`phase=failed`**, error **`cannot proceed with the
+  backup as the cluster has no backup section`**. A schedule firing is
+  not a completed backup. **Nothing in CNPG is verified restorable
+  today.** The PVC is not in that path at all.
 - **F4. S3.** Garage (ADR-025) is the in-cluster S3 on k3d
   (`http://garage.garage.svc.cluster.local:3900`). Prod uses Hetzner Object
   Storage. Cross-namespace TCP 3900 from `platform-apps` is already allowed
   when NetworkPolicies are on. There is **no** Garage allow-from a
   `vaultwarden` namespace today.
 - **F5. Shared namespaces (ADR-019).** `platform-apps` has no Secret
-  isolation: any pod there can mount any Secret. A password manager’s DB
-  URL, admin token, and OIDC client secret do not belong there. Reloader
-  watches only `homepage` and `platform-apps` (ADR-015; ~3-namespace
-  budget). Pocket ID and Atuin already use **dedicated** namespaces.
+  isolation: any pod there can mount any Secret. ADR-019 §Risks: “Secrets
+  must stay hidden from the other apps; give it its own namespace.”
+  AGENTS.md already lists TF-owned ns exceptions (`coder`, `homepage`,
+  `pocket-id`). A password manager’s DB URL, admin token, and OIDC client
+  secret follow that rule. Reloader watches only `homepage` and
+  `platform-apps` (ADR-015; ~3-namespace budget). The implement PR must
+  add `vaultwarden` to the AGENTS.md exception list.
 - **F6. Ingress.** Pocket ID / Backstage / Verdaccio / Coder: Terraform
   `kubernetes_ingress_v1` + `ingressClassName: tailscale`. Atuin’s Argo
   values also set chart ingress `className: tailscale`. Vaultwarden’s
@@ -110,6 +131,15 @@ docs and GitHub releases were fetched the same day (not copied in full).
   `STATIC_API_KEY`, Coder/Backstage OIDC, Verdaccio S3/htpasswd. A
   per-cluster OIDC client secret is the Coder pattern, not a Git
   SopsSecret.
+- **F11. Tailscale Ingress headers.** This repo’s Ingresses use
+  `ingressClassName: tailscale` (operator L7). Tailscale documents that
+  the proxy uses **Serve**. Serve `addProxyForwardedHeaders`
+  (`ipn/ipnlocal/serve.go`, also tag `v1.100.0`) **sets**
+  `X-Forwarded-For` (client `SrcAddr`), `X-Forwarded-Host`, and
+  `X-Forwarded-Proto` when TLS is on. It does **not** set `X-Real-IP`.
+  Incoming `X-Forwarded-*` is overwritten, not appended (spoofing). Live
+  capture from a Tailscale Ingress on this cluster was **NOT RUN** (no
+  new Tailscale device).
 
 ### Findings (upstream, 2026-11-02)
 
@@ -130,14 +160,41 @@ docs and GitHub releases were fetched the same day (not copied in full).
   default **true**. Callback `{DOMAIN}/identity/connect/oidc-signin`.
   **A master password is still required and is not controlled by SSO**
   (key derivation unchanged). `SSO_ONLY` can disable email+password login;
-  default is off. Tables `sso_auth` / `sso_users` exist in 1.37.5 (seen on
-  k3d). Pocket ID is not named on that wiki page; Keycloak / Authentik
-  notes say add `offline_access` for refresh tokens.
+  default is off. `SSO_SIGNUPS_ALLOWED` defaults **true** (`config.rs`);
+  `is_sso_signup_allowed()` (`config.rs`) does **not** read
+  `SIGNUPS_ALLOWED`. New SSO users are created in `identity.rs` when that
+  check passes. `SSO_AUTH_ONLY_NOT_SESSION` defaults **false**: SSO-linked
+  sessions refresh through the IdP; if Pocket ID is down those sessions
+  end, and email+master-password login is the break-glass (`SSO_ONLY=false`).
+  `SSO_AUTH_ONLY_NOT_SESSION=true` was considered (wiki: 2h access / 7-day
+  idle refresh without the IdP); rejected for v1 so a stolen OIDC session
+  dies with the IdP. Tables `sso_auth` / `sso_users` exist in 1.37.5 (seen
+  on k3d). Pocket ID is not named on that wiki page; Keycloak / Authentik
+  notes say add `offline_access` for refresh tokens. Wiki **Desktop
+  Client**: browser-to-app redirect is flaky (Chrome
+  bitwarden/clients#12929; Firefox needs `bitwarden://` protocol handler
+  registration, especially on Linux).
+- **U2b. `email_verified` (fact, not a Vitaly decision).** Pocket ID
+  v2.15.0 emits `email_verified` when scope `email` is requested and the
+  user has an email (`backend/internal/oidc/claims_service.go`). The
+  value is `user.EmailVerified`. App-config `EMAILS_VERIFIED` defaults
+  **false** (Pocket ID env docs; this repo’s Pocket ID values do **not**
+  set it). Changing a user’s email resets verification to that default
+  (`user_service.go`) unless an admin sets the flag. Vaultwarden 1.37.5
+  **rejects `email_verified: false`** for both linking and new SSO users
+  (`identity.rs`: “Email is not verified by the SSO provider” /
+  “You need to verify your email with your provider…”).
+  `SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION` covers only an **absent** claim,
+  not `false`. Keep it **false**. Members of `vaultwarden-users` must be
+  marked verified in Pocket ID (admin toggle, or `EMAILS_VERIFIED=true`
+  on k3d). Same constraint as Backstage (ADR-018).
 - **U3. S3 file backend** was labelled experimental in **1.34.2** (compile
-  with cargo feature `s3`, OpenDAL). Discussion #7900 (2026): official
-  Dockerfiles still build with `--features ${DB}` only; `s3://` paths fail
-  with “S3 support is not enabled.” No official `*-s3` tag as of 1.37.5.
-  Building a custom image is custom glue. **v1 uses a PVC.**
+  with cargo feature `s3`, OpenDAL).
+  [Discussion #7900](https://github.com/dani-garcia/vaultwarden/discussions/7900)
+  (2026): official Dockerfiles still build with `--features ${DB}` only;
+  `s3://` paths fail with “S3 support is not enabled.” No official `*-s3`
+  tag as of 1.37.5. Building a custom image is custom glue. **v1 uses a
+  PVC.** This is forced by upstream, not an owner choice.
 - **U4. Admin token.** Wiki: enable `/admin` with `ADMIN_TOKEN`; prefer an
   Argon2id PHC (`vaultwarden hash` or `argon2 -id`). HTTPS before exposing
   `/admin`. Saving settings in the admin UI writes `config.json` under
@@ -182,6 +239,20 @@ docs and GitHub releases were fetched the same day (not copied in full).
   image **1.33.2-alpine** (no SSO). `guerzon/vaultwarden` **0.46.3** pins
   **1.37.4** (one patch behind 1.37.5) and is a third-party chart, not
   used elsewhere in this repo.
+- **U11. Client IP.** `IP_HEADER` defaults to **`X-Real-IP`**
+  (`config.rs`). Login rate limit: burst **10** / **60s**; admin: burst
+  **3** / **300s**. `IP_HEADER_TRUSTED_PROXIES` default **`local`** trusts
+  non-global remotes (`auth.rs`), which includes the proxy pod’s 10.x.
+  For a list header, the client is the rightmost untrusted entry. Invalid
+  `IP_HEADER_TRUSTED_PROXIES` **stops startup** in 1.37.5 (release notes:
+  invalid config values now error).
+- **U12. Websocket.** `ENABLE_WEBSOCKET` defaults **true** (`config.rs`);
+  live sync is `/notifications/hub` on the main HTTP port (since 1.31.0).
+  Through Tailscale Serve this is **NOT RUN**. Official clients keep a
+  **read-only offline cache**, which helps if the server is down.
+- **U13. CPU.** `PASSWORD_ITERATIONS` default **600_000** server-side
+  (`config.rs`). Login spikes CPU; set CPU and memory **limits** in the
+  implement PR (not requests-only).
 
 ### Native vs custom
 
@@ -195,6 +266,7 @@ docs and GitHub releases were fetched the same day (not copied in full).
 | SSO | Vaultwarden OIDC (`SSO_*`) | Pocket ID client/group via trozz provider; TF Secret |
 | Admin token | `ADMIN_TOKEN` Argon2id PHC | SopsSecret; hash offline |
 | TLS / hostname | Tailscale Ingress HTTPS | TF Ingress + ConfigMap `DOMAIN` |
+| Client IP | Vaultwarden `IP_HEADER` | Set `X-Forwarded-For`; keep trusted proxies `local` |
 | Enable per cluster | ApplicationSet merge + overlay `enabled` | Three rows (db / secrets / app) |
 | Reloader | — | **Not** in v1 (dedicated ns) |
 | Cluster recovery pack | — | Offline copy; not only in the vault |
@@ -240,10 +312,12 @@ docs and GitHub releases were fetched the same day (not copied in full).
 
 ### 3. Namespace
 
-1. **Dedicated `vaultwarden`.** **Chosen.** Password-manager Secrets must
-   not sit in `platform-apps`. No operator CRs with finalizers, so not an
+1. **Dedicated `vaultwarden`.** **Recommended** (ADR-019 already requires
+   this shape; confirm in Q2). Password-manager Secrets must not sit in
+   `platform-apps`. No operator CRs with finalizers, so not an
    `*-system` operator ns. Terraform creates the namespace when the TF
-   flag is on (Pocket ID / Coder pattern).
+   flag is on (Pocket ID / Coder pattern). Implement PR adds `vaultwarden`
+   to the AGENTS.md TF-namespace exception list.
 2. `platform-apps`. Rejected (ADR-019 Secret isolation).
 3. Share `platform-system`. Rejected: that ns is for things other apps
    depend on, and it is still shared.
@@ -254,29 +328,42 @@ docs and GitHub releases were fetched the same day (not copied in full).
    `DATABASE_URL=postgresql://…@postgresql-rw.postgresql.svc.cluster.local:5432/vaultwarden`
    (same host pin as Pocket ID). PVC `ReadWriteOnce` 2 Gi (raise in
    implement if needed), one replica, rolling strategy **Recreate**.
-   CNPG logical backup (existing `postgresql-daily`) covers the SQL;
-   PVC is **not** in that backup — Velero/volume snapshot is a follow-up.
+   `/data` holds more than attachments: **`rsa_key.pem`** (losing it
+   invalidates every client session), **Sends**, icon cache, and
+   `config.json` if someone saves `/admin`. CNPG does **not** currently
+   back this SQL up (F3: ScheduledBackup objects exist; every spawned
+   `Backup` failed; no object store). A **tested** restore of the
+   Vaultwarden database **and** of the PVC is a **rollout gate**, not a
+   follow-up after prod. Alternative if CNPG barman stays off: a per-app
+   `pg_dump` CronJob to S3 (custom glue; only if Vitaly rejects waiting
+   on cluster backups).
 2. SQLite on the PVC only. Rejected for prod-shaped k3d: this lab
    already standardised on CNPG; SQLite plus files on one disk is a
    worse restore story than SQL-in-CNPG + files-on-PVC.
-3. Garage S3 for attachments. Rejected for v1 (U3). Revisit when
-   upstream ships `s3` in the official image; then a `vaultwarden`
-   bucket + TF Secret (Verdaccio pattern) is the native path.
+3. Garage S3 for attachments. **Not available** on the official image
+   (U3 / #7900). Not an owner choice for v1. Revisit when upstream ships
+   `s3` in the published image; then a `vaultwarden` bucket + TF Secret
+   (Verdaccio pattern) is the native path.
 
 ### 5. Auth / Pocket ID
 
-1. **OIDC in v1, `SSO_ONLY=false`.** **Chosen (pending Q3).** Login can
-   use Pocket ID; unlocking the vault still needs the master password.
-   IdP outage must not lock the vault. Do not set
-   `SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION` unless Pocket ID omits
-   `email_verified` (default false is safer). `SSO_SIGNUPS_MATCH_EMAIL`
-   stays default true so an invited local user can be linked on first
-   SSO login. `SSO_SCOPES=openid profile email offline_access`. PKCE on
-   (Vaultwarden default and Pocket ID clients). `SSO_AUTHORITY` = Pocket
-   ID `APP_URL` with **no** trailing path; it must match discovery
-   `issuer` (on this sandbox that is the MagicDNS HTTPS URL, **not** the
-   ClusterIP). Client via Layer 3; Secret `vaultwarden-oidc` in ns
-   `vaultwarden` (Coder exception). Chart env `secretKeyRef`.
+1. **OIDC in v1, `SSO_ONLY=false`.** **Recommended (pending Q3/Q4).**
+   Login can use Pocket ID; unlocking the vault still needs the master
+   password. IdP outage: SSO-linked sessions stop refreshing (default
+   `SSO_AUTH_ONLY_NOT_SESSION=false`); email+master-password login
+   remains. Keep `SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION=false`. Users
+   **must** be email-verified in Pocket ID (U2b). Recommended
+   `SSO_SIGNUPS_ALLOWED=false` so first SSO login does **not** create a
+   vault user unless invited (Q9); `SSO_SIGNUPS_MATCH_EMAIL` stays
+   default true to link an invited local user. `SIGNUPS_ALLOWED=false`
+   does **not** close that SSO path. Pocket ID `allowed_user_groups =
+   [vaultwarden-users]` and `is_public = false` are still required
+   (confidential client, ID + secret). `SSO_SCOPES=openid profile email
+   offline_access`. PKCE on. `SSO_AUTHORITY` = Pocket ID `APP_URL` with
+   **no** trailing path; it must match discovery `issuer` (on this
+   sandbox that is the MagicDNS HTTPS URL, **not** the ClusterIP).
+   Client via Layer 3; Secret `vaultwarden-oidc` in ns `vaultwarden`
+   (Coder exception). Chart env `secretKeyRef`.
 2. Defer OIDC. Viable: SSO does not replace KDF, so v1 could be
    email+master password only. Rejected as the default because every
    other human UI in this lab already uses Pocket ID groups, and SSO is
@@ -287,13 +374,18 @@ docs and GitHub releases were fetched the same day (not copied in full).
 ### 6. Exposure, admin, mail, Homepage
 
 - Tailscale only; no public Ingress / Cloudflare.
-- `SIGNUPS_ALLOWED=false`. First user: `/admin` invite (SMTP) or a
-  **one-shot** `SIGNUPS_ALLOWED=true` that is turned off again (Q9).
+- `SIGNUPS_ALLOWED=false` closes **email** registration only.
+  `SSO_SIGNUPS_ALLOWED=false` (recommended, Q9) closes **SSO**
+  self-registration; invite + `SSO_SIGNUPS_MATCH_EMAIL` links the
+  existing user. The Pocket ID group is a second gate, not a substitute
+  for the Vaultwarden flag unless Q9 chooses otherwise.
+- First user: `/admin` invite (SMTP) or a **one-shot**
+  `SIGNUPS_ALLOWED=true` that is turned off again (Q7).
 - `ADMIN_TOKEN` Argon2id PHC in SopsSecret `vaultwarden-admin`. Do not
   persist admin-UI `config.json` overrides that fight Git (or accept
   that `/admin` writes become the source of truth — Q10).
 - k3d SMTP: Mailpit (optional ConfigMap, same trick as Pocket ID). Prod
-  SMTP is Vitaly’s (Q7).
+  SMTP is Vitaly’s (Q5).
 - Homepage: add `homepage_annotations["vaultwarden"]` on the TF Ingress
   (group **Security**).
 
@@ -310,21 +402,29 @@ Recommendation.
 | D4 | TF | `vaultwarden_enabled` default `false`; ns + Ingress + ConfigMap `vaultwarden-public` (`DOMAIN`); OIDC Secret when `pocketid_oidc_enabled`; wire `examples/complete` true; do not wire DR |
 | D5 | Namespace | `vaultwarden` |
 | D6 | DB | CNPG Database `vaultwarden`, owner `vaultwarden`, DSN SopsSecret |
-| D7 | Files | PVC `/data`; no S3 |
-| D8 | SSO | Pocket ID OIDC; `SSO_ONLY=false`; group `vaultwarden-users`; client `vaultwarden` |
-| D9 | Network | Tailscale HTTPS; `SIGNUPS_ALLOWED=false`; no public |
+| D7 | Files | PVC `/data` (rsa_key, attachments, Sends, icons); S3 not possible on official image (#7900) |
+| D8 | SSO | Pocket ID OIDC; `SSO_ONLY=false`; confidential client `vaultwarden`; group `vaultwarden-users` + `allowed_user_groups`; recommended `SSO_SIGNUPS_ALLOWED=false` (Q9) |
+| D9 | Network | Tailscale HTTPS; `SIGNUPS_ALLOWED=false`; `IP_HEADER=X-Forwarded-For`; trusted proxies default `local`; no public |
 | D10 | Admin | Argon2id `ADMIN_TOKEN` SopsSecret |
 | D11 | Reloader | Do not add `vaultwarden` to Reloader in v1; bounce the Deployment on Secret change |
 | D12 | Recovery | Offline recovery pack (see Consequences). Cluster/IdP break-glass **must not** exist only in this vault |
-| D13 | Replicas | 1; `Recreate` because RWO PVC |
+| D13 | Replicas | 1; `Recreate` because RWO PVC; set CPU/memory **limits** (PBKDF2 600k) |
 
 ### Intended env (implement PR; not in this PR)
 
 `DOMAIN` from ConfigMap; `DATABASE_URL` from SopsSecret; `ADMIN_TOKEN`
-from SopsSecret; `SSO_*` from ConfigMap + OIDC Secret; `ROCKET_PORT=80`;
-probes `GET /alive`; `automountServiceAccountToken: false`;
-`enableServiceLinks: false` (chart default). Do not enable chart
-ingress.
+from SopsSecret; `SSO_*` from ConfigMap + OIDC Secret;
+`SIGNUPS_ALLOWED=false`; `SSO_SIGNUPS_ALLOWED=false` (until Q9);
+`SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION=false`;
+`SSO_AUTH_ONLY_NOT_SESSION` unset (default false);
+`IP_HEADER=X-Forwarded-For`; do **not** set `IP_HEADER_TRUSTED_PROXIES`
+(default `local`). `ROCKET_PORT=80`; probes `GET /alive`;
+`automountServiceAccountToken: false`; `enableServiceLinks: false`
+(chart default). Do not enable chart ingress. **1.37.5:** invalid values
+(`SSO_*`, `IP_HEADER_TRUSTED_PROXIES`, numeric ranges) **exit the
+process** — a bad Git value crash-loops the pod. Do not persist
+`/admin` `config.json` for keys Git owns (Q8); that file also sits on
+the PVC.
 
 ### Failure modes this ADR accepts as in-scope
 
@@ -335,22 +435,30 @@ ingress.
    **offline** pack (paper / existing password manager / encrypted USB),
    not only in this vault. After a cluster rebuild, restore CNPG first,
    then the PVC (or accept empty attachments), then Vaultwarden.
-2. **Backups.** CNPG `ScheduledBackup` already runs on this sandbox
-   (`postgresql-daily`, last backup 13h before the 2026-11-02 probe).
-   That is SQL. Attachments on the PVC need a **tested** restore in an
-   implement ticket (volume snapshot or documented “SQL-only is enough
-   because attachments are rare”). Do not claim PVC backup exists today.
+2. **Backups (rollout gate).** Today: no working CNPG backup (F3). SQL
+   is **not** covered. The PVC is **not** covered. `/data` includes
+   `rsa_key.pem`, attachments, Sends, icons, optional `config.json`.
+   Do not enable Vaultwarden on prod until a restore of the
+   `vaultwarden` database **and** of that PVC has been tested on k3d
+   (or Vitaly accepts a documented `pg_dump` CronJob instead).
 3. **Admin token.** Store the PHC in Git (Sops). The plaintext lives in
    the offline pack. Regenerating the PHC is `vaultwarden hash` (Bitwarden
    preset m=64 MiB, t=3, p=4) or `argon2 -id`.
-4. **Signups.** Closed by default. Open registration on a Tailscale URL
-   is still a footgun if a device is compromised.
+4. **Signups.** Email registration closed (`SIGNUPS_ALLOWED=false`). SSO
+   registration is a **separate** switch (default true upstream).
+   Recommended closed (`SSO_SIGNUPS_ALLOWED=false`, Q9). Pocket ID
+   `vaultwarden-users` is an additional gate. Open registration on a
+   Tailscale URL is still a footgun if a device is compromised.
 5. **HTTPS / WebAuthn.** `DOMAIN=https://vaultwarden${ts_suffix}.{tailnet}.ts.net`.
    No HTTP `DOMAIN`. Do not use `ROCKET_TLS`.
 6. **SSO does not unlock the vault.** A stolen OIDC session is not a
-   stolen vault; a forgotten master password is still total loss.
+   stolen vault; a forgotten master password is still total loss. SSO
+   sessions need a live IdP unless `SSO_AUTH_ONLY_NOT_SESSION=true`.
 7. **`config.json` override.** If someone saves `/admin`, Git env stops
    winning. Prefer not to use the admin UI for settings Git already sets.
+8. **Shared rate-limit bucket.** Without `IP_HEADER=X-Forwarded-For`,
+   every client looks like the proxy pod; login burst 10/60s and admin
+   burst 3/300s are shared. Event logs would show the proxy IP.
 
 ## Consequences
 
@@ -360,7 +468,8 @@ ingress.
 - Organisations, TOTP, Send, emergency access without a Bitwarden
   subscription.
 - Fits CNPG, SOPS, Pocket ID, ApplicationSet overlays, Tailscale.
-- One container, ~64 Mi request; throwaway k3d pod was Running in seconds.
+- One container; throwaway k3d pod was Running in seconds. Implement
+  PR sets requests **and** limits (PBKDF2 600k at login).
 
 ### Negative / risks
 
@@ -371,7 +480,8 @@ ingress.
   Secrets Manager, full Public API, some enterprise policies (U9).
 - SSO still needs a master password — two secrets to remember, on
   purpose.
-- PVC attachments are outside CNPG backup.
+- No verified backup today (SQL or PVC). `rsa_key.pem` on the PVC is
+  session-critical.
 - Official image cannot use Garage. Custom image would be ours to
   rebuild on every 1.37.x security tag (1.37.5 itself is a security
   release).
@@ -385,48 +495,96 @@ ingress.
 ### Rollout
 
 1. This docs PR.
-2. Implement: TF ns/Ingress/ConfigMap/OIDC + CNPG role/Database +
-   SopsSecrets + Argo values + k3d overlay. k3d only.
-3. Vitaly: first user, offline recovery pack, prod overlay later.
-4. Do not `just destroy`, `k3d-down`, or delete Tailscale devices as
+2. **Ticket 1 (TF first):** namespace, Ingress, `vaultwarden-public`,
+   OIDC client/Secret, AGENTS.md exception. `examples/complete` only.
+3. **Ticket 2:** CNPG role/Database + SopsSecrets.
+4. **Ticket 3:** Argo values. The k3d overlay for `app-vaultwarden*`
+   must **not** land before ticket 1 (`createNamespace: "false"`).
+5. **Ticket 4 (gate):** tested restore of the Vaultwarden DB and PVC
+   (or accepted `pg_dump` CronJob). Not optional before prod.
+6. Vitaly: first user (email verified in Pocket ID), offline recovery
+   pack, prod overlay later.
+7. Do not `just destroy`, `k3d-down`, or delete Tailscale devices as
    part of this work.
 
+k3d overlay on / prod-DR off is **lab policy** (ADR-026), not an owner
+choice. S3 in v1 is **not available** on the official image (#7900).
+
+### Rollback
+
+This docs PR: revert the commit / close the PR; no cluster objects.
+
+After implement tickets: disable the k3d overlay (`enabled: "false"`;
+`preserveResourcesOnDeletion` keeps live objects). Then delete the
+Argo apps if uninstall is explicit. TF flag off removes Ingress /
+ConfigMap / OIDC Secret / namespace last. CNPG `Database` `ensure:
+absent` is a separate, explicit step. Do not `helm uninstall` a
+release Argo owns. Do not delete CNPG CRDs.
+
+### Test plan (implement / k3d)
+
+1. `helm lint` / `helm template` / kubeconform of the values file
+   (requests **and** limits; `IP_HEADER`; signup flags).
+2. First SSO login of a Pocket ID user with `email_verified=false`
+   fails with the provider-verification message.
+3. Two tailnet devices: Vaultwarden logs show distinct `100.x` client
+   IPs (not one proxy 10.x bucket).
+4. Browser `/notifications/hub` websocket through the Tailscale
+   Ingress (101 Switching Protocols).
+5. Restore drill: CNPG (or `pg_dump`) + PVC/`rsa_key.pem` before any
+   prod overlay.
+
 ## Open questions for Vitaly
+
+None of these are decided. Recommendations are defaults for implement
+PRs until you answer.
 
 1. **Confirm Vaultwarden (not Bitwarden Standard/Lite)?**  
    **Recommend:** yes, Vaultwarden 1.37.5 as in D1.
 2. **Dedicated namespace `vaultwarden` vs `platform-apps`?**  
-   **Recommend:** dedicated (`vaultwarden`).
+   ADR-019 §Risks already requires a dedicated ns when Secrets must stay
+   hidden; AGENTS.md already lists the TF-ns exceptions.  
+   **Recommend:** dedicated (`vaultwarden`); implement PR updates
+   AGENTS.md.
 3. **Pocket ID OIDC in v1 or defer?**  
    **Recommend:** v1, `SSO_ONLY=false` (D8). Defer only if you want a
    thinner first PR.
 4. **`SSO_ONLY`?**  
-   **Recommend:** false (break-glass password login).
-5. **PVC vs wait for official S3 images?**  
-   **Recommend:** PVC now; S3 only after upstream enables `s3` on the
-   published image.
-6. **k3d overlay on in the implement PR, prod/DR off?**  
-   **Recommend:** yes (lab rule).
-7. **Prod SMTP for invites / email 2FA?**  
+   **Recommend:** false (break-glass password login when Pocket ID is
+   down; SSO sessions themselves still need the IdP).
+5. **Prod SMTP for invites / email 2FA?**  
    **Recommend:** k3d Mailpit; prod SMTP is your call (existing mail
    or none + one-shot signup).
-8. **Add `vaultwarden` to Reloader `namespaces`?**  
+6. **Add `vaultwarden` to Reloader `namespaces`?**  
    **Recommend:** not in v1 (ADR-015 budget). Bounce on Secret change.
-9. **First user: `/admin` invite vs temporary `SIGNUPS_ALLOWED`?**  
+7. **First user: `/admin` invite vs temporary `SIGNUPS_ALLOWED`?**  
    **Recommend:** one-shot signup on k3d if Mailpit invite is painful;
    then false. Prod: invite only once SMTP exists.
-10. **Allow `/admin` UI to persist `config.json`?**  
-    **Recommend:** no for settings Git owns (`DOMAIN`, SSO, signups).
-    Use `/admin` for user invites and diagnostics.
-11. **Does Pocket ID emit `email_verified`?**  
-    **Recommend:** keep `SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION=false`;
-    flip only if first SSO login fails on unverified email. **NOT RUN**
-    here (no OIDC client was created).
-12. **Where does the offline recovery pack live?**  
+8. **Allow `/admin` UI to persist `config.json`?**  
+   **Recommend:** no for settings Git owns (`DOMAIN`, SSO, signups,
+   `IP_HEADER`). Use `/admin` for user invites and diagnostics.
+9. **SSO self-registration vs invite-only?**  
+   `SIGNUPS_ALLOWED=false` does **not** close SSO signups.
+   `SSO_SIGNUPS_ALLOWED` defaults true upstream. Pocket ID
+   `vaultwarden-users` is a second gate.  
+   **Recommend:** `SSO_SIGNUPS_ALLOWED=false` (invite-only; link via
+   `SSO_SIGNUPS_MATCH_EMAIL`). Set true only if every member of
+   `vaultwarden-users` should get a vault on first SSO login.
+10. **Where does the offline recovery pack live?**  
     **Recommend:** you choose (existing cloud Bitwarden, paper, age
     encrypted USB). It must include: SOPS age key, Tailscale OAuth,
     Pocket ID first admin, VW admin token plaintext, VW master
     password. **Do not** put that pack only inside this new vault.
+
+Not questions (forced / already answered in source):
+
+- **Storage:** PVC in v1. Official image has no `s3` feature (#7900).
+- **Enablement:** k3d overlay on, prod/DR off (ADR-026). TF ticket
+  before the overlay.
+- **`email_verified`:** Pocket ID sends it; default is unverified;
+  Vaultwarden rejects `false` even with
+  `SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION`. Mark users verified in
+  Pocket ID. Keep that flag false.
 
 ## Verification
 
@@ -446,22 +604,32 @@ prod/DR. Parallel agent ns `adr028-ots` was not touched.
 | 4 | `helm lint` app-template 4.6.2 with proposed values (PVC + `/alive` probes + `secretKeyRef` DSN) | homelab-sandbox-101 | **0 failed** (icon INFO only). | 2026-11-02 |
 | 5 | `helm template` same values; kubeconform v0.6.7 `-kubernetes-version 1.32.5 -strict -summary` | homelab-sandbox-101 | Deployment + Service + PVC. Image `ghcr.io/dani-garcia/vaultwarden:1.37.5-alpine`. `automountServiceAccountToken: false`. **Valid: 3, Invalid: 0**. | 2026-11-02 |
 | 6 | `helm template bitwarden/self-host --version 2.5.3` (dummy domain/SMTP/`local-path`) | homelab-sandbox-101 | **9 Deployments + 1 StatefulSet**, 10 Services, 6 PVCs, 5 Jobs. **Not installed.** | 2026-11-02 |
-| 7 | k3d throwaway: ns `vaultwarden-adr029-tmp`; `postgres:16-alpine`; Secret DSN (redacted); `helm upgrade --install adr029-vw` app-template 4.6.2, emptyDir `/data`, `IfNotPresent`; `k3d image import` of both images | k3d-homelab-sandbox | Postgres **1/1**. VW pod **1/1 Running**. Log: `Starting Vaultwarden` **Version 1.37.5**, `Rocket has launched from http://0.0.0.0:80`. `GET /alive` → RFC3339 timestamp. `psql \dt`: **29** tables including `users`, `ciphers`, `attachments`, `sends`, `emergency_access`, `sso_users`. | 2026-11-02 |
-| 8 | From VW pod: `wget` Pocket ID `/.well-known/openid-configuration` via ClusterIP `platform-pocket-id.pocket-id.svc:1411` and via MagicDNS HTTPS `APP_URL` | k3d-homelab-sandbox | Both **HTTP 200**. `issuer` = `https://pocket-id-homelab-sandbox-101.tailc64409.ts.net`. `id_token_signing_alg_values_supported`: **RS256**. `code_challenge_methods_supported`: **S256**. `scopes_supported` includes `openid`, `email`, `offline_access`. | 2026-11-02 |
+| 7 | k3d throwaway: ns `vaultwarden-adr029-tmp`; `postgres:16-alpine`; Secret DSN (redacted); `helm upgrade --install adr029-vw` app-template 4.6.2, emptyDir `/data`, `IfNotPresent`; `k3d image import` of both images | homelab-sandbox-101 | Postgres **1/1**. VW pod **1/1 Running**. Log: `Starting Vaultwarden` **Version 1.37.5**, `Rocket has launched from http://0.0.0.0:80`. `GET /alive` → RFC3339 timestamp. `psql \dt`: **29** tables including `users`, `ciphers`, `attachments`, `sends`, `emergency_access`, `sso_users`. | 2026-11-02 |
+| 8 | From VW pod: `wget` Pocket ID `/.well-known/openid-configuration` via ClusterIP `platform-pocket-id.pocket-id.svc:1411` and via MagicDNS HTTPS `APP_URL` | homelab-sandbox-101 | Both **HTTP 200**. `issuer` = `https://pocket-id-homelab-sandbox-101.tailc64409.ts.net`. `id_token_signing_alg_values_supported`: **RS256**. `code_challenge_methods_supported`: **S256**. `scopes_supported` includes `openid`, `email`, `offline_access`. | 2026-11-02 |
 | 9 | Full SSO login (create Pocket ID client, `SSO_ENABLED=true`, browser/OIDC code exchange) | — | **NOT RUN** (would need a new OIDC client / TF apply / Tailscale Ingress). | 2026-11-02 |
 | 10 | Shared CNPG `Database` CR `vaultwarden` | — | **NOT RUN** (would leave objects in `postgresql`; throwaway used its own Postgres). | 2026-11-02 |
 | 11 | WebAuthn / HTTPS `DOMAIN` / Tailscale Ingress | — | **NOT RUN** (no Tailscale device created). | 2026-11-02 |
 | 12 | Official-image S3 `s3://` against Garage | — | **NOT RUN** (feature not in official image; U3). | 2026-11-02 |
-| 13 | CNPG backup restore of a Vaultwarden database; PVC restore | — | **NOT RUN**. `ScheduledBackup/postgresql-daily` **exists**, last backup 13h before probe. | 2026-11-02 |
-| 14 | `helm uninstall adr029-vw`; `kubectl delete ns vaultwarden-adr029-tmp` | k3d-homelab-sandbox | Namespace **gone**. Pocket ID still Running. CNPG Databases unchanged (`atuin`/`coder`/`pocketid`). No `adr029` Helm leftovers. `adr028-ots` (other agent) left alone. | 2026-11-02 |
+| 13 | CNPG backup restore of a Vaultwarden database; PVC restore | — | **NOT RUN**. Recheck 2026-11-02: `Backup` CRs `postgresql-daily-20261026…`–`…20261102` all **failed** (`no backup section`). `lastScheduleTime` is not a successful backup. | 2026-11-02 |
+| 14 | `helm uninstall adr029-vw`; `kubectl delete ns vaultwarden-adr029-tmp` | homelab-sandbox-101 | Namespace **gone**. Pocket ID still Running. CNPG Databases unchanged (`atuin`/`coder`/`pocketid`). No `adr029` Helm leftovers. `adr028-ots` (other agent) left alone. | 2026-11-02 |
 | 15 | `just destroy` / `k3d-down` / `terraform apply` prod or DR | — | **NOT RUN** (forbidden). | 2026-11-02 |
+| 16 | `helm lint` / `template` / kubeconform v0.6.7 of app-template 4.6.2 values with `IP_HEADER=X-Forwarded-For`, `SSO_SIGNUPS_ALLOWED=false`, `SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION=false`, CPU limit 500m / memory 512Mi | homelab-sandbox-101 | lint 0 failed. Rendered Deployment env includes `IP_HEADER=X-Forwarded-For` and `SSO_SIGNUPS_ALLOWED`. kubeconform 1.32.5 `-strict`: **Valid: 3**. | 2026-11-02 |
+| 17 | Two tailnet devices; logs show distinct `100.x` with `IP_HEADER=X-Forwarded-For` | — | **NOT RUN** (no Tailscale Ingress / devices). | 2026-11-02 |
+| 18 | First SSO login of unverified Pocket ID user | — | **NOT RUN** (no OIDC client). Expected from source: reject `email_verified=false`. | 2026-11-02 |
+| 19 | Websocket `/notifications/hub` through Tailscale Ingress | — | **NOT RUN**. | 2026-11-02 |
+| 20 | Read Vaultwarden 1.37.5 `config.rs`/`identity.rs`/`auth.rs`; Pocket ID v2.15.0 `claims_service.go`/`user_service.go`; Tailscale `serve.go` `addProxyForwardedHeaders`; live `kubectl get backup -A` | homelab-sandbox-101 | Confirmed I-1–I-4 as written above. | 2026-11-02 |
 
 ## Follow-up implementation tickets
 
 Each ticket is a later PR. This ADR does not add Argo apps or Terraform.
 
 1. **`feat(vaultwarden): Terraform namespace, Tailscale Ingress, DOMAIN ConfigMap, OIDC client`**
+   (must land before any k3d overlay; add `vaultwarden` to AGENTS.md
+   TF-namespace exceptions).
 2. **`feat(vaultwarden): CNPG role/Database + SopsSecrets (DSN, admin PHC)`**
 3. **`feat(vaultwarden): Argo app-template 4.6.2 values + k3d overlay`**
-4. **`docs(vaultwarden): restore runbook (CNPG + PVC) and offline recovery pack`**
-5. **Revisit Garage S3** only after official images include the `s3` feature.
+   (after ticket 1; include `IP_HEADER`, signup flags, resource limits).
+4. **`docs(vaultwarden): tested restore (CNPG or pg_dump + PVC/rsa_key) and offline recovery pack`**
+   — **rollout gate**, not optional before prod.
+5. **Revisit Garage S3** only after official images include the `s3`
+   feature ([#7900](https://github.com/dani-garcia/vaultwarden/discussions/7900)).
