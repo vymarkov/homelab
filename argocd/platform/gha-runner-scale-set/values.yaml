@@ -6,6 +6,8 @@
 #
 # githubConfigSecret is the pre-defined Secret name (variation C). Terraform
 # owns Secret/gha-runner-github in arc-runners (key github_token). No token here.
+# Pin a runner GitHub still accepts: 2.329.0 is rejected as deprecated
+# ("cannot receive messages") by broker.actions.githubusercontent.com.
 
 githubConfigUrl: https://github.com/vymarkov/k8s-homelab
 githubConfigSecret: gha-runner-github
@@ -23,7 +25,7 @@ template:
     automountServiceAccountToken: false
     initContainers:
       - name: init-dind-externals
-        image: ghcr.io/actions/actions-runner:2.329.0@sha256:75599cd393958a52142f489a160123f5b9b21605a40609696deb13d49867d53f
+        image: ghcr.io/actions/actions-runner:2.336.0@sha256:0cfdcc701ce933c6d243c6b0b2da767366dc9f2e99961d4c3754b0b78084cdda
         command: ["cp", "-r", "/home/runner/externals/.", "/home/runner/tmpDir/"]
         volumeMounts:
           - name: dind-externals
@@ -66,7 +68,7 @@ template:
             mountPath: /home/runner/externals
     containers:
       - name: runner
-        image: ghcr.io/actions/actions-runner:2.329.0@sha256:75599cd393958a52142f489a160123f5b9b21605a40609696deb13d49867d53f
+        image: ghcr.io/actions/actions-runner:2.336.0@sha256:0cfdcc701ce933c6d243c6b0b2da767366dc9f2e99961d4c3754b0b78084cdda
         command: ["/home/runner/run.sh"]
         env:
           - name: DOCKER_HOST
