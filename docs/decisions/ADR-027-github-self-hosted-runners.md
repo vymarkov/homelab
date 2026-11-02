@@ -346,7 +346,22 @@ Network:
   `ghcr.io/actions/actions-runner` and `docker:dind` **by digest**. Chart
   0.15.1 defaults (helm template 2026-11-01): runner
   `ghcr.io/actions/actions-runner:latest`, sidecar `docker:dind`
-  unpinned. Do not ship those floating tags.
+  unpinned. Do not ship those floating tags. **Keep the runner pin
+  current:** ARC disables runner auto-update, so a deprecated pin
+  fails jobs (`pods exit 0` without taking work; listener/broker **403**
+  `Runner version vX is deprecated and cannot receive messages`). Use the
+  newest **stable** tag on
+  [actions/runner releases](https://github.com/actions/runner/releases)
+  that GHCR publishes as `ghcr.io/actions/actions-runner:<ver>`; digest
+  from `docker buildx imagetools inspect
+  ghcr.io/actions/actions-runner:<ver>` (not guessed). Pin
+  `<ver>@sha256:<digest>` in
+  `argocd/platform/gha-runner-scale-set/values.yaml` (both the `runner`
+  container and `init-dind-externals`). This repo has **no** Renovate or
+  Dependabot; do not add a custom bump job unless someone enables one of
+  those later. **Who / when:** Vitaly, or whoever is implementing a
+  runners change, when GitHub deprecates the pin or a new stable runner
+  ships — not a calendar cron.
 - **Tokens in workflows:** jobs that need the long-lived **`GHCR_TOKEN`**
   PAT (`devcontainer-prebuild.yml`, `devcontainer-build-and-push.yml`)
   **stay GitHub-hosted**. `backstage-image.yml` `publish` (and
@@ -619,7 +634,8 @@ k3d-in-DinD; GitHub registration of the scale set.
 - `minRunners: 0` avoids idle runner/DinD cost; controller + listener
   remain in **`arc-systems`**.
 - Chart 0.15.1 defaults to **`:latest` runner and unpinned `docker:dind`**;
-  the implement PR must pin digests.
+  the implement PR must pin digests and **re-pin** when GitHub deprecates
+  the runner (Decision 5, image provenance).
 - Prod is unchanged until Vitaly edits the overlay and tfvars.
 - `GHCR_TOKEN` stays off self-hosted runners in v1.
 
