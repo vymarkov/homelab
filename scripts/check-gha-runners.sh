@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Offline ADR-027 guards. No secrets, no cluster apply.
+# Uses grep/yq/helm like the other Homepage check scripts (no ripgrep).
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -14,30 +15,37 @@ need() {
 
 need yq
 need helm
-need rg
+need grep
 
 tf=terraform/gha-runners.tf
 features=argocd/config/features.yaml
 values=argocd/platform/gha-runner-scale-set/values.yaml
 controller_values=argocd/platform/gha-runner-scale-set-controller/values.yaml
+appset=argocd/bootstrap/applicationset.yaml
+placeholder=gha-runners-UNSET
 
-rg -q 'variable "github_actions_runners_enabled"' "$tf"
-awk '/variable "github_actions_runners_enabled"/,/^}/' "$tf" | rg -q 'default[[:space:]]*=[[:space:]]*false'
-rg -q 'variable "gha_runner_github_token"' "$tf"
-rg -q 'sensitive[[:space:]]*=[[:space:]]*true' "$tf"
-rg -q 'name[[:space:]]*=[[:space:]]*"gha-runner-github"' "$tf"
-rg -q 'github_token' "$tf"
-rg -q 'depends_on = \[kubernetes_namespace_v1.arc_systems\]' "$tf"
-rg -q 'pod-security.kubernetes.io/enforce"[[:space:]]*=[[:space:]]*"privileged"' "$tf"
-rg -q 'kubernetes_network_policy_v1" "arc_systems_default_deny_ingress"' "$tf"
-rg -q 'kubernetes_network_policy_v1" "arc_runners_default_deny_ingress"' "$tf"
-rg -F -q 'gha_runner_scale_set_name = "gha-runners${local.ts_suffix}"' "$tf"
-rg -q 'ignoreApplicationDifferences' argocd/bootstrap/applicationset.yaml
-rg -q 'value: gha-runners' argocd/bootstrap/applicationset.yaml
-rg -q 'check-gha-runners.sh' .github/workflows/homepage-checks.yaml
-rg -q 'azure/setup-helm@v4' .github/workflows/homepage-checks.yaml
+grep -q 'variable "github_actions_runners_enabled"' "$tf"
+awk '/variable "github_actions_runners_enabled"/,/^}/' "$tf" | grep -q 'default[[:space:]]*=[[:space:]]*false'
+grep -q 'variable "gha_runner_github_token"' "$tf"
+grep -q 'sensitive[[:space:]]*=[[:space:]]*true' "$tf"
+grep -q 'name[[:space:]]*=[[:space:]]*"gha-runner-github"' "$tf"
+grep -q 'github_token' "$tf"
+grep -q 'depends_on = \[kubernetes_namespace_v1.arc_systems\]' "$tf"
+grep -q 'pod-security.kubernetes.io/enforce"[[:space:]]*=[[:space:]]*"privileged"' "$tf"
+grep -q 'kubernetes_network_policy_v1" "arc_systems_default_deny_ingress"' "$tf"
+grep -q 'kubernetes_network_policy_v1" "arc_runners_default_deny_ingress"' "$tf"
+grep -F -q 'gha_runner_scale_set_name = "gha-runners${local.ts_suffix}"' "$tf"
+grep -q 'ignoreApplicationDifferences' "$appset"
+grep -F -q "value: $placeholder" "$appset"
+grep -q 'scripts/patch-gha-runner-scale-set-name.sh' "$tf"
+grep -q 'check-gha-runners.sh' .github/workflows/homepage-checks.yaml
+grep -q 'azure/setup-helm@v4' .github/workflows/homepage-checks.yaml
+if grep -q 'echo .*skip runnerScaleSetName' "$tf" scripts/patch-gha-runner-scale-set-name.sh; then
+  echo "patch must not skip with exit 0" >&2
+  exit 1
+fi
 
-if rg -q 'github_actions_runners_enabled' terraform-dr/main.tf terraform-dr/variables.tf; then
+if grep -q 'github_actions_runners_enabled' terraform-dr/main.tf terraform-dr/variables.tf; then
   echo "terraform-dr must not wire github_actions_runners_enabled (ADR-027 v1)" >&2
   exit 1
 fi
@@ -88,9 +96,11 @@ secret_kind=$(yq -r '.githubConfigSecret | tag' "$values")
   exit 1
 }
 [[ "$(yq -r '.githubConfigSecret' "$values")" == "gha-runner-github" ]]
-[[ "$(yq -r '.runnerScaleSetName' "$values")" == "gha-runners" ]]
+[[ "$(yq -r '.runnerScaleSetName' "$values")" == "$placeholder" ]]
 [[ "$(yq -r '.maxRunners' "$values")" == "3" ]]
 [[ "$(yq -r '.minRunners' "$values")" == "0" ]]
+# Placeholder must fail DNS-1123 so an unpatched cluster cannot register.
+[[ "$placeholder" == *[[:upper:]]* ]]
 
 runner_pin=$(yq -r '.template.spec.containers[] | select(.name == "runner") | .image' "$values")
 init_pin=$(yq -r '.template.spec.initContainers[] | select(.name == "init-dind-externals") | .image' "$values")
@@ -101,10 +111,13 @@ init_pin=$(yq -r '.template.spec.initContainers[] | select(.name == "init-dind-e
 
 sa_suffix="-gha-rs-no-permission"
 long_name="gha-runners-homelab-sandbox-101"
+[[ ${#long_name} -eq 31 ]]
 [[ ${#long_name} -le 63 ]]
 [[ $((${#long_name} + ${#sa_suffix})) -le 63 ]]
+worst="gha-runners-homelab-cursor-agent-prod-0"
+[[ $((${#worst} + ${#sa_suffix})) -le 63 ]]
 
-if rg -n 'ghp_|github_pat_' "$values" "$controller_values"; then
+if grep -nE 'ghp_|github_pat_' "$values" "$controller_values"; then
   echo "Helm values must not contain a token" >&2
   exit 1
 fi
@@ -119,8 +132,8 @@ helm template self-hosted-github-runners \
   -f "$values" >"$tmpdir/scaleset.yaml"
 
 ars_name=$(yq -r 'select(.kind == "AutoscalingRunnerSet") | .metadata.name' "$tmpdir/scaleset.yaml")
-[[ "$ars_name" == "gha-runners" ]] || {
-  echo "AutoscalingRunnerSet name is $ars_name (want gha-runners)" >&2
+[[ "$ars_name" == "$placeholder" ]] || {
+  echo "AutoscalingRunnerSet name is $ars_name (want $placeholder)" >&2
   exit 1
 }
 
@@ -148,8 +161,8 @@ helm template platform-gha-runner-scale-set-controller \
   --version 0.15.1 \
   --namespace arc-systems \
   -f "$controller_values" >"$tmpdir/controller.yaml"
-rg -q 'image: "ghcr.io/actions/gha-runner-scale-set-controller:0.15.1@sha256:' "$tmpdir/controller.yaml"
-rg -q -- '--log-level=info' "$tmpdir/controller.yaml"
+grep -q 'image: "ghcr.io/actions/gha-runner-scale-set-controller:0.15.1@sha256:' "$tmpdir/controller.yaml"
+grep -F -q -- '--log-level=info' "$tmpdir/controller.yaml"
 
 dind_containers=$(yq -r '
   select(.kind == "AutoscalingRunnerSet")
@@ -169,11 +182,11 @@ if [[ -n "$secret_names" ]]; then
   exit 1
 fi
 
-if ! rg -q 'name: init-dind-externals' "$tmpdir/scaleset.yaml"; then
+if ! grep -q 'name: init-dind-externals' "$tmpdir/scaleset.yaml"; then
   echo "missing init-dind-externals" >&2
   exit 1
 fi
-if ! rg -q 'name: runner' "$tmpdir/scaleset.yaml"; then
+if ! grep -q 'name: runner' "$tmpdir/scaleset.yaml"; then
   echo "missing runner container" >&2
   exit 1
 fi

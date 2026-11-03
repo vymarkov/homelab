@@ -161,7 +161,7 @@ cluster **`k3d-homelab-sandbox`** (kubecontext `k3d-homelab-sandbox`):
 | Piece | Native (use this) | Custom (this repo only) |
 | --- | --- | --- |
 | Controller + CRDs | Official `gha-runner-scale-set-controller` 0.15.1 OCI | Values files under `argocd/…`; pin + `controllerServiceAccount` |
-| Scale set / ephemeral pods | Official `gha-runner-scale-set` 0.15.1; `minRunners` / `maxRunners`; `runnerScaleSetName` as `runs-on` | Name `gha-runners${ts_suffix}` (Terraform `local.ts_suffix` / Helm parameter). ApplicationSet `name` stays `self-hosted-github-runners`. Resource + `ephemeral-storage` requests |
+| Scale set / ephemeral pods | Official `gha-runner-scale-set` 0.15.1; `minRunners` / `maxRunners`; `runnerScaleSetName` as `runs-on` | Name `gha-runners${ts_suffix}` (Terraform `local.ts_suffix` / Helm parameter). Git default `gha-runners-UNSET` (invalid DNS-1123). ApplicationSet `name` stays `self-hosted-github-runners`. Resource + `ephemeral-storage` requests |
 | DinD | Chart’s documented DinD pod spec (native sidecar, `restartPolicy: Always`, `DOCKER_HOST`) copied into `template` with `containerMode` **unset** | Pin images by digest; CPU/memory/`ephemeral-storage`; PSA; `automountServiceAccountToken: false` |
 | Kubernetes mode | Chart `containerMode.type: kubernetes` | Not used in v1 |
 | Enable per cluster | ApplicationSet **merge** generator + `features.<profile>.yaml` (`enabled` only) | Two new `features.yaml` helm rows (controller + scale set) |
@@ -221,25 +221,52 @@ ApplicationSet `name` / Helm **release** stay
 `self-hosted-github-runners` (stable merge key). Prefix is `gha-runners`
 not `self-hosted-github-runners` so Helm
 `{name}-gha-rs-no-permission` stays ≤ 63 with env
-`homelab-sandbox-101` (32 + 21 = 53). DNS-1123
+`homelab-sandbox-101` (31 + 21 = 52). Longest allowed-host name
+`gha-runners-homelab-cursor-agent-prod-0` is 39 + 21 = 60. DNS-1123
 `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`; Terraform preconditions the same
 limit. Distinct from GitHub’s reserved label `self-hosted`.
 
 Overlays still only set `enabled` (ADR-026). The unique name is **custom
-injection**: Terraform `helm.parameters` `runnerScaleSetName` (git
-default `gha-runners` for empty suffix). ApplicationSet
-`ignoreApplicationDifferences` on that parameter. Workflows target one
-cluster with `runs-on: gha-runners` (prod) or
-`runs-on: gha-runners-<env>`. Repo `vars.RUNNER_LABEL` is a **single**
-GitHub variable (Ticket 4); set it to the cluster that should take
-those jobs, or hard-code `runs-on` per workflow. A shared extra
-`scaleSetLabels` entry is optional later, not v1.
+injection** (fail-closed, not native AppSet): Terraform
+`helm.parameters` `runnerScaleSetName`. Git default in values and the
+AppSet parameter is **`gha-runners-UNSET`** (uppercase, not DNS-1123),
+so an unpatched cluster **cannot** register prod `gha-runners`. Prod
+also gets `gha-runners` from Terraform (empty `ts_suffix`), not from
+git. ApplicationSet `ignoreApplicationDifferences` on that parameter is
+**best-effort only** (a JSON MergePatch of `.spec.sources[]` can reset
+it; then the placeholder fails the sync). Workflows target one cluster
+with `runs-on: gha-runners` (prod) or `runs-on: gha-runners-<env>`.
+Repo `vars.RUNNER_LABEL` is a **single** GitHub variable (Ticket 4);
+set it to the cluster that should take those jobs, or hard-code
+`runs-on` per workflow. A shared extra `scaleSetLabels` entry is
+optional later, not v1.
+
+**Alternatives (I-3, 2026-11-03).** (a) **Native AppSet:** wrap the
+existing merge generator in a `matrix` with a `clusters` generator;
+Terraform labels the in-cluster cluster Secret with `ts_suffix`;
+`templatePatch` reads it (`missingkey=error`). Rejected for this PR:
+that restructures **every** generated Application (ADR-026 merge
+contract, overlay zero-diff vs master, Homepage renderer), needs TF to
+mutate Argo’s cluster Secret, and cannot be proven on the shared
+sandbox without retargeting `root`. (b) **Fail-closed custom patch
+(chosen).** Invalid git default; Terraform `local-exec` uses
+`KUBE_CONFIG_PATH` (same as the kubernetes provider), exits **non-zero**
+if `kubectl` / kubeconfig / the Application is missing, and reads back
+the live parameter. No silent skip. `depends_on` on
+`kubernetes_manifest.argocd_root` is **not** used: a targeted apply of
+the patch would otherwise apply root and can retarget
+`spec.source.path`. After Application recreate or a sources MergePatch,
+re-run
+`terraform apply -replace='module.k8s.terraform_data.gha_runner_scale_set_helm_name[0]'`
+(same `env` and kubeconfig). Until that runs, the placeholder keeps the
+sync failed.
 
 k3d overlay on for every k3d cluster is **consistent** with unique names
 (I-1/I-2). `examples/complete` defaults the TF flag **true** to match.
-PAT stays per-cluster SOPS (not committed). Two clusters with the same
-`env` would still collide — use distinct `env` the same way Tailscale
-hostnames do.
+PAT stays per-cluster SOPS (not committed); plan **fails** when the
+token is missing (precondition names `gha_runners.github_token` and the
+per-cluster SOPS path). Two clusters with the same `env` would still
+collide — use distinct `env` the same way Tailscale hostnames do.
 
 Jobs that move in a **later** PR use Decision 4’s `runs-on` expression.
 Do **not** write `runs-on: ${{ vars.RUNNER_LABEL }}` alone: an unset
@@ -408,7 +435,10 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
    `valueFile` each**, overlays only `enabled`:
    - `platform-gha-runner-scale-set-controller` → namespace `arc-systems`,
      wave **convention only** (ApplicationSet children autoSync on their
-     own; ADR-006). SelfHeal retries if the scale set lands first.
+     own; ADR-006). Automatic sync does **not** retry a failed sync for
+     the same commit (no `syncPolicy.retry`). If the scale set lands
+     before CRDs exist, the app recovers on a later refresh once CRDs
+     are there (the comparison error clears), not because of selfHeal.
      `chartRepo: ghcr.io/actions/actions-runner-controller-charts`
      (**no `oci://` prefix**; Evidence row 8),
      `chart: gha-runner-scale-set-controller`, `chartVersion: "0.15.1"`.
@@ -418,7 +448,7 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
      `githubConfigUrl: https://github.com/vymarkov/k8s-homelab`,
      `githubConfigSecret: gha-runner-github` (string, variation C),
      `runnerScaleSetName: gha-runners${ts_suffix}` (Helm parameter;
-     git default `gha-runners`; also `runs-on`),
+     git default `gha-runners-UNSET`; also `runs-on`),
      **`containerMode` unset**, `minRunners: 0`, `maxRunners: 3`,
      `controllerServiceAccount` set explicitly, full DinD `template`
      (Options §4) with both images pinned by digest and
@@ -460,7 +490,7 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
    `kubernetes_namespace_v1.arc_systems`** (and on the controller
    Helm release **if** Terraform ever owns it). That deletes
    `arc-runners` first, then `arc-systems`. The inverted edge
-   (   `arc_systems` depends_on `arc_runners`) would kill the controller
+   (`arc_systems` depends_on `arc_runners`) would kill the controller
    first and leave CRs `Terminating`. Destroying this cluster’s
    AutoscalingRunnerSet unregisters **`gha-runners${ts_suffix}` only**,
    not another cluster’s scale set.
@@ -650,7 +680,12 @@ k3d-in-DinD; GitHub registration of the scale set.
 - Hand-applied Argo Applications (sandbox probes tracking a feature
   branch) must be deleted or adopted by the ApplicationSet **before**
   deleting that branch or switching `root` to `argocd/profiles/k3d`, or
-  they drift from Git (review N-2).
+  they drift from Git (review N-2). After adopt or recreate of
+  `self-hosted-github-runners`, re-run
+  `terraform apply -replace='module.k8s.terraform_data.gha_runner_scale_set_helm_name[0]'`
+  with the same `env` and `KUBE_CONFIG_PATH` as that cluster. Until
+  then the git placeholder `gha-runners-UNSET` fails DNS-1123, so the
+  sync cannot register prod `gha-runners`.
 - ARC CRDs and a ClusterRole appear when the controller syncs. Helm/Argo
   **do not** delete CRDs on uninstall. Do not treat a dated k3d leftover
   as current inventory (Verification, 2026-11-01).

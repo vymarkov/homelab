@@ -260,9 +260,12 @@
 # chartRepo has no oci:// prefix (Argo OCI probe). createNamespace false:
 # Terraform owns arc-systems / arc-runners + Secret/gha-runner-github.
 # wave is a convention only: ApplicationSet children autoSync independently
-# (ADR-006); it does not order controller before the scale set. SelfHeal retries
-# if the scale set syncs before CRDs exist. GitHub runs-on is runnerScaleSetName
-# gha-runners${ts_suffix}, not this ApplicationSet name.
+# (ADR-006); it does not order controller before the scale set. Automatic
+# sync does not retry a failed sync for the same commit (no syncPolicy.retry).
+# If the scale set syncs before CRDs exist, the app recovers on a later
+# refresh once CRDs are there (the comparison error clears), not because of
+# selfHeal. GitHub runs-on is runnerScaleSetName gha-runners${ts_suffix},
+# not this ApplicationSet name.
 - name: platform-gha-runner-scale-set-controller
   enabled: "false"
   autoSync: "true"

@@ -120,49 +120,42 @@ resource "kubernetes_secret_v1" "gha_runner_github" {
   lifecycle {
     precondition {
       condition     = length(var.gha_runner_github_token) > 0
-      error_message = "github_actions_runners_enabled requires gha_runner_github_token (fine-grained PAT, SOPS; never Helm values)."
+      error_message = "github_actions_runners_enabled is true but gha_runner_github_token is empty. Set gha_runners.github_token in this cluster's SOPS (k3d: this machine's examples/complete/secrets.enc.yaml, not the committed copy; prod: that cluster's terraform.enc.tfvars). Do not commit the PAT. Workaround: TF_VAR_github_actions_runners_enabled=false (Argo overlay apps stay Degraded without namespaces). PAT location is still an owner decision."
     }
   }
 }
 
-# AppSet git default is runnerScaleSetName=gha-runners (empty suffix). Non-prod
-# must override helm.parameters so two k3d clusters do not share one GitHub
-# registration. ignoreApplicationDifferences keeps AppSet from reverting this.
+# Git default runnerScaleSetName is gha-runners-UNSET (invalid DNS-1123).
+# This resource patches helm.parameters to gha-runners${ts_suffix} and
+# verifies the live value. Fail-closed: no skip if kubectl/app/kubeconfig
+# is missing. Does not depends_on kubernetes_manifest.argocd_root — a
+# targeted apply of this resource would otherwise apply root and can
+# retarget spec.source.path. After Application recreate / chart bump that
+# resets parameters, replace this resource:
+#   terraform apply -replace='module.k8s.terraform_data.gha_runner_scale_set_helm_name[0]'
 resource "terraform_data" "gha_runner_scale_set_helm_name" {
   count = var.github_actions_runners_enabled ? 1 : 0
 
-  input = local.gha_runner_scale_set_name
+  input = {
+    name   = local.gha_runner_scale_set_name
+    script = filesha256("${path.module}/../scripts/patch-gha-runner-scale-set-name.sh")
+  }
 
   provisioner "local-exec" {
-    interpreter = ["/usr/bin/env", "bash", "-c"]
-    command     = <<-EOT
-      set -euo pipefail
-      if ! command -v kubectl >/dev/null 2>&1; then
-        echo "kubectl not on PATH; skip runnerScaleSetName patch"
-        exit 0
-      fi
-      for _ in $(seq 1 36); do
-        if kubectl -n argocd get application self-hosted-github-runners >/dev/null 2>&1; then
-          patch=$(kubectl -n argocd get application self-hosted-github-runners -o json | python3 -c '
-import json, os, sys
-app = json.load(sys.stdin)
-name = json.loads(os.environ["GHA_RUNNER_SCALE_SET_NAME_JSON"])
-sources = app.get("spec", {}).get("sources") or []
-for src in sources:
-    if src.get("chart") == "gha-runner-scale-set":
-        helm = src.setdefault("helm", {})
-        helm["parameters"] = [{"name": "runnerScaleSetName", "value": name}]
-print(json.dumps({"spec": {"sources": sources}}))
-')
-          kubectl -n argocd patch application self-hosted-github-runners --type=merge -p "$patch"
-          exit 0
-        fi
-        sleep 5
-      done
-      echo "Application self-hosted-github-runners not yet present; skip runnerScaleSetName patch"
-    EOT
+    interpreter = ["/usr/bin/env", "bash"]
+    command     = "${path.module}/../scripts/patch-gha-runner-scale-set-name.sh"
     environment = {
-      GHA_RUNNER_SCALE_SET_NAME_JSON = jsonencode(local.gha_runner_scale_set_name)
+      GHA_RUNNER_SCALE_SET_NAME = local.gha_runner_scale_set_name
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition = (
+        can(regex("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", local.gha_runner_scale_set_name)) &&
+        length("${local.gha_runner_scale_set_name}-gha-rs-no-permission") <= 63
+      )
+      error_message = "gha-runners$${ts_suffix} must be DNS-1123 and leave room for Helm suffix -gha-rs-no-permission (≤63). Shorten var.env."
     }
   }
 

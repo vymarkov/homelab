@@ -4,7 +4,9 @@
 #   gha-runners${ts_suffix}  (prod: gha-runners; k3d env=foo: gha-runners-foo)
 # Native: ARC Helm runnerScaleSetName. Custom: Terraform local.ts_suffix
 # (same as Tailscale hostnames) injected as helm.parameters because overlays
-# may only set enabled (ADR-026). Listener in arc-systems is
+# may only set enabled (ADR-026). Git default below is gha-runners-UNSET
+# (invalid DNS-1123) so an unpatched cluster cannot register prod
+# gha-runners. Listener in arc-systems is
 # <runnerScaleSetName>-<hash>-listener. Binding length is Kubernetes 63
 # (Helm SA {name}-gha-rs-no-permission); GitHub labels allow 256.
 # Workflows target one cluster with
@@ -33,8 +35,9 @@
 githubConfigUrl: https://github.com/vymarkov/k8s-homelab
 githubConfigSecret: gha-runner-github
 
-# Prod / empty ts_suffix. Non-prod: helm.parameters runnerScaleSetName=gha-runners${ts_suffix}.
-runnerScaleSetName: gha-runners
+# Fail-closed placeholder (uppercase → not DNS-1123). Live name is always
+# helm.parameters from Terraform: gha-runners${ts_suffix}.
+runnerScaleSetName: gha-runners-UNSET
 minRunners: 0
 maxRunners: 3
 

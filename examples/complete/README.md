@@ -48,7 +48,7 @@ platform CRDs and a Healthy Pocket ID:
 | `coder_enabled` | `true` |
 | `backstage_enabled` | `true` |
 | `verdaccio_enabled` | `true` (ADR-026; Secrets/Ingress only — workload is Argo `app-verdaccio`) |
-| `github_actions_runners_enabled` | `true` (ADR-027; namespaces/Secret/NP/ConfigMap; Argo runs the charts). Matches `features.k3d.yaml` enabling both ARC apps. Scale-set GitHub name is `gha-runners-${env}` (`local.ts_suffix`). Plan fails until `gha_runners.github_token` is in **this machine’s** `secrets.enc.yaml` (not committed). |
+| `github_actions_runners_enabled` | `true` (ADR-027; namespaces/Secret/NP/ConfigMap; Argo runs the charts). Matches `features.k3d.yaml` enabling both ARC apps. Scale-set GitHub name is `gha-runners-${env}` (`local.ts_suffix`). Plan **fails** the Secret precondition until `gha_runners.github_token` is in **this machine’s** `secrets.enc.yaml` (not committed; Vitaly has not chosen a shared committed file). Workaround: `TF_VAR_github_actions_runners_enabled=false`. |
 | `tailscale_dnsconfig_enabled` | `false` |
 | `coder_template_enabled` | `false` |
 | `mailpit_enabled` | `true` (ADR-023 k3d SMTP catcher for UI OTP; set false to skip) |
@@ -89,7 +89,7 @@ Nested keys consumed by `main.tf`:
 | `cursor.api_key` / `github_token` / `github_username` | Cursor self-hosted agents |
 | `cursor.extra_env` | Extra agent env (SOPS); `main.tf` also merges `KUBE_CONFIG_PATH=/workspace/kubeconfig` (file not provisioned) |
 | `verdaccio.htpasswd` | Pre-built bcrypt lines for Secret `verdaccio-htpasswd` (user `ci`) |
-| `gha_runners.github_token` | Fine-grained PAT for ARC (`gha_runner_github_token`). Per-cluster SOPS; do not commit it to the shared `secrets.enc.yaml`. Missing → plan precondition when `github_actions_runners_enabled`. |
+| `gha_runners.github_token` | Fine-grained PAT for ARC (`gha_runner_github_token`). Per-cluster SOPS; do not commit it to the shared `secrets.enc.yaml`. Missing with the default-true flag → plan fails (precondition names this key). Workaround: `TF_VAR_github_actions_runners_enabled=false`. |
 
 ## Greenfield flags (CRD chicken-egg)
 

@@ -1,6 +1,7 @@
 # Offline Homepage (ADR-013) checks. No secrets, no kube cluster.
 # Tools: actions/setup-go (no unverified curl), Go-installed yq and kustomize,
-# setup-terraform. Does not use devbox; scripts expect go, yq, kustomize on PATH.
+# setup-terraform. Does not use devbox; scripts expect go, yq, kustomize, grep
+# on PATH (check-gha-runners.sh uses grep, not ripgrep).
 name: Homepage checks
 
 on:

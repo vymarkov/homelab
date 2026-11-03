@@ -20,7 +20,10 @@ spec:
   syncPolicy:
     preserveResourcesOnDeletion: true
   # Terraform sets helm.parameters runnerScaleSetName = gha-runners${ts_suffix}
-  # (ADR-027). AppSet must not selfHeal that parameter back to the git default.
+  # (ADR-027). Git default is gha-runners-UNSET (invalid DNS-1123), not prod
+  # gha-runners. ignoreApplicationDifferences is best-effort only: a JSON
+  # MergePatch of .spec.sources[] can still reset parameters; then the
+  # placeholder fails the sync instead of registering the prod name.
   ignoreApplicationDifferences:
     - name: self-hosted-github-runners
       jqPathExpressions:
@@ -78,11 +81,11 @@ spec:
             valueFiles:
               - $values/{{ .valuesPath }}/{{ .valueFile }}
             {{- if eq .chart "gha-runner-scale-set" }}
-            # Git default is the empty-suffix (prod) name. Non-prod clusters
-            # override via helm.parameters (Terraform local.ts_suffix).
+            # Fail-closed placeholder (invalid DNS-1123). Terraform patches
+            # helm.parameters to gha-runners${ts_suffix} (prod: gha-runners).
             parameters:
               - name: runnerScaleSetName
-                value: gha-runners
+                value: gha-runners-UNSET
             {{- end }}
             {{- if and (eq .chart "app-template") (hasKey . "homepage") }}
             valuesObject:

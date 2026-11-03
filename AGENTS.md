@@ -129,10 +129,13 @@ Exceptions (document clearly when they apply):
   (Terraform does not hash).
 - **GitHub Actions runner PAT** (ADR-027): TF `Secret/gha-runner-github` in
   `arc-runners` (key `github_token`) from `gha_runner_github_token`. Each
-  cluster’s SOPS (k3d: local `examples/complete/secrets.enc.yaml`, not the
-  committed copy; prod: that cluster’s tfvars). Unique scale-set name
-  `gha-runners${ts_suffix}` per cluster; PAT location is still per-cluster
-  SOPS (not decided as a shared committed secret). Never Helm values.
+  cluster’s SOPS (k3d: this machine’s `examples/complete/secrets.enc.yaml`,
+  not the committed copy; prod: that cluster’s tfvars). Unique scale-set
+  name `gha-runners${ts_suffix}` per cluster. PAT location is still an
+  owner decision (do not commit it). `examples/complete` defaults the TF
+  flag **true**, so `plan` **fails** the Secret precondition until
+  `gha_runners.github_token` is in that machine’s SOPS. Workaround:
+  `TF_VAR_github_actions_runners_enabled=false`. Never Helm values.
 
 ## Terraform conventions
 
