@@ -295,6 +295,13 @@ tp = re.sub(
     count=1,
     flags=re.S,
 )
+tp = re.sub(
+    r"\n[ \t]*\{\{- if eq \.name \"self-hosted-github-runners\" \}\}.*?\{\{- end \}}\n",
+    "\n",
+    tp,
+    count=1,
+    flags=re.S,
+)
 if "spec" in doc:
     doc["spec"]["templatePatch"] = tp
 json.dump(doc, sys.stdout)

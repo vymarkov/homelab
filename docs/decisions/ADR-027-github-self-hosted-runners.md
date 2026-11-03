@@ -242,24 +242,31 @@ set it to the cluster that should take those jobs, or hard-code
 optional later, not v1.
 
 **Alternatives (I-3, 2026-11-03).** (a) **Native AppSet:** wrap the
-existing merge generator in a `matrix` with a `clusters` generator;
-Terraform labels the in-cluster cluster Secret with `ts_suffix`;
-`templatePatch` reads it (`missingkey=error`). Rejected for this PR:
-that restructures **every** generated Application (ADR-026 merge
-contract, overlay zero-diff vs master, Homepage renderer), needs TF to
-mutate Argo’s cluster Secret, and cannot be proven on the shared
-sandbox without retargeting `root`. (b) **Fail-closed custom patch
-(chosen).** Invalid git default; Terraform `local-exec` uses
-`KUBE_CONFIG_PATH` (same as the kubernetes provider), exits **non-zero**
-if `kubectl` / kubeconfig / the Application is missing, and reads back
-the live parameter. No silent skip. `depends_on` on
-`kubernetes_manifest.argocd_root` is **not** used: a targeted apply of
-the patch would otherwise apply root and can retarget
-`spec.source.path`. After Application recreate or a sources MergePatch,
-re-run
-`terraform apply -replace='module.k8s.terraform_data.gha_runner_scale_set_helm_name[0]'`
-(same `env` and kubeconfig). Until that runs, the placeholder keeps the
-sync failed.
+existing merge generator in a `matrix` with a `clusters` generator and
+`templatePatch` reads `ts_suffix` (`missingkey=error`). Rejected for
+this PR: that restructures **every** generated Application (ADR-026
+merge contract, overlay zero-diff vs master, Homepage renderer) and
+cannot be proven on the shared sandbox without retargeting `root`. (b)
+**Fail-closed custom patch (chosen).** Invalid git default; Terraform
+`local-exec` uses `KUBE_CONFIG_PATH` (same as the kubernetes provider),
+exits **non-zero** if `kubectl` / kubeconfig / the Application is
+missing, and reads back the live parameter. No silent skip. `count` is
+0 unless `github_actions_runners_enabled && argocd_enabled &&
+argocd_root_app_enabled` (stage 1 of `just provision` must not wait
+180s). `depends_on` on `kubernetes_manifest.argocd_root` is **not**
+used: a targeted apply of the patch would otherwise apply root and can
+retarget `spec.source.path`. After Application recreate or a sources
+MergePatch, re-run `-replace` on
+`terraform_data.gha_runner_scale_set_helm_name[0]` (`module.k8s.` prefix
+in `examples/complete`; no prefix on a `terraform/` root apply). Until
+that runs, the git placeholder `gha-runners-UNSET` cannot register prod
+`gha-runners`. **PruneLast=true** (native Argo `syncOption`, set in
+ApplicationSet `templatePatch` for this app) keeps prune tasks after the
+failing wave, so a reset to `UNSET` does **not** delete the live
+AutoscalingRunnerSet / GitHub registration before the invalid name is
+rejected. It does **not** re-apply the unique name; `-replace` still
+does that. Without PruneLast, Argo would prune the old scale set first
+and deregister that cluster’s runners until the patch runs.
 
 k3d overlay on for every k3d cluster is **consistent** with unique names
 (I-1/I-2). `examples/complete` defaults the TF flag **true** to match.
@@ -683,9 +690,10 @@ k3d-in-DinD; GitHub registration of the scale set.
   they drift from Git (review N-2). After adopt or recreate of
   `self-hosted-github-runners`, re-run
   `terraform apply -replace='module.k8s.terraform_data.gha_runner_scale_set_helm_name[0]'`
-  with the same `env` and `KUBE_CONFIG_PATH` as that cluster. Until
-  then the git placeholder `gha-runners-UNSET` fails DNS-1123, so the
-  sync cannot register prod `gha-runners`.
+  with the same `env` and `KUBE_CONFIG_PATH` as that cluster
+  (`terraform/` root apply omits `module.k8s.`). Until then
+  `gha-runners-UNSET` cannot register prod `gha-runners`. `PruneLast=true`
+  keeps the live ARS until `-replace` (it does not inject the name).
 - ARC CRDs and a ClusterRole appear when the controller syncs. Helm/Argo
   **do not** delete CRDs on uninstall. Do not treat a dated k3d leftover
   as current inventory (Verification, 2026-11-01).

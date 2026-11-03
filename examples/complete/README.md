@@ -122,6 +122,9 @@ devbox run -- terraform -chdir=examples/complete apply \
 ```
 
 Or: `just provision` (automated staged applies through full defaults).
+Stage 1 (`argocd_root_app_enabled=false`) does **not** run the ARC
+`runnerScaleSetName` patch (`terraform_data.gha_runner_scale_set_helm_name`
+count is 0 until the root Application is enabled).
 
 CLI login: [argocd-cli-login.md](../../docs/argocd-cli-login.md).
 
@@ -139,6 +142,10 @@ devbox run -- terraform -chdir=examples/complete plan \
 # optional:
 #   -var='tailscale_dnsconfig_enabled=true'
 ```
+
+The name patch runs in this stage (count 1). If it times out waiting for
+Application `self-hosted-github-runners`, re-run the apply or
+`-replace='module.k8s.terraform_data.gha_runner_scale_set_helm_name[0]'`.
 
 ## Step 3 — full defaults (Pocket ID Healthy)
 

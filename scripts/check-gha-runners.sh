@@ -38,7 +38,11 @@ grep -F -q 'gha_runner_scale_set_name = "gha-runners${local.ts_suffix}"' "$tf"
 grep -q 'ignoreApplicationDifferences' "$appset"
 grep -F -q "value: $placeholder" "$appset"
 grep -q 'scripts/patch-gha-runner-scale-set-name.sh' "$tf"
+grep -q 'gha_runner_scale_set_patch_enabled' "$tf"
+grep -q 'argocd_root_app_enabled' "$tf"
+grep -F -q 'PruneLast=true' "$appset"
 grep -q 'check-gha-runners.sh' .github/workflows/homepage-checks.yaml
+grep -q 'patch-gha-runner-scale-set-name.sh' .github/workflows/homepage-checks.yaml
 grep -q 'azure/setup-helm@v4' .github/workflows/homepage-checks.yaml
 if grep -q 'echo .*skip runnerScaleSetName' "$tf" scripts/patch-gha-runner-scale-set-name.sh; then
   echo "patch must not skip with exit 0" >&2
@@ -96,11 +100,11 @@ secret_kind=$(yq -r '.githubConfigSecret | tag' "$values")
   exit 1
 }
 [[ "$(yq -r '.githubConfigSecret' "$values")" == "gha-runner-github" ]]
-[[ "$(yq -r '.runnerScaleSetName' "$values")" == "$placeholder" ]]
+name_from_values=$(yq -r '.runnerScaleSetName' "$values")
+[[ "$name_from_values" == "$placeholder" ]]
+[[ "$name_from_values" == *[[:upper:]]* ]]
 [[ "$(yq -r '.maxRunners' "$values")" == "3" ]]
 [[ "$(yq -r '.minRunners' "$values")" == "0" ]]
-# Placeholder must fail DNS-1123 so an unpatched cluster cannot register.
-[[ "$placeholder" == *[[:upper:]]* ]]
 
 runner_pin=$(yq -r '.template.spec.containers[] | select(.name == "runner") | .image' "$values")
 init_pin=$(yq -r '.template.spec.initContainers[] | select(.name == "init-dind-externals") | .image' "$values")

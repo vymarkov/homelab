@@ -16,6 +16,7 @@ on:
       - scripts/check-backstage.sh
       - scripts/check-features-overlays.sh
       - scripts/check-gha-runners.sh
+      - scripts/patch-gha-runner-scale-set-name.sh
       - scripts/testdata/features-overlays/**
       - scripts/homepage-appset-render/**
       - .github/workflows/homepage-checks.yaml
@@ -30,6 +31,7 @@ on:
       - scripts/check-backstage.sh
       - scripts/check-features-overlays.sh
       - scripts/check-gha-runners.sh
+      - scripts/patch-gha-runner-scale-set-name.sh
       - scripts/testdata/features-overlays/**
       - scripts/homepage-appset-render/**
       - .github/workflows/homepage-checks.yaml

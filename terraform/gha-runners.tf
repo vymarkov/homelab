@@ -21,6 +21,13 @@ locals {
   ]
   gha_controller_overlay_enabled = contains(local.gha_runners_overlay_names, "platform-gha-runner-scale-set-controller")
   gha_scaleset_overlay_enabled   = contains(local.gha_runners_overlay_names, "self-hosted-github-runners")
+  # Stage 1 of just provision sets argocd_root_app_enabled=false (no
+  # ApplicationSet). The name patch must not run then.
+  gha_runner_scale_set_patch_enabled = (
+    var.github_actions_runners_enabled &&
+    var.argocd_enabled &&
+    var.argocd_root_app_enabled
+  )
 }
 
 variable "github_actions_runners_enabled" {
@@ -128,13 +135,16 @@ resource "kubernetes_secret_v1" "gha_runner_github" {
 # Git default runnerScaleSetName is gha-runners-UNSET (invalid DNS-1123).
 # This resource patches helm.parameters to gha-runners${ts_suffix} and
 # verifies the live value. Fail-closed: no skip if kubectl/app/kubeconfig
-# is missing. Does not depends_on kubernetes_manifest.argocd_root — a
-# targeted apply of this resource would otherwise apply root and can
-# retarget spec.source.path. After Application recreate / chart bump that
-# resets parameters, replace this resource:
+# is missing. count is 0 while argocd_root_app_enabled is false so stage 1
+# of just provision does not wait 180s. Does not depends_on
+# kubernetes_manifest.argocd_root — a targeted apply of this resource
+# would otherwise apply root and can retarget spec.source.path. After
+# Application recreate / chart bump that resets parameters, replace this
+# resource (examples/complete: module.k8s.terraform_data.…[0]; a prod
+# terraform/ root apply: terraform_data.gha_runner_scale_set_helm_name[0]):
 #   terraform apply -replace='module.k8s.terraform_data.gha_runner_scale_set_helm_name[0]'
 resource "terraform_data" "gha_runner_scale_set_helm_name" {
-  count = var.github_actions_runners_enabled ? 1 : 0
+  count = local.gha_runner_scale_set_patch_enabled ? 1 : 0
 
   input = {
     name   = local.gha_runner_scale_set_name
@@ -196,4 +206,9 @@ resource "kubernetes_network_policy_v1" "arc_runners_default_deny_ingress" {
 output "gha_runner_scale_set_name" {
   description = "GitHub Actions runs-on / ARC runnerScaleSetName for this cluster (gha-runners plus ts_suffix)"
   value       = var.github_actions_runners_enabled ? local.gha_runner_scale_set_name : null
+}
+
+output "gha_runner_scale_set_patch_enabled" {
+  description = "Whether terraform_data.gha_runner_scale_set_helm_name is created (runners + Argo Helm + root Application)"
+  value       = local.gha_runner_scale_set_patch_enabled
 }

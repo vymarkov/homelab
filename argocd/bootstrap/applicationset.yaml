@@ -119,6 +119,12 @@ spec:
           {{- if eq .sourceKind "helm" }}
           - ServerSideApply=true
           {{- end }}
+          {{- if eq .name "self-hosted-github-runners" }}
+          # Keep the live ARS until the new name applies. Without PruneLast,
+          # a reset to gha-runners-UNSET prunes the old scale set (and GitHub
+          # registration) before the invalid name is rejected (ADR-027 m-1).
+          - PruneLast=true
+          {{- end }}
       {{- end }}
       # One list: Reloader (ADR-015) for every app, plus CNPG extras below.
       ignoreDifferences:

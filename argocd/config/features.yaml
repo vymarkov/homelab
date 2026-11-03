@@ -285,6 +285,7 @@
   sourceKind: helm
   chartRepo: ghcr.io/actions/actions-runner-controller-charts
   chart: gha-runner-scale-set
+  # ApplicationSet templatePatch adds PruneLast=true for this name (ADR-027 m-1).
   chartVersion: "0.15.1"
   valuesPath: argocd/platform/gha-runner-scale-set
   valueFile: values.yaml
