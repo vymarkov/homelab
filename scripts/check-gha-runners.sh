@@ -31,6 +31,11 @@ rg -q 'depends_on = \[kubernetes_namespace_v1.arc_systems\]' "$tf"
 rg -q 'pod-security.kubernetes.io/enforce"[[:space:]]*=[[:space:]]*"privileged"' "$tf"
 rg -q 'kubernetes_network_policy_v1" "arc_systems_default_deny_ingress"' "$tf"
 rg -q 'kubernetes_network_policy_v1" "arc_runners_default_deny_ingress"' "$tf"
+rg -F -q 'gha_runner_scale_set_name = "gha-runners${local.ts_suffix}"' "$tf"
+rg -q 'ignoreApplicationDifferences' argocd/bootstrap/applicationset.yaml
+rg -q 'value: gha-runners' argocd/bootstrap/applicationset.yaml
+rg -q 'check-gha-runners.sh' .github/workflows/homepage-checks.yaml
+rg -q 'azure/setup-helm@v4' .github/workflows/homepage-checks.yaml
 
 if rg -q 'github_actions_runners_enabled' terraform-dr/main.tf terraform-dr/variables.tf; then
   echo "terraform-dr must not wire github_actions_runners_enabled (ADR-027 v1)" >&2
@@ -83,9 +88,21 @@ secret_kind=$(yq -r '.githubConfigSecret | tag' "$values")
   exit 1
 }
 [[ "$(yq -r '.githubConfigSecret' "$values")" == "gha-runner-github" ]]
-[[ "$(yq -r '.runnerScaleSetName' "$values")" == "self-hosted-github-runners" ]]
+[[ "$(yq -r '.runnerScaleSetName' "$values")" == "gha-runners" ]]
 [[ "$(yq -r '.maxRunners' "$values")" == "3" ]]
 [[ "$(yq -r '.minRunners' "$values")" == "0" ]]
+
+runner_pin=$(yq -r '.template.spec.containers[] | select(.name == "runner") | .image' "$values")
+init_pin=$(yq -r '.template.spec.initContainers[] | select(.name == "init-dind-externals") | .image' "$values")
+[[ "$runner_pin" == "$init_pin" ]]
+[[ "$runner_pin" == ghcr.io/actions/actions-runner:*@sha256:* ]]
+[[ "$(yq -r '.image.tag' "$controller_values")" == 0.15.1@sha256:* ]]
+[[ "$(yq -r '.flags.logLevel' "$controller_values")" == "info" ]]
+
+sa_suffix="-gha-rs-no-permission"
+long_name="gha-runners-homelab-sandbox-101"
+[[ ${#long_name} -le 63 ]]
+[[ $((${#long_name} + ${#sa_suffix})) -le 63 ]]
 
 if rg -n 'ghp_|github_pat_' "$values" "$controller_values"; then
   echo "Helm values must not contain a token" >&2
@@ -102,10 +119,37 @@ helm template self-hosted-github-runners \
   -f "$values" >"$tmpdir/scaleset.yaml"
 
 ars_name=$(yq -r 'select(.kind == "AutoscalingRunnerSet") | .metadata.name' "$tmpdir/scaleset.yaml")
-[[ "$ars_name" == "self-hosted-github-runners" ]] || {
-  echo "AutoscalingRunnerSet name is $ars_name" >&2
+[[ "$ars_name" == "gha-runners" ]] || {
+  echo "AutoscalingRunnerSet name is $ars_name (want gha-runners)" >&2
   exit 1
 }
+
+helm template self-hosted-github-runners \
+  oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set \
+  --version 0.15.1 \
+  --namespace arc-runners \
+  --skip-crds \
+  -f "$values" \
+  --set runnerScaleSetName="$long_name" >"$tmpdir/scaleset-long.yaml"
+ars_long=$(yq -r 'select(.kind == "AutoscalingRunnerSet") | .metadata.name' "$tmpdir/scaleset-long.yaml")
+[[ "$ars_long" == "$long_name" ]] || {
+  echo "parameter override AutoscalingRunnerSet name is $ars_long" >&2
+  exit 1
+}
+sa_long=$(yq -r 'select(.kind == "ServiceAccount") | .metadata.name' "$tmpdir/scaleset-long.yaml")
+[[ "$sa_long" == "${long_name}${sa_suffix}" ]] || {
+  echo "ServiceAccount name is $sa_long" >&2
+  exit 1
+}
+[[ ${#sa_long} -le 63 ]]
+
+helm template platform-gha-runner-scale-set-controller \
+  oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller \
+  --version 0.15.1 \
+  --namespace arc-systems \
+  -f "$controller_values" >"$tmpdir/controller.yaml"
+rg -q 'image: "ghcr.io/actions/gha-runner-scale-set-controller:0.15.1@sha256:' "$tmpdir/controller.yaml"
+rg -q -- '--log-level=info' "$tmpdir/controller.yaml"
 
 dind_containers=$(yq -r '
   select(.kind == "AutoscalingRunnerSet")

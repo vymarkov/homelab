@@ -1,5 +1,17 @@
 # Official gha-runner-scale-set 0.15.1 (ADR-027).
-# Helm release / runnerScaleSetName / runs-on: self-hosted-github-runners
+# ApplicationSet name / Helm release stay self-hosted-github-runners (merge key).
+# GitHub runs-on / AutoscalingRunnerSet / listener prefix is runnerScaleSetName:
+#   gha-runners${ts_suffix}  (prod: gha-runners; k3d env=foo: gha-runners-foo)
+# Native: ARC Helm runnerScaleSetName. Custom: Terraform local.ts_suffix
+# (same as Tailscale hostnames) injected as helm.parameters because overlays
+# may only set enabled (ADR-026). Listener in arc-systems is
+# <runnerScaleSetName>-<hash>-listener. Binding length is Kubernetes 63
+# (Helm SA {name}-gha-rs-no-permission); GitHub labels allow 256.
+# Workflows target one cluster with
+#   runs-on: gha-runners-<env>
+# (or gha-runners on prod). Ticket 4's vars.RUNNER_LABEL is one repo-wide
+# string — set it to that cluster's name, or hard-code runs-on per job.
+#
 # containerMode is intentionally unset. Customizing DinD (pins, resources)
 # requires a full documented template; setting containerMode.type: dind AND a
 # dind override renders two init containers named dind (API reject).
@@ -13,14 +25,16 @@
 # cannot receive messages". Latest stable: github.com/actions/runner/releases
 # (not prerelease); digest:
 #   docker buildx imagetools inspect ghcr.io/actions/actions-runner:<ver>
-# Pin as <ver>@sha256:<digest> (this file). No Renovate/Dependabot in this
-# repo; optional later. Owner (Vitaly) or the implementer on a deprecation
-# incident / new runner release — not a scheduled job.
+# Pin as <ver>@sha256:<digest> (this file). GitHub asks for an update within
+# ~30 days of a new stable release when auto-update is off. No
+# Renovate/Dependabot in this repo; optional later. Owner (Vitaly) or the
+# implementer on deprecation / a new stable release — not a scheduled job.
 
 githubConfigUrl: https://github.com/vymarkov/k8s-homelab
 githubConfigSecret: gha-runner-github
 
-runnerScaleSetName: self-hosted-github-runners
+# Prod / empty ts_suffix. Non-prod: helm.parameters runnerScaleSetName=gha-runners${ts_suffix}.
+runnerScaleSetName: gha-runners
 minRunners: 0
 maxRunners: 3
 

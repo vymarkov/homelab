@@ -19,6 +19,12 @@ spec:
     - missingkey=error
   syncPolicy:
     preserveResourcesOnDeletion: true
+  # Terraform sets helm.parameters runnerScaleSetName = gha-runners${ts_suffix}
+  # (ADR-027). AppSet must not selfHeal that parameter back to the git default.
+  ignoreApplicationDifferences:
+    - name: self-hosted-github-runners
+      jqPathExpressions:
+        - .spec.sources[].helm.parameters
   generators:
     - merge:
         mergeKeys:
@@ -71,6 +77,13 @@ spec:
           helm:
             valueFiles:
               - $values/{{ .valuesPath }}/{{ .valueFile }}
+            {{- if eq .chart "gha-runner-scale-set" }}
+            # Git default is the empty-suffix (prod) name. Non-prod clusters
+            # override via helm.parameters (Terraform local.ts_suffix).
+            parameters:
+              - name: runnerScaleSetName
+                value: gha-runners
+            {{- end }}
             {{- if and (eq .chart "app-template") (hasKey . "homepage") }}
             valuesObject:
               ingress:

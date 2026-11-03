@@ -14,6 +14,7 @@ on:
       - scripts/check-homepage-*
       - scripts/check-backstage.sh
       - scripts/check-features-overlays.sh
+      - scripts/check-gha-runners.sh
       - scripts/testdata/features-overlays/**
       - scripts/homepage-appset-render/**
       - .github/workflows/homepage-checks.yaml
@@ -27,6 +28,7 @@ on:
       - scripts/check-homepage-*
       - scripts/check-backstage.sh
       - scripts/check-features-overlays.sh
+      - scripts/check-gha-runners.sh
       - scripts/testdata/features-overlays/**
       - scripts/homepage-appset-render/**
       - .github/workflows/homepage-checks.yaml
@@ -56,6 +58,10 @@ jobs:
           terraform_version: 1.15.0
           terraform_wrapper: false
 
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.1
+
       - name: Install yq and kustomize
         run: |
           go install github.com/mikefarah/yq/v4@v4.45.4
@@ -67,6 +73,7 @@ jobs:
           ./scripts/check-homepage-tf.sh
           ./scripts/check-homepage-manifests.sh
           ./scripts/check-features-overlays.sh --against origin/master
+          ./scripts/check-gha-runners.sh
 
       - name: Backstage rollout guards (ADR-018)
         run: ./scripts/check-backstage.sh

@@ -10,5 +10,20 @@
 # actions.github.com CRDs while AutoscalingRunnerSet / EphemeralRunner CRs
 # exist. Disable path: scale set first, then controller, then CRDs, then TF flag.
 #
-# Image tag defaults to chart appVersion 0.15.1.
-{}
+# Image: chart templates `repository:tag` only. Pin the digest in `tag`
+# (Kubernetes tag@sha256 form). Chart default logLevel is debug.
+
+image:
+  repository: ghcr.io/actions/gha-runner-scale-set-controller
+  tag: "0.15.1@sha256:4b51a20db717b194e2f3fa96cfe2ddcb21602811f79053c75fd1a383517b9f90"
+
+flags:
+  logLevel: info
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 200m
+    memory: 256Mi

@@ -128,9 +128,11 @@ Exceptions (document clearly when they apply):
   bootstrap key in v1; no rotation. `verdaccio_htpasswd` is pre-built bcrypt
   (Terraform does not hash).
 - **GitHub Actions runner PAT** (ADR-027): TF `Secret/gha-runner-github` in
-  `arc-runners` (key `github_token`) from `gha_runner_github_token` (SOPS
-  tfvars / `examples/complete` secrets). Same PAT on every cluster, but
-  Vitaly chose the TF Secret path; never Helm values.
+  `arc-runners` (key `github_token`) from `gha_runner_github_token`. Each
+  cluster’s SOPS (k3d: local `examples/complete/secrets.enc.yaml`, not the
+  committed copy; prod: that cluster’s tfvars). Unique scale-set name
+  `gha-runners${ts_suffix}` per cluster; PAT location is still per-cluster
+  SOPS (not decided as a shared committed secret). Never Helm values.
 
 ## Terraform conventions
 

@@ -280,8 +280,25 @@ if ! diff -u \
   exit 1
 fi
 
+# Equal except generators, plus ADR-027 scale-set name injection
+# (ignoreApplicationDifferences + helm.parameters default gha-runners).
 without_generators() {
-  yq -o=json 'del(.spec.generators)' | yq -P 'sort_keys(..)'
+  yq -o=json 'del(.spec.generators) | del(.spec.ignoreApplicationDifferences)' \
+    | python3 -c '
+import json, re, sys
+doc = json.load(sys.stdin)
+tp = doc.get("spec", {}).get("templatePatch") or ""
+tp = re.sub(
+    r"\n[ \t]*\{\{- if eq \.chart \"gha-runner-scale-set\" \}\}.*?\{\{- end \}}\n",
+    "\n",
+    tp,
+    count=1,
+    flags=re.S,
+)
+if "spec" in doc:
+    doc["spec"]["templatePatch"] = tp
+json.dump(doc, sys.stdout)
+' | yq -P 'sort_keys(..)'
 }
 
 if ! diff -u \
