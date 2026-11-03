@@ -1,5 +1,2 @@
-# Per-profile overlay for ApplicationSet merge (ADR-026).
-# Prod and DR share this file (same root app path). Entries may only set
-# name + enabled; everything else stays in features.yaml.
-# [] means no overrides: the enabled set equals the base file.
-[]
+- name: app-verdaccio
+  enabled: "true"
