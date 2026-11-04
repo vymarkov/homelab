@@ -52,7 +52,7 @@ admin codes with a longer TTL are 12.
 
 1. **Mailpit lives only in `examples/complete/`** (same idea as other k3d-only
    extras). No variable and no resources in `terraform/` or `terraform-talos/`
-   or `examples/dr/`. Prod plan is unchanged.
+   or `examples/disaster-recovery/`. Prod plan is unchanged.
 2. **`mailpit_enabled`** (bool) in `examples/complete/variables.tf`. Default
    **true** (k3d example only). Mailpit is the SMTP catcher so Pocket ID OTP
    login emails can be read during UI checks. `just provision` uses that

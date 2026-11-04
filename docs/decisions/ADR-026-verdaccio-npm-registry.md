@@ -178,7 +178,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
   - **`var.env` is not an environment key.** It is the Tailscale MagicDNS
     suffix: default `"prod"` in `terraform/`, `"sandbox"` in
     `examples/complete`, and free-form per worker in tests
-    (`TF_VAR_env=homelab-sandbox-101`). `examples/dr/main.tf` passes
+    (`TF_VAR_env=homelab-sandbox-101`). `examples/disaster-recovery/main.tf` passes
     `env = var.env` and `argocd_root_app_enabled` to the same module.
   - **Application CRD plan problem** (ADR-025 Verification notes):
     `kubernetes_manifest` needs the Application CRD at **plan** time, so
@@ -501,7 +501,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        the **Tailscale Ingress**, the **NetworkPolicy** and the output.
        Ingress and NetworkPolicy are **not** in the Helm chart (PR B #65).
        It does not create or touch any Argo object.
-    2. It is wired through `examples/complete` (`true` on k3d). `examples/dr`
+    2. It is wired through `examples/complete` (`true` on k3d). `examples/disaster-recovery`
        is not wired in v1.
     3. A `precondition` on `kubernetes_secret_v1.verdaccio_s3` fails the plan
        when `verdaccio_enabled && !argocd_enabled`. Without Argo nothing
@@ -1212,11 +1212,11 @@ the revision follows the ApplicationSet's `HEAD` (Decision 30).
    Vitaly-only, UNVERIFIED. Rows 44–45 are historical, UNVERIFIED.
 2. **DR profile, when you enable prod.** DR uses `features.prod.yaml` too, so
    adding `app-verdaccio` to the prod overlay would also start it on DR,
-   where `examples/dr` has no Verdaccio Secrets (pod fails visibly), and
+   where `examples/disaster-recovery` has no Verdaccio Secrets (pod fails visibly), and
    two registries writing one bucket would race (no locking). Recommendation:
    at prod-enable time add a `dr` profile (`features.dr.yaml: []`,
    `argocd/profiles/dr` with `resources: [../../bootstrap]`,
-   `argocd_features_profile = "dr"` passed through `examples/dr`), applied
+   `argocd_features_profile = "dr"` passed through `examples/disaster-recovery`), applied
    by you on DR. Not now, because it would be a DR diff in this PR.
 3. **Guard strength.** Recommendation: the Terraform `check` block
    **warns** (Decision 27.7). An error would block legitimate transitional
@@ -1642,7 +1642,7 @@ never run by an agent.
 | 8 | `kustomize build argocd/bootstrap` vs `master` `applicationset.yaml`; `kustomize build argocd/profiles/k3d` | equal except `.spec.generators` **and comments**; k3d build differs only in the overlay path; nested `bootstrap/profiles` must **fail** | UNVERIFIED |
 | 9 | Go renderer (`check-homepage-appset.sh` **templatePatch only**), every enabled item, before vs after (prod profile) | empty diff of params; not a full Application render | UNVERIFIED |
 | 10 | Prod after #64 (`138cf779` / `91e44b1d`, 14:19 WET 2026-10-31): **due** — `terraform -chdir=terraform plan`; ApplicationSet conditions; **full** Application specs sorted by name (incl. `metadata.generation`); `argocd app get root` `status.sourceType` | no TF changes; no `ErrorOccurred`; specs unchanged; sourceType=Kustomize | UNVERIFIED (Vitaly only, **due**). This ADR does not claim prod state. |
-| 11 | DR after #64 (`138cf779` / `91e44b1d`, 14:19 WET 2026-10-31): **due** — `examples/dr` plan; same Argo checks as row 10 (full specs sorted by name) | no changes | UNVERIFIED (Vitaly only, **due**). This ADR does not claim DR state. |
+| 11 | DR after #64 (`138cf779` / `91e44b1d`, 14:19 WET 2026-10-31): **due** — `examples/disaster-recovery` plan; same Argo checks as row 10 (full specs sorted by name) | no changes | UNVERIFIED (Vitaly only, **due**). This ADR does not claim DR state. |
 | 12 | k3d **plan only** at #64 `f0387223` (not re-run post-merge): module argument `argocd_features_profile = "k3d"` in `examples/complete/main.tf` (not `TF_VAR`); `env` must match `just provision` (`ENV`, else `$HOSTNAME`); `eval "$(just k3d-env)"` then `TF_CLI_ARGS='-var=env=homelab-sandbox-101' terraform -chdir=examples/complete plan` (`just provision` overwrites `TF_CLI_ARGS` to `-var=env=<env>` only) | only `kubernetes_manifest.argocd_root` `spec.source.path` → `argocd/profiles/k3d` | PASS (PR A only), relayed, plan only at `f0387223` |
 | 13 | k3d stage 1 greenfield (`argocd_root_app_enabled=false`, `verdaccio_enabled=true`) | plans without Application CRD; Secrets + ConfigMap planned | **PASS** (PR B #65): `Plan: 0 to add, 0 to change, 1 to destroy` (root Application only). **Relayed, not re-run by reviewer** |
 | 14 | Precondition: `verdaccio_enabled=true`, `argocd_enabled=false` | plan error | **PASS** (PR B #65): `verdaccio_enabled requires argocd_enabled`. **Relayed, not re-run by reviewer** |

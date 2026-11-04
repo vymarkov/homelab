@@ -13,7 +13,7 @@
 - Commands assume a devbox shell (`DEVBOX_SHELL_ENABLED` set). If it is unset, prefix each command with `devbox run --`.
 - Do not run `terraform -chdir=terraform` init against the Neon `pg` backend for these tests. Use `terraform -chdir=terraform init -backend=false`.
 - Do not apply `terraform/` at the local k3d context. Do not commit `.env`, `terraform.tfvars`, or a plaintext SopsSecret.
-- `homepage_enabled` defaults to `false` in `terraform/`, `terraform-dev/`, and `examples/dr/`.
+- `homepage_enabled` defaults to `false` in `terraform/`, `terraform-dev/`, and `examples/disaster-recovery/`.
 - No second `templatePatch`. Insert `valuesObject` only inside the existing Helm branch, immediately after `valueFiles`.
 - Annotation path is hardcoded `ingress.main.annotations` (bjw-s app-template 4.6.2). Do not add `annotationsPath`. Also require `eq .chart "app-template"` so `platform-cnpg-operator`, `platform-cnpg-cluster-helm`, `app-linkding`, and `platform-coder` ignore a `homepage` block. `platform-pocket-id` is app-template too; do not give it a `homepage` block. Its chart ingress is off and the live Ingress is Terraform.
 - ADR §1 already requires `podSelector` on the `homepage` block, and §3 requires `gethomepage.dev/href` and `gethomepage.dev/pod-selector` on every annotated Ingress. Required fields when the block is present: `name`, `group`, `icon`, `description`, `href`, `podSelector`. Pipe every template value through `toJson`. Never set `pod-selector` to `""` (Homepage treats a blank selector as every pod in the namespace). The ADR sample's `if` is only `hasKey`. This plan adds `eq .chart "app-template"` and updates that sample so the two stay the same.
@@ -46,7 +46,7 @@
 - `terraform/pocket-id.tf` and `terraform/coder.tf` merge that map into the existing Ingress.
 - `argocd/apps/homepage/*.yaml` is the Argo directory app (ServiceAccount, RBAC, ConfigMap, Deployment, Service, SopsSecret).
 - `terraform/homepage.tf` owns namespace, ConfigMap `homepage-public`, and the Tailscale Ingress.
-- `terraform/variables.tf`, `terraform-dev/variables.tf`, `terraform-dev/main.tf`, `examples/dr/variables.tf`, `examples/dr/main.tf` carry `homepage_enabled`.
+- `terraform/variables.tf`, `terraform-dev/variables.tf`, `terraform-dev/main.tf`, `examples/disaster-recovery/variables.tf`, `examples/disaster-recovery/main.tf` carry `homepage_enabled`.
 - `terraform/pocketid-oidc.tf` owns group `homepage-users`, client `homepage`, and Secret `homepage-oidc`.
 - `docs/oidc-pocket-id.md` lists that client next to Coder and Argo CD.
 - `docs/decisions/ADR-013-homepage-dashboard.md` is updated so the sample matches the fields this plan implements.
@@ -923,8 +923,8 @@ EOF
 - Modify: `terraform/variables.tf` (immediately after the `coder_enabled` variable)
 - Modify: `terraform-dev/variables.tf` (immediately after the `coder_enabled` variable)
 - Modify: `terraform-dev/main.tf` (module argument immediately after `coder_enabled = var.coder_enabled`)
-- Modify: `examples/dr/variables.tf` (immediately after the `coder_enabled` variable)
-- Modify: `examples/dr/main.tf` (module argument immediately after `coder_enabled = var.coder_enabled`)
+- Modify: `examples/disaster-recovery/variables.tf` (immediately after the `coder_enabled` variable)
+- Modify: `examples/disaster-recovery/main.tf` (module argument immediately after `coder_enabled = var.coder_enabled`)
 - Test: `scripts/check-homepage-tf.sh` (extended) and `terraform validate`
 
 **Interfaces:**
@@ -938,9 +938,9 @@ Append to `scripts/check-homepage-tf.sh` before the final `echo "ok"`:
 ```bash
 grep -q 'variable "homepage_enabled"' terraform/variables.tf
 grep -q 'variable "homepage_enabled"' terraform-dev/variables.tf
-grep -q 'variable "homepage_enabled"' examples/dr/variables.tf
+grep -q 'variable "homepage_enabled"' examples/disaster-recovery/variables.tf
 grep -q 'homepage_enabled *= var.homepage_enabled' terraform-dev/main.tf
-grep -q 'homepage_enabled *= var.homepage_enabled' examples/dr/main.tf
+grep -q 'homepage_enabled *= var.homepage_enabled' examples/disaster-recovery/main.tf
 grep -q 'name      = "homepage-public"' terraform/homepage.tf
 grep -q 'HOMEPAGE_OIDC_ISSUER  = local.pocket_id_app_url' terraform/homepage.tf
 grep -q 'HOMEPAGE_ALLOWED_HOST' terraform/homepage.tf
@@ -962,7 +962,7 @@ Expected: exit 1 because `variable "homepage_enabled"` is absent. The Task 2 che
 
 - [ ] **Step 3: Add the flag, ConfigMap, and Ingress**
 
-Add to `terraform/variables.tf`, `terraform-dev/variables.tf`, and `examples/dr/variables.tf`, immediately after `coder_enabled`:
+Add to `terraform/variables.tf`, `terraform-dev/variables.tf`, and `examples/disaster-recovery/variables.tf`, immediately after `coder_enabled`:
 
 ```hcl
 # Homepage (ADR-013) — TF owns namespace + Tailscale Ingress + public URL ConfigMap only.
@@ -973,7 +973,7 @@ variable "homepage_enabled" {
 }
 ```
 
-Add to `terraform-dev/main.tf` and `examples/dr/main.tf` immediately after `coder_enabled = var.coder_enabled`:
+Add to `terraform-dev/main.tf` and `examples/disaster-recovery/main.tf` immediately after `coder_enabled = var.coder_enabled`:
 
 ```hcl
   homepage_enabled               = var.homepage_enabled
@@ -1058,7 +1058,7 @@ resource "kubernetes_ingress_v1" "homepage_tailscale" {
 
 - [ ] **Step 4: Run the test to verify it passes**
 
-Run: `terraform -chdir=terraform fmt && terraform -chdir=terraform-dev fmt && terraform -chdir=examples/dr fmt && ./scripts/check-homepage-tf.sh && terraform -chdir=terraform init -backend=false && terraform -chdir=terraform validate`
+Run: `terraform -chdir=terraform fmt && terraform -chdir=terraform-dev fmt && terraform -chdir=examples/disaster-recovery fmt && ./scripts/check-homepage-tf.sh && terraform -chdir=terraform init -backend=false && terraform -chdir=terraform validate`
 
 Expected: script prints `ok`. Validate prints `Success! The configuration is valid.`
 
@@ -1067,7 +1067,7 @@ If `terraform fmt` wraps the `homepage_enabled` module argument onto one line, t
 - [ ] **Step 5: Commit**
 
 ```bash
-git add scripts/check-homepage-tf.sh terraform/homepage.tf terraform/variables.tf terraform-dev/variables.tf terraform-dev/main.tf examples/dr/variables.tf examples/dr/main.tf
+git add scripts/check-homepage-tf.sh terraform/homepage.tf terraform/variables.tf terraform-dev/variables.tf terraform-dev/main.tf examples/disaster-recovery/variables.tf examples/disaster-recovery/main.tf
 git commit -m "$(cat << 'EOF'
 feat: add the Homepage Tailscale ingress and public URL
 

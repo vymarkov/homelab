@@ -412,7 +412,7 @@ Facts this ADR relies on (checked 2026-10-19):
     (`terraform/argocd.tf`) depends only on `helm_release.argocd` and
     `kubernetes_secret_v1.argocd_repo_homelab`, with no dependency on
     `terraform/homepage.tf` (checked 2026-10-19 by Code Checker and Coder;
-    `examples/dr/` and `examples/complete` use the same module). This was
+    `examples/disaster-recovery/` and `examples/complete` use the same module). This was
     first read as a real race, but see the next point.
   - **Decided 2026-10-20 (Vitaly): no `depends_on` on the root app.**
     A fresh k3d run on 2026-10-20 (Coder) showed that greenfield is always

@@ -30,7 +30,7 @@ examples/complete/backstage-remote.auto.tfvars.json
 
 # Encrypted tfvars files
 !terraform/*.enc.tfvars
-!examples/dr/*.enc.tfvars
+!examples/disaster-recovery/*.enc.tfvars
 !terraform-talos/*.enc.tfvars
 
 # Talos parallel cluster credentials (written by terraform-talos)

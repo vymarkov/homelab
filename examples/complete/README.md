@@ -10,7 +10,7 @@ the SOPS Terraform provider decrypts **Terraform inputs** at plan/apply; the
 in-cluster sops-secrets-operator materializes day-2 Kubernetes Secrets from
 encrypted `SopsSecret` CRs.
 
-Use this root only. `terraform/` and `examples/dr/` use the Neon `pg` backend.
+Use this root only. `terraform/` and `examples/disaster-recovery/` use the Neon `pg` backend.
 
 ## Prerequisites
 

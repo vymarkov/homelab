@@ -261,7 +261,7 @@ devbox run -- terraform -chdir=terraform apply
 **DR** (only if that cluster ever runs Coder + Backstage):
 
 ```bash
-sops examples/dr/terraform.enc.tfvars
+sops examples/disaster-recovery/terraform.enc.tfvars
 # same HCL key: backstage_coder_token
 ```
 

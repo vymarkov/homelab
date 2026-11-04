@@ -17,7 +17,7 @@
 - No Terraform validation on colliding env names (document last-wins).
 - Do not migrate built-in `CURSOR_API_KEY` / `GIT_PAT` to `secretKeyRef` in this plan.
 - Always run Terraform via `devbox run --` unless already inside a `devbox shell` (`DEVBOX_SHELL_ENABLED` set).
-- Wire optional fields through `terraform/`, `examples/dr/`, and keep `examples/complete/` type-compatible (defaults mean no call-site change required).
+- Wire optional fields through `terraform/`, `examples/disaster-recovery/`, and keep `examples/complete/` type-compatible (defaults mean no call-site change required).
 
 ## File map
 
@@ -28,7 +28,7 @@
 | `terraform/modules/cursor-self-hosted-agents/README.md` | Document fields, Secret, restart, collisions, sensitivity |
 | `terraform/variables.tf` | Mirror optional fields on root `cursor_self_hosted_agents_config` |
 | `terraform/cursor-self-hosted-agents.tf` | Pass new fields into the module config object |
-| `examples/dr/variables.tf` | Mirror object type (DR stays disabled by default) |
+| `examples/disaster-recovery/variables.tf` | Mirror object type (DR stays disabled by default) |
 | `docs/decisions/ADR-010-cursor-my-machines-dind.md` | One-line Consequences note (optional but included) |
 
 `examples/complete/main.tf` needs no change if root optionals default correctly (object literal omits new keys → defaults apply).
@@ -212,10 +212,10 @@ EOF
 
 ---
 
-### Task 3: examples/dr type mirror
+### Task 3: examples/disaster-recovery type mirror
 
 **Files:**
-- Modify: `examples/dr/variables.tf` (`cursor_self_hosted_agents_config` object type only)
+- Modify: `examples/disaster-recovery/variables.tf` (`cursor_self_hosted_agents_config` object type only)
 
 **Interfaces:**
 - Consumes: Task 2 root type shape
@@ -223,21 +223,21 @@ EOF
 
 - [ ] **Step 1: Mirror optional fields on DR variable**
 
-In `examples/dr/variables.tf`, add to `cursor_self_hosted_agents_config` object type after `namespace`:
+In `examples/disaster-recovery/variables.tf`, add to `cursor_self_hosted_agents_config` object type after `namespace`:
 
 ```hcl
     extra_env                   = optional(map(string), {})
     extra_env_restart_on_change = optional(bool, true)
 ```
 
-`examples/dr/main.tf` already passes `cursor_self_hosted_agents_config = var.cursor_self_hosted_agents_config` — no change needed there.
+`examples/disaster-recovery/main.tf` already passes `cursor_self_hosted_agents_config = var.cursor_self_hosted_agents_config` — no change needed there.
 
 - [ ] **Step 2: Format and validate DR root**
 
 ```bash
-devbox run -- terraform -chdir=examples/dr fmt
-devbox run -- terraform -chdir=examples/dr init -backend=false -input=false
-devbox run -- terraform -chdir=examples/dr validate
+devbox run -- terraform -chdir=examples/disaster-recovery fmt
+devbox run -- terraform -chdir=examples/disaster-recovery init -backend=false -input=false
+devbox run -- terraform -chdir=examples/disaster-recovery validate
 ```
 
 Expected: valid (or init/validate succeeds without type errors). If `PG_CONN_STR` is required for init, use `-backend=false` as above.
@@ -245,9 +245,9 @@ Expected: valid (or init/validate succeeds without type errors). If `PG_CONN_STR
 - [ ] **Step 3: Commit**
 
 ```bash
-git add examples/dr/variables.tf
+git add examples/disaster-recovery/variables.tf
 git commit -m "$(cat <<'EOF'
-feat(examples/dr): accept cursor agents extra_env on config object
+feat(examples/disaster-recovery): accept cursor agents extra_env on config object
 
 Keep the DR wrapper type in sync with the root module so optional
 extra_env fields do not break variable assignment.

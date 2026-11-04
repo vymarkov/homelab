@@ -65,7 +65,7 @@ resource "kubernetes_horizontal_pod_autoscaler_v1" "cursor_agent" {
   plaintext config in the repo, `count = 0`.
 - **State addresses (when it exists):**
   - root `terraform/`: `module.cursor_self_hosted_agents.kubernetes_horizontal_pod_autoscaler_v1.cursor_agent[0]`
-  - `examples/complete` and `examples/dr`: `module.k8s.module.cursor_self_hosted_agents.kubernetes_horizontal_pod_autoscaler_v1.cursor_agent[0]`
+  - `examples/complete` and `examples/disaster-recovery`: `module.k8s.module.cursor_self_hosted_agents.kubernetes_horizontal_pod_autoscaler_v1.cursor_agent[0]`
 
 ### 2.3 How the StatefulSet replica count interacts with it
 
@@ -101,8 +101,8 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
 | `terraform/cursor-self-hosted-agents.tf` | `module "cursor_self_hosted_agents" { source = "./modules/cursor-self-hosted-agents" }`; maps each field of `var.cursor_self_hosted_agents_config` explicitly | `replicas_min`, `replicas_max` (lines 12–13) | Neon `pg` |
 | `terraform/variables.tf` | root `variable "cursor_self_hosted_agents_config"` object (same shape) | type lines 338–339, default lines 352–353 | — |
 | `terraform/terraform.enc.tfvars` | SOPS-encrypted (whole file is one `data` blob, so nothing is readable without the age key) | **unknown**, may set `replicas_min/max` | — |
-| `examples/dr/main.tf` + `variables.tf` | `module "k8s" { source = "../../terraform" }`; passes the whole object; own copy of the object variable | type lines 328–329, default lines 342–343 | Neon `pg`; workers disabled in DR per ADR-010 |
-| `examples/dr/terraform.enc.tfvars` | SOPS-encrypted | unknown | — |
+| `examples/disaster-recovery/main.tf` + `variables.tf` | `module "k8s" { source = "../../terraform" }`; passes the whole object; own copy of the object variable | type lines 328–329, default lines 342–343 | Neon `pg`; workers disabled in DR per ADR-010 |
+| `examples/disaster-recovery/terraform.enc.tfvars` | SOPS-encrypted | unknown | — |
 | `examples/complete/main.tf` (was `terraform-dev/`, moved today in `6d72634`) | `module "k8s" { source = "../../terraform" }` with a literal object | `replicas_min = 1`, `replicas_max = 1` (lines 75–76) | local state |
 | `coder/templates/kubernetes` | does not use the module | — | — |
 
@@ -253,10 +253,10 @@ set. Only the module exposes it. `terraform/` does not re-export it, because of 
 
 - `terraform/variables.tf`: same object change in type and default.
 - `terraform/cursor-self-hosted-agents.tf`: map `replicas = var.cursor_self_hosted_agents_config.replicas`.
-- `examples/dr/variables.tf`: same object change, because the DR object is passed straight into
+- `examples/disaster-recovery/variables.tf`: same object change, because the DR object is passed straight into
   `terraform/`'s variable and the shapes must match.
 - `examples/complete/main.tf`: `replicas = 1`.
-- `terraform/terraform.enc.tfvars` (and `examples/dr/terraform.enc.tfvars` if it sets the object):
+- `terraform/terraform.enc.tfvars` (and `examples/disaster-recovery/terraform.enc.tfvars` if it sets the object):
   SOPS edit by the owner (age-key holder), in the zero-downtime order of §7. **Before merge**, add
   `replicas = <current live count>` next to the old keys. Remove the old keys later.
 
@@ -347,7 +347,7 @@ A minimal reproduction of `terraform/` as a **root** (the exact `cursor-self-hos
 its root variables, TF 1.15.0, kubernetes 2.38.0) passes `validate`. But `plan` fails with
 **"Output refers to sensitive values"** on all four `cursor_agents_*` outputs. The cause is that
 `local.deploy` is derived from the sensitive API key, PAT and username. Through `examples/complete`
-and `examples/dr` the outputs belong to a child module, so it does not trigger.
+and `examples/disaster-recovery` the outputs belong to a child module, so it does not trigger.
 
 This is a reproduction, not an observation of prod. PR #43 *was* applied to prod, so prod is
 probably planned through another root (a wrapper with a `module.k8s.` prefix) or under conditions
@@ -365,7 +365,7 @@ mark the root outputs `sensitive = true`.
 - All in-repo callers are updated in the same PR (#46, `bb760da`).
 - **Zero-downtime rollout order for the encrypted tfvars:**
   1. **Before merge**, the owner adds `replicas = <live count>` with `sops` to
-     `terraform/terraform.enc.tfvars` and `examples/dr/terraform.enc.tfvars`, **next to** the old
+     `terraform/terraform.enc.tfvars` and `examples/disaster-recovery/terraform.enc.tfvars`, **next to** the old
      `replicas_min` / `replicas_max` keys. On TF 1.15 the current code silently ignores the extra
      attribute, with no warning (reproduced with a root variable plus `-var-file`).
   2. Merge #46.
@@ -389,10 +389,10 @@ mark the root outputs `sensitive = true`.
 ## 8. Verification
 
 1. Static, per root: `terraform fmt -check -recursive` (repo root), `terraform validate` in
-   `terraform/`, `examples/dr/`, `examples/complete/` (`init -backend=false` is enough for
+   `terraform/`, `examples/disaster-recovery/`, `examples/complete/` (`init -backend=false` is enough for
    validate).
 2. Module tests: `terraform -chdir=terraform/modules/cursor-self-hosted-agents test` gives 3 passed.
-3. No leftovers: `rg -n 'horizontal_pod_autoscaler|enable_hpa|replicas_min|replicas_max' terraform examples/dr examples`
+3. No leftovers: `rg -n 'horizontal_pod_autoscaler|enable_hpa|replicas_min|replicas_max' terraform examples/disaster-recovery examples`
    returns nothing. In `docs/decisions/` the words appear only in ADR-010 (unchanged history plus
    the one-line cross-reference) and ADR-014.
 4. k3d (`examples/complete`, local state), **plan only** (§7): no changes for

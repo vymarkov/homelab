@@ -89,7 +89,7 @@ Docs: move `docs/terraform-dev-bootstrap.md` → `examples/complete/README.md` (
 
 ## Out of scope
 
-- Changing `terraform/`, `examples/dr/`, or `decrypt_secrets.sh` for production/DR roots.
+- Changing `terraform/`, `examples/disaster-recovery/`, or `decrypt_secrets.sh` for production/DR roots.
 - Replacing ADR-005 in-cluster `SopsSecret` / sops-secrets-operator for day-2 apps.
 - Publishing `terraform/` to the Terraform Registry.
 - Example-only throwaway age keypairs.
