@@ -1,5 +1,5 @@
 module "k8s" {
-  source = "../terraform"
+  source = "../../terraform"
 
   # Cloudflare configuration
   cloudflare_api_token  = var.cloudflare_api_token

@@ -22,7 +22,7 @@ ADR-010 already called this "a blunt instrument" and deferred real
 (queue-based) autoscaling.
 
 In practice the HPA never runs. The module default and every plaintext
-caller (`terraform/variables.tf`, `terraform-dr/variables.tf`,
+caller (`terraform/variables.tf`, `examples/dr/variables.tf`,
 `examples/complete/main.tf`) use `1`/`1`, so its `count` is `0`. If it did
 run, it would do harm:
 
@@ -68,7 +68,7 @@ The module has no consumers outside this repo, and all of them use a local
    silently falling back to a default. Extra (old) keys next to `replicas`
    are dropped by type conversion and do no harm.
 4. **Same-PR caller update.** `terraform/` (root variable and module call),
-   `terraform-dr/variables.tf`, `examples/complete/main.tf`, and the
+   `examples/dr/variables.tf`, `examples/complete/main.tf`, and the
    encrypted tfvars that set the object all change together. No deprecation
    window.
 5. **Plain deletion, no `removed` / `moved` blocks.** Where an HPA exists in
@@ -103,7 +103,7 @@ Zero-downtime order for the encrypted tfvars:
 1. Read the live count:
    `kubectl --context <prod> get hpa,sts -n cursor-agents`.
 2. **Before merge**, the owner adds `replicas = <live count>` with `sops` to
-   `terraform/terraform.enc.tfvars` and `terraform-dr/terraform.enc.tfvars`,
+   `terraform/terraform.enc.tfvars` and `examples/dr/terraform.enc.tfvars`,
    **next to** the old `replicas_min` / `replicas_max` keys. On TF 1.15 the
    current code silently drops the extra attribute, so nothing changes yet.
    Without this step, the merged code makes the **whole** prod and DR plan
@@ -120,9 +120,9 @@ Zero-downtime order for the encrypted tfvars:
 ### Verify
 
 - `terraform fmt -check -recursive`; `terraform validate` in `terraform/`,
-  `terraform-dr/`, `examples/complete/`; module `terraform test` gives
+  `examples/dr/`, `examples/complete/`; module `terraform test` gives
   3 passed.
-- `rg 'horizontal_pod_autoscaler|enable_hpa|replicas_min|replicas_max' terraform terraform-dr examples`
+- `rg 'horizontal_pod_autoscaler|enable_hpa|replicas_min|replicas_max' terraform examples/dr examples`
   finds nothing.
 - Plan: no changes for the module when no HPA existed and `replicas`
   equals the old `min`. Otherwise exactly one HPA destroy plus at most an

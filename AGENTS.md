@@ -10,7 +10,7 @@ Secrets are encrypted with SOPS + age.
 
 ```
 terraform/        # Helm releases and Kubernetes resources via Terraform
-terraform-dr/     # Disposable DR/test wrapper (Neon pg backend, Hetzner CI)
+examples/dr/          # Disposable DR/test wrapper (Neon pg backend, Hetzner CI)
 examples/complete/    # Local wrapper for the k3d cluster (local state)
 argocd/           # ArgoCD application manifests
 hetzner/          # hetzner-k3s cluster config
@@ -239,7 +239,7 @@ adds the chart). That job uses `fetch-depth: 0` and fetches `master`.
 4. Gate all resources with `count = var.<component>_enabled ? 1 : 0`.
 5. Use `create_namespace = true` on the `helm_release`.
 6. Update `TODO.md` to mark the item done.
-7. Wire the variable through `terraform-dr/main.tf` if it should participate in DR tests, and through `examples/complete/main.tf` if it should be testable on the local k3d cluster.
+7. Wire the variable through `examples/dr/main.tf` if it should participate in DR tests, and through `examples/complete/main.tf` if it should be testable on the local k3d cluster.
 
 ## ArgoCD applications
 

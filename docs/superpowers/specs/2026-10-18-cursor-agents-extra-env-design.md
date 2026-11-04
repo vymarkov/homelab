@@ -81,7 +81,7 @@ appears; document that.
 - Add the same optional fields to root `cursor_self_hosted_agents_config` in
   `terraform/variables.tf`.
 - Pass through `terraform/cursor-self-hosted-agents.tf`.
-- Wire through `examples/complete/` and `terraform-dr/` module call sites so the
+- Wire through `examples/complete/` and `examples/dr/` module call sites so the
   type stays compatible (default `{}` / `true` keeps existing callers working).
 
 **Sensitivity:** nesting secrets in `config` makes the whole object sensitive in

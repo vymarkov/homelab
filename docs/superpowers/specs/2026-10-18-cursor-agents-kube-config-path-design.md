@@ -43,7 +43,7 @@ filename; this design does **not** guarantee the file exists on the PVC.
 - Module-level default `KUBE_CONFIG_PATH`
 - Setting `KUBECONFIG`
 - Mounting, generating, or copying kubeconfig into the worker
-- Root / `terraform-dr` call-site changes
+- Root / `examples/dr` call-site changes
 
 ## Acceptance
 

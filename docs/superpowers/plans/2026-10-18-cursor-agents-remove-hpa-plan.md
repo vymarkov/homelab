@@ -4,7 +4,7 @@
 
 **Goal:** Delete the HorizontalPodAutoscaler from `terraform/modules/cursor-self-hosted-agents` and replace the `replicas_min` / `replicas_max` interface with one fixed `replicas` count, across every in-repo caller, with tests and docs.
 
-**Architecture:** Approach A from the design (`docs/superpowers/specs/2026-10-18-cursor-agents-remove-hpa-design.md`), decided in ADR-014 (`docs/decisions/ADR-014-cursor-agents-remove-hpa.md`, `Proposed`). The design, this plan, ADR-014 **and the implementation land together in PR #46** (https://github.com/vymarkov/k8s-homelab/pull/46, branch `archy/adr-014-remove-hpa`; Tasks 1–2 are done there in `bb760da` and `df6fb54`). The change is a breaking module input change (`config.replicas` is a required whole number ≥ 0), the HPA plain-deleted (no `removed` / `moved` blocks), and all callers (`terraform/`, `terraform-dr/`, `examples/complete/`) updated together. The SOPS tfvars follow a zero-downtime order around the merge (Task 3). A new plan-only `terraform test` (mock kubernetes provider, run through a harness root) guards the interface.
+**Architecture:** Approach A from the design (`docs/superpowers/specs/2026-10-18-cursor-agents-remove-hpa-design.md`), decided in ADR-014 (`docs/decisions/ADR-014-cursor-agents-remove-hpa.md`, `Proposed`). The design, this plan, ADR-014 **and the implementation land together in PR #46** (https://github.com/vymarkov/k8s-homelab/pull/46, branch `archy/adr-014-remove-hpa`; Tasks 1–2 are done there in `bb760da` and `df6fb54`). The change is a breaking module input change (`config.replicas` is a required whole number ≥ 0), the HPA plain-deleted (no `removed` / `moved` blocks), and all callers (`terraform/`, `examples/dr/`, `examples/complete/`) updated together. The SOPS tfvars follow a zero-downtime order around the merge (Task 3). A new plan-only `terraform test` (mock kubernetes provider, run through a harness root) guards the interface.
 
 **Tech Stack:** Terraform 1.15.0 (devbox), `hashicorp/kubernetes` 2.38.0 (lock files), SOPS + age, k3d (`examples/complete`), kubectl.
 
@@ -12,7 +12,7 @@
 
 - Terraform only (no OpenTofu). Module `required_version = ">= 1.15.0"`; run via `devbox run -- terraform ...` (or a local `terraform` 1.15.x).
 - Base branch `master`. All work is in PR #46 (branch `archy/adr-014-remove-hpa`): design, plan, ADR-014 and the implementation. There is no separate code PR. **Merge, any prod plan and any apply only with the repo owner's explicit approval.**
-- **Zero-downtime tfvars order (Task 3):** (1) **before merge**, the owner adds `replicas = <live count>` with `sops` to `terraform/terraform.enc.tfvars` and `terraform-dr/terraform.enc.tfvars`, next to the old keys (TF 1.15 silently ignores the extra attribute on current `master`); (2) merge #46; (3) remove the old keys later. Skipping (1) makes the **whole** prod and DR plan fail after merge, not just the workers.
+- **Zero-downtime tfvars order (Task 3):** (1) **before merge**, the owner adds `replicas = <live count>` with `sops` to `terraform/terraform.enc.tfvars` and `examples/dr/terraform.enc.tfvars`, next to the old keys (TF 1.15 silently ignores the extra attribute on current `master`); (2) merge #46; (3) remove the old keys later. Skipping (1) makes the **whole** prod and DR plan fail after merge, not just the workers.
 - Input field: `replicas`, type `number`, **required** in the object, default object value `1`, must be a whole number `>= 0` (`0` pauses workers and keeps PVCs). No optional() fallback.
 - Do not add `removed` or `moved` blocks. Do not change StatefulSet name, selector, `volume_claim_template` or anything that forces replacement.
 - Never print or commit decrypted secrets. Encrypted files are edited only with `sops <file>`.
@@ -35,9 +35,9 @@
 | `terraform/modules/cursor-self-hosted-agents/tests/replicas.tftest.hcl` | Create | Plan-only tests with `mock_provider "kubernetes"` |
 | `terraform/variables.tf` | Modify | Root object type + default |
 | `terraform/cursor-self-hosted-agents.tf` | Modify | Pass `replicas` |
-| `terraform-dr/variables.tf` | Modify | DR copy of the object type + default |
+| `examples/dr/variables.tf` | Modify | DR copy of the object type + default |
 | `examples/complete/main.tf` | Modify | Literal `replicas = 1` |
-| `terraform/terraform.enc.tfvars`, `terraform-dr/terraform.enc.tfvars` | Modify (SOPS, owner) | Before merge: add `replicas` next to the old keys. After merge: remove the old keys (Task 3) |
+| `terraform/terraform.enc.tfvars`, `examples/dr/terraform.enc.tfvars` | Modify (SOPS, owner) | Before merge: add `replicas` next to the old keys. After merge: remove the old keys (Task 3) |
 | `docs/decisions/ADR-010-cursor-my-machines-dind.md` | Modify (+1 line) | Cross-reference to ADR-014 |
 | `docs/decisions/ADR-014-cursor-agents-remove-hpa.md` | Modify (later, Task 4 Step 6) | Status → Accepted after real-cluster verification (the #46 link is already there) |
 
@@ -58,12 +58,12 @@ The design, this plan and ADR-014 are added in the same PR #46. Task 1 and Task 
 - Modify: `terraform/modules/cursor-self-hosted-agents/README.md:9,21-22,82` (+ new section before "Deploy gate")
 - Modify: `terraform/variables.tf:334,338-339,352-353`
 - Modify: `terraform/cursor-self-hosted-agents.tf:12-13`
-- Modify: `terraform-dr/variables.tf:324,328-329,342-343`
+- Modify: `examples/dr/variables.tf:324,328-329,342-343`
 - Modify: `examples/complete/main.tf:75-76`
 
 **Interfaces:**
 - Consumes: nothing from other tasks.
-- Produces: module input `var.config.replicas` (number, required, whole, ≥ 0); root inputs `var.cursor_self_hosted_agents_config.replicas` in `terraform/` and `terraform-dr/`. Module outputs: `deploy` (bool), `enabled_incomplete` (bool), `namespace` (string|null), `machine_names` (list(string), length = `replicas` when deployed), **new** `replicas` (number; StatefulSet `spec.replicas`, `0` when the gate is closed). Resource `kubernetes_horizontal_pod_autoscaler_v1.cursor_agent` no longer exists.
+- Produces: module input `var.config.replicas` (number, required, whole, ≥ 0); root inputs `var.cursor_self_hosted_agents_config.replicas` in `terraform/` and `examples/dr/`. Module outputs: `deploy` (bool), `enabled_incomplete` (bool), `namespace` (string|null), `machine_names` (list(string), length = `replicas` when deployed), **new** `replicas` (number; StatefulSet `spec.replicas`, `0` when the gate is closed). Resource `kubernetes_horizontal_pod_autoscaler_v1.cursor_agent` no longer exists.
 
 - [x] **Step 1: Create the branch**
 
@@ -418,8 +418,8 @@ Optional negative check: temporarily set `replicas = 1.5` in a scratch test. Pla
      image              = var.cursor_self_hosted_agents_config.image
      workspace_repo_url = var.cursor_self_hosted_agents_config.workspace_repo_url
      dotfiles_repo_url  = var.cursor_self_hosted_agents_config.dotfiles_repo_url
---- a/terraform-dr/variables.tf
-+++ b/terraform-dr/variables.tf
+--- a/examples/dr/variables.tf
++++ b/examples/dr/variables.tf
 @@ -321,12 +321,11 @@
  
  # Cursor My Machines self-hosted agents (ADR-010) — keep disabled in DR
@@ -519,12 +519,12 @@ Optional negative check: temporarily set `replicas = 1.5` in a scratch test. Pla
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
-devbox run -- terraform fmt -check -recursive terraform terraform-dr examples
-for d in terraform terraform-dr examples/complete; do
+devbox run -- terraform fmt -check -recursive terraform examples/dr examples
+for d in terraform examples/dr examples/complete; do
   devbox run -- terraform -chdir="$d" init -backend=false -input=false >/dev/null
   devbox run -- terraform -chdir="$d" validate
 done
-rg -n 'horizontal_pod_autoscaler|enable_hpa|replicas_min|replicas_max' terraform terraform-dr examples || echo "clean"
+rg -n 'horizontal_pod_autoscaler|enable_hpa|replicas_min|replicas_max' terraform examples/dr examples || echo "clean"
 ```
 
 Expected: `fmt` prints nothing and exits 0. Each `validate` prints `Success! The configuration is valid.` `rg` prints `clean`.
@@ -538,7 +538,7 @@ rm -rf terraform/modules/cursor-self-hosted-agents/.terraform \
 git status --short
 ```
 
-Expected: `git status --short` lists exactly the 4 module files (M), `tests/` (??), `terraform/variables.tf`, `terraform/cursor-self-hosted-agents.tf`, `terraform-dr/variables.tf` and `examples/complete/main.tf` (M).
+Expected: `git status --short` lists exactly the 4 module files (M), `tests/` (??), `terraform/variables.tf`, `terraform/cursor-self-hosted-agents.tf`, `examples/dr/variables.tf` and `examples/complete/main.tf` (M).
 
 - [x] **Step 12: Commit (local; push and open the PR when the owner asks)**
 
@@ -549,7 +549,7 @@ git add terraform/modules/cursor-self-hosted-agents/main.tf \
         terraform/modules/cursor-self-hosted-agents/README.md \
         terraform/modules/cursor-self-hosted-agents/tests \
         terraform/variables.tf terraform/cursor-self-hosted-agents.tf \
-        terraform-dr/variables.tf examples/complete/main.tf
+        examples/dr/variables.tf examples/complete/main.tf
 git commit -m "refactor(agents): drop HPA, fixed replicas count for cursor workers"
 ```
 
@@ -610,7 +610,7 @@ git commit -m "docs(adr-010): point Decision 4 at ADR-014"
 
 **Files:**
 - Modify (encrypted): `terraform/terraform.enc.tfvars`
-- Modify (encrypted): `terraform-dr/terraform.enc.tfvars`
+- Modify (encrypted): `examples/dr/terraform.enc.tfvars`
 
 **Interfaces:**
 - Consumes: `replicas` field from Task 1 (PR #46).
@@ -640,20 +640,20 @@ Inside `cursor_self_hosted_agents_config = { ... }`, **add** one line and keep t
    replicas_max = <b>
 +  replicas     = <LIVE>
 ```
-Do the same in `terraform-dr/terraform.enc.tfvars` (`sops terraform-dr/terraform.enc.tfvars`). DR keeps `enabled = false`; use `replicas = 1`. If the DR file does not set `cursor_self_hosted_agents_config` at all, leave it alone (root default `replicas = 1`) and note that in the PR.
+Do the same in `examples/dr/terraform.enc.tfvars` (`sops examples/dr/terraform.enc.tfvars`). DR keeps `enabled = false`; use `replicas = 1`. If the DR file does not set `cursor_self_hosted_agents_config` at all, leave it alone (root default `replicas = 1`) and note that in the PR.
 
 - [ ] **Step 3: Verify the shape without printing secrets, and that current code still plans**
 
 ```bash
 sops -d terraform/terraform.enc.tfvars    | rg -n 'replicas'
-sops -d terraform-dr/terraform.enc.tfvars | rg -n 'replicas'
+sops -d examples/dr/terraform.enc.tfvars | rg -n 'replicas'
 ```
 Expected: `replicas_min`, `replicas_max` **and** `replicas = <LIVE>` (DR: `replicas = 1`). Only `rg` output is shown, never the whole file. Optionally, on current `master`, a prod plan (Task 4 Step 4 command) still shows no cursor changes, because the extra key is ignored.
 
 - [ ] **Step 4: Commit and push before merge; re-check ADR numbering**
 
 ```bash
-git add terraform/terraform.enc.tfvars terraform-dr/terraform.enc.tfvars
+git add terraform/terraform.enc.tfvars examples/dr/terraform.enc.tfvars
 git commit -m "chore(tfvars): add cursor agents replicas next to old keys"
 git fetch origin && git ls-tree --name-only origin/master docs/decisions/ | rg 'ADR-014'
 ```
@@ -667,9 +667,9 @@ Merge only after Steps 2–4 are on the branch or on `master`. Then run Task 4.
 
 ```bash
 sops terraform/terraform.enc.tfvars        # delete replicas_min / replicas_max
-sops terraform-dr/terraform.enc.tfvars     # same, if present
+sops examples/dr/terraform.enc.tfvars     # same, if present
 sops -d terraform/terraform.enc.tfvars    | rg -n 'replicas'
-sops -d terraform-dr/terraform.enc.tfvars | rg -n 'replicas'
+sops -d examples/dr/terraform.enc.tfvars | rg -n 'replicas'
 ```
 ```diff
 -  replicas_min = <a>
@@ -678,7 +678,7 @@ sops -d terraform-dr/terraform.enc.tfvars | rg -n 'replicas'
 ```
 Expected: one line per file, `replicas = <LIVE>` (DR: `replicas = 1`). Plan again (Task 4 Step 4): no cursor changes. Commit separately:
 ```bash
-git add terraform/terraform.enc.tfvars terraform-dr/terraform.enc.tfvars
+git add terraform/terraform.enc.tfvars examples/dr/terraform.enc.tfvars
 git commit -m "chore(tfvars): drop cursor agents replicas_min/replicas_max"
 ```
 

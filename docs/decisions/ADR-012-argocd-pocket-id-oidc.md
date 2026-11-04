@@ -107,7 +107,7 @@ Pocket ID is the existing lab IdP (image `v2.15.0`). No paid IdP feature.
    `argocd_dex_github_enabled`, `argocd_dex_github_client_id`,
    `argocd_dex_github_client_secret`, `argocd_dex_github_org`,
    `argocd_dex_github_admins` in `terraform/`, `examples/complete/`, and
-   `terraform-dr/`. Delete the Dex GitHub precondition on
+   `examples/dr/`. Delete the Dex GitHub precondition on
    `helm_release.argocd`.
 
 7. **Issuer reachability** is the existing MagicDNS hairpin used by Coder

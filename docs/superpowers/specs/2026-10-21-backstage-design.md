@@ -85,7 +85,7 @@ is in the app SopsSecret (key names are plaintext, so no decryption) or
 `backstage-github` is missing from `extraEnvVarsSecrets`. `just
 backstage-check` runs it.
 
-`terraform-dr/` is **not** wired: `backstage_enabled` defaults to `false`, and
+`examples/dr/` is **not** wired: `backstage_enabled` defaults to `false`, and
 DR does not need a portal.
 
 ## 4. Design
@@ -496,7 +496,7 @@ Checked on the box (Node 24.22.1, no cluster, no Docker build):
   `code_challenge_method=S256` and `redirect_uri=…/api/auth/oidc/handler/frame`;
   `/api/auth/guest/refresh` is `404`; the catalog API requires a token.
 - `terraform fmt -check`, `init -backend=false` + `validate` for
-  `terraform/`, `examples/complete/`, `terraform-dr/`; `helm template` of
+  `terraform/`, `examples/complete/`, `examples/dr/`; `helm template` of
   chart 2.10.2 with the values; CNPG cluster chart 0.8.1 renders the role;
   ApplicationSet render of `app-backstage`; all `scripts/check-*.sh`.
 

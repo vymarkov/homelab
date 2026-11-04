@@ -305,7 +305,7 @@ this apply and merge.
    first. Vitaly runs this (not agents), from **this PR checkout**, with
    `KUBECONFIG` and `KUBE_CONFIG_PATH` set (F11; provider port-forwards to
    `argocd-server`). Prod is the `terraform/` root (no `module.k8s`
-   prefix). `examples/complete/` uses `module.k8s.*`. Not `terraform-dr/`
+   prefix). `examples/complete/` uses `module.k8s.*`. Not `examples/dr/`
    (no token).
 
    ```bash
@@ -345,7 +345,7 @@ Prod (`terraform/` root; confirm with `terraform state list | grep argocd_accoun
 terraform apply -replace='argocd_account_token.backstage[0]'
 ```
 
-`examples/complete/` (module address). **Not `terraform-dr/`:** DR does not
+`examples/complete/` (module address). **Not `examples/dr/`:** DR does not
 enable Backstage, so there is no token resource (F11). Use the module
 address only if DR later enables Backstage.
 

@@ -9,7 +9,7 @@ imported by the repo-root `justfile`. Override the cluster name with
 
 The homelab stays **k3s via hetzner-k3s**. This cluster is create-and-tear-down.
 `examples/complete/` stores state in a local file and does not use the
-production or `terraform-dr/` Neon `pg` backends.
+production or `examples/dr/` Neon `pg` backends.
 
 k3s ships the local-path StorageClass. Persistent volumes use that class.
 

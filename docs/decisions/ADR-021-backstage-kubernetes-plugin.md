@@ -30,7 +30,7 @@ Requirements (Vitaly, 2026-10-25):
 |---|---|---|---|
 | prod | Talos, `admin@homelab-talos` (ADR-019; flannel) | permanent | yes |
 | k3d | `examples/complete/` (local state), one cluster per checkout | while the worker is up | yes (test bed, several clusters) |
-| DR | `terraform-dr/` | ephemeral: `k8s-dr-test-<run_id>`, ≤30 min, then destroyed | **no** (see F9) |
+| DR | `examples/dr/` | ephemeral: `k8s-dr-test-<run_id>`, ≤30 min, then destroyed | **no** (see F9) |
 
 Other constraints:
 - ADR-019 §3: own ServiceAccount, `automountServiceAccountToken: false` "unless the app calls the
@@ -397,7 +397,7 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
    `nonsensitive` is needed because a sensitive map cannot drive `for_each` / plain ConfigMap data.)
    - **The empty map (default) creates nothing extra:** no Secret, no remote entries. Only the
      ConfigMap with the local cluster. There is no `kubernetes:` block in Git `values.yaml`.
-   - `examples/complete` gets the same variable as a passthrough (default `{}`). `terraform-dr`
+   - `examples/complete` gets the same variable as a passthrough (default `{}`). `examples/dr`
      does not.
 4. **Helm values** (`argocd/apps/backstage/values.yaml`), identical for every cluster:
    - `serviceAccount.automountServiceAccountToken: true`, with the comment: "Token mounted: the
@@ -579,7 +579,7 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
     clusters. If tailscale#21341 ships ephemeral operator devices, revisit E1.
 
 **Non-goals.**
-- DR: `terraform-dr` does not set `backstage_enabled`, `backstage_remote_reader_enabled` or remote
+- DR: `examples/dr` does not set `backstage_enabled`, `backstage_remote_reader_enabled` or remote
   entries. Each run has a new URL, CA and token, and a new cert name (F9). Every other cluster's
   Terraform would have to re-run per DR run.
 - Not added: catalog/GKE locators, `clusterLocatorContinueOnError` (F5), the
@@ -695,7 +695,7 @@ when he chooses to recreate a cluster). No secret values printed; no `kubectl ge
    `kubernetes:` → none.
 2. **Static:** `terraform fmt -check` / `validate` in `terraform/` and `examples/complete/`. With
    `backstage_enabled=false`, no new resources. With the default empty map, the plan has the
-   ConfigMap and no `backstage-clusters` Secret. `terraform-dr/` is unchanged.
+   ConfigMap and no `backstage-clusters` Secret. `examples/dr/` is unchanged.
 3. **Provision:** `just provision` with `backstage_enabled=true`, `network_policies_enabled=true`.
 4. **RBAC:** `kubectl auth can-i --as=system:serviceaccount:platform-apps:backstage`:
    `list pods -A` yes; `get pods --subresource=log -A` yes; `list pods.metrics.k8s.io`

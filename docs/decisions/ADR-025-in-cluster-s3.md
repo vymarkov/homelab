@@ -32,7 +32,7 @@ for prod**.
   and every resource is gated with `count`. For Garage, `examples/complete`
   hardcodes `object_storage_enabled = true` on `module "k8s"` (no wrapper
   variable; k3d always on). Other apps may still use a wrapper default
-  `true` (`backstage_enabled`, `coder_enabled`). `terraform-dr/main.tf`
+  `true` (`backstage_enabled`, `coder_enabled`). `examples/dr/main.tf`
   passes a flag only when DR should take part. So "on for dev, off for
   prod and DR" is that convention.
 - **F2. `argocd/config/features.yaml` is global unless a profile overlay
@@ -108,7 +108,7 @@ for prod**.
   root (not `terraform/charts/garage`). That directory **does not exist
   yet**. Every current `helm_release` uses an HTTP/OCI `repository`.
   hashicorp/helm 3.1.1 accepts a local `chart` path. Wrapper roots
-  (`terraform-dr/main.tf` `source = "../terraform"`;
+  (`examples/dr/main.tf` `source = "../../terraform"`;
   `examples/complete/main.tf` `source = "../../terraform"`) still have
   `path.module` as the `terraform/` module directory, so every local
   chart is `chart = "${path.module}/../helm/charts/<name>"` (Garage:
@@ -205,7 +205,7 @@ E. **Our own Helm chart in this repo + Terraform `helm_release` (local
    `count = var.object_storage_enabled ? 1 : 0`. Flag in
    `terraform/variables.tf` (default `false`); `examples/complete`
    hardcodes `object_storage_enabled = true` (no wrapper variable);
-   `terraform-dr` does not pass it. Secrets, `random_*`, and outputs stay
+   `examples/dr` does not pass it. Secrets, `random_*`, and outputs stay
    Terraform (Decision 6).
 
 ### Bucket and key provisioning
@@ -236,7 +236,7 @@ E. **Our own Helm chart in this repo + Terraform `helm_release` (local
      `object_storage_enabled = true` (no `examples/complete` variable; k3d
      always deploys Garage).
    - `terraform/` (prod) does **not** enable it.
-   - `terraform-dr/main.tf` does **not** pass it, so DR stays `false`.
+   - `examples/dr/main.tf` does **not** pass it, so DR stays `false`.
    - Turning it on in prod later means an explicit tfvars change and a new
      review. The same chart may be reused if prod is enabled later; v1
      keeps the flag off. Flag-off k3d checks use a temporary edit of
@@ -537,7 +537,7 @@ E. **Our own Helm chart in this repo + Terraform `helm_release` (local
 
 10. **DR:** never enabled. DR uses the **same external S3 as prod**
     (Hetzner). Do not wire `object_storage_enabled` through
-    `terraform-dr/main.tf`.
+    `examples/dr/main.tf`.
 
 11. **Metrics:** none in v1. No ServiceMonitor. Add `/metrics` on 3903 only
     when a monitoring stack exists on dev and a later change asks for it.
@@ -684,7 +684,7 @@ enforced). Redacted command output for rows 6, 7, 9, 14, 17, 18 is in
 1. Implement on a branch. Run the test plan only on the approved k3d
    worker **`homelab-sandbox-101`** (`just` inside devbox). Cluster name is
    **`homelab-sandbox`**. Never run k3d on a Cursor cloud box.
-2. **Prod plan (`terraform/`) and DR plan (`terraform-dr/`): Vitaly only.**
+2. **Prod plan (`terraform/`) and DR plan (`examples/dr/`): Vitaly only.**
    Agents never `plan`/`apply` prod or DR, and never point those backends
    at k3d.
 3. Merge only after Vitaly approves (merge commit). Agents never apply prod
@@ -801,7 +801,7 @@ and gives false failures (rows 10, 14, 15, 17, 18).
   regenerates keys (same Reloader / second-key failure as above).
 
 **Prod / DR plans:** Vitaly only, on his machine, against the real
-`terraform/` and `terraform-dr/` backends. Agents never apply prod or DR.
+`terraform/` and `examples/dr/` backends. Agents never apply prod or DR.
 
 **`just destroy`:** agents must not run it without Vitaly's permission.
 Row 22 describes the expected behaviour only (do not run).
@@ -828,9 +828,9 @@ PR once the chart exists. This docs-only change does not add chart files.
 
 | # | Check | Expected | Status |
 |---|-------|----------|--------|
-| 1 | `terraform fmt -check` + `validate` (terraform/, terraform-dr/, examples/complete/) | clean | Not run (scope of this run) |
+| 1 | `terraform fmt -check` + `validate` (terraform/, examples/dr/, examples/complete/) | clean | Not run (scope of this run) |
 | 2 | Prod plan (`terraform/`). **Vitaly only** | No `helm_release.garage` (or equivalent), no Garage Kubernetes resources, **no** `platform-apps` Secret from this ADR, **no `random_*` resources**. Outputs may appear as **new null** on the first merge plan; after that, flag-off plans must not materialize non-null `object_storage_*` values | Not run (Vitaly only) |
-| 3 | DR plan (`terraform-dr/`). **Vitaly only** | Same: nothing outside (or inside) `garage`; **no `helm_release`**, **no `random_*`**. Same null-output note as row 2 | Not run (Vitaly only) |
+| 3 | DR plan (`examples/dr/`). **Vitaly only** | Same: nothing outside (or inside) `garage`; **no `helm_release`**, **no `random_*`**. Same null-output note as row 2 | Not run (Vitaly only) |
 | 4 | After `just k3d-up` + `eval "$(just k3d-env)"`, export `TF_VAR_env` / `TF_VAR_argocd_root_app_enabled` / `TF_VAR_pocketid_oidc_enabled` / `TF_VAR_coder_enabled` (see invoke). **Plan only.** Flag default `true`; no bucket/key overrides. Never prod `terraform/` | `helm_release` count 1, `chart = "${path.module}/../helm/charts/garage"`; Garage workload only in `garage`; S3-key `random_id` **`count = 1`**; RPC `random_id` **`count = 1`**; bucket **`default`**; Secret `object-storage-credentials` in `garage`. **No** `verdaccio-s3`, **no** objects in `platform-apps` from this ADR. Application-CRD plan failure **not reproduced** (CRDs already present) | Passed 2026-10-30 |
 | 5 | Same exports as row 4 plus temporary `object_storage_enabled = false` in `examples/complete/main.tf`. Plan only. Never prod `terraform/` | **creates nothing** (no `helm_release`, no namespace/STS/Service, no generic credentials Secret, **no `random_*`**; `object_storage_*` outputs null / no secret materialization). Application-CRD plan failure **not reproduced** (CRDs already present) | Passed 2026-10-30 (via `TF_VAR_`; re-check with `main.tf` flip) |
 | 6 | First `unset TF_VAR_argocd_root_app_enabled TF_VAR_pocketid_oidc_enabled TF_VAR_coder_enabled` (`TF_VAR_env` stays); restore `object_storage_enabled = true` in `main.tf` if flipped. Then `just provision homelab-sandbox-101` (**first apply**). Then `helm -n garage status garage`. See above | apply OK, `garage-0` Ready, Helm release **deployed** | Passed 2026-10-30 |
