@@ -218,11 +218,23 @@ package exists (and you can `docker login ghcr.io`), use the build config
 locally / Coder `devcontainer_config` =
 `.devcontainer/devcontainer.build.json`.
 
-**CI auth:** workflows login with repo secret **`GHCR_TOKEN`** (classic/fine-grained
-PAT with Packages **write** on `k8s-homelab` / `k8s-homelab/devcontainer`).
-Actions `GITHUB_TOKEN` alone often gets `write_package` denied when the
-package was first created by a user PAT. Rotate the secret when the PAT
-rotates.
+**CI auth:** workflows login with the native Actions **`GITHUB_TOKEN`**
+(`username: ${{ github.actor }}`, job `permissions: packages: write`).
+The repo secret **`GHCR_TOKEN` is unused** by these workflows and is **not**
+deleted.
+
+**One-time (Vitaly):** those GHCR packages were first created outside Actions
+(user PAT). Until each package grants this repository **Write** under
+Package settings → **Manage Actions access**, `GITHUB_TOKEN` pushes stay
+`denied: denied`. Packages:
+
+- `ghcr.io/vymarkov/k8s-homelab`
+- `ghcr.io/vymarkov/k8s-homelab/devcontainer`
+
+New packages created by Actions inherit repo Write. Images also set
+`org.opencontainers.image.source=https://github.com/vymarkov/k8s-homelab`
+(Dockerfile `LABEL`; `docker/metadata-action` emits the same for the DevPod
+workflow). `devcontainers/ci` has no `labels` input.
 
 **Still TODO (ADR Accepted later):** TF `Secret/coder-devcontainer-ghcr` on
 the DinD sidecar + nested `DOCKER_HOST` mitigation.
