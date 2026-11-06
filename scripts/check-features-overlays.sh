@@ -337,10 +337,10 @@ if ! diff -u \
   exit 1
 fi
 
-# templatePatch renderer vs origin/master, independently: master enabled items
-# + master templatePatch vs current prod items + current templatePatch.
-# This is not Argo templatePatch apply (no {{ }} in .spec.template). Live
-# Application equality is k3d rows 16-17 / Vitaly 44-45.
+# templatePatch renderer vs origin/master, independently: master prod
+# effective set + master templatePatch vs current prod items + current
+# templatePatch. This is not Argo templatePatch apply (no {{ }} in
+# .spec.template). Live Application equality is k3d rows 16-17 / Vitaly 44-45.
 yq -r '.spec.templatePatch' "$tmpdir/master-appset.yaml" >"$tmpdir/before.patch"
 echo "$prod_build" | yq -r '.spec.templatePatch' >"$tmpdir/after.patch"
 
@@ -367,7 +367,7 @@ render_patches() {
   yq ea -o=json '[.]' "$dir"/*.json | yq -P 'sort_by(.name) | map(sort_keys(..))' >"$out"
 }
 
-render_patches "$before" "$tmpdir/before.patch" "$tmpdir/apps.before.yaml"
+render_patches "$master_prod" "$tmpdir/before.patch" "$tmpdir/apps.before.yaml"
 render_patches "$prod_items" "$tmpdir/after.patch" "$tmpdir/apps.after.yaml"
 if ! diff -u "$tmpdir/apps.before.yaml" "$tmpdir/apps.after.yaml"; then
   echo "templatePatch renderer output (sorted by name, comments ignored) differs vs ${against}" >&2
