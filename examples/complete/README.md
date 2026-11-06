@@ -48,6 +48,7 @@ platform CRDs and a Healthy Pocket ID:
 | `coder_enabled` | `true` |
 | `backstage_enabled` | `true` |
 | `verdaccio_enabled` | `true` (ADR-026; Secrets/Ingress only — workload is Argo `app-verdaccio`) |
+| `github_actions_runners_enabled` | `true` (ADR-027; namespaces/Secret/NP/ConfigMap; Argo runs the charts). Matches `features.k3d.yaml` enabling both ARC apps. Scale-set GitHub name is `gha-runners-${env}` (prod would be `gha-runners`; from `var.env`, not `local.ts_suffix`). Plan **fails** the Secret precondition until `gha_runners.github_token` is in the **committed** SOPS file `examples/complete/secrets.enc.yaml` (maps to Terraform `gha_runner_github_token`). Workaround: `TF_VAR_github_actions_runners_enabled=false`. |
 | `tailscale_dnsconfig_enabled` | `false` |
 | `coder_template_enabled` | `false` |
 | `mailpit_enabled` | `true` (ADR-023 k3d SMTP catcher for UI OTP; set false to skip) |
@@ -88,6 +89,7 @@ Nested keys consumed by `main.tf`:
 | `cursor.api_key` / `github_token` / `github_username` | Cursor self-hosted agents |
 | `cursor.extra_env` | Extra agent env (SOPS); `main.tf` also merges `KUBE_CONFIG_PATH=/workspace/kubeconfig` (file not provisioned) |
 | `verdaccio.htpasswd` | Pre-built bcrypt lines for Secret `verdaccio-htpasswd` (user `ci`) |
+| `gha_runners.github_token` | Fine-grained PAT for ARC. YAML key in the **committed** SOPS `secrets.enc.yaml`; `examples/complete/main.tf` maps it to Terraform `gha_runner_github_token`. Missing with the default-true flag → plan fails (precondition names this key). Workaround: `TF_VAR_github_actions_runners_enabled=false`. |
 
 ## Greenfield flags (CRD chicken-egg)
 
@@ -120,6 +122,9 @@ devbox run -- terraform -chdir=examples/complete apply \
 ```
 
 Or: `just provision` (automated staged applies through full defaults).
+Stage 1 (`argocd_root_app_enabled=false`) does **not** run the ARC
+`runnerScaleSetName` patch (`terraform_data.gha_runner_scale_set_helm_name`
+count is 0 until the root Application is enabled).
 
 CLI login: [argocd-cli-login.md](../../docs/argocd-cli-login.md).
 
@@ -137,6 +142,10 @@ devbox run -- terraform -chdir=examples/complete plan \
 # optional:
 #   -var='tailscale_dnsconfig_enabled=true'
 ```
+
+The name patch runs in this stage (count 1). If it times out waiting for
+Application `self-hosted-github-runners`, re-run the apply or
+`-replace='module.k8s.terraform_data.gha_runner_scale_set_helm_name[0]'`.
 
 ## Step 3 — full defaults (Pocket ID Healthy)
 

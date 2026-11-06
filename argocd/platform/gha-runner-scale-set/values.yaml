@@ -1,0 +1,122 @@
+# Official gha-runner-scale-set 0.15.1 (ADR-027).
+# ApplicationSet name / Helm release stay self-hosted-github-runners (merge key).
+# GitHub runs-on / AutoscalingRunnerSet / listener prefix is runnerScaleSetName:
+#   gha-runners on prod; else gha-runners-<env> (Terraform var.env)
+# Native: ARC Helm runnerScaleSetName. Custom: Terraform injects
+# helm.parameters from var.env because overlays may only set enabled
+# (ADR-026). Git default below is gha-runners-UNSET (invalid DNS-1123)
+# so an unpatched cluster cannot register prod gha-runners. Listener in
+# arc-systems is <runnerScaleSetName>-<hash>-listener. Binding length is
+# Kubernetes 63 (Helm SA {name}-gha-rs-no-permission); GitHub labels allow
+# 256. Workflows target one cluster with
+#   runs-on: gha-runners-<env>
+# (or gha-runners on prod). Ticket 4's vars.RUNNER_LABEL is one repo-wide
+# string — set it to that cluster's name, or hard-code runs-on per job.
+#
+# containerMode is intentionally unset. Customizing DinD (pins, resources)
+# requires a full documented template; setting containerMode.type: dind AND a
+# dind override renders two init containers named dind (API reject).
+#
+# githubConfigSecret is the pre-defined Secret name (variation C). Terraform
+# owns Secret/gha-runner-github in arc-runners (key github_token). No token here.
+#
+# Runner image pin (ARC disables auto-update). Bump both runner images below
+# when GitHub deprecates the version: pods exit 0 without taking jobs;
+# broker GET /message returns 403 "Runner version vX is deprecated and
+# cannot receive messages". Latest stable: github.com/actions/runner/releases
+# (not prerelease); digest:
+#   docker buildx imagetools inspect ghcr.io/actions/actions-runner:<ver>
+# Pin as <ver>@sha256:<digest> (this file). GitHub asks for an update within
+# ~30 days of a new stable release when auto-update is off. No
+# Renovate/Dependabot in this repo; optional later. Owner (Vitaly) or the
+# implementer on deprecation / a new stable release — not a scheduled job.
+
+githubConfigUrl: https://github.com/vymarkov/k8s-homelab
+githubConfigSecret: gha-runner-github
+
+# Fail-closed placeholder (uppercase → not DNS-1123). Live name is always
+# helm.parameters from Terraform: gha-runners / gha-runners-<env>.
+runnerScaleSetName: gha-runners-UNSET
+minRunners: 0
+maxRunners: 3
+
+controllerServiceAccount:
+  namespace: arc-systems
+  name: platform-gha-runner-scale-set-controller-gha-rs-controller
+
+template:
+  spec:
+    automountServiceAccountToken: false
+    initContainers:
+      - name: init-dind-externals
+        image: ghcr.io/actions/actions-runner:2.338.2@sha256:759a1d94a15b05941aba5196974ff43fe15b4cbba29b694b35cbc32a1166b232
+        command: ["cp", "-r", "/home/runner/externals/.", "/home/runner/tmpDir/"]
+        volumeMounts:
+          - name: dind-externals
+            mountPath: /home/runner/tmpDir
+      - name: dind
+        image: docker:27.4.1-dind@sha256:3c8fb358b82767a38189e54a89a2ba8d71109f0a17efa87fd009ef8283c46df6
+        args:
+          - dockerd
+          - --host=unix:///var/run/docker.sock
+          - --group=$(DOCKER_GROUP_GID)
+        env:
+          - name: DOCKER_GROUP_GID
+            value: "123"
+        securityContext:
+          privileged: true
+        restartPolicy: Always
+        startupProbe:
+          exec:
+            command:
+              - docker
+              - info
+          initialDelaySeconds: 0
+          failureThreshold: 24
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 500m
+            memory: 1Gi
+            ephemeral-storage: 4Gi
+          limits:
+            cpu: "2"
+            memory: 4Gi
+            ephemeral-storage: 8Gi
+        volumeMounts:
+          - name: work
+            mountPath: /home/runner/_work
+          - name: dind-sock
+            mountPath: /var/run
+          - name: dind-externals
+            mountPath: /home/runner/externals
+    containers:
+      - name: runner
+        image: ghcr.io/actions/actions-runner:2.338.2@sha256:759a1d94a15b05941aba5196974ff43fe15b4cbba29b694b35cbc32a1166b232
+        command: ["/home/runner/run.sh"]
+        env:
+          - name: DOCKER_HOST
+            value: unix:///var/run/docker.sock
+          - name: RUNNER_WAIT_FOR_DOCKER_IN_SECONDS
+            value: "120"
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+            ephemeral-storage: 1Gi
+          limits:
+            cpu: "1"
+            memory: 2Gi
+            ephemeral-storage: 2Gi
+        volumeMounts:
+          - name: work
+            mountPath: /home/runner/_work
+          - name: dind-sock
+            mountPath: /var/run
+    volumes:
+      - name: work
+        emptyDir: {}
+      - name: dind-sock
+        emptyDir: {}
+      - name: dind-externals
+        emptyDir: {}

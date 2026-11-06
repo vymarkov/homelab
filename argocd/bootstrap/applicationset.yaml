@@ -19,6 +19,16 @@ spec:
     - missingkey=error
   syncPolicy:
     preserveResourcesOnDeletion: true
+  # Terraform sets helm.parameters runnerScaleSetName from var.env
+  # (gha-runners / gha-runners-<env>; ADR-027). Git default is
+  # gha-runners-UNSET (invalid DNS-1123), not prod gha-runners.
+  # ignoreApplicationDifferences is best-effort only: a JSON MergePatch of
+  # .spec.sources[] can still reset parameters; then the placeholder fails
+  # the sync instead of registering the prod name.
+  ignoreApplicationDifferences:
+    - name: self-hosted-github-runners
+      jqPathExpressions:
+        - .spec.sources[].helm.parameters
   generators:
     - merge:
         mergeKeys:
@@ -71,6 +81,13 @@ spec:
           helm:
             valueFiles:
               - $values/{{ .valuesPath }}/{{ .valueFile }}
+            {{- if eq .chart "gha-runner-scale-set" }}
+            # Fail-closed placeholder (invalid DNS-1123). Terraform patches
+            # helm.parameters to gha-runners / gha-runners-<env> (var.env).
+            parameters:
+              - name: runnerScaleSetName
+                value: gha-runners-UNSET
+            {{- end }}
             {{- if and (eq .chart "app-template") (hasKey . "homepage") }}
             valuesObject:
               ingress:
@@ -102,6 +119,12 @@ spec:
           - CreateNamespace={{ $createNamespace }}
           {{- if eq .sourceKind "helm" }}
           - ServerSideApply=true
+          {{- end }}
+          {{- if eq .name "self-hosted-github-runners" }}
+          # Keep the live ARS until the new name applies. Without PruneLast,
+          # a reset to gha-runners-UNSET prunes the old scale set (and GitHub
+          # registration) before the invalid name is rejected (ADR-027 m-1).
+          - PruneLast=true
           {{- end }}
       {{- end }}
       # One list: Reloader (ADR-015) for every app, plus CNPG extras below.

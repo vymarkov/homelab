@@ -172,10 +172,29 @@ enabled_from_file() {
 echo "effective enabled apps:"
 base_enabled=$(enabled_from_file "$features")
 prod_after=$(merge_enabled "$features" argocd/config/features.prod.yaml)
-if ! diff -u <(echo "$base_enabled" | yq -P '.') <(echo "$prod_after" | yq -P '.'); then
-  echo "prod effective set must equal the base enabled set" >&2
+# Prod may add app-verdaccio (ADR-026); nothing else vs base.
+if ! diff -u \
+  <(echo "$base_enabled" | yq -P 'sort_by(.name) | map(sort_keys(.))') \
+  <(echo "$prod_after" | yq -P 'map(select(.name != "app-verdaccio")) | sort_by(.name) | map(sort_keys(.))'); then
+  echo "prod changed existing app fields vs base (aside from app-verdaccio)" >&2
   exit 1
 fi
+echo "$prod_after" | yq -e '.[] | select(.name == "app-verdaccio")' >/dev/null || {
+  echo "prod must enable app-verdaccio" >&2
+  exit 1
+}
+_prod_cmp=$(mktemp -d)
+echo "$base_enabled" >"$_prod_cmp/base.json"
+echo "$prod_after" >"$_prod_cmp/prod.json"
+yq -n -o=json '
+  (load("'"$_prod_cmp/prod.json"'") | map(.name)) - (load("'"$_prod_cmp/base.json"'") | map(.name))
+' >"$_prod_cmp/extras.json"
+if [[ "$(yq -n 'load("'"$_prod_cmp/extras.json"'") | map(select(. != "app-verdaccio")) | length')" -ne 0 ]]; then
+  echo "prod extras vs base must be only app-verdaccio; got: $(cat "$_prod_cmp/extras.json")" >&2
+  rm -rf "$_prod_cmp"
+  exit 1
+fi
+rm -rf "$_prod_cmp"
 yq -r '.[] | .name' <<<"$prod_after" | sed 's/^/  prod: /'
 k3d_after=$(merge_enabled "$features" argocd/config/features.k3d.yaml)
 yq -r '.[] | .name' <<<"$k3d_after" | sed 's/^/  k3d: /'
@@ -231,9 +250,11 @@ tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 
 git show "${against}:argocd/config/features.yaml" >"$tmpdir/master-features.yaml"
+git show "${against}:argocd/config/features.prod.yaml" >"$tmpdir/master-prod-overlay.yaml"
 git show "${against}:argocd/bootstrap/applicationset.yaml" >"$tmpdir/master-appset.yaml"
 
 before=$(enabled_from_file "$tmpdir/master-features.yaml")
+master_prod=$(merge_enabled "$tmpdir/master-features.yaml" "$tmpdir/master-prod-overlay.yaml")
 after_from_build() {
   local built="$1"
   local base_path overlay_path
@@ -245,21 +266,25 @@ after_from_build() {
 prod_items=$(after_from_build "$prod_build")
 k3d_items=$(after_from_build "$k3d_build")
 
+# Prod effective set must match ${against}'s prod merge (base + features.prod.yaml).
 if ! diff -u \
-  <(echo "$before" | yq -P 'map(sort_keys(.))') \
+  <(echo "$master_prod" | yq -P 'map(sort_keys(.))') \
   <(echo "$prod_items" | yq -P 'map(sort_keys(.))'); then
-  echo "prod after != ${against} enabled items (all fields)" >&2
+  echo "prod after != ${against} prod effective set (base + features.prod.yaml)" >&2
   exit 1
 fi
 
-# k3d may add only app-verdaccio vs master (PR B). PR A extras must be empty.
+# k3d may add app-verdaccio (ADR-026) and ARC apps (ADR-027) vs master.
 echo "$before" >"$tmpdir/before.json"
 echo "$k3d_items" >"$tmpdir/k3d.json"
-extras=$(yq -n -o=json '
+cat >"$tmpdir/allowed.json" <<'EOF'
+["app-verdaccio", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners"]
+EOF
+yq -n -o=json '
   (load("'"$tmpdir/k3d.json"'") | map(.name)) - (load("'"$tmpdir/before.json"'") | map(.name))
-')
-if [[ "$(echo "$extras" | yq '(length == 0) or ((length == 1) and (.[0] == "app-verdaccio"))')" != "true" ]]; then
-  echo "k3d extras vs ${against} must be empty or only app-verdaccio; got: $extras" >&2
+' >"$tmpdir/extras.json"
+if [[ "$(yq -n 'load("'"$tmpdir/extras.json"'") - load("'"$tmpdir/allowed.json"'") | length')" -ne 0 ]]; then
+  echo "k3d extras vs ${against} must be a subset of $(cat "$tmpdir/allowed.json"); got: $(cat "$tmpdir/extras.json")" >&2
   exit 1
 fi
 missing=$(yq -n -o=json '
@@ -269,16 +294,40 @@ if [[ "$(echo "$missing" | yq 'length')" -ne 0 ]]; then
   echo "k3d dropped apps vs ${against}: $missing" >&2
   exit 1
 fi
-# Shared names: k3d minus optional app-verdaccio extra equals master items.
+# Shared names: k3d minus allowed extras equals master items.
 if ! diff -u \
   <(yq -P 'sort_by(.name) | map(sort_keys(.))' "$tmpdir/before.json") \
-  <(yq -P 'map(select(.name != "app-verdaccio")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/k3d.json"); then
+  <(yq -P 'map(select(.name != "app-verdaccio" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/k3d.json"); then
   echo "k3d changed existing app fields vs ${against}" >&2
   exit 1
 fi
 
+# Equal except generators, plus ADR-027 scale-set name injection
+# (ignoreApplicationDifferences + helm.parameters default gha-runners).
 without_generators() {
-  yq -o=json 'del(.spec.generators)' | yq -P 'sort_keys(..)'
+  yq -o=json 'del(.spec.generators) | del(.spec.ignoreApplicationDifferences)' \
+    | python3 -c '
+import json, re, sys
+doc = json.load(sys.stdin)
+tp = doc.get("spec", {}).get("templatePatch") or ""
+tp = re.sub(
+    r"\n[ \t]*\{\{- if eq \.chart \"gha-runner-scale-set\" \}\}.*?\{\{- end \}}\n",
+    "\n",
+    tp,
+    count=1,
+    flags=re.S,
+)
+tp = re.sub(
+    r"\n[ \t]*\{\{- if eq \.name \"self-hosted-github-runners\" \}\}.*?\{\{- end \}}\n",
+    "\n",
+    tp,
+    count=1,
+    flags=re.S,
+)
+if "spec" in doc:
+    doc["spec"]["templatePatch"] = tp
+json.dump(doc, sys.stdout)
+' | yq -P 'sort_keys(..)'
 }
 
 if ! diff -u \
@@ -288,10 +337,10 @@ if ! diff -u \
   exit 1
 fi
 
-# templatePatch renderer vs origin/master, independently: master enabled items
-# + master templatePatch vs current prod items + current templatePatch.
-# This is not Argo templatePatch apply (no {{ }} in .spec.template). Live
-# Application equality is k3d rows 16-17 / Vitaly 44-45.
+# templatePatch renderer vs origin/master, independently: master prod
+# effective set + master templatePatch vs current prod items + current
+# templatePatch. This is not Argo templatePatch apply (no {{ }} in
+# .spec.template). Live Application equality is k3d rows 16-17 / Vitaly 44-45.
 yq -r '.spec.templatePatch' "$tmpdir/master-appset.yaml" >"$tmpdir/before.patch"
 echo "$prod_build" | yq -r '.spec.templatePatch' >"$tmpdir/after.patch"
 
@@ -318,7 +367,7 @@ render_patches() {
   yq ea -o=json '[.]' "$dir"/*.json | yq -P 'sort_by(.name) | map(sort_keys(..))' >"$out"
 }
 
-render_patches "$before" "$tmpdir/before.patch" "$tmpdir/apps.before.yaml"
+render_patches "$master_prod" "$tmpdir/before.patch" "$tmpdir/apps.before.yaml"
 render_patches "$prod_items" "$tmpdir/after.patch" "$tmpdir/apps.after.yaml"
 if ! diff -u "$tmpdir/apps.before.yaml" "$tmpdir/apps.after.yaml"; then
   echo "templatePatch renderer output (sorted by name, comments ignored) differs vs ${against}" >&2

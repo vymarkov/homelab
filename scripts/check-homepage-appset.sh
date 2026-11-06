@@ -171,6 +171,16 @@ yq -e '.[] | select(.name == "platform-pocket-id")' "$root/argocd/config/feature
 (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/pocket.item.yaml") > "$tmpdir/pocket.yaml"
 yq -e '.spec.sources[0].helm | has("valuesObject") | not' "$tmpdir/pocket.yaml" >/dev/null
 
+yq -e '.[] | select(.name == "self-hosted-github-runners")' "$root/argocd/config/features.yaml" > "$tmpdir/gha-scaleset.item.yaml"
+(cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/gha-scaleset.item.yaml") > "$tmpdir/gha-scaleset.yaml"
+yq -e '.spec.syncPolicy.syncOptions[] | select(. == "PruneLast=true")' "$tmpdir/gha-scaleset.yaml" >/dev/null
+yq -e '.spec.syncPolicy.syncOptions[] | select(. == "ServerSideApply=true")' "$tmpdir/gha-scaleset.yaml" >/dev/null
+yq -e '.spec.sources[0].helm.parameters[] | select(.name == "runnerScaleSetName" and .value == "gha-runners-UNSET")' "$tmpdir/gha-scaleset.yaml" >/dev/null
+if yq -e '.spec.syncPolicy.syncOptions[] | select(. == "PruneLast=true")' "$tmpdir/pocket.yaml" >/dev/null 2>&1; then
+  echo "PruneLast must only be on self-hosted-github-runners" >&2
+  exit 1
+fi
+
 # ADR-015: one ignoreDifferences list on every app (Reloader annotation), plus CNPG extras.
 if [[ $(grep -c '^[[:space:]]*ignoreDifferences:' "$root/argocd/bootstrap/applicationset.yaml") -ne 1 ]]; then
   echo "templatePatch must have exactly one ignoreDifferences list" >&2
