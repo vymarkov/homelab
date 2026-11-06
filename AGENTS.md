@@ -128,13 +128,13 @@ Exceptions (document clearly when they apply):
   bootstrap key in v1; no rotation. `verdaccio_htpasswd` is pre-built bcrypt
   (Terraform does not hash).
 - **GitHub Actions runner PAT** (ADR-027): TF `Secret/gha-runner-github` in
-  `arc-runners` (key `github_token`) from `gha_runner_github_token`. Each
-  cluster’s SOPS (k3d: this machine’s `examples/complete/secrets.enc.yaml`,
-  not the committed copy; prod: that cluster’s tfvars). Unique scale-set
-  name `gha-runners${ts_suffix}` per cluster. PAT location is still an
-  owner decision (do not commit it). `examples/complete` defaults the TF
-  flag **true**, so `plan` **fails** the Secret precondition until
-  `gha_runners.github_token` is in that machine’s SOPS. Workaround:
+  `arc-runners` (key `github_token`) from `gha_runner_github_token`. k3d:
+  YAML `gha_runners.github_token` in the **committed** SOPS file
+  `examples/complete/secrets.enc.yaml` (`examples/complete/main.tf` maps it).
+  Prod: `gha_runner_github_token` in that cluster’s `terraform.enc.tfvars`.
+  Unique scale-set name `gha-runners${ts_suffix}` per cluster.
+  `examples/complete` defaults the TF flag **true**, so `plan` **fails**
+  the Secret precondition until that YAML key is present. Workaround:
   `TF_VAR_github_actions_runners_enabled=false`. Never Helm values.
 
 ## Terraform conventions
@@ -531,4 +531,6 @@ When writing or updating an ADR for an app that needs authentication:
   until operator Healthy (Phase B/C); offline `terraform.enc.tfvars` SOPS+age;
   TF `Secret/backstage-github` = `argocd_github_token` (ADR-018 §6);
   TF `Secret/verdaccio-s3` and `Secret/verdaccio-htpasswd` (ADR-026);
-  TF `Secret/gha-runner-github` from `gha_runner_github_token` (ADR-027).
+  TF `Secret/gha-runner-github` from `gha_runner_github_token` (ADR-027;
+  k3d ciphertext is committed `examples/complete/secrets.enc.yaml`
+  `gha_runners.github_token`).

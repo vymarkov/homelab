@@ -27,7 +27,8 @@
 2. Runners **in the Kubernetes cluster** (official ARC), not VMs.
 3. Do **not** enable on prod now.
 4. Privileged DinD is an **accepted risk**, confined to `arc-runners`.
-5. Credentials via **Terraform Secret** from SOPS tfvars.
+5. Credentials via **Terraform Secret** from SOPS (k3d: committed
+   `examples/complete/secrets.enc.yaml`; prod: cluster tfvars).
 6. Migrating `backstage-image` is **not** this ADR’s PR; it stays a
    follow-up ticket (no workflow file changes here).
 7. **Per-cluster GitHub scale-set name** (Vitaly, 2026-11-03; was one
@@ -105,7 +106,8 @@ cluster **`k3d-homelab-sandbox`** (kubecontext `k3d-homelab-sandbox`):
   material that cannot be one Git ciphertext (Verdaccio S3/htpasswd,
   ADR-026). Helm values in Git must not contain tokens. ARC’s GitHub
   credential is the same PAT on every cluster, but Vitaly chose the TF
-  Secret path (Recommendation 5).
+  Secret path (Recommendation 5). k3d ciphertext is the committed
+  `examples/complete/secrets.enc.yaml` key `gha_runners.github_token`.
 - **F7. DinD today.** Cursor My Machines workers (ADR-010) run **nested
   privileged DinD** in `cursor-agents` with namespace PSA `privileged`.
   Coder workspaces use a privileged `docker:dind` sidecar in
@@ -165,7 +167,7 @@ cluster **`k3d-homelab-sandbox`** (kubecontext `k3d-homelab-sandbox`):
 | DinD | Chart’s documented DinD pod spec (native sidecar, `restartPolicy: Always`, `DOCKER_HOST`) copied into `template` with `containerMode` **unset** | Pin images by digest; CPU/memory/`ephemeral-storage`; PSA; `automountServiceAccountToken: false` |
 | Kubernetes mode | Chart `containerMode.type: kubernetes` | Not used in v1 |
 | Enable per cluster | ApplicationSet **merge** generator + `features.<profile>.yaml` (`enabled` only) | Two new `features.yaml` helm rows (controller + scale set) |
-| Secrets | Chart `githubConfigSecret: <name>` (pre-defined Secret, variation C) | Terraform `kubernetes_secret_v1` from SOPS tfvars |
+| Secrets | Chart `githubConfigSecret: <name>` (pre-defined Secret, variation C) | Terraform `kubernetes_secret_v1` from SOPS (k3d: committed `examples/complete/secrets.enc.yaml` `gha_runners.github_token`; prod: tfvars `gha_runner_github_token`) |
 | Namespaces / PSA / NetworkPolicy | — | Terraform, dedicated ns (ADR-019 destroy order) |
 | Workflow rollout | GitHub `runs-on` expression | Repo variable `RUNNER_LABEL` plus hosted fallback (follow-up ticket, not this PR) |
 | Cursor My Machines / extra controller code | — | **Out of scope** |
@@ -270,10 +272,12 @@ and deregister that cluster’s runners until the patch runs.
 
 k3d overlay on for every k3d cluster is **consistent** with unique names
 (I-1/I-2). `examples/complete` defaults the TF flag **true** to match.
-PAT stays per-cluster SOPS (not committed); plan **fails** when the
-token is missing (precondition names `gha_runners.github_token` and the
-per-cluster SOPS path). Two clusters with the same `env` would still
-collide — use distinct `env` the same way Tailscale hostnames do.
+k3d PAT lives in the **committed** SOPS file
+`examples/complete/secrets.enc.yaml` under `gha_runners.github_token`
+(mapped to `gha_runner_github_token`). Prod uses that cluster’s
+`terraform.enc.tfvars`. Plan **fails** when the token is missing.
+Two clusters with the same `env` would still collide — use distinct
+`env` the same way Tailscale hostnames do.
 
 Jobs that move in a **later** PR use Decision 4’s `runs-on` expression.
 Do **not** write `runs-on: ${{ vars.RUNNER_LABEL }}` alone: an unset
@@ -302,9 +306,11 @@ PAT:
 2. Repository permissions: **Administration: Read and write**; Metadata
    stays Read (mandatory).
 3. No account-level permissions.
-4. Put the token in encrypted tfvars as
-   `gha_runner_github_token` (name locked in the implement PR). Never
-   Helm values, never the ADR, never CI logs.
+4. Put the token in SOPS: k3d uses YAML `gha_runners.github_token` in the
+   committed `examples/complete/secrets.enc.yaml` (mapped to Terraform
+   `gha_runner_github_token`); prod uses `gha_runner_github_token` in that
+   cluster’s `terraform.enc.tfvars`. Never Helm values, never the ADR,
+   never CI logs.
 
 ### 4. Ephemeral vs persistent, scale, cache, DinD
 
@@ -620,8 +626,11 @@ Each ticket is a later PR. This ADR does not implement them and does
      SSA CRDs, no repository Secret required on this cluster; no Helm
      values token; prod overlay still false.
 3. **`chore(runners): Vitaly PAT + confirm runner in repo Settings`** (manual)
-   - Scope: mint fine-grained PAT, SOPS tfvars, apply **only** on
-     Vitaly’s own machines (`homelab-sandbox-101` or
+   - Scope: mint fine-grained PAT; put encrypted
+     `gha_runners.github_token` in committed
+     `examples/complete/secrets.enc.yaml` (k3d) and/or
+     `gha_runner_github_token` in that cluster’s SOPS tfvars (prod);
+     apply **only** on Vitaly’s own machines (`homelab-sandbox-101` or
      `homelab-cursor-agent-prod-0/1/2`), never a cloud VM, never
      prod/DR terraform.
    - Acceptance: Settings → Actions → Runners shows scale set

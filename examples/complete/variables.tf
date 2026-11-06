@@ -110,7 +110,7 @@ variable "verdaccio_enabled" {
 }
 
 variable "github_actions_runners_enabled" {
-  description = "Create arc-systems / arc-runners, Secret gha-runner-github, and ingress-deny NetworkPolicies (workloads are Argo ARC apps, ADR-027). Default true matches features.k3d.yaml. Plan fails unless gha_runners.github_token is in this machine's secrets.enc.yaml (not the committed copy). Workaround: TF_VAR_github_actions_runners_enabled=false."
+  description = "Create arc-systems / arc-runners, Secret gha-runner-github, and ingress-deny NetworkPolicies (workloads are Argo ARC apps, ADR-027). Default true matches features.k3d.yaml. Plan fails unless gha_runners.github_token is in the committed examples/complete/secrets.enc.yaml (maps to gha_runner_github_token). Workaround: TF_VAR_github_actions_runners_enabled=false."
   type        = bool
   default     = true
 }

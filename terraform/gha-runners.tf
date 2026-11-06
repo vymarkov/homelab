@@ -37,7 +37,7 @@ variable "github_actions_runners_enabled" {
 }
 
 variable "gha_runner_github_token" {
-  description = "Fine-grained GitHub PAT (repository Administration: Read and write on vymarkov/k8s-homelab) for ARC scale-set registration. SOPS tfvars / examples/complete secrets.enc.yaml. Never Helm values."
+  description = "Fine-grained GitHub PAT (repository Administration: Read and write on vymarkov/k8s-homelab) for ARC scale-set registration. k3d: YAML gha_runners.github_token in the committed examples/complete/secrets.enc.yaml (mapped in examples/complete/main.tf). Prod: gha_runner_github_token in that cluster's terraform.enc.tfvars. Never Helm values."
   type        = string
   sensitive   = true
   default     = ""
@@ -107,11 +107,12 @@ resource "kubernetes_config_map_v1" "gha_runner_scale_set" {
   }
 }
 
-# ADR-005 exception: PAT is cluster-bootstrap material from SOPS tfvars (Vitaly
-# chose TF Secret, not a git SopsSecret). Per-cluster SOPS (not the committed
-# examples/complete/secrets.enc.yaml). Key name github_token is chart variation
-# C. Reloader is not watching arc-runners; rotate by updating the Secret then
-# bouncing the listener / scale set.
+# ADR-005 exception: PAT is cluster-bootstrap material (Vitaly chose TF Secret,
+# not a git SopsSecret CR). k3d: committed examples/complete/secrets.enc.yaml
+# key gha_runners.github_token mapped to this variable. Prod:
+# terraform.enc.tfvars gha_runner_github_token. Key name github_token is chart
+# variation C. Reloader is not watching arc-runners; rotate by updating the
+# Secret then bouncing the listener / scale set.
 resource "kubernetes_secret_v1" "gha_runner_github" {
   count = var.github_actions_runners_enabled ? 1 : 0
 
@@ -127,7 +128,7 @@ resource "kubernetes_secret_v1" "gha_runner_github" {
   lifecycle {
     precondition {
       condition     = length(var.gha_runner_github_token) > 0
-      error_message = "github_actions_runners_enabled is true but gha_runner_github_token is empty. Set gha_runners.github_token in this cluster's SOPS (k3d: this machine's examples/complete/secrets.enc.yaml, not the committed copy; prod: that cluster's terraform.enc.tfvars). Do not commit the PAT. Workaround: TF_VAR_github_actions_runners_enabled=false (Argo overlay apps stay Degraded without namespaces). PAT location is still an owner decision."
+      error_message = "github_actions_runners_enabled is true but gha_runner_github_token is empty. k3d: set gha_runners.github_token in the committed examples/complete/secrets.enc.yaml (maps to this variable). Prod: set gha_runner_github_token in that cluster's terraform.enc.tfvars. Workaround: TF_VAR_github_actions_runners_enabled=false (Argo overlay apps stay Degraded without namespaces)."
     }
   }
 }
