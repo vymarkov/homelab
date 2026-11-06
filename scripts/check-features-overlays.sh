@@ -302,8 +302,8 @@ if ! diff -u \
   exit 1
 fi
 
-# Equal except generators, plus ADR-027 scale-set name injection
-# (ignoreApplicationDifferences + helm.parameters default gha-runners).
+# Equal except generators. Harmless no-ops if ignoreApplicationDifferences /
+# former gha-runner helm.parameters / PruneLast blocks are already absent.
 without_generators() {
   yq -o=json 'del(.spec.generators) | del(.spec.ignoreApplicationDifferences)' \
     | python3 -c '

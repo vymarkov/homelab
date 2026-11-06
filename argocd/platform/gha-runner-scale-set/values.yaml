@@ -1,17 +1,12 @@
 # Official gha-runner-scale-set 0.15.1 (ADR-027).
 # ApplicationSet name / Helm release stay self-hosted-github-runners (merge key).
-# GitHub runs-on / AutoscalingRunnerSet / listener prefix is runnerScaleSetName:
-#   gha-runners on prod; else gha-runners-<env> (Terraform var.env)
-# Native: ARC Helm runnerScaleSetName. Custom: Terraform injects
-# helm.parameters from var.env because overlays may only set enabled
-# (ADR-026). Git default below is gha-runners-UNSET (invalid DNS-1123)
-# so an unpatched cluster cannot register prod gha-runners. Listener in
-# arc-systems is <runnerScaleSetName>-<hash>-listener. Binding length is
-# Kubernetes 63 (Helm SA {name}-gha-rs-no-permission); GitHub labels allow
-# 256. Workflows target one cluster with
-#   runs-on: gha-runners-<env>
-# (or gha-runners on prod). Ticket 4's vars.RUNNER_LABEL is one repo-wide
-# string — set it to that cluster's name, or hard-code runs-on per job.
+# GitHub runs-on / AutoscalingRunnerSet / listener prefix is the fixed name
+# gha-runners (runnerScaleSetName below). Enable runners on one cluster at a
+# time so two clusters do not share the same GitHub scale-set registration.
+# Listener in arc-systems is <runnerScaleSetName>-<hash>-listener. Binding
+# length is Kubernetes 63 (Helm SA {name}-gha-rs-no-permission); GitHub labels
+# allow 256. Workflows use runs-on: gha-runners. Ticket 4's vars.RUNNER_LABEL
+# is one repo-wide string — set it to gha-runners, or hard-code runs-on per job.
 #
 # containerMode is intentionally unset. Customizing DinD (pins, resources)
 # requires a full documented template; setting containerMode.type: dind AND a
@@ -34,9 +29,7 @@
 githubConfigUrl: https://github.com/vymarkov/k8s-homelab
 githubConfigSecret: gha-runner-github
 
-# Fail-closed placeholder (uppercase → not DNS-1123). Live name is always
-# helm.parameters from Terraform: gha-runners / gha-runners-<env>.
-runnerScaleSetName: gha-runners-UNSET
+runnerScaleSetName: gha-runners
 minRunners: 0
 maxRunners: 3
 
