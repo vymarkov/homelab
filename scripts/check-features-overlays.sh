@@ -172,10 +172,29 @@ enabled_from_file() {
 echo "effective enabled apps:"
 base_enabled=$(enabled_from_file "$features")
 prod_after=$(merge_enabled "$features" argocd/config/features.prod.yaml)
-if ! diff -u <(echo "$base_enabled" | yq -P '.') <(echo "$prod_after" | yq -P '.'); then
-  echo "prod effective set must equal the base enabled set" >&2
+# Prod may add app-verdaccio (ADR-026); nothing else vs base.
+if ! diff -u \
+  <(echo "$base_enabled" | yq -P 'sort_by(.name) | map(sort_keys(.))') \
+  <(echo "$prod_after" | yq -P 'map(select(.name != "app-verdaccio")) | sort_by(.name) | map(sort_keys(.))'); then
+  echo "prod changed existing app fields vs base (aside from app-verdaccio)" >&2
   exit 1
 fi
+echo "$prod_after" | yq -e '.[] | select(.name == "app-verdaccio")' >/dev/null || {
+  echo "prod must enable app-verdaccio" >&2
+  exit 1
+}
+_prod_cmp=$(mktemp -d)
+echo "$base_enabled" >"$_prod_cmp/base.json"
+echo "$prod_after" >"$_prod_cmp/prod.json"
+yq -n -o=json '
+  (load("'"$_prod_cmp/prod.json"'") | map(.name)) - (load("'"$_prod_cmp/base.json"'") | map(.name))
+' >"$_prod_cmp/extras.json"
+if [[ "$(yq -n 'load("'"$_prod_cmp/extras.json"'") | map(select(. != "app-verdaccio")) | length')" -ne 0 ]]; then
+  echo "prod extras vs base must be only app-verdaccio; got: $(cat "$_prod_cmp/extras.json")" >&2
+  rm -rf "$_prod_cmp"
+  exit 1
+fi
+rm -rf "$_prod_cmp"
 yq -r '.[] | .name' <<<"$prod_after" | sed 's/^/  prod: /'
 k3d_after=$(merge_enabled "$features" argocd/config/features.k3d.yaml)
 yq -r '.[] | .name' <<<"$k3d_after" | sed 's/^/  k3d: /'
@@ -231,9 +250,11 @@ tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 
 git show "${against}:argocd/config/features.yaml" >"$tmpdir/master-features.yaml"
+git show "${against}:argocd/config/features.prod.yaml" >"$tmpdir/master-prod-overlay.yaml"
 git show "${against}:argocd/bootstrap/applicationset.yaml" >"$tmpdir/master-appset.yaml"
 
 before=$(enabled_from_file "$tmpdir/master-features.yaml")
+master_prod=$(merge_enabled "$tmpdir/master-features.yaml" "$tmpdir/master-prod-overlay.yaml")
 after_from_build() {
   local built="$1"
   local base_path overlay_path
@@ -245,10 +266,11 @@ after_from_build() {
 prod_items=$(after_from_build "$prod_build")
 k3d_items=$(after_from_build "$k3d_build")
 
+# Prod effective set must match ${against}'s prod merge (base + features.prod.yaml).
 if ! diff -u \
-  <(echo "$before" | yq -P 'map(sort_keys(.))') \
+  <(echo "$master_prod" | yq -P 'map(sort_keys(.))') \
   <(echo "$prod_items" | yq -P 'map(sort_keys(.))'); then
-  echo "prod after != ${against} enabled items (all fields)" >&2
+  echo "prod after != ${against} prod effective set (base + features.prod.yaml)" >&2
   exit 1
 fi
 

@@ -104,9 +104,14 @@ tag=$(yq -r '.image.tag' "$values")
 # ApplicationSet entry + overlay keys.
 yq -e '.[] | select(.name == "app-verdaccio" and .enabled == "false" and .sourcePath == "helm/charts/verdaccio" and .createNamespace == "false")' argocd/config/features.yaml >/dev/null
 yq -e '.[] | select(.name == "app-verdaccio" and .enabled == "true")' argocd/config/features.k3d.yaml >/dev/null
-prod_len=$(yq -r 'length' argocd/config/features.prod.yaml)
-[[ "$prod_len" == "0" ]] || {
-  echo "features.prod.yaml must stay [] in this PR" >&2
+# Prod enables Verdaccio (fb853e7); overlay may only set name + enabled.
+yq -e '
+  length == 1 and
+  .[0].name == "app-verdaccio" and
+  .[0].enabled == "true" and
+  (.[0] | keys | length) == 2
+' argocd/config/features.prod.yaml >/dev/null || {
+  echo "features.prod.yaml must be only app-verdaccio enabled: \"true\"" >&2
   exit 1
 }
 
