@@ -1,6 +1,6 @@
 # ADR-027: Self-hosted GitHub Actions runners (ARC `gha-runner-scale-set`) for `vymarkov/k8s-homelab`
 
-- Status: Proposed — **decisions accepted by Vitaly, 2026-11-01**. This docs
+- Status: Accepted (Vitaly, 2026-11-01). This docs
   PR does not install runners. Implementation is the numbered follow-up
   tickets.
 - Date: 2026-11-01
