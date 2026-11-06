@@ -32,12 +32,12 @@
 6. Migrating `backstage-image` is **not** this ADR’s PR; it stays a
    follow-up ticket (no workflow file changes here).
 7. **Per-cluster GitHub scale-set name** (Vitaly, 2026-11-03; was one
-   name). `runnerScaleSetName` / `runs-on` is
-   **`gha-runners${ts_suffix}`** (`local.ts_suffix`, same as Tailscale
-   hosts: prod `gha-runners`, else `gha-runners-<env>`). ApplicationSet
-   `name` / Helm release stay **`self-hosted-github-runners`**. One
-   values file; overlays only set `enabled`; Terraform injects the
-   unique Helm parameter.
+   name). `runnerScaleSetName` / `runs-on` is **`gha-runners` when
+   `env=prod`, else `gha-runners-<env>`** (Terraform
+   `var.env == "prod" ? "gha-runners" : "gha-runners-${var.env}"`; not
+   `local.ts_suffix`). ApplicationSet `name` / Helm release stay
+   **`self-hosted-github-runners`**. One values file; overlays only set
+   `enabled`; Terraform injects the unique Helm parameter.
 8. k3d **`maxRunners: 3`**, **`minRunners: 0`**. Those values live in the
    single values file (overlays cannot change them).
 
@@ -163,7 +163,7 @@ cluster **`k3d-homelab-sandbox`** (kubecontext `k3d-homelab-sandbox`):
 | Piece | Native (use this) | Custom (this repo only) |
 | --- | --- | --- |
 | Controller + CRDs | Official `gha-runner-scale-set-controller` 0.15.1 OCI | Values files under `argocd/…`; pin + `controllerServiceAccount` |
-| Scale set / ephemeral pods | Official `gha-runner-scale-set` 0.15.1; `minRunners` / `maxRunners`; `runnerScaleSetName` as `runs-on` | Name `gha-runners${ts_suffix}` (Terraform `local.ts_suffix` / Helm parameter). Git default `gha-runners-UNSET` (invalid DNS-1123). ApplicationSet `name` stays `self-hosted-github-runners`. Resource + `ephemeral-storage` requests |
+| Scale set / ephemeral pods | Official `gha-runner-scale-set` 0.15.1; `minRunners` / `maxRunners`; `runnerScaleSetName` as `runs-on` | Name `gha-runners` (prod) / `gha-runners-<env>` (Terraform `var.env` / Helm parameter). Git default `gha-runners-UNSET` (invalid DNS-1123). ApplicationSet `name` stays `self-hosted-github-runners`. Resource + `ephemeral-storage` requests |
 | DinD | Chart’s documented DinD pod spec (native sidecar, `restartPolicy: Always`, `DOCKER_HOST`) copied into `template` with `containerMode` **unset** | Pin images by digest; CPU/memory/`ephemeral-storage`; PSA; `automountServiceAccountToken: false` |
 | Kubernetes mode | Chart `containerMode.type: kubernetes` | Not used in v1 |
 | Enable per cluster | ApplicationSet **merge** generator + `features.<profile>.yaml` (`enabled` only) | Two new `features.yaml` helm rows (controller + scale set) |
@@ -214,9 +214,10 @@ when Vitaly sets `features.prod.yaml`. DR does not get runners in v1
 2. User-account-wide runners. **Impossible** on a personal account.
 3. Org-level. **Impossible** until there is an org.
 
-**Scale-set name:** **`gha-runners${ts_suffix}`** (Vitaly, 2026-11-03).
-`local.ts_suffix` is already `""` on prod and `-<env>` otherwise
-(Tailscale hosts). GitHub `runs-on`, chart `runnerScaleSetName`,
+**Scale-set name:** **`gha-runners` when `env=prod`, else
+`gha-runners-<env>`** (Vitaly, 2026-11-03; Terraform
+`var.env == "prod" ? "gha-runners" : "gha-runners-${var.env}"`, not
+`local.ts_suffix`). GitHub `runs-on`, chart `runnerScaleSetName`,
 AutoscalingRunnerSet `metadata.name`, and the listener prefix
 `<scale-set>-<hash>-listener` in `arc-systems` all use that string.
 ApplicationSet `name` / Helm **release** stay
@@ -233,7 +234,7 @@ injection** (fail-closed, not native AppSet): Terraform
 `helm.parameters` `runnerScaleSetName`. Git default in values and the
 AppSet parameter is **`gha-runners-UNSET`** (uppercase, not DNS-1123),
 so an unpatched cluster **cannot** register prod `gha-runners`. Prod
-also gets `gha-runners` from Terraform (empty `ts_suffix`), not from
+also gets `gha-runners` from Terraform (`env=prod`), not from
 git. ApplicationSet `ignoreApplicationDifferences` on that parameter is
 **best-effort only** (a JSON MergePatch of `.spec.sources[]` can reset
 it; then the placeholder fails the sync). Workflows target one cluster
@@ -245,10 +246,10 @@ optional later, not v1.
 
 **Alternatives (I-3, 2026-11-03).** (a) **Native AppSet:** wrap the
 existing merge generator in a `matrix` with a `clusters` generator and
-`templatePatch` reads `ts_suffix` (`missingkey=error`). Rejected for
-this PR: that restructures **every** generated Application (ADR-026
-merge contract, overlay zero-diff vs master, Homepage renderer) and
-cannot be proven on the shared sandbox without retargeting `root`. (b)
+`templatePatch` reads a per-cluster env name (`missingkey=error`).
+Rejected for this PR: that restructures **every** generated Application
+(ADR-026 merge contract, overlay zero-diff vs master, Homepage renderer)
+and cannot be proven on the shared sandbox without retargeting `root`. (b)
 **Fail-closed custom patch (chosen).** Invalid git default; Terraform
 `local-exec` uses `KUBE_CONFIG_PATH` (same as the kubernetes provider),
 exits **non-zero** if `kubectl` / kubeconfig / the Application is
@@ -460,8 +461,9 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
      version, values:
      `githubConfigUrl: https://github.com/vymarkov/k8s-homelab`,
      `githubConfigSecret: gha-runner-github` (string, variation C),
-     `runnerScaleSetName: gha-runners${ts_suffix}` (Helm parameter;
-     git default `gha-runners-UNSET`; also `runs-on`),
+     `runnerScaleSetName: gha-runners` / `gha-runners-<env>` (Helm
+     parameter from `var.env`; git default `gha-runners-UNSET`; also
+     `runs-on`),
      **`containerMode` unset**, `minRunners: 0`, `maxRunners: 3`,
      `controllerServiceAccount` set explicitly, full DinD `template`
      (Options §4) with both images pinned by digest and
@@ -474,8 +476,8 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.RUNNER_LABEL || 'ubuntu-24.04' }}
    ```
 
-   Set `vars.RUNNER_LABEL` to that **cluster’s**
-   `gha-runners${ts_suffix}` when it should take the job. Unset
+   Set `vars.RUNNER_LABEL` to that **cluster’s** `gha-runners` /
+   `gha-runners-<env>` when it should take the job. Unset
    `vars.RUNNER_LABEL` is `""`, so the `|| 'ubuntu-24.04'` fallback is
    required. There is **no** GitHub “repository variable default
    ubuntu-24.04”.
@@ -505,8 +507,8 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
    `arc-runners` first, then `arc-systems`. The inverted edge
    (`arc_systems` depends_on `arc_runners`) would kill the controller
    first and leave CRs `Terminating`. Destroying this cluster’s
-   AutoscalingRunnerSet unregisters **`gha-runners${ts_suffix}` only**,
-   not another cluster’s scale set.
+   AutoscalingRunnerSet unregisters **that cluster’s `gha-runners` /
+   `gha-runners-<env>` only**, not another cluster’s scale set.
 2. **Disable path** (ApplicationSet
    `preserveResourcesOnDeletion: true`): turning the overlay to
    `"false"` **removes the Application CRs and leaves cluster objects**.
@@ -529,8 +531,8 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
    (same idea as Verdaccio overlay-vs-flag).
 5. **Failure modes.**
    1. PAT expired/revoked: listener cannot refresh jobs; queued
-      workflows sit on that cluster’s `gha-runners${ts_suffix}` until
-      the Secret is rotated and the listener restarted.
+      workflows sit on that cluster’s `gha-runners` / `gha-runners-<env>`
+      until the Secret is rotated and the listener restarted.
    2. Listener down: same symptom; controller logs show
       AutoscalingListener unhealthy.
    3. `maxRunners: 3` already running: further jobs wait.
@@ -612,7 +614,8 @@ Each ticket is a later PR. This ADR does not implement them and does
 2. **`feat(runners): Argo CD ARC controller and k3d scale set (charts 0.15.1)`**
    - Scope: `features.yaml` entries `enabled: "false"`, k3d overlay
      `"true"`, ApplicationSet name / Helm release /
-     `runnerScaleSetName: gha-runners${ts_suffix}`, **one** values file,
+     `runnerScaleSetName` from `var.env` (`gha-runners` /
+     `gha-runners-<env>`), **one** values file,
      **`containerMode` unset**, full DinD `template` (chart documented
      spec), image digest pins, `controllerServiceAccount`,
      `automountServiceAccountToken: false`, `ephemeral-storage`,
@@ -634,7 +637,7 @@ Each ticket is a later PR. This ADR does not implement them and does
      `homelab-cursor-agent-prod-0/1/2`), never a cloud VM, never
      prod/DR terraform.
    - Acceptance: Settings → Actions → Runners shows scale set
-     `gha-runners${ts_suffix}` for that cluster; a `workflow_dispatch`
+     `gha-runners` / `gha-runners-<env>` for that cluster; a `workflow_dispatch`
      smoke job with `runs-on:` matching that name completes.
      **Blocked on Vitaly.**
 4. **`ci(runners): RUNNER_LABEL and migrate backstage-image PR build`**
@@ -642,7 +645,7 @@ Each ticket is a later PR. This ADR does not implement them and does
      `RUNNER_LABEL`; Decision 4 `runs-on` expression on the `build`
      job only; do not move `publish` yet.
    - Acceptance: a non-fork PR `build` runs on
-     `gha-runners${ts_suffix}` (via `vars.RUNNER_LABEL`) when the variable is set; fork PRs
+     `gha-runners` / `gha-runners-<env>` (via `vars.RUNNER_LABEL`) when the variable is set; fork PRs
      (once public) use `ubuntu-24.04`; unsetting the variable + fallback
      keeps hosted runners.
 5. **`ci(runners): remaining Docker workflows after smoke`**
@@ -653,7 +656,7 @@ Each ticket is a later PR. This ADR does not implement them and does
    - Acceptance: table in this ADR updated in that PR.
 6. **`docs(runners): runbook (PAT rotation, disable/upgrade, fork-PR)`**
    - Scope: `docs/runbooks/`; disable path (Decision teardown);
-     CRD upgrade; GitHub names `gha-runners${ts_suffix}`.
+     CRD upgrade; GitHub names `gha-runners` / `gha-runners-<env>`.
    - Acceptance: rotation steps without printing secrets; public-repo
      checklist points at PR #44.
 
@@ -661,7 +664,7 @@ Each ticket is a later PR. This ADR does not implement them and does
 
 None remaining. Items 1–8 from the first draft were answered
 2026-11-01 (Recommendation), plus per-cluster
-`gha-runners${ts_suffix}` (2026-11-03) and `maxRunners: 3` /
+`gha-runners` / `gha-runners-<env>` (2026-11-03) and `maxRunners: 3` /
 `minRunners: 0`.
 
 Still **UNVERIFIED** (not owner decisions): fork-PR emptiness of
@@ -673,7 +676,7 @@ k3d-in-DinD; GitHub registration of the scale set.
 
 - CI image builds *can* use homelab CPU/disk and skip GitHub-hosted
   minutes once a later PR points `RUNNER_LABEL` at that cluster’s
-  `gha-runners${ts_suffix}`. Arm64 GitHub runners remain required
+  `gha-runners` / `gha-runners-<env>`. Arm64 GitHub runners remain required
   for ADR-011.
 - A job on the scale set is **in the cluster network**. Egress
   restriction is **not enforced** on prod flannel or on this k3d.
@@ -691,8 +694,8 @@ k3d-in-DinD; GitHub registration of the scale set.
   requests, with **no** Memory/Disk/PID pressure and **no** eviction.
   That load was idle `hello-world`, not a bake; a real image build can
   still fill ephemeral-storage up to the 30 Gi limit.
-- Two clusters with the **same** `env` (same `ts_suffix`) still share one
-  GitHub name; use distinct `env` as with Tailscale hosts.
+- Two clusters with the **same** `env` still share one GitHub name; use
+  distinct `env` values (same practice as Tailscale hostnames).
 - Hand-applied Argo Applications (sandbox probes tracking a feature
   branch) must be deleted or adopted by the ApplicationSet **before**
   deleting that branch or switching `root` to `argocd/profiles/k3d`, or

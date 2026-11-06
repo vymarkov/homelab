@@ -3,15 +3,17 @@
 # and self-hosted-github-runners (arc-runners). Terraform does not helm_release
 # those charts. DR/prod leave github_actions_runners_enabled false.
 #
-# GitHub scale-set name / runs-on is gha-runners${local.ts_suffix} (same env
-# suffix as Tailscale hosts). Destroying this cluster's AutoscalingRunnerSet
-# unregisters that name only — not another cluster's scale set.
+# GitHub scale-set name / runs-on is gha-runners on prod, else
+# gha-runners-<env> (from var.env only; not local.ts_suffix / MagicDNS).
+# Destroying this cluster's AutoscalingRunnerSet unregisters that name only —
+# not another cluster's scale set.
 
 locals {
   arc_systems_namespace = "arc-systems"
   arc_runners_namespace = "arc-runners"
-  # Prod (empty ts_suffix): gha-runners. Else gha-runners-<env>.
-  gha_runner_scale_set_name = "gha-runners${local.ts_suffix}"
+  # Prod: gha-runners. Else gha-runners-<env>. Derived from var.env only
+  # (not local.ts_suffix / MagicDNS).
+  gha_runner_scale_set_name = var.env == "prod" ? "gha-runners" : "gha-runners-${var.env}"
 
   gha_runners_overlay_path = "${path.module}/../argocd/config/features.${var.argocd_features_profile}.yaml"
   gha_runners_overlay_apps = fileexists(local.gha_runners_overlay_path) ? coalesce(try(yamldecode(file(local.gha_runners_overlay_path)), []), []) : []
@@ -102,7 +104,7 @@ resource "kubernetes_config_map_v1" "gha_runner_scale_set" {
         length(local.gha_runner_scale_set_name) <= 63 &&
         length("${local.gha_runner_scale_set_name}-gha-rs-no-permission") <= 63
       )
-      error_message = "gha-runners$${ts_suffix} must be DNS-1123 and leave room for Helm suffix -gha-rs-no-permission (≤63). Shorten var.env."
+      error_message = "gha_runner_scale_set_name must be DNS-1123 and leave room for Helm suffix -gha-rs-no-permission (≤63). Shorten var.env."
     }
   }
 }
@@ -134,15 +136,16 @@ resource "kubernetes_secret_v1" "gha_runner_github" {
 }
 
 # Git default runnerScaleSetName is gha-runners-UNSET (invalid DNS-1123).
-# This resource patches helm.parameters to gha-runners${ts_suffix} and
-# verifies the live value. Fail-closed: no skip if kubectl/app/kubeconfig
-# is missing. count is 0 while argocd_root_app_enabled is false so stage 1
-# of just provision does not wait 180s. Does not depends_on
-# kubernetes_manifest.argocd_root — a targeted apply of this resource
-# would otherwise apply root and can retarget spec.source.path. After
-# Application recreate / chart bump that resets parameters, replace this
-# resource (examples/complete: module.k8s.terraform_data.…[0]; a prod
-# terraform/ root apply: terraform_data.gha_runner_scale_set_helm_name[0]):
+# This resource patches helm.parameters to local.gha_runner_scale_set_name
+# (gha-runners / gha-runners-<env>) and verifies the live value. Fail-closed:
+# no skip if kubectl/app/kubeconfig is missing. count is 0 while
+# argocd_root_app_enabled is false so stage 1 of just provision does not wait
+# 180s. Does not depends_on kubernetes_manifest.argocd_root — a targeted
+# apply of this resource would otherwise apply root and can retarget
+# spec.source.path. After Application recreate / chart bump that resets
+# parameters, replace this resource (examples/complete:
+# module.k8s.terraform_data.…[0]; a prod terraform/ root apply:
+# terraform_data.gha_runner_scale_set_helm_name[0]):
 #   terraform apply -replace='module.k8s.terraform_data.gha_runner_scale_set_helm_name[0]'
 resource "terraform_data" "gha_runner_scale_set_helm_name" {
   count = local.gha_runner_scale_set_patch_enabled ? 1 : 0
@@ -166,7 +169,7 @@ resource "terraform_data" "gha_runner_scale_set_helm_name" {
         can(regex("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", local.gha_runner_scale_set_name)) &&
         length("${local.gha_runner_scale_set_name}-gha-rs-no-permission") <= 63
       )
-      error_message = "gha-runners$${ts_suffix} must be DNS-1123 and leave room for Helm suffix -gha-rs-no-permission (≤63). Shorten var.env."
+      error_message = "gha_runner_scale_set_name must be DNS-1123 and leave room for Helm suffix -gha-rs-no-permission (≤63). Shorten var.env."
     }
   }
 
@@ -205,7 +208,7 @@ resource "kubernetes_network_policy_v1" "arc_runners_default_deny_ingress" {
 }
 
 output "gha_runner_scale_set_name" {
-  description = "GitHub Actions runs-on / ARC runnerScaleSetName for this cluster (gha-runners plus ts_suffix)"
+  description = "GitHub Actions runs-on / ARC runnerScaleSetName for this cluster (gha-runners on prod, else gha-runners-<env>)"
   value       = var.github_actions_runners_enabled ? local.gha_runner_scale_set_name : null
 }
 

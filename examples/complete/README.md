@@ -48,7 +48,7 @@ platform CRDs and a Healthy Pocket ID:
 | `coder_enabled` | `true` |
 | `backstage_enabled` | `true` |
 | `verdaccio_enabled` | `true` (ADR-026; Secrets/Ingress only — workload is Argo `app-verdaccio`) |
-| `github_actions_runners_enabled` | `true` (ADR-027; namespaces/Secret/NP/ConfigMap; Argo runs the charts). Matches `features.k3d.yaml` enabling both ARC apps. Scale-set GitHub name is `gha-runners-${env}` (`local.ts_suffix`). Plan **fails** the Secret precondition until `gha_runners.github_token` is in the **committed** SOPS file `examples/complete/secrets.enc.yaml` (maps to Terraform `gha_runner_github_token`). Workaround: `TF_VAR_github_actions_runners_enabled=false`. |
+| `github_actions_runners_enabled` | `true` (ADR-027; namespaces/Secret/NP/ConfigMap; Argo runs the charts). Matches `features.k3d.yaml` enabling both ARC apps. Scale-set GitHub name is `gha-runners-${env}` (prod would be `gha-runners`; from `var.env`, not `local.ts_suffix`). Plan **fails** the Secret precondition until `gha_runners.github_token` is in the **committed** SOPS file `examples/complete/secrets.enc.yaml` (maps to Terraform `gha_runner_github_token`). Workaround: `TF_VAR_github_actions_runners_enabled=false`. |
 | `tailscale_dnsconfig_enabled` | `false` |
 | `coder_template_enabled` | `false` |
 | `mailpit_enabled` | `true` (ADR-023 k3d SMTP catcher for UI OTP; set false to skip) |

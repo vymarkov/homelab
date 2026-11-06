@@ -1,15 +1,14 @@
 # Official gha-runner-scale-set 0.15.1 (ADR-027).
 # ApplicationSet name / Helm release stay self-hosted-github-runners (merge key).
 # GitHub runs-on / AutoscalingRunnerSet / listener prefix is runnerScaleSetName:
-#   gha-runners${ts_suffix}  (prod: gha-runners; k3d env=foo: gha-runners-foo)
-# Native: ARC Helm runnerScaleSetName. Custom: Terraform local.ts_suffix
-# (same as Tailscale hostnames) injected as helm.parameters because overlays
-# may only set enabled (ADR-026). Git default below is gha-runners-UNSET
-# (invalid DNS-1123) so an unpatched cluster cannot register prod
-# gha-runners. Listener in arc-systems is
-# <runnerScaleSetName>-<hash>-listener. Binding length is Kubernetes 63
-# (Helm SA {name}-gha-rs-no-permission); GitHub labels allow 256.
-# Workflows target one cluster with
+#   gha-runners on prod; else gha-runners-<env> (Terraform var.env)
+# Native: ARC Helm runnerScaleSetName. Custom: Terraform injects
+# helm.parameters from var.env because overlays may only set enabled
+# (ADR-026). Git default below is gha-runners-UNSET (invalid DNS-1123)
+# so an unpatched cluster cannot register prod gha-runners. Listener in
+# arc-systems is <runnerScaleSetName>-<hash>-listener. Binding length is
+# Kubernetes 63 (Helm SA {name}-gha-rs-no-permission); GitHub labels allow
+# 256. Workflows target one cluster with
 #   runs-on: gha-runners-<env>
 # (or gha-runners on prod). Ticket 4's vars.RUNNER_LABEL is one repo-wide
 # string — set it to that cluster's name, or hard-code runs-on per job.
@@ -36,7 +35,7 @@ githubConfigUrl: https://github.com/vymarkov/k8s-homelab
 githubConfigSecret: gha-runner-github
 
 # Fail-closed placeholder (uppercase → not DNS-1123). Live name is always
-# helm.parameters from Terraform: gha-runners${ts_suffix}.
+# helm.parameters from Terraform: gha-runners / gha-runners-<env>.
 runnerScaleSetName: gha-runners-UNSET
 minRunners: 0
 maxRunners: 3

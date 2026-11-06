@@ -19,11 +19,12 @@ spec:
     - missingkey=error
   syncPolicy:
     preserveResourcesOnDeletion: true
-  # Terraform sets helm.parameters runnerScaleSetName = gha-runners${ts_suffix}
-  # (ADR-027). Git default is gha-runners-UNSET (invalid DNS-1123), not prod
-  # gha-runners. ignoreApplicationDifferences is best-effort only: a JSON
-  # MergePatch of .spec.sources[] can still reset parameters; then the
-  # placeholder fails the sync instead of registering the prod name.
+  # Terraform sets helm.parameters runnerScaleSetName from var.env
+  # (gha-runners / gha-runners-<env>; ADR-027). Git default is
+  # gha-runners-UNSET (invalid DNS-1123), not prod gha-runners.
+  # ignoreApplicationDifferences is best-effort only: a JSON MergePatch of
+  # .spec.sources[] can still reset parameters; then the placeholder fails
+  # the sync instead of registering the prod name.
   ignoreApplicationDifferences:
     - name: self-hosted-github-runners
       jqPathExpressions:
@@ -82,7 +83,7 @@ spec:
               - $values/{{ .valuesPath }}/{{ .valueFile }}
             {{- if eq .chart "gha-runner-scale-set" }}
             # Fail-closed placeholder (invalid DNS-1123). Terraform patches
-            # helm.parameters to gha-runners${ts_suffix} (prod: gha-runners).
+            # helm.parameters to gha-runners / gha-runners-<env> (var.env).
             parameters:
               - name: runnerScaleSetName
                 value: gha-runners-UNSET
