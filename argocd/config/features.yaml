@@ -264,8 +264,8 @@
 # sync does not retry a failed sync for the same commit (no syncPolicy.retry).
 # If the scale set syncs before CRDs exist, the app recovers on a later
 # refresh once CRDs are there (the comparison error clears), not because of
-# selfHeal. GitHub runs-on is runnerScaleSetName gha-runners /
-# gha-runners-<env> (var.env), not this ApplicationSet name.
+# selfHeal. GitHub runs-on is runnerScaleSetName gha-runners in values,
+# not this ApplicationSet name. Enable on one cluster at a time.
 - name: platform-gha-runner-scale-set-controller
   enabled: "false"
   autoSync: "true"
@@ -285,7 +285,6 @@
   sourceKind: helm
   chartRepo: ghcr.io/actions/actions-runner-controller-charts
   chart: gha-runner-scale-set
-  # ApplicationSet templatePatch adds PruneLast=true for this name (ADR-027 m-1).
   chartVersion: "0.15.1"
   valuesPath: argocd/platform/gha-runner-scale-set
   valueFile: values.yaml
