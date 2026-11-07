@@ -1,2 +1,7 @@
+# Per-profile overlay for prod (ADR-026). Entries may only set name + enabled.
 - name: app-verdaccio
+  enabled: "true"
+- name: platform-gha-runner-scale-set-controller
+  enabled: "true"
+- name: self-hosted-github-runners
   enabled: "true"
