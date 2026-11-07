@@ -65,10 +65,16 @@ Rejected:
 - Chart: `https://jyje.github.io/hermes-agent-helm`, `hermes-agent` **1.23.0**.
 - Image: `docker.io/nousresearch/hermes-agent:v0.23.0` @
   `sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`.
-- Namespace: **`platform-apps`**. Object names `hermes` / `hermes-*` (leader);
-  later members `hermes-<role>` (ADR-019 naming).
-- Roster list in git (e.g. under `argocd/apps/hermes-agent/`); generator emits
-  one Application per entry. v1: `[{ name: leader, role: leader }]`.
+- Namespace: **`platform-apps`**. Object names `hermes-leader` /
+  `hermes-leader-*` (leader, `fullnameOverride`); later members
+  `hermes-<role>` (ADR-019 naming).
+- Roster in git: `argocd/apps/hermes-agent/roster/<name>.yaml` (v1:
+  `leader.yaml`). ApplicationSet `hermes-roster`
+  (`argocd/bootstrap/hermes-roster-applicationset.yaml`, git files generator x
+  profile list; k3d patch in `argocd/profiles/k3d`) emits one Application per
+  file (`hermes-leader`). Values: `argocd/apps/hermes-agent/values.yaml`,
+  `values-<role>.yaml`, `values-{prod,k3d}.yaml`. Secrets directory app
+  `app-hermes-agent-secrets` (`features.yaml`) -> `argocd/apps/hermes-agent/secrets/`.
 - Surfaces (leader):
   - Dashboard **9119** — Tailscale Ingress + Pocket ID **public PKCE** OIDC,
     group `hermes-users`, callback `/auth/callback`.
@@ -76,9 +82,11 @@ Rejected:
   - Telegram bot token from Secret.
 - State: 20Gi PVC, SQLite `state.db` under `HERMES_HOME`. `team.enabled: false`
   until members land; no shared RWX volume.
-- TF (`hermes_agent_enabled`): ConfigMap (issuer + public URLs), Pocket ID
-  group+public client, NetworkPolicy to 9119/8642. No app Helm release.
-- Secrets: SopsSecret → Secret (OpenRouter, API key, Telegram); `extraEnvFrom`.
+- TF (`hermes_agent_enabled`): ConfigMap `hermes-config` (issuer + public
+  URLs), Pocket ID group `hermes-users` + public client `hermes`,
+  NetworkPolicy to 9119/8642. No app Helm release.
+- Secrets: SopsSecret → Secret `hermes-leader` (OpenRouter, API key,
+  Telegram); `extraEnvFrom`.
   Reloader annotations (ns already watched).
 - Homepage: **leader dashboard** tile, group **Tools**.
 - Overlays: k3d + prod **on**; hosts

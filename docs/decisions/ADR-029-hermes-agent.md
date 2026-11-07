@@ -45,8 +45,8 @@
    **leader only**. Later = chart-native **leader + 2 members** (star team;
    Telegram bus). Multi-bot topology is **experimental** upstream.
    `team.sharedVolume` stays **off** (no RWX on `local-path`).
-3. **GitOps:** ApplicationSet **list generator** (roster in git; v1 length 1)
-   patterned on upstream `examples/argocd/hermes-team.yaml`, plus profile
+3. **GitOps:** ApplicationSet **`hermes-roster`** (git files generator over
+   `argocd/apps/hermes-agent/roster/`; v1 = `leader.yaml`) patterned on upstream `examples/argocd/hermes-team.yaml`, plus profile
    overlays (ADR-026). **Enable k3d and prod by default** in the implement PR
    (per-profile Ingress hosts). No Terraform `helm_release` of the app.
 4. Pin the app image to **`docker.io/nousresearch/hermes-agent:v0.23.0`**
@@ -174,8 +174,8 @@ installed on k3d in this docs pass)
   NetworkPolicy / Homepage. New apps **k3d first**; prod off until enabled
   (ADR-026). Overlay `valueFiles` for per-cluster Ingress host. For a roster,
   prefer **N `features.yaml` rows** or an ApplicationSet list generator
-  modelled on upstream `examples/argocd/hermes-team.yaml` (implement detail;
-  do not invent a second GitOps stack).
+  modelled on upstream `examples/argocd/hermes-team.yaml`. Implemented as the
+  `hermes-roster` ApplicationSet with a git files generator (see Decision 3).
 - **F12. Team storage caveat.** Leader `team.sharedVolume` defaults to
   **ReadWriteMany**. Lab default StorageClass `local-path` is **RWO**. Until
   an RWX class exists, set `team.sharedVolume.enabled: false` (roster skill
@@ -252,23 +252,41 @@ installed on k3d in this docs pass)
    `chart: hermes-agent`, `chartVersion: "1.23.0"`. Image
    `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`.
 2. **Topology:** v1 = **one leader** in namespace **`platform-apps`**. Later =
-   leader + 2 members via the same roster list (no `replicaCount` scale-out).
-   Objects `hermes` / `hermes-*` (then `hermes-<role>`).
-3. **GitOps:** ApplicationSet **list generator** (roster length 1 in v1) +
-   secrets directory Application. Wave secrets `"5"`, workload `"10"`.
-   Homepage: leader dashboard, group **Tools**. **`features.k3d.yaml` and
-   `features.prod.yaml` enable by default** (per-profile `valueFiles` for
-   hosts).
+   leader + 2 members via the same roster directory (no `replicaCount`
+   scale-out). Objects `hermes-leader` / `hermes-leader-*` (then
+   `hermes-<role>`); `fullnameOverride: hermes-leader`.
+3. **GitOps (as implemented):**
+   - ApplicationSet **`hermes-roster`**
+     (`argocd/bootstrap/hermes-roster-applicationset.yaml`): matrix of a git
+     **files** generator over `argocd/apps/hermes-agent/roster/*.yaml` (one
+     file per agent; v1 = `leader.yaml`, Application `hermes-leader`, wave
+     `"10"`) and a one-element list carrying `profileValues`. Not part of
+     `features.yaml`.
+   - Values (merged in order): `argocd/apps/hermes-agent/values.yaml`,
+     `values-<role>.yaml` (`values-leader.yaml`), then the profile file
+     `values-prod.yaml` (default) or `values-k3d.yaml`. The k3d profile
+     (`argocd/profiles/k3d/kustomization.yaml`) patches `profileValues` to
+     `values-k3d.yaml`; per-profile hosts live there.
+   - Secrets: `features.yaml` entry **`app-hermes-agent-secrets`**
+     (`sourceKind: directory`, `argocd/apps/hermes-agent/secrets/`, wave
+     `"5"`; SopsSecret `sopssecret-hermes-leader.enc.yaml`). Enabled in
+     `features.k3d.yaml` and `features.prod.yaml`.
+   - Homepage: leader dashboard, group **Tools** (Ingress annotations in
+     `values-<profile>.yaml`).
 4. **Leader workload:** `replicaCount: 1`; persistence **20Gi** `local-path`;
    `terminal.backend: local`; `team.enabled: false` / no sharedVolume in v1;
    dashboard OIDC + Ingress `hermes${ts_suffix}`; API Ingress
    `hermes-api${ts_suffix}` with `apiServer.enabled: true`; Telegram +
    OpenRouter via `extraEnvFrom`; Webapp off.
-5. **Secrets:** SopsSecret → Secret with OpenRouter, Telegram token,
-   `API_SERVER_KEY`. Public Pocket ID client only. Reloader annotations.
-6. **Terraform** (`hermes_agent_enabled`): ConfigMap (issuer + URLs) in
-   `platform-apps`; `pocketid_group` / public `pocketid_client`; NetworkPolicy
-   to **9119** and **8642**. No `helm_release`. No TF namespace resource for
+5. **Secrets:** SopsSecret → Secret **`hermes-leader`** with OpenRouter,
+   Telegram token, `API_SERVER_KEY`, consumed via `extraEnvFrom`. Public
+   Pocket ID client only (client id `hermes`). Reloader annotations.
+6. **Terraform** (`hermes_agent_enabled`, `terraform/hermes-agent.tf`):
+   ConfigMap **`hermes-config`** (issuer, client id, hosts, URLs) in
+   `platform-apps`; `pocketid_group.hermes_users` (`hermes-users`) / public
+   `pocketid_client.hermes` (`terraform/pocketid-oidc.tf`); NetworkPolicy
+   `hermes-leader-allow-ingress` to **9119** and **8642**
+   (`terraform/network-policies.tf`). No `helm_release`. No TF namespace resource for
    Hermes (shared ns already exists).
 7. **Out of scope for v1:** members, Webapp, RWX knowledge volume, DinD,
    Hermes Cloud, Postgres/CNPG state (**ADR-030**).
@@ -300,11 +318,12 @@ leader now → leader+2 later; ApplicationSet list generator; SQLite only
 ## Implement checklist (not this PR)
 
 - [x] ADR-029 + TODO link; design spec; ADR-030 Deferred
-- [ ] TF: flag, ConfigMap, Pocket ID group+public client, NetworkPolicy
-      (9119 + 8642) in `platform-apps`
-- [ ] ApplicationSet list generator + leader values (chart `1.23.0`, image
-      override); k3d + prod `valueFiles` / overlays **on**
-- [ ] Encrypted SopsSecret (OpenRouter, Telegram, `API_SERVER_KEY`)
+- [ ] TF: flag, ConfigMap `hermes-config`, Pocket ID group+public client
+      `hermes`, NetworkPolicy (9119 + 8642) in `platform-apps`
+- [ ] ApplicationSet `hermes-roster` + `roster/leader.yaml` + `values*.yaml`
+      (chart `1.23.0`, image override); k3d profile patch + prod default
+- [ ] Encrypted SopsSecret `hermes-leader` via `app-hermes-agent-secrets`
+      (OpenRouter, Telegram, `API_SERVER_KEY`)
 - [ ] Homepage block for leader dashboard (Tools)
 - [ ] Wire `examples/complete` flag / secrets
 - [ ] **k3d proof** (`just k3d-up` → `examples/complete`): Healthy, OIDC,
