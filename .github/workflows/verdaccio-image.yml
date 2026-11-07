@@ -4,8 +4,9 @@
 #   and :7.0.2-s3; the only job with packages: write.
 # workflow_dispatch -> same publish job from the selected ref.
 # Tags follow the sha-* rule of backstage-image.yml; never `latest`.
-# Platforms: linux/amd64,linux/arm64 (ADR-026 Decision 36).
-# Actions are pinned by tag, like the repo's other workflows.
+# Platforms: linux/amd64,linux/arm64 (ADR-026 Decision 36) via QEMU on
+# amd64 gha-runners (ADR-027; no native arm64 ARC runners).
+# Fork PRs stay on ubuntu-24.04. Actions are pinned by tag.
 name: Build Verdaccio image
 
 on:
@@ -27,7 +28,7 @@ permissions:
 jobs:
   build:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository) && 'gha-runners' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
       - name: Checkout repository
@@ -51,7 +52,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: gha-runners
     timeout-minutes: 45
     permissions:
       contents: read
