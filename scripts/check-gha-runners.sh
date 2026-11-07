@@ -21,8 +21,6 @@ tf=terraform/gha-runners.tf
 features=argocd/config/features.yaml
 values=argocd/platform/gha-runner-scale-set/values.yaml
 controller_values=argocd/platform/gha-runner-scale-set-controller/values.yaml
-appset=argocd/bootstrap/applicationset.yaml
-placeholder=gha-runners-UNSET
 
 grep -q 'variable "github_actions_runners_enabled"' "$tf"
 awk '/variable "github_actions_runners_enabled"/,/^}/' "$tf" | grep -q 'default[[:space:]]*=[[:space:]]*false'
@@ -34,18 +32,20 @@ grep -q 'depends_on = \[kubernetes_namespace_v1.arc_systems\]' "$tf"
 grep -q 'pod-security.kubernetes.io/enforce"[[:space:]]*=[[:space:]]*"privileged"' "$tf"
 grep -q 'kubernetes_network_policy_v1" "arc_systems_default_deny_ingress"' "$tf"
 grep -q 'kubernetes_network_policy_v1" "arc_runners_default_deny_ingress"' "$tf"
-grep -F -q 'gha_runner_scale_set_name = var.env == "prod" ? "gha-runners" : "gha-runners-${var.env}"' "$tf"
-grep -q 'ignoreApplicationDifferences' "$appset"
-grep -F -q "value: $placeholder" "$appset"
-grep -q 'scripts/patch-gha-runner-scale-set-name.sh' "$tf"
-grep -q 'gha_runner_scale_set_patch_enabled' "$tf"
-grep -q 'argocd_root_app_enabled' "$tf"
-grep -F -q 'PruneLast=true' "$appset"
 grep -q 'check-gha-runners.sh' .github/workflows/homepage-checks.yaml
-grep -q 'patch-gha-runner-scale-set-name.sh' .github/workflows/homepage-checks.yaml
 grep -q 'azure/setup-helm@v4' .github/workflows/homepage-checks.yaml
-if grep -q 'echo .*skip runnerScaleSetName' "$tf" scripts/patch-gha-runner-scale-set-name.sh; then
-  echo "patch must not skip with exit 0" >&2
+
+# Must not reintroduce the patch
+if grep -q 'patch-gha-runner-scale-set-name.sh' "$tf"; then
+  echo "terraform must not call patch-gha-runner-scale-set-name.sh" >&2
+  exit 1
+fi
+if grep -q 'terraform_data" "gha_runner_scale_set_helm_name"' "$tf" || grep -q 'gha_runner_scale_set_helm_name' "$tf"; then
+  echo "terraform_data.gha_runner_scale_set_helm_name must be removed" >&2
+  exit 1
+fi
+if grep -q 'kubernetes_config_map_v1" "gha_runner_scale_set"' "$tf"; then
+  echo "ConfigMap gha_runner_scale_set must be removed" >&2
   exit 1
 fi
 
@@ -100,9 +100,7 @@ secret_kind=$(yq -r '.githubConfigSecret | tag' "$values")
   exit 1
 }
 [[ "$(yq -r '.githubConfigSecret' "$values")" == "gha-runner-github" ]]
-name_from_values=$(yq -r '.runnerScaleSetName' "$values")
-[[ "$name_from_values" == "$placeholder" ]]
-[[ "$name_from_values" == *[[:upper:]]* ]]
+[[ "$(yq -r '.runnerScaleSetName' "$values")" == "gha-runners" ]]
 [[ "$(yq -r '.maxRunners' "$values")" == "3" ]]
 [[ "$(yq -r '.minRunners' "$values")" == "0" ]]
 
@@ -136,8 +134,8 @@ helm template self-hosted-github-runners \
   -f "$values" >"$tmpdir/scaleset.yaml"
 
 ars_name=$(yq -r 'select(.kind == "AutoscalingRunnerSet") | .metadata.name' "$tmpdir/scaleset.yaml")
-[[ "$ars_name" == "$placeholder" ]] || {
-  echo "AutoscalingRunnerSet name is $ars_name (want $placeholder)" >&2
+[[ "$ars_name" == "gha-runners" ]] || {
+  echo "AutoscalingRunnerSet name is $ars_name (want gha-runners)" >&2
   exit 1
 }
 

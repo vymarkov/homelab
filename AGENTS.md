@@ -132,11 +132,10 @@ Exceptions (document clearly when they apply):
   YAML `gha_runners.github_token` in the **committed** SOPS file
   `examples/complete/secrets.enc.yaml` (`examples/complete/main.tf` maps it).
   Prod: `gha_runner_github_token` in that cluster’s `terraform.enc.tfvars`.
-  Unique scale-set name `gha-runners` (prod) / `gha-runners-<env>` per
-  cluster (`var.env`; not `local.ts_suffix`).
-  `examples/complete` defaults the TF flag **true**, so `plan` **fails**
-  the Secret precondition until that YAML key is present. Workaround:
-  `TF_VAR_github_actions_runners_enabled=false`. Never Helm values.
+  Fixed scale-set name `gha-runners` in Git values. `examples/complete`
+  defaults the TF flag **false** (shared name; opt-in); enable with
+  `TF_VAR_github_actions_runners_enabled=true` on **one** cluster at a
+  time. Never Helm values.
 
 ## Terraform conventions
 
