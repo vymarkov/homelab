@@ -4,8 +4,8 @@
 # Cursor Cloud pulls this image via .cursor/environment.json.
 # DevPod / Copilot keep using ghcr.io/vymarkov/k8s-homelab (other workflow).
 #
-# Native matrix (amd64 + arm64 runners) + merge — avoids qemu for Feature
-# installs and for nested DinD on arm64 hosts (ADR-010 workers).
+# Native matrix: amd64 on ARC gha-runners (ADR-027); arm64 stays on
+# ubuntu-24.04-arm (no native arm ARC). Manifest merges on gha-runners.
 name: Build DevContainer prebuild (Coder)
 
 on:
@@ -33,7 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
+          - runner: gha-runners
             platform: linux/amd64
           - runner: ubuntu-24.04-arm
             platform: linux/arm64
@@ -43,12 +43,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      # Runner disk fills up during `devbox install` (Nix store) + the Dev
-      # Container image export, causing "No space left on device" on both
-      # amd64 and arm64 runners. Free space ahead of the build; keep Docker
-      # itself available (we still need it to build/push the image) but
-      # prune its preinstalled images, which we don't use.
+      # Hosted runners only — ARC DinD ephemeral storage is sized in the
+      # scale-set values (ADR-027). jlumbroso/free-disk-space is a VM trick.
       - name: Free disk space
+        if: matrix.runner != 'gha-runners'
         uses: jlumbroso/free-disk-space@v1.3.1
         with:
           tool-cache: false
@@ -91,7 +89,7 @@ jobs:
 
   manifest:
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: gha-runners
     timeout-minutes: 30
     permissions:
       contents: read

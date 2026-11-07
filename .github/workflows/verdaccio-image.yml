@@ -4,8 +4,10 @@
 #   and :7.0.2-s3; the only job with packages: write.
 # workflow_dispatch -> same publish job from the selected ref.
 # Tags follow the sha-* rule of backstage-image.yml; never `latest`.
-# Platforms: linux/amd64,linux/arm64 (ADR-026 Decision 36).
-# Actions are pinned by tag, like the repo's other workflows.
+# Platforms: linux/amd64,linux/arm64 (ADR-026 Decision 36) via QEMU.
+# Stays on GitHub-hosted runners: ARC DinD cannot register binfmt
+# (`tonistiigi/binfmt` → "no such device"), so setup-qemu-action fails on
+# gha-runners (ADR-027). Actions are pinned by tag.
 name: Build Verdaccio image
 
 on:
