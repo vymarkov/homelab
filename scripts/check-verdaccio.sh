@@ -104,16 +104,18 @@ tag=$(yq -r '.image.tag' "$values")
 # ApplicationSet entry + overlay keys.
 yq -e '.[] | select(.name == "app-verdaccio" and .enabled == "false" and .sourcePath == "helm/charts/verdaccio" and .createNamespace == "false")' argocd/config/features.yaml >/dev/null
 yq -e '.[] | select(.name == "app-verdaccio" and .enabled == "true")' argocd/config/features.k3d.yaml >/dev/null
-# Prod enables Verdaccio (fb853e7); overlay may only set name + enabled.
-yq -e '
-  length == 1 and
-  .[0].name == "app-verdaccio" and
-  .[0].enabled == "true" and
-  (.[0] | keys | length) == 2
-' argocd/config/features.prod.yaml >/dev/null || {
-  echo "features.prod.yaml must be only app-verdaccio enabled: \"true\"" >&2
+# Prod enables Verdaccio + ARC runners (ADR-026 / ADR-027); overlay may only set name + enabled.
+yq -e '.[] | select(.name == "app-verdaccio" and .enabled == "true")' argocd/config/features.prod.yaml >/dev/null
+yq -e '.[] | select(.name == "platform-gha-runner-scale-set-controller" and .enabled == "true")' argocd/config/features.prod.yaml >/dev/null
+yq -e '.[] | select(.name == "self-hosted-github-runners" and .enabled == "true")' argocd/config/features.prod.yaml >/dev/null
+[[ "$(yq -r 'length' argocd/config/features.prod.yaml)" == "3" ]] || {
+  echo "features.prod.yaml must have exactly 3 entries (verdaccio + both ARC apps)" >&2
   exit 1
 }
+if [[ "$(yq -r '.[] | keys | length' argocd/config/features.prod.yaml | sort -u | tr '\n' ' ')" != "2 " ]]; then
+  echo "features.prod.yaml entries may only set name + enabled" >&2
+  exit 1
+fi
 
 # Restore Job lives in the runbook, not in the chart (Jobs are immutable; do
 # not sync a restore on every Argo reconcile).

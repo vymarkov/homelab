@@ -1,2 +1,6 @@
 - name: app-verdaccio
   enabled: "true"
+- name: platform-gha-runner-scale-set-controller
+  enabled: "true"
+- name: self-hosted-github-runners
+  enabled: "true"

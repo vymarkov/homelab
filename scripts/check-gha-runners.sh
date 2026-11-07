@@ -84,10 +84,12 @@ k3d_scaleset=$(yq -r '.[] | select(.name == "self-hosted-github-runners") | .ena
   exit 1
 }
 
-if [[ "$(yq -r '[.[] | select(.name == "platform-gha-runner-scale-set-controller" or .name == "self-hosted-github-runners")] | length' argocd/config/features.prod.yaml)" != "0" ]]; then
-  echo "features.prod.yaml must not mention ARC apps (base stays false)" >&2
+prod_controller=$(yq -r '.[] | select(.name == "platform-gha-runner-scale-set-controller") | .enabled' argocd/config/features.prod.yaml)
+prod_scaleset=$(yq -r '.[] | select(.name == "self-hosted-github-runners") | .enabled' argocd/config/features.prod.yaml)
+[[ "$prod_controller" == "true" && "$prod_scaleset" == "true" ]] || {
+  echo "features.prod.yaml must enable both ARC apps" >&2
   exit 1
-fi
+}
 
 if [[ "$(yq -r 'has("containerMode")' "$values")" == "true" ]]; then
   echo "$values must not set containerMode" >&2
