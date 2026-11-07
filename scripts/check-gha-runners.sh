@@ -77,12 +77,12 @@ for name in platform-gha-runner-scale-set-controller self-hosted-github-runners;
   }
 done
 
-k3d_controller=$(yq -r '.[] | select(.name == "platform-gha-runner-scale-set-controller") | .enabled' argocd/config/features.k3d.yaml)
-k3d_scaleset=$(yq -r '.[] | select(.name == "self-hosted-github-runners") | .enabled' argocd/config/features.k3d.yaml)
-[[ "$k3d_controller" == "true" && "$k3d_scaleset" == "true" ]] || {
-  echo "features.k3d.yaml must enable both ARC apps" >&2
+# Shared GitHub name gha-runners: k3d overlay must not enable ARC by default
+# (matches examples/complete TF flag default false).
+if [[ "$(yq -r '[.[] | select(.name == "platform-gha-runner-scale-set-controller" or .name == "self-hosted-github-runners")] | length' argocd/config/features.k3d.yaml)" != "0" ]]; then
+  echo "features.k3d.yaml must not mention ARC apps (opt-in per cluster; TF flag default false)" >&2
   exit 1
-}
+fi
 
 prod_controller=$(yq -r '.[] | select(.name == "platform-gha-runner-scale-set-controller") | .enabled' argocd/config/features.prod.yaml)
 prod_scaleset=$(yq -r '.[] | select(.name == "self-hosted-github-runners") | .enabled' argocd/config/features.prod.yaml)
