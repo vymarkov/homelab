@@ -172,11 +172,12 @@ enabled_from_file() {
 echo "effective enabled apps:"
 base_enabled=$(enabled_from_file "$features")
 prod_after=$(merge_enabled "$features" argocd/config/features.prod.yaml)
-# Prod may add app-verdaccio (ADR-026); nothing else vs base.
+# Prod may add app-verdaccio (ADR-026) and ARC apps (ADR-027) vs base.
+_prod_allowed='["app-verdaccio", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners"]'
 if ! diff -u \
   <(echo "$base_enabled" | yq -P 'sort_by(.name) | map(sort_keys(.))') \
-  <(echo "$prod_after" | yq -P 'map(select(.name != "app-verdaccio")) | sort_by(.name) | map(sort_keys(.))'); then
-  echo "prod changed existing app fields vs base (aside from app-verdaccio)" >&2
+  <(echo "$prod_after" | yq -P 'map(select(.name != "app-verdaccio" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))'); then
+  echo "prod changed existing app fields vs base (aside from allowed extras)" >&2
   exit 1
 fi
 echo "$prod_after" | yq -e '.[] | select(.name == "app-verdaccio")' >/dev/null || {
@@ -186,11 +187,12 @@ echo "$prod_after" | yq -e '.[] | select(.name == "app-verdaccio")' >/dev/null |
 _prod_cmp=$(mktemp -d)
 echo "$base_enabled" >"$_prod_cmp/base.json"
 echo "$prod_after" >"$_prod_cmp/prod.json"
+echo "$_prod_allowed" >"$_prod_cmp/allowed.json"
 yq -n -o=json '
   (load("'"$_prod_cmp/prod.json"'") | map(.name)) - (load("'"$_prod_cmp/base.json"'") | map(.name))
 ' >"$_prod_cmp/extras.json"
-if [[ "$(yq -n 'load("'"$_prod_cmp/extras.json"'") | map(select(. != "app-verdaccio")) | length')" -ne 0 ]]; then
-  echo "prod extras vs base must be only app-verdaccio; got: $(cat "$_prod_cmp/extras.json")" >&2
+if [[ "$(yq -n 'load("'"$_prod_cmp/extras.json"'") - load("'"$_prod_cmp/allowed.json"'") | length')" -ne 0 ]]; then
+  echo "prod extras vs base must be a subset of $_prod_allowed; got: $(cat "$_prod_cmp/extras.json")" >&2
   rm -rf "$_prod_cmp"
   exit 1
 fi
@@ -266,11 +268,30 @@ after_from_build() {
 prod_items=$(after_from_build "$prod_build")
 k3d_items=$(after_from_build "$k3d_build")
 
-# Prod effective set must match ${against}'s prod merge (base + features.prod.yaml).
+# Prod may add ARC apps (ADR-027) vs ${against} prod merge (Verdaccio already on master prod).
+echo "$master_prod" >"$tmpdir/master-prod.json"
+echo "$prod_items" >"$tmpdir/prod.json"
+cat >"$tmpdir/prod-allowed.json" <<'EOF'
+["platform-gha-runner-scale-set-controller", "self-hosted-github-runners"]
+EOF
+yq -n -o=json '
+  (load("'"$tmpdir/prod.json"'") | map(.name)) - (load("'"$tmpdir/master-prod.json"'") | map(.name))
+' >"$tmpdir/prod-extras.json"
+if [[ "$(yq -n 'load("'"$tmpdir/prod-extras.json"'") - load("'"$tmpdir/prod-allowed.json"'") | length')" -ne 0 ]]; then
+  echo "prod extras vs ${against} must be a subset of $(cat "$tmpdir/prod-allowed.json"); got: $(cat "$tmpdir/prod-extras.json")" >&2
+  exit 1
+fi
+prod_missing=$(yq -n -o=json '
+  (load("'"$tmpdir/master-prod.json"'") | map(.name)) - (load("'"$tmpdir/prod.json"'") | map(.name))
+')
+if [[ "$(echo "$prod_missing" | yq 'length')" -ne 0 ]]; then
+  echo "prod dropped apps vs ${against}: $prod_missing" >&2
+  exit 1
+fi
 if ! diff -u \
-  <(echo "$master_prod" | yq -P 'map(sort_keys(.))') \
-  <(echo "$prod_items" | yq -P 'map(sort_keys(.))'); then
-  echo "prod after != ${against} prod effective set (base + features.prod.yaml)" >&2
+  <(yq -P 'sort_by(.name) | map(sort_keys(.))' "$tmpdir/master-prod.json") \
+  <(yq -P 'map(select(.name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/prod.json"); then
+  echo "prod changed existing app fields vs ${against}" >&2
   exit 1
 fi
 
