@@ -291,3 +291,40 @@
   namespace: arc-runners
   createNamespace: "false"
   wave: "0"
+
+# OneTimeSecret (ADR-028). Off in the base; k3d + prod overlays turn on and
+# layer values-<profile>.yaml via valueFiles (ADR-026). Role SopsSecret lives
+# in argocd/onetimesecret next to the CNPG Database CR.
+- name: app-onetimesecret-database
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/onetimesecret
+  namespace: postgresql
+  createNamespace: "false"
+  wave: "5"
+
+- name: app-onetimesecret-secrets
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/apps/onetimesecret/secrets
+  namespace: platform-apps
+  createNamespace: "false"
+  wave: "5"
+
+# Homepage tile annotations live in values.yaml + values-{k3d,prod}.yaml
+# (gethomepage.dev/href must follow onetimesecret${ts_suffix}; ApplicationSet
+# valuesObject cannot differ per profile).
+- name: app-onetimesecret
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://bjw-s-labs.github.io/helm-charts
+  chart: app-template
+  chartVersion: "4.6.2"
+  valuesPath: argocd/apps/onetimesecret
+  valueFile: values.yaml
+  namespace: platform-apps
+  createNamespace: "false"
+  wave: "10"

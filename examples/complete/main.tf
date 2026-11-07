@@ -34,6 +34,8 @@ module "k8s" {
   backstage_remote_clusters       = var.backstage_remote_clusters
   backstage_remote_reader_enabled = var.backstage_remote_reader_enabled
 
+  onetimesecret_enabled = var.onetimesecret_enabled
+
   verdaccio_enabled  = var.verdaccio_enabled
   verdaccio_htpasswd = local.secrets.verdaccio.htpasswd
 
