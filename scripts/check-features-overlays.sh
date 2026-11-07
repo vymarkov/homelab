@@ -286,6 +286,13 @@ yq -r '.[] | .name' <<<"$prod_after" | sed 's/^/  prod: /'
 k3d_after=$(merge_enabled "$features" argocd/config/features.k3d.yaml)
 yq -r '.[] | .name' <<<"$k3d_after" | sed 's/^/  k3d: /'
 
+# Bootstrap may render multiple ApplicationSets (homelab + hermes-roster).
+# Features-overlay checks apply only to the homelab ApplicationSet.
+appset_from_build() {
+  local name="$1"
+  yq -N "select(.kind == \"ApplicationSet\" and .metadata.name == \"$name\")"
+}
+
 overlay_path_from_build() {
   yq -r '.spec.generators[0].merge.generators[1].git.files[0].path'
 }
@@ -294,8 +301,29 @@ base_path_from_build() {
   yq -r '.spec.generators[0].merge.generators[0].git.files[0].path'
 }
 
-prod_build=$(kustomize_build argocd/bootstrap)
-k3d_build=$(kustomize_build argocd/profiles/k3d)
+hermes_profile_values_from_build() {
+  yq -r '.spec.generators[0].matrix.generators[1].list.elements[0].profileValues'
+}
+
+prod_build_all=$(kustomize_build argocd/bootstrap)
+k3d_build_all=$(kustomize_build argocd/profiles/k3d)
+prod_build=$(echo "$prod_build_all" | appset_from_build homelab)
+k3d_build=$(echo "$k3d_build_all" | appset_from_build homelab)
+prod_hermes=$(echo "$prod_build_all" | appset_from_build hermes-roster)
+k3d_hermes=$(echo "$k3d_build_all" | appset_from_build hermes-roster)
+
+if [[ -z "$(echo "$prod_build" | yq -r '.metadata.name // ""')" ]]; then
+  echo "kustomize build argocd/bootstrap must include ApplicationSet/homelab" >&2
+  exit 1
+fi
+if [[ -z "$(echo "$prod_hermes" | yq -r '.metadata.name // ""')" ]]; then
+  echo "kustomize build argocd/bootstrap must include ApplicationSet/hermes-roster" >&2
+  exit 1
+fi
+if [[ -z "$(echo "$k3d_hermes" | yq -r '.metadata.name // ""')" ]]; then
+  echo "kustomize build argocd/profiles/k3d must include ApplicationSet/hermes-roster" >&2
+  exit 1
+fi
 
 prod_overlay_path=$(echo "$prod_build" | overlay_path_from_build)
 k3d_overlay_path=$(echo "$k3d_build" | overlay_path_from_build)
@@ -312,11 +340,30 @@ if [[ "$(echo "$prod_build" | base_path_from_build)" != "argocd/config/features.
   exit 1
 fi
 
-# k3d vs prod ApplicationSet differs only in the overlay file path.
+prod_hermes_values=$(echo "$prod_hermes" | hermes_profile_values_from_build)
+k3d_hermes_values=$(echo "$k3d_hermes" | hermes_profile_values_from_build)
+if [[ "$prod_hermes_values" != "values-prod.yaml" ]]; then
+  echo "prod hermes-roster profileValues is $prod_hermes_values (want values-prod.yaml)" >&2
+  exit 1
+fi
+if [[ "$k3d_hermes_values" != "values-k3d.yaml" ]]; then
+  echo "k3d hermes-roster profileValues is $k3d_hermes_values (want values-k3d.yaml)" >&2
+  exit 1
+fi
+
+# k3d vs prod homelab ApplicationSet differs only in the overlay file path.
 if ! diff -u \
   <(echo "$prod_build" | yq -P 'sort_keys(..)') \
   <(echo "$k3d_build" | yq -P 'sort_keys(..)' | sed "s#argocd/config/features.k3d.yaml#argocd/config/features.prod.yaml#"); then
-  echo "k3d kustomize build must differ from prod only in the overlay path" >&2
+  echo "k3d homelab ApplicationSet must differ from prod only in the overlay path" >&2
+  exit 1
+fi
+
+# k3d vs prod hermes-roster differs only in profileValues.
+if ! diff -u \
+  <(echo "$prod_hermes" | yq -P 'sort_keys(..)') \
+  <(echo "$k3d_hermes" | yq -P 'sort_keys(..)' | sed 's#values-k3d.yaml#values-prod.yaml#'); then
+  echo "k3d hermes-roster ApplicationSet must differ from prod only in profileValues" >&2
   exit 1
 fi
 
