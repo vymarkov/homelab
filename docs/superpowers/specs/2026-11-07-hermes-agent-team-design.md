@@ -1,8 +1,8 @@
 # Design: Hermes Agent team (ADR-029 open questions)
 
 - **Date:** 2026-11-07
-- **Status:** approved (brainstorming); await user review of this file before
-  `writing-plans`
+- **Status:** approved
+- **Plan:** [2026-11-07-hermes-agent-team-plan.md](../plans/2026-11-07-hermes-agent-team-plan.md)
 - **Related:** [ADR-029](../../decisions/ADR-029-hermes-agent.md),
   [ADR-030](../../decisions/ADR-030-hermes-postgres-state-follow-up.md)
   (Deferred Postgres/CNPG follow-up),
