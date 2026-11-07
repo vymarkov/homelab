@@ -110,7 +110,7 @@ variable "verdaccio_enabled" {
 }
 
 variable "github_actions_runners_enabled" {
-  description = "Create arc-systems / arc-runners, Secret gha-runner-github, and ingress-deny NetworkPolicies (workloads are Argo ARC apps, ADR-027). Default false so shared GitHub name gha-runners is opt-in; enable with TF_VAR_github_actions_runners_enabled=true on one cluster at a time (PAT already in committed examples/complete/secrets.enc.yaml as gha_runners.github_token). features.k3d.yaml may still enable the Argo ARC apps — expect Degraded until this flag is on and the Secret exists."
+  description = "Create arc-systems / arc-runners, Secret gha-runner-github, and ingress-deny NetworkPolicies (workloads are Argo ARC apps, ADR-027). Default false so shared GitHub name gha-runners is opt-in; enable with TF_VAR_github_actions_runners_enabled=true on one cluster at a time and add both ARC entries to features.k3d.yaml (PAT already in committed examples/complete/secrets.enc.yaml as gha_runners.github_token)."
   type        = bool
   default     = false
 }

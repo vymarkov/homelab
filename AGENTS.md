@@ -133,9 +133,10 @@ Exceptions (document clearly when they apply):
   `examples/complete/secrets.enc.yaml` (`examples/complete/main.tf` maps it).
   Prod: `gha_runner_github_token` in that cluster’s `terraform.enc.tfvars`.
   Fixed scale-set name `gha-runners` in Git values. `examples/complete`
-  defaults the TF flag **false** (shared name; opt-in); enable with
-  `TF_VAR_github_actions_runners_enabled=true` on **one** cluster at a
-  time. Never Helm values.
+  defaults the TF flag **false** and `features.k3d.yaml` omits ARC apps
+  (shared name; opt-in). Enable on **one** cluster with
+  `TF_VAR_github_actions_runners_enabled=true` plus both ARC entries in
+  that profile overlay. Never Helm values.
 
 ## Terraform conventions
 

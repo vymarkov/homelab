@@ -248,13 +248,13 @@ that parameter, and `PruneLast` for the UNSET failure mode are **removed**.
 Native AppSet matrix + `templatePatch` for per-cluster names remains
 rejected (would restructure every generated Application under ADR-026).
 
-`examples/complete` TF flag defaults **false** (shared name
-`gha-runners`; enable with `TF_VAR_github_actions_runners_enabled=true`
-on one cluster at a time). The k3d overlay may stay on; Argo apps stay
-Degraded until TF is on and the Secret exists. k3d PAT lives in the
-**committed** SOPS file `examples/complete/secrets.enc.yaml` under
-`gha_runners.github_token` (mapped to `gha_runner_github_token`). Prod
-uses that cluster’s `terraform.enc.tfvars`. Plan **fails** when the
+`examples/complete` TF flag defaults **false** and
+`features.k3d.yaml` omits ARC apps (shared name `gha-runners`; enable
+with `TF_VAR_github_actions_runners_enabled=true` **and** both ARC
+entries in that profile overlay on one cluster at a time). k3d PAT
+lives in the **committed** SOPS file `examples/complete/secrets.enc.yaml`
+under `gha_runners.github_token` (mapped to `gha_runner_github_token`).
+Prod uses that cluster’s `terraform.enc.tfvars`. Plan **fails** when the
 flag is on and the token is missing.
 
 Jobs that move in a **later** PR use Decision 4’s `runs-on` expression.
@@ -422,9 +422,9 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
    `examples/complete` default **`false`** (shared GitHub name; opt-in
    with `TF_VAR_github_actions_runners_enabled=true` on one cluster at a
    time). **Not** wired in `terraform-dr/`. `features.yaml` lists both
-   apps `enabled: "false"`; **`features.k3d.yaml`** may set them
-   `"true"` (expect Degraded until TF on + Secret);
-   **`features.prod.yaml` stays off**.
+   apps `enabled: "false"`; **`features.k3d.yaml`** omits ARC apps
+   (opt-in with TF); prod overlay enables them when that cluster should
+   own `gha-runners`.
 3. Two ApplicationSet helm rows (native merge generator), **one
    `valueFile` each**, overlays only `enabled`:
    - `platform-gha-runner-scale-set-controller` → namespace `arc-systems`,
@@ -504,10 +504,9 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
    `github_actions_runners_enabled` off + `createNamespace: "false"` →
    Argo sync **fails** / apps Degraded (namespace and Secret missing).
    Flag on + overlay off → empty namespaces + Secret, no controller.
-   Intended: TF off by default in `examples/complete` (enable on the
-   one machine that should own `gha-runners`); k3d overlay may stay on;
-   both off for prod/DR in v1. Ticket 1 may warn on mismatch (same idea
-   as Verdaccio overlay-vs-flag).
+   Intended: TF off and k3d overlay without ARC by default; enable both
+   on the one machine that should own `gha-runners`. Ticket 1 may warn
+   on mismatch (same idea as Verdaccio overlay-vs-flag).
 5. **Failure modes.**
    1. PAT expired/revoked: listener cannot refresh jobs; queued
       workflows sit on `gha-runners` until the Secret is rotated and the
