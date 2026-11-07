@@ -200,7 +200,8 @@ check_live_valuefiles_exist() {
       echo "$overlay: $name valueFiles $basename not found at $valuesPath/$basename" >&2
       return 1
     fi
-  done < <(yq -r '.[] | select(has("valueFiles")) | .name + "\t" + .valueFiles[]' "$overlay")
+  # Prefer [@tsv] so older yq still emits a real tab (literal "\t" in + is not portable).
+  done < <(yq -r '.[] | select(has("valueFiles")) | .name as $n | .valueFiles[] | [$n, .] | @tsv' "$overlay")
 }
 
 expect_live_valuefiles_ok() {
