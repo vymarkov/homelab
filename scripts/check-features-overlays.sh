@@ -390,9 +390,20 @@ render_patches() {
 
 render_patches "$master_prod" "$tmpdir/before.patch" "$tmpdir/apps.before.yaml"
 render_patches "$prod_items" "$tmpdir/after.patch" "$tmpdir/apps.after.yaml"
-if ! diff -u "$tmpdir/apps.before.yaml" "$tmpdir/apps.after.yaml"; then
-  echo "templatePatch renderer output (sorted by name, comments ignored) differs vs ${against}" >&2
+# Prod may add ARC apps vs ${against}; shared apps must still render identically.
+if ! diff -u \
+  <(yq -P 'map(select(.name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(..))' "$tmpdir/apps.before.yaml") \
+  <(yq -P 'map(select(.name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(..))' "$tmpdir/apps.after.yaml"); then
+  echo "templatePatch renderer output for shared apps differs vs ${against}" >&2
   exit 1
 fi
+yq -e '.[] | select(.name == "platform-gha-runner-scale-set-controller")' "$tmpdir/apps.after.yaml" >/dev/null || {
+  echo "templatePatch renderer must emit platform-gha-runner-scale-set-controller on prod" >&2
+  exit 1
+}
+yq -e '.[] | select(.name == "self-hosted-github-runners")' "$tmpdir/apps.after.yaml" >/dev/null || {
+  echo "templatePatch renderer must emit self-hosted-github-runners on prod" >&2
+  exit 1
+}
 
 echo "ok"
