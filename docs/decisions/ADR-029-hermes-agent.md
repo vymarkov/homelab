@@ -173,7 +173,7 @@ installed on k3d in this docs pass)
   secrets directory + TF for namespace / Pocket ID group+client / ConfigMap /
   NetworkPolicy / Homepage. New apps **k3d first**; prod off until enabled
   (ADR-026). Overlay `valueFiles` for per-cluster Ingress host. For a roster,
-  prefer **N `features.yaml` rows** or an ApplicationSet list generator
+  prefer **N `features.yaml` rows** or an ApplicationSet roster generator
   modelled on upstream `examples/argocd/hermes-team.yaml`. Implemented as the
   `hermes-roster` ApplicationSet with a git files generator (see Decision 3).
 - **F12. Team storage caveat.** Leader `team.sharedVolume` defaults to
@@ -312,8 +312,8 @@ installed on k3d in this docs pass)
 [2026-11-07-hermes-agent-team-design.md](../superpowers/specs/2026-11-07-hermes-agent-team-design.md).
 Summary: `platform-apps`; OpenRouter; image v0.23.0; Webapp defer; Telegram;
 20Gi PVC; API on; k3d+prod on; leader-only Ingress/OIDC; no RWX; roster =
-leader now → leader+2 later; ApplicationSet list generator; SQLite only
-(Postgres = ADR-030).
+leader now → leader+2 later; ApplicationSet `hermes-roster` (git files
+generator); SQLite only (Postgres = ADR-030).
 
 ## Implement checklist (not this PR)
 

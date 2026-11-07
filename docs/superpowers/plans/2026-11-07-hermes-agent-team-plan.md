@@ -43,7 +43,7 @@
 | `argocd/apps/hermes-agent/values-prod.yaml` | prod Ingress hosts + Homepage href + trustedProxies |
 | `argocd/apps/hermes-agent/roster.yaml` | List elements for ApplicationSet (v1: leader) |
 | `argocd/apps/hermes-agent/secrets/sopssecret-hermes-leader.enc.yaml` | Encrypted SopsSecret |
-| `argocd/bootstrap/hermes-roster-applicationset.yaml` | List generator → Helm Applications |
+| `argocd/bootstrap/hermes-roster-applicationset.yaml` | Git-files roster → Helm Applications |
 | `argocd/bootstrap/kustomization.yaml` | Include new ApplicationSet |
 | `argocd/profiles/k3d/kustomization.yaml` | Patch roster AS valueFiles path / profile like features |
 | `argocd/config/features.yaml` | `app-hermes-agent-secrets` (base off) |

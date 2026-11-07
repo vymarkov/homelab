@@ -37,7 +37,7 @@ owner answers and the delivery approach.
 | ID | Topic | Decision |
 | --- | --- | --- |
 | Roster | Shape | **Leader only now**; expand later to **leader + 2 members** (chart star team). |
-| Delivery | GitOps | **ApplicationSet list generator** from day one (v1 list length = 1). |
+| Delivery | GitOps | **ApplicationSet `hermes-roster`** (git files generator) from day one (v1 roster length = 1). |
 | Q1 | Namespace | **`platform-apps`** (`createNamespace: "false"`). Reloader already watches it — annotations only. |
 | Q2 | LLM | **OpenRouter** (one key in SopsSecret for the leader). |
 | Q3 | Image | Override to **`nousresearch/hermes-agent:v0.23.0`** (digest-pinned); chart `appVersion` stays v0.22.5. |
@@ -52,7 +52,7 @@ owner answers and the delivery approach.
 
 ## Approach chosen
 
-**ApplicationSet list-generator roster** (approach 3), not a one-off single
+**ApplicationSet git-files roster** (approach 3), not a one-off single
 Application and not scaffolding disabled member apps in `features.yaml` only.
 
 Rejected:
