@@ -14,7 +14,7 @@ locals {
   arc_runners_namespace = "arc-runners"
 
   gha_runners_overlay_path = "${path.module}/../argocd/config/features.${var.argocd_features_profile}.yaml"
-  gha_runners_overlay_apps = fileexists(local.gha_runners_overlay_path) ? coalesce(try(yamldecode(file(local.gha_runners_overlay_path)), []), []) : []
+  gha_runners_overlay_apps = try(concat(yamldecode(file(local.gha_runners_overlay_path)), []), [])
   gha_runners_overlay_names = [
     for item in local.gha_runners_overlay_apps : item.name
     if try(tostring(item.enabled), "") == "true"

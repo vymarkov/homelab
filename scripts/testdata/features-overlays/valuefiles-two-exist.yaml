@@ -1,0 +1,7 @@
+# Live existence: two distinct files under platform-sops-secrets-operator
+# valuesPath (argocd/platform/sops-secrets-operator).
+- name: platform-sops-secrets-operator
+  enabled: "false"
+  valueFiles:
+    - values.yaml
+    - README.md

@@ -47,6 +47,7 @@ platform CRDs and a Healthy Pocket ID:
 | `pocketid_oidc_enabled` | `true` |
 | `coder_enabled` | `true` |
 | `backstage_enabled` | `true` |
+| `onetimesecret_enabled` | `true` (ADR-028; ConfigMap `onetimesecret-config` + Pocket ID OIDC client/Secret in `platform-apps`; workload is Argo `app-onetimesecret`) |
 | `verdaccio_enabled` | `true` (ADR-026; Secrets/Ingress only — workload is Argo `app-verdaccio`) |
 | `github_actions_runners_enabled` | `false` (ADR-027; namespaces/Secret/NP; Argo runs the charts). Shared GitHub name `gha-runners` is opt-in — enable with `TF_VAR_github_actions_runners_enabled=true` on **one** cluster at a time and add both ARC entries to `features.k3d.yaml` (PAT in committed `examples/complete/secrets.enc.yaml` as `gha_runners.github_token`). |
 | `tailscale_dnsconfig_enabled` | `false` |

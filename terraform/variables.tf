@@ -192,6 +192,13 @@ variable "backstage_enabled" {
   default     = false
 }
 
+# OneTimeSecret (ADR-028) — TF owns onetimesecret-config ConfigMap + OIDC client/Secret in platform-apps (ADR-019).
+variable "onetimesecret_enabled" {
+  description = "Enable OneTimeSecret TF objects (ConfigMap onetimesecret-config, OIDC client/secret) in platform-apps"
+  type        = bool
+  default     = false
+}
+
 variable "backstage_coder_token" {
   description = "Coder API token for the Backstage workspaces plugin (SOPS; Template Admin user, workspace:read user:read). Empty disables the plugin. ADR-024."
   type        = string

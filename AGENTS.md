@@ -62,9 +62,22 @@ Rules for agents:
 
 - GitOps under test: `argocd/root-app.yaml` → `argocd/bootstrap/` (ApplicationSet)
   → `argocd/config/features.yaml` plus `features.<profile>.yaml` (`enabled` /
-  `sourcePath`; overlays may only set `enabled`). Private GitHub
+  `sourcePath`; overlays may set `name`, `enabled`, and optional
+  `valueFiles`). Private GitHub
   from inside the cluster may need a git mirror or repo credentials; CNPG CRs
   stay OutOfSync until operator CRDs exist.
+- **Required live k3d verify:** Before calling an implement PR, plan, or
+  day-2 app change **done**, run a live check on the local **k3d** cluster
+  (`just k3d-up` → `eval "$(just k3d-env)"` → Terraform via
+  `examples/complete/` only). Helm template, `kubeconform`, unit scripts, and
+  CI alone are not enough. Prove the change on the cluster: relevant Argo apps
+  Synced/Healthy (or equivalent rollout Ready), plus a smoke that exercises
+  the new behavior (HTTP/API, sync, or the feature’s happy path). Record
+  evidence in the PR (commands + outcome); do not commit secrets, OTP, or age
+  keys. If Docker/k3d is unavailable, **stop** and say so — do not claim
+  success offline. Owner may waive a sub-check in writing with a reason; a
+  silent skip is not a pass. Wire new TF flags through `examples/complete/`
+  when the feature should run there (see “Adding a new Helm release”).
 - After the sandbox is provisioned, Tailscale UI login (Pocket ID email OTP
   via Mailpit) is [docs/testing/ui-checks.md](docs/testing/ui-checks.md). Run
   those checks on the tailnet worker, not the cloud box. `mailpit_enabled`
@@ -272,7 +285,8 @@ Day-2 apps are toggled in Git (ADR-002, amended by ADR-003 for platform ownershi
 - `argocd/root-app.yaml` → syncs `argocd/bootstrap/` (ApplicationSet only; k3d
   uses `argocd/profiles/k3d` via `argocd_features_profile`)
 - `argocd/config/features.yaml` — `enabled` / `autoSync` / `sourcePath` / `wave`.
-  Global unless a profile overlay (`features.<profile>.yaml`) sets `enabled`.
+  Global unless a profile overlay (`features.<profile>.yaml`) sets `enabled`
+  (and optionally `valueFiles`; ADR-026).
 - Workload paths under `argocd/` (and stubs under `argocd/apps/stubs/`)
 - Keep TF-owned platform chart entries (`platform-sops-secrets-operator`)
   `enabled: "false"` while Terraform owns those Helm releases. CNPG operator
@@ -522,6 +536,9 @@ When writing or updating an ADR for an app that needs authentication:
 - Do not authenticate to TrueNAS with `ws://` when using user-linked API keys.
 - Do not use kind for a local cluster. Use **k3d**
   (`just k3d-up`) for kubectl and `examples/complete/`.
+- Do not mark cluster-facing work done without the **Required live k3d
+  verify** under Local Kubernetes testing (offline template/CI is not a
+  substitute).
 - Do not assume HPA (or other cluster-dep-backed APIs) work from distro hints
   alone — follow **Cluster prerequisites for Kubernetes resources** (verify on
   the target kubecontext; check every new/enabled resource type, not only

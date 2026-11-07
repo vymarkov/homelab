@@ -49,6 +49,12 @@ variable "backstage_enabled" {
   default     = true
 }
 
+variable "onetimesecret_enabled" {
+  description = "Deploy OneTimeSecret (ADR-028) TF objects into platform-apps: ConfigMap onetimesecret-config and Pocket ID OIDC client/Secret; set false to skip"
+  type        = bool
+  default     = true
+}
+
 variable "backstage_remote_clusters" {
   description = "Other clusters this Backstage lists (ADR-021). Empty by default."
   type = map(object({

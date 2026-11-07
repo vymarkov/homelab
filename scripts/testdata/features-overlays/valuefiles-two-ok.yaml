@@ -1,0 +1,6 @@
+# Schema-only: two valueFiles basenames (existence not checked here).
+- name: app-atuin
+  enabled: "true"
+  valueFiles:
+    - values-extra.yaml
+    - values-k3d.yaml

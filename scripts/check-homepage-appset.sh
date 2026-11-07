@@ -150,10 +150,18 @@ if grep -q valuesObject "$tmpdir/directory.yaml"; then
 fi
 yq -e '.spec.source.path == "argocd/apps/dir"' "$tmpdir/directory.yaml" >/dev/null
 
-# Local features.yaml: only Atuin carries the block; render that generator item.
-# Assert href shape (https URL), not a literal MagicDNS hostname.
+# Local features.yaml: Atuin carries the ApplicationSet homepage block.
+# OneTimeSecret (ADR-028) sets gethomepage annotations in Helm values instead
+# so href can follow onetimesecret${ts_suffix} via valueFiles.
 names=$(yq -r '.[] | select(has("homepage")) | .name' "$root/argocd/config/features.yaml")
-test "$names" = "app-atuin"
+test "$names" = $'app-atuin'
+yq -e '.[] | select(.name == "app-onetimesecret") | has("homepage") | not' "$root/argocd/config/features.yaml" >/dev/null
+k3d_href=$(yq -r '.ingress.main.annotations["gethomepage.dev/href"]' "$root/argocd/apps/onetimesecret/values-k3d.yaml")
+prod_href=$(yq -r '.ingress.main.annotations["gethomepage.dev/href"]' "$root/argocd/apps/onetimesecret/values-prod.yaml")
+base_href=$(yq -r '.ingress.main.annotations["gethomepage.dev/href"]' "$root/argocd/apps/onetimesecret/values.yaml")
+test "$k3d_href" = "https://onetimesecret-homelab-sandbox-101.tailc64409.ts.net"
+test "$prod_href" = "https://onetimesecret.tailc64409.ts.net"
+test "$base_href" = "$prod_href"
 yq -e '.[] | select(.name == "app-atuin") | .homepage.podSelector == "app.kubernetes.io/instance=app-atuin"' "$root/argocd/config/features.yaml" >/dev/null
 atuin_href=$(yq -r '.[] | select(.name == "app-atuin") | .homepage.href' "$root/argocd/config/features.yaml")
 [[ "$atuin_href" == https://* ]]

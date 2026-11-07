@@ -1,3 +1,4 @@
+# wave stays an unknown overlay key; valueFiles is allowed, this is not.
 - name: app-atuin
   enabled: "true"
   wave: "10"

@@ -41,6 +41,13 @@ cluster:
       connectionLimit: -1
       passwordSecret:
         name: postgresql-atuin-role
+    - name: onetimesecret
+      ensure: present
+      login: true
+      inherit: true
+      connectionLimit: -1
+      passwordSecret:
+        name: postgresql-onetimesecret-role
     - name: pocketid
       ensure: present
       login: true

@@ -71,6 +71,11 @@
   phase 1 printed value (hash **without** newline); `ci` is an
   htpasswd line in Terraform, not `npm adduser`; Tailscale XFF /
   `trustProxy` is **OPEN**.
+  Amended 2026-11-07 (ADR-028 / OTS): overlay rule now allows optional
+  `valueFiles` (Decision 22.4). ApplicationSet `templatePatch` in
+  `argocd/bootstrap/applicationset.yaml` layers them after the base
+  `valueFile`; `scripts/check-features-overlays.sh` enforces the keys
+  and that each basename exists under the app `valuesPath`.
 
 ## Context
 
@@ -561,10 +566,20 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        - name: app-verdaccio
          enabled: "true"
        ```
-    4. **Overlay rule:** an overlay entry has only `name` and `enabled`.
-       Everything else stays in the base, so the overlays cannot make a
-       cluster run a different chart version or values by accident. A new
-       check script enforces this (Decision 31.1).
+    4. **Overlay rule:** an overlay entry may set `name` (required),
+       `enabled` (required), and optional `valueFiles` (list of
+       basenames under the app’s base `valuesPath`). Everything else
+       stays in the base, so overlays cannot change chart version,
+       `sourcePath`, or wave. Helm apps always load
+       `$values/{{valuesPath}}/{{valueFile}}` from the base, then each
+       overlay `valueFiles[]` entry in order as
+       `$values/{{valuesPath}}/<basename>`; later files override
+       earlier on conflicts. Directory / non-helm `sourceKind` apps
+       must not set `valueFiles` (CI fails). Enforced by
+       `scripts/check-features-overlays.sh`; ApplicationSet
+       `templatePatch` in `argocd/bootstrap/applicationset.yaml`
+       builds `helm.valueFiles` as the base file then the overlay
+       list (Decision 31.1).
     5. A name in an overlay that is not in the base is dropped silently by
        Argo (F8a.1). The check script fails on it, so a typo is a CI error,
        not a silent no-op.
@@ -772,8 +787,11 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
 31. **Zero diff for existing apps (the main risk) and how it is proven.**
     1. **CI check** `scripts/check-features-overlays.sh` (yq only, offline):
        1. every `argocd/config/features.*.yaml` is a YAML list;
-       2. every overlay entry has exactly the keys `name` and `enabled`,
-          and `enabled` is `"true"` or `"false"`;
+       2. every overlay entry has keys `name` and `enabled`, plus
+          optional `valueFiles`; `enabled` is `"true"` or `"false"`;
+          `valueFiles` if present is a list of non-empty basenames
+          (no slashes) that exist under the base entry’s `valuesPath`
+          (directory / non-helm entries must not set `valueFiles`);
        3. every overlay `name` exists in `features.yaml`;
        4. names are unique in the base and in each overlay (a duplicate
           would fail the whole ApplicationSet, F8a.2);
@@ -1121,7 +1139,9 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
    entry, visible in the Argo UI with the `gitops-toggle: features.yaml`
    annotation. Chart changes ship by merge, with no `terraform apply`.
 2. Per-cluster on/off is now possible **in git** for any app (overlay entry
-   `name` + `enabled`), which ADR-023 and ADR-025 lacked.
+   `name` + `enabled`), which ADR-023 and ADR-025 lacked. Overlays may also
+   layer optional Helm `valueFiles` after the base `valueFile`
+   (ApplicationSet `templatePatch`; CI: `scripts/check-features-overlays.sh`).
 3. Prod and DR stay as they are: `features.prod.yaml` is `[]` and their
    Terraform root-app object does not change (path stays
    `argocd/bootstrap`). #64 is on `master`; directory-to-kustomize is
