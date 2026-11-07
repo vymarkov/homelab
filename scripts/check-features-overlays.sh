@@ -268,7 +268,9 @@ after_from_build() {
 prod_items=$(after_from_build "$prod_build")
 k3d_items=$(after_from_build "$k3d_build")
 
-# Prod may add ARC apps (ADR-027) vs ${against} prod merge (Verdaccio already on master prod).
+# Prod may add ARC apps (ADR-027) vs ${against} prod merge (Verdaccio already
+# on master prod). Field equality drops those two names on both sides: once
+# they exist on master, filtering only current prod is a false diff.
 echo "$master_prod" >"$tmpdir/master-prod.json"
 echo "$prod_items" >"$tmpdir/prod.json"
 cat >"$tmpdir/prod-allowed.json" <<'EOF'
@@ -289,7 +291,7 @@ if [[ "$(echo "$prod_missing" | yq 'length')" -ne 0 ]]; then
   exit 1
 fi
 if ! diff -u \
-  <(yq -P 'sort_by(.name) | map(sort_keys(.))' "$tmpdir/master-prod.json") \
+  <(yq -P 'map(select(.name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/master-prod.json") \
   <(yq -P 'map(select(.name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/prod.json"); then
   echo "prod changed existing app fields vs ${against}" >&2
   exit 1
