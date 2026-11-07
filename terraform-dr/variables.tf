@@ -138,6 +138,12 @@ variable "atuin_enabled" {
   default     = false
 }
 
+variable "hermes_agent_enabled" {
+  description = "Enable Hermes ConfigMap + Pocket ID public client (ADR-029); default off in DR"
+  type        = bool
+  default     = false
+}
+
 variable "coder_enabled" {
   description = "Enable Coder namespace, coder-public ConfigMap, and Tailscale Ingress (Helm stays Argo)"
   type        = bool

@@ -199,6 +199,13 @@ variable "onetimesecret_enabled" {
   default     = false
 }
 
+# Hermes Agent (ADR-029) — TF owns hermes-config ConfigMap + public Pocket ID client in platform-apps (ADR-019).
+variable "hermes_agent_enabled" {
+  description = "Enable Hermes TF objects (ConfigMap hermes-config, Pocket ID public client) in platform-apps; workload is Argo hermes-roster"
+  type        = bool
+  default     = false
+}
+
 variable "backstage_coder_token" {
   description = "Coder API token for the Backstage workspaces plugin (SOPS; Template Admin user, workspace:read user:read). Empty disables the plugin. ADR-024."
   type        = string

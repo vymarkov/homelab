@@ -231,3 +231,24 @@ resource "kubernetes_secret_v1" "onetimesecret_oidc" {
 
   depends_on = [pocketid_client.onetimesecret]
 }
+
+resource "pocketid_group" "hermes_users" {
+  count = var.pocketid_oidc_enabled && var.hermes_agent_enabled ? 1 : 0
+
+  name          = "hermes-users"
+  friendly_name = "Hermes users"
+}
+
+# Public client (ADR-029): the dashboard does PKCE with no client secret, so
+# there is no kubernetes_secret_v1 for Hermes OIDC.
+resource "pocketid_client" "hermes" {
+  count = var.pocketid_oidc_enabled && var.hermes_agent_enabled ? 1 : 0
+
+  name         = "Hermes"
+  client_id    = local.hermes_oidc_client_id
+  is_public    = true
+  pkce_enabled = true
+
+  callback_urls       = ["${local.hermes_dashboard_url}/auth/callback"]
+  allowed_user_groups = [pocketid_group.hermes_users[0].id]
+}

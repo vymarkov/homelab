@@ -30,6 +30,7 @@ module "k8s" {
   cloudnative_pg_enabled = var.cloudnative_pg_enabled
   # s3_validation_enabled  = var.s3_validation_enabled
 
+  hermes_agent_enabled           = var.hermes_agent_enabled
   atuin_enabled                  = var.atuin_enabled
   coder_enabled                  = var.coder_enabled
   coder_template_enabled         = var.coder_template_enabled

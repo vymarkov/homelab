@@ -55,6 +55,12 @@ variable "onetimesecret_enabled" {
   default     = true
 }
 
+variable "hermes_agent_enabled" {
+  description = "Enable Hermes ConfigMap + Pocket ID public client (ADR-029)"
+  type        = bool
+  default     = true
+}
+
 variable "backstage_remote_clusters" {
   description = "Other clusters this Backstage lists (ADR-021). Empty by default."
   type = map(object({

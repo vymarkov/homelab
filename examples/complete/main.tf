@@ -36,6 +36,8 @@ module "k8s" {
 
   onetimesecret_enabled = var.onetimesecret_enabled
 
+  hermes_agent_enabled = var.hermes_agent_enabled
+
   verdaccio_enabled  = var.verdaccio_enabled
   verdaccio_htpasswd = local.secrets.verdaccio.htpasswd
 

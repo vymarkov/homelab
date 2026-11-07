@@ -108,3 +108,42 @@ resource "kubernetes_network_policy_v1" "onetimesecret_allow_ingress" {
     }
   }
 }
+
+# Hermes leader (ADR-029) is reached only through Tailscale Ingress proxies in
+# tailscale-system: dashboard 9119 and API 8642. Selector assumes release name
+# hermes-leader; verify against helm template in Task 2.
+resource "kubernetes_network_policy_v1" "hermes_leader_allow_ingress" {
+  count = var.network_policies_enabled && var.hermes_agent_enabled ? 1 : 0
+
+  metadata {
+    name      = "hermes-leader-allow-ingress"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  spec {
+    pod_selector {
+      match_labels = {
+        "app.kubernetes.io/instance" = "hermes-leader"
+      }
+    }
+    policy_types = ["Ingress"]
+
+    ingress {
+      from {
+        namespace_selector {
+          match_labels = {
+            "kubernetes.io/metadata.name" = "tailscale-system"
+          }
+        }
+      }
+      ports {
+        protocol = "TCP"
+        port     = local.hermes_dashboard_port
+      }
+      ports {
+        protocol = "TCP"
+        port     = local.hermes_api_port
+      }
+    }
+  }
+}
