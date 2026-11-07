@@ -12,13 +12,13 @@ on:
   pull_request:
     paths:
       - "images/verdaccio/**"
-      - ".github/workflows/verdaccio-image.yml"
+      - ".github/workflows/build-verdaccio-image.yml"
   push:
     branches:
       - master
     paths:
       - "images/verdaccio/**"
-      - ".github/workflows/verdaccio-image.yml"
+      - ".github/workflows/build-verdaccio-image.yml"
   workflow_dispatch:
 
 permissions:
