@@ -175,7 +175,9 @@ cluster **`k3d-homelab-sandbox`** (kubecontext `k3d-homelab-sandbox`):
 | Cursor My Machines / extra controller code | — | **Out of scope** |
 
 Do **not** vendor the charts under `helm/charts/` (no Chart.yaml bump).
-Do **not** write a custom runner Deployment.
+Do **not** write a custom runner Deployment. `runner` and
+`init-dind-externals` use the custom image in **Custom runner image**
+(Security).
 
 ## Options
 
@@ -380,15 +382,25 @@ Network:
   [actions/runner releases](https://github.com/actions/runner/releases)
   that GHCR publishes as `ghcr.io/actions/actions-runner:<ver>`; digest
   from `docker buildx imagetools inspect
-  ghcr.io/actions/actions-runner:<ver>` (not guessed). Pin
-  `<ver>@sha256:<digest>` in
-  `argocd/platform/gha-runner-scale-set/values.yaml` (both the `runner`
-  container and `init-dind-externals`). This repo has **no** Renovate or
-  Dependabot; do not add a custom bump job unless someone enables one of
-  those later. **Who / when:** Vitaly, or whoever is implementing a
-  runners change, when GitHub deprecates the pin or a new stable runner
-  ships (GitHub asks for an update within ~30 days of a new stable
-  release when auto-update is off) — not a calendar cron.
+  ghcr.io/actions/actions-runner:<ver>` (not guessed). That digest is
+  the Dockerfile `FROM` for the custom image (next bullet). This repo
+  has **no** Renovate or Dependabot; do not add a custom bump job
+  unless someone enables one of those later. **Who / when:** Vitaly, or
+  whoever is implementing a runners change, when GitHub deprecates the
+  pin or a new stable runner ships (GitHub asks for an update within
+  ~30 days of a new stable release when auto-update is off) — not a
+  calendar cron.
+- **Custom runner image (2026-11-07).** Built at `images/gha-runner/`
+  and published by `.github/workflows/build-gha-runner-image.yml` to
+  `ghcr.io/vymarkov/k8s-homelab/actions-runner` (`sha-<7>` and `master`;
+  never `latest`). `argocd/platform/gha-runner-scale-set/values.yaml`
+  pins that digest on **both** `init-dind-externals` and `runner`. The
+  DinD sidecar stays the official `docker:dind` digest. **Bump:** when
+  GitHub deprecates the upstream runner version, update the Dockerfile
+  `FROM` (`ARG RUNNER_IMAGE`), rebuild and republish, then replace both
+  values digests. Spec:
+  `docs/superpowers/specs/2026-11-07-gha-runner-image-design.md`. Plan:
+  `docs/superpowers/plans/2026-11-07-gha-runner-image-plan.md`.
 - **Tokens in workflows:** image jobs use job-scoped **`GITHUB_TOKEN`**
   (`packages: write`) on **`gha-runners`** where migrated
   (`devcontainer-build-and-push.yml`, `devcontainer-prebuild.yml` amd64 /
