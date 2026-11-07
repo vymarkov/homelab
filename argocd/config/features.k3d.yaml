@@ -13,3 +13,5 @@
   enabled: "true"
   valueFiles:
     - values-k3d.yaml
+- name: app-hermes-agent-secrets
+  enabled: "true"

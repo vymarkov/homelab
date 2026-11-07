@@ -12,3 +12,5 @@
   enabled: "true"
   valueFiles:
     - values-prod.yaml
+- name: app-hermes-agent-secrets
+  enabled: "true"
