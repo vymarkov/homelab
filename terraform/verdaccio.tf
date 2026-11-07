@@ -18,8 +18,9 @@ locals {
   )
 
   verdaccio_overlay_path = "${path.module}/../argocd/config/features.${var.argocd_features_profile}.yaml"
-  # Empty/comment-only YAML yamldecode()s to null; coalesce so the for-expr warns, not errors.
-  verdaccio_overlay_apps = fileexists(local.verdaccio_overlay_path) ? coalesce(try(yamldecode(file(local.verdaccio_overlay_path)), []), []) : []
+  # Missing file, or empty/comment-only YAML (yamldecode null → concat fails): try falls back to [].
+  # (coalesce breaks on heterogeneous overlay items, e.g. entries with valueFiles.)
+  verdaccio_overlay_apps = try(concat(yamldecode(file(local.verdaccio_overlay_path)), []), [])
   verdaccio_overlay_enabled = contains([
     for item in local.verdaccio_overlay_apps : item.name
     if try(tostring(item.enabled), "") == "true"

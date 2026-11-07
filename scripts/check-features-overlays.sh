@@ -58,7 +58,7 @@ unique_names() {
 # yq grouping so enabled "true"/"false" are not rejected (operator precedence).
 check_overlay_file() {
   local overlay="$1"
-  local extra_keys missing_keys bad_enabled overlay_names n
+  local extra_keys missing_keys bad_enabled bad_vf overlay_names n
   if ! is_seq "$overlay"; then
     echo "$overlay must be a YAML list" >&2
     return 1
@@ -66,9 +66,9 @@ check_overlay_file() {
   unique_names "$overlay" "$overlay" || return 1
 
   if [[ $(yq -r 'length' "$overlay") -gt 0 ]]; then
-    extra_keys=$(yq -r '.[] | keys | .[]' "$overlay" | sort -u | grep -Ev '^(name|enabled)$' || true)
+    extra_keys=$(yq -r '.[] | keys | .[]' "$overlay" | sort -u | grep -Ev '^(name|enabled|valueFiles)$' || true)
     if [[ -n "$extra_keys" ]]; then
-      echo "$overlay: overlay entries may only have keys name and enabled; extra: $extra_keys" >&2
+      echo "$overlay: overlay entries may only have keys name, enabled, and optional valueFiles; extra: $extra_keys" >&2
       return 1
     fi
     missing_keys=$(yq -r '.[] | select((has("name") | not) or (has("enabled") | not)) | .name // "<unnamed>"' "$overlay")
@@ -79,6 +79,31 @@ check_overlay_file() {
     bad_enabled=$(yq -r '.[] | select(((.enabled | tag) != "!!str") or ((.enabled != "true") and (.enabled != "false"))) | .name + "=" + (.enabled | tostring)' "$overlay")
     if [[ -n "$bad_enabled" ]]; then
       echo "$overlay: enabled must be the string \"true\" or \"false\": $bad_enabled" >&2
+      return 1
+    fi
+    # valueFiles: optional list of non-empty strings (basenames only, no slashes).
+    # yq 4.52.2 lexes if/then/else as invalid; select() is equivalent. Extra
+    # parens around the or-chain: this yq binds `or` looser than `|`.
+    bad_vf=$(
+      yq -r '
+        .[]
+        | select(has("valueFiles") and ((.valueFiles | type) != "!!seq"))
+        | .name + ": valueFiles must be a list"
+      ' "$overlay"
+      yq -r '
+        .[]
+        | select(has("valueFiles") and ((.valueFiles | type) == "!!seq"))
+        | select(
+            [.valueFiles[]
+              | ((tag != "!!str") or (. == "") or (. | contains("/")) or (. | contains("\\")))
+            ]
+            | any
+          )
+        | .name + ": bad valueFiles entry"
+      ' "$overlay"
+    )
+    if [[ -n "$bad_vf" ]]; then
+      echo "$overlay: $bad_vf" >&2
       return 1
     fi
   fi
@@ -136,11 +161,16 @@ base_names=$(yq -r '.[].name' "$features" | sort)
 # Fixtures assume app-atuin stays a name in argocd/config/features.yaml.
 fixtures=scripts/testdata/features-overlays
 expect_overlay_ok "$fixtures/valid.yaml"
+expect_overlay_ok "$fixtures/valuefiles-ok.yaml"
+expect_overlay_ok "$fixtures/valuefiles-two-ok.yaml"
+expect_overlay_ok "$fixtures/valuefiles-two-exist.yaml"
+expect_overlay_ok "$fixtures/valuefiles-second-missing.yaml"
 expect_overlay_fail "$fixtures/unknown-name.yaml" "is not in $features"
-expect_overlay_fail "$fixtures/extra-key.yaml" "may only have keys name and enabled"
+expect_overlay_fail "$fixtures/extra-key.yaml" "may only have keys name, enabled, and optional valueFiles"
 expect_overlay_fail "$fixtures/boolean-enabled.yaml" 'enabled must be the string "true" or "false"'
 expect_overlay_fail "$fixtures/duplicate-name.yaml" "duplicate name(s): app-atuin"
 expect_overlay_fail "$fixtures/missing-enabled.yaml" "need both name and enabled"
+expect_overlay_fail "$fixtures/valuefiles-bad-type.yaml" "valueFiles must be a list"
 echo "overlay fixtures ok"
 
 shopt -s nullglob
@@ -151,8 +181,62 @@ if [[ ${#overlays[@]} -eq 0 ]]; then
   exit 1
 fi
 
+# Live overlays only: each valueFiles basename must exist under the app's
+# valuesPath from base features.yaml. Fixture schema checks skip this.
+# yq 4.52.2 has no --arg and `.name as $n` rebinds `.` to the parent seq.
+# One TSV pair per file: `[.name, .valueFiles[]] | @tsv` collapses 2+
+# basenames onto one row, so `read name basename` skipped the rest.
+check_live_valuefiles_exist() {
+  local overlay="$1"
+  local name basename valuesPath
+  while IFS=$'\t' read -r name basename; do
+    [[ -z "$name" && -z "$basename" ]] && continue
+    valuesPath=$(NAME="$name" yq -r '.[] | select(.name == strenv(NAME)) | .valuesPath // ""' "$features")
+    if [[ -z "$valuesPath" ]]; then
+      echo "$overlay: $name valueFiles requires valuesPath in $features" >&2
+      return 1
+    fi
+    if [[ ! -f "$valuesPath/$basename" ]]; then
+      echo "$overlay: $name valueFiles $basename not found at $valuesPath/$basename" >&2
+      return 1
+    fi
+  done < <(yq -r '.[] | select(has("valueFiles")) | .name + "\t" + .valueFiles[]' "$overlay")
+}
+
+expect_live_valuefiles_ok() {
+  local file="$1"
+  if ! check_live_valuefiles_exist "$file"; then
+    echo "fixture should pass existence: $file" >&2
+    exit 1
+  fi
+}
+
+expect_live_valuefiles_fail() {
+  local file="$1"
+  local needle="$2"
+  local err status
+  set +e
+  err=$(check_live_valuefiles_exist "$file" 2>&1)
+  status=$?
+  set -e
+  if [[ "$status" -eq 0 ]]; then
+    echo "fixture should fail existence: $file" >&2
+    exit 1
+  fi
+  if ! grep -Fq "$needle" <<<"$err"; then
+    echo "fixture $file: expected message containing: $needle" >&2
+    echo "got: $err" >&2
+    exit 1
+  fi
+}
+
+expect_live_valuefiles_ok "$fixtures/valuefiles-two-exist.yaml"
+expect_live_valuefiles_fail "$fixtures/valuefiles-missing-file.yaml" "not found"
+expect_live_valuefiles_fail "$fixtures/valuefiles-second-missing.yaml" "not found"
+
 for overlay in "${overlays[@]}"; do
   check_overlay_file "$overlay" || exit 1
+  check_live_valuefiles_exist "$overlay" || exit 1
 done
 
 merge_enabled() {
@@ -173,10 +257,10 @@ echo "effective enabled apps:"
 base_enabled=$(enabled_from_file "$features")
 prod_after=$(merge_enabled "$features" argocd/config/features.prod.yaml)
 # Prod may add app-verdaccio (ADR-026) and ARC apps (ADR-027) vs base.
-_prod_allowed='["app-verdaccio", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners"]'
+_prod_allowed='["app-verdaccio", "app-onetimesecret-database", "app-onetimesecret-secrets", "app-onetimesecret", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners"]'
 if ! diff -u \
   <(echo "$base_enabled" | yq -P 'sort_by(.name) | map(sort_keys(.))') \
-  <(echo "$prod_after" | yq -P 'map(select(.name != "app-verdaccio" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))'); then
+  <(echo "$prod_after" | yq -P 'map(select(.name != "app-verdaccio" and .name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))'); then
   echo "prod changed existing app fields vs base (aside from allowed extras)" >&2
   exit 1
 fi
@@ -235,6 +319,33 @@ if ! diff -u \
   exit 1
 fi
 
+# Positive valueFiles render assertion (ADR-026): a synthetic app-atuin item
+# with valueFiles: [values.yaml] must yield base + overlay entries. Command:
+#   (cd scripts/homepage-appset-render && go run . PATCH.yaml ITEM.yaml)
+need go
+vf_tmp=$(mktemp -d)
+echo "$prod_build" | yq -r '.spec.templatePatch' >"$vf_tmp/patch.yaml"
+NAME=app-atuin yq -r '.[] | select(.name == strenv(NAME))' "$features" >"$vf_tmp/item.yaml"
+yq -i '.valueFiles = ["values.yaml"]' "$vf_tmp/item.yaml"
+(cd "$render_pkg" && go run . "$vf_tmp/patch.yaml" "$vf_tmp/item.yaml") >"$vf_tmp/out.yaml"
+vf_paths=$(yq -r '.spec.sources[0].helm.valueFiles[]' "$vf_tmp/out.yaml" | grep -c '^\$values/argocd/apps/atuin/' || true)
+if [[ "$vf_paths" -ne 2 ]]; then
+  echo "templatePatch with valueFiles must list two \$values/argocd/apps/atuin/ entries; got $vf_paths:" >&2
+  yq -r '.spec.sources[0].helm.valueFiles[]' "$vf_tmp/out.yaml" >&2 || true
+  rm -rf "$vf_tmp"
+  exit 1
+fi
+# Without valueFiles: exactly one entry.
+yq -i 'del(.valueFiles)' "$vf_tmp/item.yaml"
+(cd "$render_pkg" && go run . "$vf_tmp/patch.yaml" "$vf_tmp/item.yaml") >"$vf_tmp/out1.yaml"
+if [[ "$(yq -r '.spec.sources[0].helm.valueFiles | length' "$vf_tmp/out1.yaml")" -ne 1 ]]; then
+  echo "templatePatch without valueFiles must list exactly one valueFiles entry" >&2
+  rm -rf "$vf_tmp"
+  exit 1
+fi
+rm -rf "$vf_tmp"
+echo "templatePatch valueFiles render ok (app-atuin: 2 entries with valueFiles, 1 without)"
+
 if [[ "$run_against" -eq 0 ]]; then
   echo "ok (skipped --against)"
   exit 0
@@ -274,7 +385,7 @@ k3d_items=$(after_from_build "$k3d_build")
 echo "$master_prod" >"$tmpdir/master-prod.json"
 echo "$prod_items" >"$tmpdir/prod.json"
 cat >"$tmpdir/prod-allowed.json" <<'EOF'
-["platform-gha-runner-scale-set-controller", "self-hosted-github-runners"]
+["app-onetimesecret-database", "app-onetimesecret-secrets", "app-onetimesecret", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners"]
 EOF
 yq -n -o=json '
   (load("'"$tmpdir/prod.json"'") | map(.name)) - (load("'"$tmpdir/master-prod.json"'") | map(.name))
@@ -291,8 +402,8 @@ if [[ "$(echo "$prod_missing" | yq 'length')" -ne 0 ]]; then
   exit 1
 fi
 if ! diff -u \
-  <(yq -P 'map(select(.name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/master-prod.json") \
-  <(yq -P 'map(select(.name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/prod.json"); then
+  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/master-prod.json") \
+  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/prod.json"); then
   echo "prod changed existing app fields vs ${against}" >&2
   exit 1
 fi
@@ -301,7 +412,7 @@ fi
 echo "$before" >"$tmpdir/before.json"
 echo "$k3d_items" >"$tmpdir/k3d.json"
 cat >"$tmpdir/allowed.json" <<'EOF'
-["app-verdaccio", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners"]
+["app-verdaccio", "app-onetimesecret-database", "app-onetimesecret-secrets", "app-onetimesecret", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners"]
 EOF
 yq -n -o=json '
   (load("'"$tmpdir/k3d.json"'") | map(.name)) - (load("'"$tmpdir/before.json"'") | map(.name))
@@ -320,7 +431,7 @@ fi
 # Shared names: k3d minus allowed extras equals master items.
 if ! diff -u \
   <(yq -P 'sort_by(.name) | map(sort_keys(.))' "$tmpdir/before.json") \
-  <(yq -P 'map(select(.name != "app-verdaccio" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/k3d.json"); then
+  <(yq -P 'map(select(.name != "app-verdaccio" and .name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/k3d.json"); then
   echo "k3d changed existing app fields vs ${against}" >&2
   exit 1
 fi
@@ -333,6 +444,16 @@ without_generators() {
 import json, re, sys
 doc = json.load(sys.stdin)
 tp = doc.get("spec", {}).get("templatePatch") or ""
+# ADR-026 optional overlay valueFiles range (if + range, two ends). Master has
+# only the base valueFile line, so strip the range from both sides.
+tp = re.sub(
+    r"\n[ \t]*\{\{- if and \(hasKey \. \"valueFiles\"\) \.valueFiles \}\}"
+    r"\s*\{\{- range \.valueFiles \}\}.*?\{\{- end \}\}\s*\{\{- end \}\}(?=\n)",
+    "",
+    tp,
+    count=1,
+    flags=re.S,
+)
 tp = re.sub(
     r"\n[ \t]*\{\{- if eq \.chart \"gha-runner-scale-set\" \}\}.*?\{\{- end \}}\n",
     "\n",
@@ -394,8 +515,8 @@ render_patches "$master_prod" "$tmpdir/before.patch" "$tmpdir/apps.before.yaml"
 render_patches "$prod_items" "$tmpdir/after.patch" "$tmpdir/apps.after.yaml"
 # Prod may add ARC apps vs ${against}; shared apps must still render identically.
 if ! diff -u \
-  <(yq -P 'map(select(.name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(..))' "$tmpdir/apps.before.yaml") \
-  <(yq -P 'map(select(.name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(..))' "$tmpdir/apps.after.yaml"); then
+  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(..))' "$tmpdir/apps.before.yaml") \
+  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(..))' "$tmpdir/apps.after.yaml"); then
   echo "templatePatch renderer output for shared apps differs vs ${against}" >&2
   exit 1
 fi
