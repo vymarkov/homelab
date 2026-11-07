@@ -4,10 +4,8 @@
 #   and :7.0.2-s3; the only job with packages: write.
 # workflow_dispatch -> same publish job from the selected ref.
 # Tags follow the sha-* rule of backstage-image.yml; never `latest`.
-# Platforms: linux/amd64,linux/arm64 (ADR-026 Decision 36) via QEMU.
-# Stays on GitHub-hosted runners: ARC DinD cannot register binfmt
-# (`tonistiigi/binfmt` → "no such device"), so setup-qemu-action fails on
-# gha-runners (ADR-027). Actions are pinned by tag.
+# amd64 only (lab nodes are x86); no QEMU/arm64. Runs on ARC gha-runners
+# (ADR-027). Fork PRs stay on ubuntu-24.04. Actions are pinned by tag.
 name: Build Verdaccio image
 
 on:
@@ -29,14 +27,11 @@ permissions:
 jobs:
   build:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository) && 'gha-runners' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -45,7 +40,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: images/verdaccio
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           push: false
           tags: ghcr.io/vymarkov/verdaccio:pr-${{ github.event.pull_request.number }}
           cache-from: type=gha
@@ -53,7 +48,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: gha-runners
     timeout-minutes: 45
     permissions:
       contents: read
@@ -61,9 +56,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -83,7 +75,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: images/verdaccio
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           push: true
           tags: |
             ghcr.io/vymarkov/verdaccio:${{ steps.meta.outputs.tag }}

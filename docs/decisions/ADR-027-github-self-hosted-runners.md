@@ -136,7 +136,7 @@ cluster **`k3d-homelab-sandbox`** (kubecontext `k3d-homelab-sandbox`):
   | `homepage-checks.yaml` | `push`, `pull_request` (paths) | `ubuntu-latest` | No (Go/yq/kustomize/terraform). **Stay GitHub-hosted.** |
   | `helm-charts.yaml` | `push`, `pull_request` (paths) | `ubuntu-latest` | No (`helm lint` / `helm template`). **Stay GitHub-hosted.** |
   | `backstage-image.yml` | `pull_request`, `push` `master`, `workflow_dispatch` | PR same-repo → `gha-runners`, fork → `ubuntu-24.04`; `publish` → `gha-runners` | Docker Buildx amd64; PR `build` never pushes. `publish` uses job-scoped `GITHUB_TOKEN`. |
-  | `verdaccio-image.yml` | `pull_request`, `push` `master`, `workflow_dispatch` | `ubuntu-24.04` | QEMU + Buildx multi-arch. **Stay GitHub-hosted** — ARC DinD cannot register binfmt (`setup-qemu-action` → "no such device"). |
+  | `verdaccio-image.yml` | `pull_request`, `push` `master`, `workflow_dispatch` | PR same-repo → `gha-runners`, fork → `ubuntu-24.04`; `publish` → `gha-runners` | Buildx **amd64 only** (no QEMU/arm64; lab nodes are x86). |
   | `verdaccio-npm.yml` | `workflow_dispatch` only | `ubuntu-24.04` | No Docker. Tailscale OAuth (`TS_OAUTH_*`, `tag:ci`) plus `VERDACCIO_URL` / `VERDACCIO_NPM_TOKEN`. **Stay GitHub-hosted.** |
   | `devcontainer-prebuild.yml` | `schedule` `30 8 * * *`, `push` `master` (paths), `workflow_dispatch` | matrix: `gha-runners` (amd64) + `ubuntu-24.04-arm`; manifest `gha-runners` | Docker / `devcontainers/ci`; **native arm64 hosted**; free-disk-space only on hosted legs; `GITHUB_TOKEN`. |
   | `devcontainer-build-and-push.yml` | `schedule` `0 8 * * *`, `push` (paths), `workflow_dispatch` | `gha-runners` | Docker Buildx + cosign; native `GITHUB_TOKEN` (`packages: write`); no `free-disk-space` (hosted-VM only). Needs tens of GB DinD ephemeral storage for Nix/devbox bake. |
@@ -404,10 +404,9 @@ Network:
 - **Tokens in workflows:** image jobs use job-scoped **`GITHUB_TOKEN`**
   (`packages: write`) on **`gha-runners`** where migrated
   (`devcontainer-build-and-push.yml`, `devcontainer-prebuild.yml` amd64 /
-  manifest, `backstage-image.yml`). `verdaccio-image.yml` stays hosted
-  (QEMU) with the same token shape. Long-lived **`GHCR_TOKEN`** stays off
-  self-hosted if any workflow still needs it. `verdaccio-npm.yml`
-  Tailscale OAuth secrets stay on GitHub-hosted.
+  manifest, `backstage-image.yml`, `verdaccio-image.yml`). Long-lived
+  **`GHCR_TOKEN`** stays off self-hosted if any workflow still needs it.
+  `verdaccio-npm.yml` Tailscale OAuth secrets stay on GitHub-hosted.
 
 ### 6. Impact on existing workflows
 
@@ -418,7 +417,7 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
 | `homepage-checks.yaml` | **Stay GitHub-hosted** | Offline Go/yq/kustomize/terraform; keep runner slots for Docker jobs |
 | `helm-charts.yaml` | **Stay GitHub-hosted** | Offline `helm lint` / `helm template` |
 | `backstage-image.yml` | **`gha-runners`** (fork PR → `ubuntu-24.04`) | Decision 4 fork-safe expression on `build`; `publish` hard-coded |
-| `verdaccio-image.yml` | **Stay GitHub-hosted** | QEMU/binfmt needs hosted VM; fails in ARC DinD |
+| `verdaccio-image.yml` | **`gha-runners`** (fork PR → `ubuntu-24.04`) | amd64 only; QEMU/arm64 dropped (lab is x86) |
 | `verdaccio-npm.yml` | **Stay GitHub-hosted** | Tailscale OAuth + Verdaccio secrets |
 | `devcontainer-build-and-push.yml` | **`gha-runners`** | Bump DinD `ephemeral-storage` if bake OOMs on disk |
 | `devcontainer-prebuild.yml` | amd64 + manifest on **`gha-runners`**; arm64 **`ubuntu-24.04-arm`** | Never replace the arm hosted runner |
@@ -484,10 +483,9 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
    runner pod; long-lived `GHCR_TOKEN` jobs stay hosted.
 8. **Workflows:** table in Options §6. Docker image jobs without QEMU
    (`devcontainer-build-and-push.yml`, `devcontainer-prebuild.yml` amd64 /
-   manifest, `backstage-image.yml`) run on **`gha-runners`** with Decision
-   4 fork-safe `runs-on` on PR jobs. Offline checks, Tailscale npm, DR,
-   **arm64** prebuild, and **`verdaccio-image.yml`** (QEMU/binfmt) stay
-   hosted.
+   manifest, `backstage-image.yml`, `verdaccio-image.yml` amd64-only) run
+   on **`gha-runners`** with Decision 4 fork-safe `runs-on` on PR jobs.
+   Offline checks, Tailscale npm, DR, and **arm64** prebuild stay hosted.
 
 ### Teardown, disable, upgrade, flags, failures
 
@@ -638,16 +636,17 @@ Each ticket is a later PR. This ADR does not implement them and does
    - Acceptance: Settings → Actions → Runners shows scale set
      `gha-runners`; a `workflow_dispatch` smoke job with
      `runs-on: gha-runners` completes. **Blocked on Vitaly.**
-4. **`ci(runners): migrate Docker image workflows to gha-runners`** (**landed**)
+4. **`ci(runners): migrate Docker image workflows to gha-runners`** (**landed**;
+   verdaccio amd64 follow-up landed)
    - Scope: Decision 4 fork-safe `runs-on` (hard-coded `'gha-runners'`,
      not `vars.RUNNER_LABEL`) on PR `build` jobs; `publish` /
      `workflow_dispatch` hard-coded `gha-runners` for
-     `backstage-image.yml`, `devcontainer-build-and-push.yml`;
+     `backstage-image.yml`, `devcontainer-build-and-push.yml`,
+     `verdaccio-image.yml` (amd64 only; QEMU/arm64 dropped);
      `devcontainer-prebuild.yml` amd64 + manifest on `gha-runners`,
-     arm64 stays `ubuntu-24.04-arm`. **`verdaccio-image.yml` stays
-     hosted** (QEMU/binfmt fails in ARC DinD: "no such device").
+     arm64 stays `ubuntu-24.04-arm`.
    - Still hosted: `homepage-checks`, `helm-charts`, `verdaccio-npm`,
-     `verdaccio-image`, `dr-test`, prebuild arm64.
+     `dr-test`, prebuild arm64.
    - Acceptance: non-fork PR / dispatch image jobs (except Verdaccio)
      pick `gha-runners`; fork PRs use `ubuntu-24.04`; ADR Options §6
      table matches Git.
