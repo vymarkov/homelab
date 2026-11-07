@@ -61,27 +61,6 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
 
-      - name: Install Eget
-        shell: bash
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          # GITHUB_PATH only applies to later steps; export for this one too.
-          export PATH="$HOME/.local/bin:$PATH"
-          curl -o eget.sh https://zyedidia.github.io/eget.sh
-          shasum -a 256 eget.sh
-          bash eget.sh
-          mv ./eget "$HOME/.local/bin/eget"
-          eget --version
-
-      - name: Install DevPod CLI
-        shell: bash
-        run: |
-          eget https://github.com/loft-sh/devpod/releases/download/v0.6.15/devpod-linux-amd64 --to "$HOME/.local/bin/devpod"
-          # Same step as install — PATH from GITHUB_PATH is already active here.
-          export PATH="$HOME/.local/bin:$PATH"
-          devpod version
-
       - name: Build DevContainer And Push To Registry
         shell: bash
         run: |

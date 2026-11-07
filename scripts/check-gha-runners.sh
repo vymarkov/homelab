@@ -109,7 +109,8 @@ secret_kind=$(yq -r '.githubConfigSecret | tag' "$values")
 runner_pin=$(yq -r '.template.spec.containers[] | select(.name == "runner") | .image' "$values")
 init_pin=$(yq -r '.template.spec.initContainers[] | select(.name == "init-dind-externals") | .image' "$values")
 [[ "$runner_pin" == "$init_pin" ]]
-[[ "$runner_pin" == ghcr.io/actions/actions-runner:*@sha256:* ]]
+# Custom ARC image (ADR-027 / images/gha-runner): same digest on init + runner.
+[[ "$runner_pin" == ghcr.io/vymarkov/k8s-homelab/actions-runner:*@sha256:* ]]
 [[ "$(yq -r '.image.tag' "$controller_values")" == 0.15.1@sha256:* ]]
 [[ "$(yq -r '.flags.logLevel' "$controller_values")" == "info" ]]
 
