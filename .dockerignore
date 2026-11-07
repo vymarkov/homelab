@@ -9,6 +9,7 @@
 !devbox.json
 !devbox.lock
 !.env.example
+!images/gha-runner/smoke.sh
 
 # DevPod injects Feature staging under .devpod-internal during `devpod build`.
 !.devpod-internal

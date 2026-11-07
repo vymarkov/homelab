@@ -8,6 +8,10 @@ ARG DEVPOD_VERSION=v0.6.15
 USER root
 ENV DEBIAN_FRONTEND=noninteractive
 
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends xz-utils \
+  && rm -rf /var/lib/apt/lists/*
+
 # eget + DevPod on a PATH segment that survives non-login Actions shells
 RUN curl -fsSL -o /tmp/eget.sh https://zyedidia.github.io/eget.sh \
   && bash /tmp/eget.sh \
