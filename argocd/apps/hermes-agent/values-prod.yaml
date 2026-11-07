@@ -1,0 +1,51 @@
+# prod overlay (ADR-029). Hosts must match Terraform hermes_* locals
+# (hermes${ts_suffix} / hermes-api${ts_suffix}).
+
+dashboard:
+  publicUrl: https://hermes.tailc64409.ts.net
+  # Tailscale proxy pod CIDR is measured during k3d verify (plan Task 6).
+  trustedProxies: []
+
+ingress:
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/name: Hermes
+    gethomepage.dev/group: Tools
+    gethomepage.dev/icon: mdi:robot
+    gethomepage.dev/description: Hermes Agent leader
+    gethomepage.dev/href: https://hermes.tailc64409.ts.net
+    gethomepage.dev/pod-selector: app.kubernetes.io/instance=hermes-leader
+  hosts:
+    - host: hermes
+      paths:
+        - path: /
+          pathType: Prefix
+          port: 9119
+  tls:
+    - hosts:
+        - hermes
+
+extraResources:
+  - apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    metadata:
+      name: hermes-leader-api
+      labels:
+        app.kubernetes.io/name: hermes-agent
+        app.kubernetes.io/instance: hermes-leader
+    spec:
+      ingressClassName: tailscale
+      tls:
+        - hosts:
+            - hermes-api
+      rules:
+        - host: hermes-api
+          http:
+            paths:
+              - path: /
+                pathType: Prefix
+                backend:
+                  service:
+                    name: hermes-leader
+                    port:
+                      number: 8642
