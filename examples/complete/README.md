@@ -48,7 +48,7 @@ platform CRDs and a Healthy Pocket ID:
 | `coder_enabled` | `true` |
 | `backstage_enabled` | `true` |
 | `verdaccio_enabled` | `true` (ADR-026; Secrets/Ingress only — workload is Argo `app-verdaccio`) |
-| `github_actions_runners_enabled` | `true` (ADR-027; namespaces/Secret/NP; Argo runs the charts). Matches `features.k3d.yaml` enabling both ARC apps. Scale-set GitHub name is fixed `gha-runners` in Git values — enable runners on one cluster at a time. Plan **fails** the Secret precondition until `gha_runners.github_token` is in the **committed** SOPS file `examples/complete/secrets.enc.yaml` (maps to Terraform `gha_runner_github_token`). Workaround: `TF_VAR_github_actions_runners_enabled=false`. |
+| `github_actions_runners_enabled` | `false` (ADR-027; namespaces/Secret/NP; Argo runs the charts). Shared GitHub name `gha-runners` is opt-in — enable with `TF_VAR_github_actions_runners_enabled=true` on **one** cluster at a time (PAT in committed `examples/complete/secrets.enc.yaml` as `gha_runners.github_token`). `features.k3d.yaml` may still enable the Argo ARC apps; expect Degraded until TF is on and the Secret exists. |
 | `tailscale_dnsconfig_enabled` | `false` |
 | `coder_template_enabled` | `false` |
 | `mailpit_enabled` | `true` (ADR-023 k3d SMTP catcher for UI OTP; set false to skip) |
@@ -89,7 +89,7 @@ Nested keys consumed by `main.tf`:
 | `cursor.api_key` / `github_token` / `github_username` | Cursor self-hosted agents |
 | `cursor.extra_env` | Extra agent env (SOPS); `main.tf` also merges `KUBE_CONFIG_PATH=/workspace/kubeconfig` (file not provisioned) |
 | `verdaccio.htpasswd` | Pre-built bcrypt lines for Secret `verdaccio-htpasswd` (user `ci`) |
-| `gha_runners.github_token` | Fine-grained PAT for ARC. YAML key in the **committed** SOPS `secrets.enc.yaml`; `examples/complete/main.tf` maps it to Terraform `gha_runner_github_token`. Missing with the default-true flag → plan fails (precondition names this key). Workaround: `TF_VAR_github_actions_runners_enabled=false`. |
+| `gha_runners.github_token` | Fine-grained PAT for ARC. YAML key in the **committed** SOPS `secrets.enc.yaml`; `examples/complete/main.tf` maps it to Terraform `gha_runner_github_token`. Required when `github_actions_runners_enabled=true` (precondition names this key); with the default-false flag, plan skips the Secret. |
 
 ## Greenfield flags (CRD chicken-egg)
 
@@ -141,9 +141,11 @@ devbox run -- terraform -chdir=examples/complete plan \
 ```
 
 ARC scale-set name comes from Git values (`runnerScaleSetName: gha-runners`);
-Terraform does not patch the Application. With the k3d overlay on, Argo
+Terraform does not patch the Application. Default TF flag is off so
+provision does not register the shared name. With
+`TF_VAR_github_actions_runners_enabled=true` and the k3d overlay on, Argo
 syncs `self-hosted-github-runners` once root is Healthy and the Ticket 1
-Secret/namespaces exist.
+Secret/namespaces exist; overlay alone leaves those apps Degraded.
 
 ## Step 3 — full defaults (Pocket ID Healthy)
 

@@ -3,11 +3,11 @@
 # and self-hosted-github-runners (arc-runners). Terraform does not helm_release
 # those charts. DR/prod leave github_actions_runners_enabled false.
 #
-# Argo values fix runnerScaleSetName: gha-runners. Terraform owns namespaces,
-# PAT Secret, and NetworkPolicies only — no apply-time name patch. Enable
-# runners on one cluster at a time so two clusters do not share the GitHub
-# scale-set registration. Destroying this cluster's AutoscalingRunnerSet
-# unregisters that name only.
+# Argo values fix runnerScaleSetName: gha-runners (shared GitHub name).
+# Terraform owns namespaces, PAT Secret, and NetworkPolicies only — no
+# apply-time name patch. Enable runners on one cluster at a time.
+# Destroying this cluster's AutoscalingRunnerSet unregisters gha-runners
+# only while no other cluster is registered under the same name.
 
 locals {
   arc_systems_namespace = "arc-systems"

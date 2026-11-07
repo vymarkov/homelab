@@ -248,11 +248,14 @@ that parameter, and `PruneLast` for the UNSET failure mode are **removed**.
 Native AppSet matrix + `templatePatch` for per-cluster names remains
 rejected (would restructure every generated Application under ADR-026).
 
-k3d overlay on + `examples/complete` TF flag **true** match. k3d PAT
-lives in the **committed** SOPS file
-`examples/complete/secrets.enc.yaml` under `gha_runners.github_token`
-(mapped to `gha_runner_github_token`). Prod uses that cluster’s
-`terraform.enc.tfvars`. Plan **fails** when the token is missing.
+`examples/complete` TF flag defaults **false** (shared name
+`gha-runners`; enable with `TF_VAR_github_actions_runners_enabled=true`
+on one cluster at a time). The k3d overlay may stay on; Argo apps stay
+Degraded until TF is on and the Secret exists. k3d PAT lives in the
+**committed** SOPS file `examples/complete/secrets.enc.yaml` under
+`gha_runners.github_token` (mapped to `gha_runner_github_token`). Prod
+uses that cluster’s `terraform.enc.tfvars`. Plan **fails** when the
+flag is on and the token is missing.
 
 Jobs that move in a **later** PR use Decision 4’s `runs-on` expression.
 Do **not** write `runs-on: ${{ vars.RUNNER_LABEL }}` alone: an unset
@@ -415,10 +418,13 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
    **0.15.1**. **Terraform** owns `arc-systems` + `arc-runners`, PSA
    `privileged` on `arc-runners`, the GitHub credential Secret, and
    ingress-deny NetworkPolicies when that flag is on.
-2. **`github_actions_runners_enabled`** in `terraform/` default **`false`**.
-   `examples/complete` sets **`true`**. **Not** wired in `terraform-dr/`.
-   `features.yaml` lists both apps `enabled: "false"`; **`features.k3d.yaml`**
-   sets them `"true"`; **`features.prod.yaml` stays off**.
+2. **`github_actions_runners_enabled`** in `terraform/` and
+   `examples/complete` default **`false`** (shared GitHub name; opt-in
+   with `TF_VAR_github_actions_runners_enabled=true` on one cluster at a
+   time). **Not** wired in `terraform-dr/`. `features.yaml` lists both
+   apps `enabled: "false"`; **`features.k3d.yaml`** may set them
+   `"true"` (expect Degraded until TF on + Secret);
+   **`features.prod.yaml` stays off**.
 3. Two ApplicationSet helm rows (native merge generator), **one
    `valueFile` each**, overlays only `enabled`:
    - `platform-gha-runner-scale-set-controller` → namespace `arc-systems`,
@@ -477,9 +483,9 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
    Helm release **if** Terraform ever owns it). That deletes
    `arc-runners` first, then `arc-systems`. The inverted edge
    (`arc_systems` depends_on `arc_runners`) would kill the controller
-   first and leave CRs `Terminating`.    Destroying this cluster’s AutoscalingRunnerSet unregisters
-   **`gha-runners`** only while no other cluster is registered under
-   the same name.
+   first and leave CRs `Terminating`. Destroying this cluster’s
+   AutoscalingRunnerSet unregisters **`gha-runners`** only while no
+   other cluster is registered under the same name.
 2. **Disable path** (ApplicationSet
    `preserveResourcesOnDeletion: true`): turning the overlay to
    `"false"` **removes the Application CRs and leaves cluster objects**.
@@ -496,10 +502,12 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
    **before** or with the controller sync (Ticket 2 runbook).
 4. **TF flag vs overlay.** They are independent. Overlay on +
    `github_actions_runners_enabled` off + `createNamespace: "false"` →
-   Argo sync **fails** (namespace and Secret missing). Flag on + overlay
-   off → empty namespaces + Secret, no controller. Intended: both on
-   for k3d, both off for prod/DR in v1. Ticket 1 may warn on mismatch
-   (same idea as Verdaccio overlay-vs-flag).
+   Argo sync **fails** / apps Degraded (namespace and Secret missing).
+   Flag on + overlay off → empty namespaces + Secret, no controller.
+   Intended: TF off by default in `examples/complete` (enable on the
+   one machine that should own `gha-runners`); k3d overlay may stay on;
+   both off for prod/DR in v1. Ticket 1 may warn on mismatch (same idea
+   as Verdaccio overlay-vs-flag).
 5. **Failure modes.**
    1. PAT expired/revoked: listener cannot refresh jobs; queued
       workflows sit on `gha-runners` until the Secret is rotated and the
@@ -574,7 +582,8 @@ Each ticket is a later PR. This ADR does not implement them and does
      release, `arc_runners` depends_on that too; PSA;
      `kubernetes_secret_v1` `gha-runner-github`; ingress-deny when
      `network_policies_enabled` (listener egress is from `arc-systems`);
-     wire `examples/complete` true; do not wire DR/prod apply. Update
+     wire `examples/complete` (default false; opt-in TF_VAR); do not
+     wire DR/prod apply. Update
      **AGENTS.md “What NOT to do”** exception lists: secret-inlining
      exception for TF `Secret/gha-runner-github`; namespace-creation
      exception for TF-owned `arc-systems` / `arc-runners`.
