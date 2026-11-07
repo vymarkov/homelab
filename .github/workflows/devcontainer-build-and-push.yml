@@ -3,6 +3,9 @@
 # …/devcontainer path — see .github/workflows/devcontainer-prebuild.yml,
 # .cursor/environment.json, and ADR-011).
 # Bake source: .devcontainer/devcontainer.build.json (thin default is image-only).
+# Runs on ARC scale set gha-runners (ADR-027). Needs enough DinD ephemeral
+# storage for a Nix/devbox bake (tens of GB); bump scale-set limits if the
+# job fails on disk.
 name: Build DevContainer (DevPod / Cursor)
 
 on:
@@ -22,7 +25,7 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: gha-runners
     permissions:
       contents: read
       packages: write
@@ -31,15 +34,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      # Same as Coder prebuild — Nix/devbox bake needs ~tens of GB free.
-      - name: Free disk space
-        uses: jlumbroso/free-disk-space@v1.3.1
-        with:
-          tool-cache: false
-          docker-images: true
-          large-packages: true
-          swap-storage: true
 
       - name: Install cosign
         if: github.event_name != 'pull_request'
@@ -70,16 +64,18 @@ jobs:
       - name: Install Eget
         shell: bash
         run: |
+          mkdir -p "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           curl -o eget.sh https://zyedidia.github.io/eget.sh
           shasum -a 256 eget.sh
           bash eget.sh
-          mv ./eget /usr/local/bin/eget
+          mv ./eget "$HOME/.local/bin/eget"
           eget --version
 
       - name: Install DevPod CLI
         shell: bash
         run: |
-          eget https://github.com/loft-sh/devpod/releases/download/v0.6.15/devpod-linux-amd64 --to /usr/local/bin/devpod
+          eget https://github.com/loft-sh/devpod/releases/download/v0.6.15/devpod-linux-amd64 --to "$HOME/.local/bin/devpod"
           devpod version
 
       - name: Build DevContainer And Push To Registry

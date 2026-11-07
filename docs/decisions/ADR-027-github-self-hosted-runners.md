@@ -139,7 +139,7 @@ cluster **`k3d-homelab-sandbox`** (kubecontext `k3d-homelab-sandbox`):
   | `verdaccio-image.yml` | `pull_request`, `push` `master`, `workflow_dispatch` | `ubuntu-24.04` | QEMU + Buildx `linux/amd64,linux/arm64`. PR `build` never pushes. `publish` has `packages: write` and `secrets.GITHUB_TOKEN`. |
   | `verdaccio-npm.yml` | `workflow_dispatch` only | `ubuntu-24.04` | No Docker. Tailscale OAuth (`TS_OAUTH_*`, `tag:ci`) plus `VERDACCIO_URL` / `VERDACCIO_NPM_TOKEN`. **Stay GitHub-hosted.** |
   | `devcontainer-prebuild.yml` | `schedule` `30 8 * * *`, `push` `master` (paths), `workflow_dispatch` | matrix key **`matrix.runner`**: `ubuntu-24.04` + `ubuntu-24.04-arm`; manifest `ubuntu-24.04` | Docker / `devcontainers/ci`; **native arm64**; 180 min; `free-disk-space`; long-lived **`secrets.GHCR_TOKEN`**. |
-  | `devcontainer-build-and-push.yml` | `schedule` `0 8 * * *`, `push` (paths), `workflow_dispatch` | `ubuntu-24.04` | Docker Buildx + cosign; `free-disk-space`; **`secrets.GHCR_TOKEN`**. |
+  | `devcontainer-build-and-push.yml` | `schedule` `0 8 * * *`, `push` (paths), `workflow_dispatch` | `gha-runners` | Docker Buildx + cosign; native `GITHUB_TOKEN` (`packages: write`); no `free-disk-space` (hosted-VM only). Needs tens of GB DinD ephemeral storage for Nix/devbox bake. |
   | `dr-test.yaml` | `workflow_dispatch` only | `ubuntu-latest` | Creates a **Hetzner** k3s cluster (`hetzner-k3s`); not k3d |
 - **F10. Billing / minutes.** GitHub documents self-hosted runners as
   **not consuming GitHub-hosted minutes**. This repo’s workflows do **not**
@@ -390,10 +390,11 @@ Network:
   ships (GitHub asks for an update within ~30 days of a new stable
   release when auto-update is off) — not a calendar cron.
 - **Tokens in workflows:** jobs that need the long-lived **`GHCR_TOKEN`**
-  PAT (`devcontainer-prebuild.yml`, `devcontainer-build-and-push.yml`)
-  **stay GitHub-hosted**. `backstage-image.yml` `publish` (and
-  `verdaccio-image.yml` `publish`) use the job-scoped **`GITHUB_TOKEN`**,
-  which is a lower risk if they later move.
+  PAT (`devcontainer-prebuild.yml`) **stay GitHub-hosted**.
+  `devcontainer-build-and-push.yml` uses job-scoped **`GITHUB_TOKEN`**
+  (`packages: write`) on **`gha-runners`**. `backstage-image.yml`
+  `publish` (and `verdaccio-image.yml` `publish`) also use
+  **`GITHUB_TOKEN`**.
 
 ### 6. Impact on existing workflows
 
@@ -406,7 +407,7 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
 | `backstage-image.yml` | Unchanged in this PR | Ticket 4: PR `build` first via Decision 4 `runs-on`; then `publish` |
 | `verdaccio-image.yml` | Unchanged; QEMU amd64+arm64 | After smoke; arm64 still needs QEMU or hosted |
 | `verdaccio-npm.yml` | **Stay GitHub-hosted** | Tailscale OAuth + Verdaccio secrets |
-| `devcontainer-build-and-push.yml` | **Stay GitHub-hosted** (`GHCR_TOKEN`) | Optional later if node disk fits |
+| `devcontainer-build-and-push.yml` | **`runs-on: gha-runners`** (native `GITHUB_TOKEN`) | Bump scale-set DinD `ephemeral-storage` if bake OOMs on disk |
 | `devcontainer-prebuild.yml` | **Stay GitHub-hosted** (`GHCR_TOKEN`; **arm64** via `matrix.runner`) | Never replace `ubuntu-24.04-arm` |
 | `dr-test.yaml` | **Stay GitHub-hosted** | Never run from inside the homelab cluster |
 | “test-cluster” / k3d-in-GHA | **Does not exist** on `master` | Do not invent it here |
@@ -467,9 +468,10 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
 7. **Security defaults:** no fork PRs on self-hosted; no
    `pull_request_target`; no Secret mounts from other apps; default-deny
    ingress when NP is on; pin runner/dind images; no SA token on the
-   runner pod; `GHCR_TOKEN` jobs stay hosted.
-8. **Workflows:** table in Options §6. First migrate
-   `backstage-image.yml` PR `build` in **Ticket 4**, not this PR.
+   runner pod; long-lived `GHCR_TOKEN` jobs stay hosted.
+8. **Workflows:** table in Options §6. `devcontainer-build-and-push.yml`
+   runs on **`gha-runners`**. First migrate `backstage-image.yml` PR
+   `build` in **Ticket 4** for the Decision 4 expression pattern.
 
 ### Teardown, disable, upgrade, flags, failures
 
@@ -693,7 +695,9 @@ k3d-in-DinD; GitHub registration of the scale set.
   the runner (Options §5 Security, image provenance).
 - Prod is unchanged until Vitaly edits the overlay and tfvars (and turns
   k3d runners off first).
-- `GHCR_TOKEN` stays off self-hosted runners in v1.
+- Long-lived `GHCR_TOKEN` stays off self-hosted runners; job-scoped
+  `GITHUB_TOKEN` on `gha-runners` is fine for
+  `devcontainer-build-and-push.yml`.
 
 ## Rollout
 
