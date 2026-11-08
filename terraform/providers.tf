@@ -8,10 +8,6 @@ terraform {
       source  = "hashicorp/kubernetes"
       version = "~> 2.35"
     }
-    cloudflare = {
-      source  = "cloudflare/cloudflare"
-      version = "~> 4.48"
-    }
     random = {
       source  = "hashicorp/random"
       version = "~> 3.6"
@@ -47,10 +43,6 @@ provider "helm" {
 
   registries = [
   ]
-}
-
-provider "cloudflare" {
-  api_token = var.cloudflare_api_token
 }
 
 provider "tailscale" {
