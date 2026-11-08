@@ -112,18 +112,6 @@
   namespace: postgresql
   wave: "0"
 
-- name: app-linkding
-  enabled: "false"
-  autoSync: "false"
-  sourceKind: helm
-  chartRepo: https://charts.pascaliske.dev
-  chart: linkding
-  chartVersion: ""
-  valuesPath: argocd/apps/linkding
-  valueFile: values.yaml
-  namespace: linkding
-  wave: "10"
-
 - name: app-atuin
   enabled: "true"
   autoSync: "true"
