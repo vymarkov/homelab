@@ -71,6 +71,11 @@ spec:
           helm:
             valueFiles:
               - $values/{{ .valuesPath }}/{{ .valueFile }}
+              {{- if and (hasKey . "valueFiles") .valueFiles }}
+              {{- range .valueFiles }}
+              - $values/{{ $.valuesPath }}/{{ . }}
+              {{- end }}
+              {{- end }}
             {{- if and (eq .chart "app-template") (hasKey . "homepage") }}
             valuesObject:
               ingress:

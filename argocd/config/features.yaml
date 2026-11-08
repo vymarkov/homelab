@@ -254,3 +254,80 @@
   namespace: platform-apps
   createNamespace: "false"
   wave: "10"
+
+# ARC (ADR-027). Off in the base; k3d overlay turns both on. Prod/DR stay off
+# until Vitaly flips the overlay and github_actions_runners_enabled (Terraform first).
+# chartRepo has no oci:// prefix (Argo OCI probe). createNamespace false:
+# Terraform owns arc-systems / arc-runners + Secret/gha-runner-github.
+# wave is a convention only: ApplicationSet children autoSync independently
+# (ADR-006); it does not order controller before the scale set. Automatic
+# sync does not retry a failed sync for the same commit (no syncPolicy.retry).
+# If the scale set syncs before CRDs exist, the app recovers on a later
+# refresh once CRDs are there (the comparison error clears), not because of
+# selfHeal. GitHub runs-on is runnerScaleSetName gha-runners in values,
+# not this ApplicationSet name. Enable on one cluster at a time.
+- name: platform-gha-runner-scale-set-controller
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: ghcr.io/actions/actions-runner-controller-charts
+  chart: gha-runner-scale-set-controller
+  chartVersion: "0.15.1"
+  valuesPath: argocd/platform/gha-runner-scale-set-controller
+  valueFile: values.yaml
+  namespace: arc-systems
+  createNamespace: "false"
+  wave: "-5"
+
+- name: self-hosted-github-runners
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: ghcr.io/actions/actions-runner-controller-charts
+  chart: gha-runner-scale-set
+  chartVersion: "0.15.1"
+  valuesPath: argocd/platform/gha-runner-scale-set
+  valueFile: values.yaml
+  namespace: arc-runners
+  createNamespace: "false"
+  wave: "0"
+
+# OneTimeSecret (ADR-028). Off in the base; k3d + prod overlays turn on and
+# layer values-<profile>.yaml via valueFiles (ADR-026). Role SopsSecret lives
+# in argocd/onetimesecret next to the CNPG Database CR.
+- name: app-onetimesecret-database
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/onetimesecret
+  namespace: postgresql
+  createNamespace: "false"
+  wave: "5"
+
+- name: app-onetimesecret-secrets
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/apps/onetimesecret/secrets
+  namespace: platform-apps
+  createNamespace: "false"
+  wave: "5"
+
+# Homepage tile annotations live in values.yaml + values-{k3d,prod}.yaml
+# (gethomepage.dev/href must follow onetimesecret${ts_suffix}; ApplicationSet
+# valuesObject cannot differ per profile).
+- name: app-onetimesecret
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://bjw-s-labs.github.io/helm-charts
+  chart: app-template
+  chartVersion: "4.6.2"
+  valuesPath: argocd/apps/onetimesecret
+  valueFile: values.yaml
+  namespace: platform-apps
+  createNamespace: "false"
+  wave: "10"
+
+# Hermes Agent (ADR-029): Helm release from hermes-roster ApplicationSet.
+# Secret hermes-leader is Terraform-owned (ADR-005 exception), not a features row.

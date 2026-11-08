@@ -51,3 +51,6 @@ override.tf.json
 terraform.rc
 
 *.tfplan
+
+# Local git worktrees (superpowers / agent isolation)
+.worktrees/

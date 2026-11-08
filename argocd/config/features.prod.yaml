@@ -1,2 +1,14 @@
 - name: app-verdaccio
   enabled: "true"
+- name: platform-gha-runner-scale-set-controller
+  enabled: "true"
+- name: self-hosted-github-runners
+  enabled: "true"
+- name: app-onetimesecret-database
+  enabled: "true"
+- name: app-onetimesecret-secrets
+  enabled: "true"
+- name: app-onetimesecret
+  enabled: "true"
+  valueFiles:
+    - values-prod.yaml

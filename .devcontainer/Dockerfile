@@ -1,5 +1,9 @@
 FROM mcr.microsoft.com/devcontainers/typescript-node:26-bookworm
 
+# Links a newly created GHCR package to this repo (GITHUB_TOKEN write).
+# Existing PAT-created packages still need Manage Actions access.
+LABEL org.opencontainers.image.source=https://github.com/vymarkov/k8s-homelab
+
 # Flakes (github:… packages in devbox.json) + no sandbox (single-user store in build).
 # Empty build-users-group so uid 0 can build; this image has no nixbld group.
 RUN mkdir -p /etc/nix && printf '%s\n' \

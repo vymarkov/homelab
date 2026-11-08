@@ -5,6 +5,13 @@
 Proposed (Accepted in the implement PR that lands split config + CI image
 path + workspace pull Secret + DinD/`DOCKER_HOST` mitigation)
 
+**Amendment (2026-11-04):** CI GHCR login uses native `GITHUB_TOKEN`
+(`github.actor` + job `packages: write`). Do **not** use a long-lived
+`GHCR_TOKEN` PAT in workflows. Packages first created with a user PAT must
+grant `vymarkov/k8s-homelab` **Write** (Package settings → Manage Actions
+access) or pushes stay denied. The `GHCR_TOKEN` repo secret is unused and
+is not deleted.
+
 ## Date
 
 2026-09-29
@@ -169,9 +176,9 @@ operate.
 
 | Concern | Mechanism |
 | --- | --- |
-| GHCR push (Coder prebuild CI) | `GITHUB_TOKEN` / `packages: write` |
+| GHCR push (Coder prebuild CI) | Native `GITHUB_TOKEN` / `packages: write` (not `GHCR_TOKEN`) |
 | GHCR pull (Coder workspace) | Fine-grained PAT → `Secret/coder-devcontainer-ghcr` → DinD sidecar dockerconfig |
-| GHCR push (DevPod / old name) | Existing DevPod workflow (unchanged ownership) |
+| GHCR push (DevPod / old name) | Same native `GITHUB_TOKEN` / `packages: write` |
 | Private GitHub clone | Unchanged — ADR-009 external auth |
 | Coder UI | Unchanged — ADR-007 Pocket ID |
 

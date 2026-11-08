@@ -1,0 +1,4 @@
+- name: app-atuin
+  enabled: "true"
+  valueFiles:
+    - values-extra.yaml

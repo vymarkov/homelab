@@ -1,0 +1,115 @@
+# Official gha-runner-scale-set 0.15.1 (ADR-027).
+# ApplicationSet name / Helm release stay self-hosted-github-runners (merge key).
+# GitHub runs-on / AutoscalingRunnerSet / listener prefix is the fixed name
+# gha-runners (runnerScaleSetName below). Enable runners on one cluster at a
+# time so two clusters do not share the same GitHub scale-set registration.
+# Listener in arc-systems is <runnerScaleSetName>-<hash>-listener. Binding
+# length is Kubernetes 63 (Helm SA {name}-gha-rs-no-permission); GitHub labels
+# allow 256. Workflows use runs-on: gha-runners. Ticket 4's vars.RUNNER_LABEL
+# is one repo-wide string — set it to gha-runners, or hard-code runs-on per job.
+#
+# containerMode is intentionally unset. Customizing DinD (pins, resources)
+# requires a full documented template; setting containerMode.type: dind AND a
+# dind override renders two init containers named dind (API reject).
+#
+# githubConfigSecret is the pre-defined Secret name (variation C). Terraform
+# owns Secret/gha-runner-github in arc-runners (key github_token). No token here.
+#
+# Runner image pin (ARC disables auto-update). The pin is now the custom
+# image (Devbox/DevPod/eget), still digest-pinned:
+#   ghcr.io/vymarkov/k8s-homelab/actions-runner:<tag>@sha256:<digest>
+# Bump both runner images below by rebuilding images/gha-runner when the
+# upstream ARC version is deprecated: pods exit 0 without taking jobs;
+# broker GET /message returns 403 "Runner version vX is deprecated and
+# cannot receive messages". GitHub asks for an update within ~30 days of a
+# new stable release when auto-update is off. No Renovate/Dependabot in this
+# repo; optional later. Owner (Vitaly) or the implementer on deprecation /
+# a new stable release — not a scheduled job.
+
+githubConfigUrl: https://github.com/vymarkov/k8s-homelab
+githubConfigSecret: gha-runner-github
+
+runnerScaleSetName: gha-runners
+minRunners: 0
+maxRunners: 3
+
+controllerServiceAccount:
+  namespace: arc-systems
+  name: platform-gha-runner-scale-set-controller-gha-rs-controller
+
+template:
+  spec:
+    automountServiceAccountToken: false
+    initContainers:
+      - name: init-dind-externals
+        image: ghcr.io/vymarkov/k8s-homelab/actions-runner:master@sha256:c292974c5ff6d01cd77f5355957dec95a2c98043db7734196965373ef450394e
+        command: ["cp", "-r", "/home/runner/externals/.", "/home/runner/tmpDir/"]
+        volumeMounts:
+          - name: dind-externals
+            mountPath: /home/runner/tmpDir
+      - name: dind
+        image: docker:27.4.1-dind@sha256:3c8fb358b82767a38189e54a89a2ba8d71109f0a17efa87fd009ef8283c46df6
+        args:
+          - dockerd
+          - --host=unix:///var/run/docker.sock
+          - --group=$(DOCKER_GROUP_GID)
+        env:
+          - name: DOCKER_GROUP_GID
+            value: "123"
+        securityContext:
+          privileged: true
+        restartPolicy: Always
+        startupProbe:
+          exec:
+            command:
+              - docker
+              - info
+          initialDelaySeconds: 0
+          failureThreshold: 24
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 500m
+            memory: 1Gi
+            ephemeral-storage: 4Gi
+          limits:
+            cpu: "2"
+            memory: 4Gi
+            ephemeral-storage: 8Gi
+        volumeMounts:
+          - name: work
+            mountPath: /home/runner/_work
+          - name: dind-sock
+            mountPath: /var/run
+          - name: dind-externals
+            mountPath: /home/runner/externals
+    containers:
+      - name: runner
+        image: ghcr.io/vymarkov/k8s-homelab/actions-runner:master@sha256:c292974c5ff6d01cd77f5355957dec95a2c98043db7734196965373ef450394e
+        command: ["/home/runner/run.sh"]
+        env:
+          - name: DOCKER_HOST
+            value: unix:///var/run/docker.sock
+          - name: RUNNER_WAIT_FOR_DOCKER_IN_SECONDS
+            value: "120"
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+            ephemeral-storage: 1Gi
+          limits:
+            cpu: "1"
+            memory: 2Gi
+            ephemeral-storage: 2Gi
+        volumeMounts:
+          - name: work
+            mountPath: /home/runner/_work
+          - name: dind-sock
+            mountPath: /var/run
+    volumes:
+      - name: work
+        emptyDir: {}
+      - name: dind-sock
+        emptyDir: {}
+      - name: dind-externals
+        emptyDir: {}

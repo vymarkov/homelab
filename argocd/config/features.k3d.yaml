@@ -1,3 +1,15 @@
-# Per-profile overlay for k3d (ADR-026). Entries may only set name + enabled.
+# Per-profile overlay for k3d (ADR-026). Entries may set name + enabled, and optional
+# valueFiles (basenames under the app valuesPath, layered after the base valueFile).
+# ARC runners stay off here (match examples/complete github_actions_runners_enabled
+# default false). Opt-in: TF_VAR_github_actions_runners_enabled=true and add both
+# ARC entries enabled: "true" on the one cluster that should own gha-runners.
 - name: app-verdaccio
   enabled: "true"
+- name: app-onetimesecret-database
+  enabled: "true"
+- name: app-onetimesecret-secrets
+  enabled: "true"
+- name: app-onetimesecret
+  enabled: "true"
+  valueFiles:
+    - values-k3d.yaml
