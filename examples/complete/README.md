@@ -80,7 +80,6 @@ Nested keys consumed by `main.tf`:
 | Path | Used for |
 | --- | --- |
 | `sops_operator.age_private_key` | In-cluster sops-secrets-operator |
-| `cloudflare.api_token` | Cloudflare provider / tunnel inputs |
 | `tailscale.oauth_client_id` / `oauth_client_secret` | Tailscale operator |
 | `tailscale.network_name` | Tailnet MagicDNS suffix (before `.ts.net`) |
 | `argocd.github_token` | Argo CD repo credentials |

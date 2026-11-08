@@ -15,8 +15,6 @@ module "k8s" {
 
   env = var.env
 
-  cloudflare_api_token = local.secrets.cloudflare.api_token
-
   argocd_github_token  = local.secrets.argocd.github_token
   sops_age_private_key = local.secrets.sops_operator.age_private_key
   pocketid_api_token   = local.secrets.pocket_id.api_token
@@ -47,10 +45,6 @@ module "k8s" {
 
   github_actions_runners_enabled = var.github_actions_runners_enabled
   gha_runner_github_token        = try(local.secrets.gha_runners.github_token, "")
-
-  cloudflare_account_id = "placeholder"
-  cloudflare_zone_id    = "placeholder"
-  linkding_hostname     = "linkding.localhost"
 
   tailnet_network_name            = local.secrets.tailscale.network_name
   tailscale_operator_enabled      = true
