@@ -64,7 +64,7 @@ Constraints:
 3. **Tailscale Operator Helm** stays in Terraform beside the OAuth client
    (ADR-003). OAuth client creation itself stays in Terraform.
 4. Move to Argo CD (paths listed in `argocd/config/features.yaml`):
-   - Apps: Linkding + cloudflared, Atuin
+    - Apps: Atuin
    - CNPG **operator** Helm + **app** CRs (Cluster / Databases / roles /
      ScheduledBackup under `argocd/postgresql`)
    - ~~`argocd/argocd-backup` workloads~~ → Terraform (`argocd_backup_enabled`, ADR-003 amendment)
@@ -227,7 +227,7 @@ argocd/
 Example disable an app in Git (does not uninstall volumes):
 
 ```yaml
-- name: app-linkding
+- name: app-example
   enabled: "false"
   ...
 ```

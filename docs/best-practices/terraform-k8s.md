@@ -75,8 +75,8 @@ Helm releases should be enabled or disabled using a boolean variable with the `c
 Use the pattern `<component>_enabled` for the variable name:
 
 ```hcl
-variable "linkding_enabled" {
-  description = "Enable Linkding deployment"
+variable "my_app_enabled" {
+  description = "Enable my-app deployment"
   type        = bool
   default     = false
 }
@@ -87,12 +87,11 @@ variable "linkding_enabled" {
 Hardcoding `count = 0` or `count = 1` directly in the resource:
 
 ```hcl
-resource "helm_release" "linkding" {
+resource "helm_release" "my_app" {
   count = 0  # Disabled - bad practice!
 
-  name       = "linkding"
-  repository = "https://charts.pascaliske.dev"
-  chart      = "linkding"
+  name       = "my-app"
+  chart      = "my-app"
   # ...
 }
 ```
@@ -102,12 +101,11 @@ resource "helm_release" "linkding" {
 Use a variable with the ternary operator:
 
 ```hcl
-resource "helm_release" "linkding" {
-  count = var.linkding_enabled ? 1 : 0
+resource "helm_release" "my_app" {
+  count = var.my_app_enabled ? 1 : 0
 
-  name       = "linkding"
-  repository = "https://charts.pascaliske.dev"
-  chart      = "linkding"
+  name       = "my-app"
+  chart      = "my-app"
   # ...
 }
 ```
@@ -117,26 +115,25 @@ resource "helm_release" "linkding" {
 When a Helm release has dependent resources (ingresses, secrets, PVCs), they must use the same enable variable:
 
 ```hcl
-resource "helm_release" "linkding" {
-  count = var.linkding_enabled ? 1 : 0
+resource "helm_release" "my_app" {
+  count = var.my_app_enabled ? 1 : 0
 
-  name       = "linkding"
-  repository = "https://charts.pascaliske.dev"
-  chart      = "linkding"
-  namespace  = "linkding"
+  name       = "my-app"
+  chart      = "my-app"
+  namespace  = "my-app"
   # ...
 }
 
-resource "kubernetes_ingress_v1" "linkding" {
-  count = var.linkding_enabled ? 1 : 0
+resource "kubernetes_ingress_v1" "my_app" {
+  count = var.my_app_enabled ? 1 : 0
 
   metadata {
-    name      = "linkding"
-    namespace = "linkding"
+    name      = "my-app"
+    namespace = "my-app"
   }
   # ...
 
-  depends_on = [helm_release.linkding]
+  depends_on = [helm_release.my_app]
 }
 ```
 
@@ -236,8 +233,8 @@ Use the pattern `<component>_namespace` for the local value name:
 
 ```hcl
 locals {
-  linkding_namespace     = "linkding"
-  postgresql_namespace   = "database"
+  my_app_namespace     = "my-app"
+  postgresql_namespace = "database"
 }
 ```
 
@@ -251,7 +248,7 @@ locals {
   database_namespace = "database"
 }
 
-resource "helm_release" "linkding" {
+resource "helm_release" "my_app" {
   namespace = local.media_namespace
   # ...
 }
