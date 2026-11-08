@@ -11,7 +11,9 @@ ingress:
     gethomepage.dev/enabled: "true"
     gethomepage.dev/name: Hermes
     gethomepage.dev/group: Tools
-    gethomepage.dev/icon: mdi-robot
+    # LobeHub Hermes Agent (https://dashboardicons.com/icons/external/lobehub/hermesagent);
+    # light PNG for Homepage dark theme. Homepage has no lobehub: prefix — absolute URL.
+    gethomepage.dev/icon: https://cdn.jsdelivr.net/npm/@lobehub/icons-static-png@2.6.0/light/hermesagent.png
     gethomepage.dev/description: Hermes Agent leader
     gethomepage.dev/href: https://hermes.tailc64409.ts.net
     gethomepage.dev/pod-selector: app.kubernetes.io/instance=hermes-leader
