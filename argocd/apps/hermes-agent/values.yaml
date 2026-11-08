@@ -1,6 +1,6 @@
 # Hermes leader - shared values (ADR-029). Chart: jyje hermes-agent 1.23.0.
-# Secrets arrive only via extraEnvFrom (SopsSecret hermes-leader, ADR-005).
-# Non-secret OIDC settings come from TF ConfigMap hermes-config.
+# Secrets arrive via extraEnvFrom Secret hermes-leader (Terraform, ADR-029 /
+# ADR-005 exception). Non-secret OIDC settings come from TF ConfigMap hermes-config.
 # Image override: chart appVersion is v0.22.5, we run v0.23.0 pinned by digest.
 
 fullnameOverride: hermes-leader
@@ -56,8 +56,8 @@ ingress:
   enabled: true
   className: tailscale
 
-# Secret hermes-leader: OPENROUTER_API_KEY, TELEGRAM_*, API_SERVER_KEY.
-# ConfigMap hermes-config (Terraform): OIDC_ISSUER, OIDC_CLIENT_ID, hosts, URLs.
+# Secret hermes-leader (TF): OPENROUTER_API_KEY, TELEGRAM_BOT_TOKEN, API_SERVER_KEY.
+# ConfigMap hermes-config (TF): OIDC_ISSUER, OIDC_CLIENT_ID, hosts, URLs.
 extraEnvFrom:
   - secretRef:
       name: hermes-leader

@@ -150,6 +150,13 @@ Exceptions (document clearly when they apply):
   (shared name; opt-in). Enable on **one** cluster with
   `TF_VAR_github_actions_runners_enabled=true` plus both ARC entries in
   that profile overlay. Never Helm values.
+- **Hermes Agent keys** (ADR-029): TF `Secret/hermes-leader` in
+  `platform-apps` (`OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN`,
+  `API_SERVER_KEY`) from `hermes_openrouter_api_key` /
+  `hermes_telegram_bot_token` / `hermes_api_server_key`. k3d: YAML
+  `hermes.*` in committed `examples/complete/secrets.enc.yaml`. Prod:
+  those vars in that cluster’s `terraform.enc.tfvars`. Workload is Argo
+  `hermes-roster`; never Helm values.
 
 ## Terraform conventions
 
@@ -551,4 +558,6 @@ When writing or updating an ADR for an app that needs authentication:
   TF `Secret/verdaccio-s3` and `Secret/verdaccio-htpasswd` (ADR-026);
   TF `Secret/gha-runner-github` from `gha_runner_github_token` (ADR-027;
   k3d ciphertext is committed `examples/complete/secrets.enc.yaml`
-  `gha_runners.github_token`).
+  `gha_runners.github_token`);
+  TF `Secret/hermes-leader` from `hermes_*` vars (ADR-029; k3d
+  `examples/complete/secrets.enc.yaml` `hermes.*`).

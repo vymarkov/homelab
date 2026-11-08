@@ -56,7 +56,7 @@ variable "onetimesecret_enabled" {
 }
 
 variable "hermes_agent_enabled" {
-  description = "Enable Hermes ConfigMap + Pocket ID public client (ADR-029)"
+  description = "Enable Hermes ConfigMap, Secret hermes-leader, and Pocket ID public client (ADR-029)"
   type        = bool
   default     = true
 }

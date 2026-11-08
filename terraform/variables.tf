@@ -199,11 +199,33 @@ variable "onetimesecret_enabled" {
   default     = false
 }
 
-# Hermes Agent (ADR-029) — TF owns hermes-config ConfigMap + public Pocket ID client in platform-apps (ADR-019).
+# Hermes Agent (ADR-029) — TF owns hermes-config ConfigMap, Secret hermes-leader,
+# and public Pocket ID client in platform-apps (ADR-019). Workload is Argo hermes-roster.
 variable "hermes_agent_enabled" {
-  description = "Enable Hermes TF objects (ConfigMap hermes-config, Pocket ID public client) in platform-apps; workload is Argo hermes-roster"
+  description = "Enable Hermes TF objects (ConfigMap hermes-config, Secret hermes-leader, Pocket ID public client) in platform-apps; workload is Argo hermes-roster"
   type        = bool
   default     = false
+}
+
+variable "hermes_openrouter_api_key" {
+  description = "OpenRouter API key for Hermes (ADR-029). k3d: hermes.openrouter_api_key in examples/complete/secrets.enc.yaml. Prod: hermes_openrouter_api_key in terraform.enc.tfvars. Never Helm values."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "hermes_telegram_bot_token" {
+  description = "Telegram bot token for Hermes (ADR-029). k3d: hermes.telegram_bot_token in examples/complete/secrets.enc.yaml. Prod: hermes_telegram_bot_token in terraform.enc.tfvars. Never Helm values."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "hermes_api_server_key" {
+  description = "Bearer key for Hermes OpenAI-compatible API :8642 (ADR-029). k3d: hermes.api_server_key in examples/complete/secrets.enc.yaml. Prod: hermes_api_server_key in terraform.enc.tfvars. Never Helm values."
+  type        = string
+  sensitive   = true
+  default     = ""
 }
 
 variable "backstage_coder_token" {

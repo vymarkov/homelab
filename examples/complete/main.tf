@@ -36,7 +36,10 @@ module "k8s" {
 
   onetimesecret_enabled = var.onetimesecret_enabled
 
-  hermes_agent_enabled = var.hermes_agent_enabled
+  hermes_agent_enabled      = var.hermes_agent_enabled
+  hermes_openrouter_api_key = try(local.secrets.hermes.openrouter_api_key, "")
+  hermes_telegram_bot_token = try(local.secrets.hermes.telegram_bot_token, "")
+  hermes_api_server_key     = try(local.secrets.hermes.api_server_key, "")
 
   verdaccio_enabled  = var.verdaccio_enabled
   verdaccio_htpasswd = local.secrets.verdaccio.htpasswd

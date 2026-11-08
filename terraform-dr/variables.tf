@@ -139,9 +139,30 @@ variable "atuin_enabled" {
 }
 
 variable "hermes_agent_enabled" {
-  description = "Enable Hermes ConfigMap + Pocket ID public client (ADR-029); default off in DR"
+  description = "Enable Hermes ConfigMap, Secret hermes-leader, and Pocket ID public client (ADR-029); default off in DR"
   type        = bool
   default     = false
+}
+
+variable "hermes_openrouter_api_key" {
+  description = "OpenRouter API key for Hermes (ADR-029); unused while hermes_agent_enabled is false"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "hermes_telegram_bot_token" {
+  description = "Telegram bot token for Hermes (ADR-029); unused while hermes_agent_enabled is false"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "hermes_api_server_key" {
+  description = "Hermes API_SERVER_KEY (ADR-029); unused while hermes_agent_enabled is false"
+  type        = string
+  sensitive   = true
+  default     = ""
 }
 
 variable "coder_enabled" {

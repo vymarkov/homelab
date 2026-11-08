@@ -31,6 +31,9 @@ module "k8s" {
   # s3_validation_enabled  = var.s3_validation_enabled
 
   hermes_agent_enabled           = var.hermes_agent_enabled
+  hermes_openrouter_api_key      = var.hermes_openrouter_api_key
+  hermes_telegram_bot_token      = var.hermes_telegram_bot_token
+  hermes_api_server_key          = var.hermes_api_server_key
   atuin_enabled                  = var.atuin_enabled
   coder_enabled                  = var.coder_enabled
   coder_template_enabled         = var.coder_template_enabled

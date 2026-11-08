@@ -329,13 +329,5 @@
   createNamespace: "false"
   wave: "10"
 
-# Hermes Agent (ADR-029). Secret hermes-leader via SopsSecret; the Helm release
-# comes from the hermes-roster ApplicationSet (separate from this list).
-- name: app-hermes-agent-secrets
-  enabled: "false"
-  autoSync: "true"
-  sourceKind: directory
-  sourcePath: argocd/apps/hermes-agent/secrets
-  namespace: platform-apps
-  createNamespace: "false"
-  wave: "5"
+# Hermes Agent (ADR-029): Helm release from hermes-roster ApplicationSet.
+# Secret hermes-leader is Terraform-owned (ADR-005 exception), not a features row.

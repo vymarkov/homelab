@@ -73,8 +73,7 @@ Rejected:
   (`argocd/bootstrap/hermes-roster-applicationset.yaml`, git files generator x
   profile list; k3d patch in `argocd/profiles/k3d`) emits one Application per
   file (`hermes-leader`). Values: `argocd/apps/hermes-agent/values.yaml`,
-  `values-<role>.yaml`, `values-{prod,k3d}.yaml`. Secrets directory app
-  `app-hermes-agent-secrets` (`features.yaml`) -> `argocd/apps/hermes-agent/secrets/`.
+  `values-<role>.yaml`, `values-{prod,k3d}.yaml`.
 - Surfaces (leader):
   - Dashboard **9119** — Tailscale Ingress + Pocket ID **public PKCE** OIDC,
     group `hermes-users`, callback `/auth/callback`.
@@ -83,11 +82,12 @@ Rejected:
 - State: 20Gi PVC, SQLite `state.db` under `HERMES_HOME`. `team.enabled: false`
   until members land; no shared RWX volume.
 - TF (`hermes_agent_enabled`): ConfigMap `hermes-config` (issuer + public
-  URLs), Pocket ID group `hermes-users` + public client `hermes`,
-  NetworkPolicy to 9119/8642. No app Helm release.
-- Secrets: SopsSecret → Secret `hermes-leader` (OpenRouter, API key,
-  Telegram); `extraEnvFrom`.
-  Reloader annotations (ns already watched).
+  URLs), Secret `hermes-leader` (OpenRouter, Telegram, `API_SERVER_KEY`),
+  Pocket ID group `hermes-users` + public client `hermes`, NetworkPolicy to
+  9119/8642. No app Helm release. ADR-005 exception (per-cluster keys; same
+  class as Verdaccio / GHA runners) — not a Git SopsSecret.
+- Helm `extraEnvFrom` → Secret `hermes-leader`. Reloader annotations (ns
+  already watched).
 - Homepage: **leader dashboard** tile, group **Tools**.
 - Overlays: k3d + prod **on**; hosts
   `hermes` / `hermes-api` (prod) and `hermes-${env}` / `hermes-api-${env}` (k3d).
@@ -96,7 +96,7 @@ Rejected:
 
 See brainstorming §3: browser→OIDC dashboard; client→API with key;
 Telegram↔leader; pod→OpenRouter; durable state on PVC. Pocket ID down blocks
-dashboard only. PVC loss wipes memory/sessions; SOPS still holds keys.
+dashboard only. PVC loss wipes memory/sessions; keys remain in the TF Secret.
 
 ## Test plan (local k3d required)
 

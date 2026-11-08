@@ -267,10 +267,6 @@ installed on k3d in this docs pass)
      `values-prod.yaml` (default) or `values-k3d.yaml`. The k3d profile
      (`argocd/profiles/k3d/kustomization.yaml`) patches `profileValues` to
      `values-k3d.yaml`; per-profile hosts live there.
-   - Secrets: `features.yaml` entry **`app-hermes-agent-secrets`**
-     (`sourceKind: directory`, `argocd/apps/hermes-agent/secrets/`, wave
-     `"5"`; SopsSecret `sopssecret-hermes-leader.enc.yaml`). Enabled in
-     `features.k3d.yaml` and `features.prod.yaml`.
    - Homepage: leader dashboard, group **Tools** (Ingress annotations in
      `values-<profile>.yaml`).
 4. **Leader workload:** `replicaCount: 1`; persistence **20Gi** `local-path`;
@@ -278,12 +274,19 @@ installed on k3d in this docs pass)
    dashboard OIDC + Ingress `hermes${ts_suffix}`; API Ingress
    `hermes-api${ts_suffix}` with `apiServer.enabled: true`; Telegram +
    OpenRouter via `extraEnvFrom`; Webapp off.
-5. **Secrets:** SopsSecret → Secret **`hermes-leader`** with OpenRouter,
-   Telegram token, `API_SERVER_KEY`, consumed via `extraEnvFrom`. Public
-   Pocket ID client only (client id `hermes`). Reloader annotations.
+5. **Secrets (ADR-005 exception):** Terraform `Secret/hermes-leader` in
+   `platform-apps` with `OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN`,
+   `API_SERVER_KEY` (vars `hermes_openrouter_api_key`,
+   `hermes_telegram_bot_token`, `hermes_api_server_key`). k3d:
+   `examples/complete/secrets.enc.yaml` `hermes.*`; prod:
+   `terraform.enc.tfvars`. Consumed via Helm `extraEnvFrom`. No Git
+   `SopsSecret` / no `app-hermes-agent-secrets` features row (same class as
+   Verdaccio S3 and GHA runner PAT — per-cluster keys). Public Pocket ID
+   client only (client id `hermes`). Reloader annotations.
 6. **Terraform** (`hermes_agent_enabled`, `terraform/hermes-agent.tf`):
-   ConfigMap **`hermes-config`** (issuer, client id, hosts, URLs) in
-   `platform-apps`; `pocketid_group.hermes_users` (`hermes-users`) / public
+   ConfigMap **`hermes-config`** (issuer, client id, hosts, URLs) and
+   Secret **`hermes-leader`** in `platform-apps`;
+   `pocketid_group.hermes_users` (`hermes-users`) / public
    `pocketid_client.hermes` (`terraform/pocketid-oidc.tf`); NetworkPolicy
    `hermes-leader-allow-ingress` to **9119** and **8642**
    (`terraform/network-policies.tf`). No `helm_release`. No TF namespace resource for
@@ -294,7 +297,8 @@ installed on k3d in this docs pass)
 ## Consequences
 
 - v1 is one always-on leader with durable SQLite on a 20Gi PVC. PVC loss wipes
-  sessions/memory; keys remain in SOPS.
+  sessions/memory; keys remain in Terraform-managed Secret (encrypted tfvars /
+  `secrets.enc.yaml`).
 - Dashboard and API are on Tailscale; dashboard needs Pocket ID
   `hermes-users`. API uses `API_SERVER_KEY` only.
 - Telegram is wired in v1 so the bus exists before members; multi-bot handoffs
@@ -322,14 +326,15 @@ generator); SQLite only (Postgres = ADR-030).
       `hermes`, NetworkPolicy (9119 + 8642) in `platform-apps`
 - [ ] ApplicationSet `hermes-roster` + `roster/leader.yaml` + `values*.yaml`
       (chart `1.23.0`, image override); k3d profile patch + prod default
-- [ ] Encrypted SopsSecret `hermes-leader` via `app-hermes-agent-secrets`
-      (OpenRouter, Telegram, `API_SERVER_KEY`)
+- [ ] TF `Secret/hermes-leader` (OpenRouter, Telegram, `API_SERVER_KEY`) +
+      `examples/complete/secrets.enc.yaml` `hermes.*` / prod tfvars
 - [ ] Homepage block for leader dashboard (Tools)
 - [ ] Wire `examples/complete` flag / secrets
 - [ ] **k3d proof** (`just k3d-up` → `examples/complete`): Healthy, OIDC,
       API key gate, Telegram + OpenRouter smoke, `hermes doctor`,
       `trustedProxies`
-- [ ] Document secret rotation
+- [ ] Document secret rotation (edit encrypted tfvars / `secrets.enc.yaml` →
+      apply → Reloader/bounce)
 
 ## Verification (docs PR)
 
