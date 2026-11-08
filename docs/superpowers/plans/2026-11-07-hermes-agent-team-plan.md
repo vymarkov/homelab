@@ -348,7 +348,7 @@ ingress:
 # gethomepage.dev/enabled: "true"
 # gethomepage.dev/name: Hermes
 # gethomepage.dev/group: Tools
-# gethomepage.dev/icon: mdi:robot
+# gethomepage.dev/icon: mdi-robot
 # gethomepage.dev/description: Hermes Agent leader
 # gethomepage.dev/href: https://hermes.tailc64409.ts.net
 # gethomepage.dev/pod-selector: app.kubernetes.io/instance=hermes-leader

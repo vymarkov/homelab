@@ -327,7 +327,7 @@ ingress:
       gethomepage.dev/enabled: "true"
       gethomepage.dev/name: OneTimeSecret
       gethomepage.dev/group: Tools
-      gethomepage.dev/icon: mdi:key-variant
+      gethomepage.dev/icon: mdi-key-variant
       gethomepage.dev/description: One-time secret links
       gethomepage.dev/href: https://onetimesecret.tailc64409.ts.net
       gethomepage.dev/pod-selector: app.kubernetes.io/instance=app-onetimesecret
