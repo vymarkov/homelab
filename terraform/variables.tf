@@ -228,6 +228,12 @@ variable "hermes_api_server_key" {
   default     = ""
 }
 
+variable "hermes_telegram_allowed_users" {
+  description = "Comma-separated Telegram numeric user IDs for TELEGRAM_ALLOWED_USERS (ADR-029). Empty keeps pairing-only admission. Written to ConfigMap hermes-config."
+  type        = string
+  default     = ""
+}
+
 variable "backstage_coder_token" {
   description = "Coder API token for the Backstage workspaces plugin (SOPS; Template Admin user, workspace:read user:read). Empty disables the plugin. ADR-024."
   type        = string

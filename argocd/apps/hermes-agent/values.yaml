@@ -63,7 +63,7 @@ deploymentAnnotations:
   configmap.reloader.stakater.com/reload: "hermes-config"
 
 # Secret hermes-leader (TF): OPENROUTER_API_KEY, TELEGRAM_BOT_TOKEN, API_SERVER_KEY.
-# ConfigMap hermes-config (TF): OIDC_ISSUER, OIDC_CLIENT_ID, hosts, URLs.
+# ConfigMap hermes-config (TF): OIDC_*, hosts/URLs, TELEGRAM_ALLOWED_USERS.
 extraEnvFrom:
   - secretRef:
       name: hermes-leader

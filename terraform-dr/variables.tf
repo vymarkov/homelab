@@ -165,6 +165,12 @@ variable "hermes_api_server_key" {
   default     = ""
 }
 
+variable "hermes_telegram_allowed_users" {
+  description = "Comma-separated Telegram user IDs for TELEGRAM_ALLOWED_USERS (ADR-029); unused while hermes_agent_enabled is false"
+  type        = string
+  default     = ""
+}
+
 variable "coder_enabled" {
   description = "Enable Coder namespace, coder-public ConfigMap, and Tailscale Ingress (Helm stays Argo)"
   type        = bool

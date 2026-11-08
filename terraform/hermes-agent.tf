@@ -61,12 +61,13 @@ resource "kubernetes_config_map_v1" "hermes_config" {
   }
 
   data = {
-    OIDC_ISSUER    = local.pocket_id_app_url
-    OIDC_CLIENT_ID = local.hermes_oidc_client_id
-    DASHBOARD_HOST = local.hermes_dashboard_host
-    DASHBOARD_URL  = local.hermes_dashboard_url
-    API_HOST       = local.hermes_api_host
-    API_URL        = local.hermes_api_url
+    OIDC_ISSUER            = local.pocket_id_app_url
+    OIDC_CLIENT_ID         = local.hermes_oidc_client_id
+    DASHBOARD_HOST         = local.hermes_dashboard_host
+    DASHBOARD_URL          = local.hermes_dashboard_url
+    API_HOST               = local.hermes_api_host
+    API_URL                = local.hermes_api_url
+    TELEGRAM_ALLOWED_USERS = var.hermes_telegram_allowed_users
   }
 }
 
