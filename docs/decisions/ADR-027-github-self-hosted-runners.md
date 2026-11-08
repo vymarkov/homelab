@@ -210,7 +210,7 @@ Placement inside the cluster:
 
 Target cluster: **k3d `homelab-sandbox` first**. Homelab k3s/Talos only
 when Vitaly sets `features.prod.yaml`. DR does not get runners in v1
-(`terraform-dr` does not wire the flag).
+(`examples/disaster-recovery` does not wire the flag).
 
 ### 2. Scope and `runs-on`
 
@@ -434,7 +434,7 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
 2. **`github_actions_runners_enabled`** in `terraform/` and
    `examples/complete` default **`false`** (shared GitHub name; opt-in
    with `TF_VAR_github_actions_runners_enabled=true` on one cluster at a
-   time). **Not** wired in `terraform-dr/`. `features.yaml` lists both
+   time). **Not** wired in `examples/disaster-recovery/`. `features.yaml` lists both
    apps `enabled: "false"`; **`features.k3d.yaml`** omits ARC apps
    (opt-in with TF); prod overlay enables them when that cluster should
    own `gha-runners`.
@@ -718,7 +718,7 @@ k3d-in-DinD; GitHub registration of the scale set.
 1. This docs PR. Decisions already accepted by Vitaly, 2026-11-01.
 2. Tickets 1–2 **only** on worker `homelab-sandbox-101` (or the listed
    homelab Cursor machines) and cluster `k3d-homelab-sandbox`. Never a
-   cloud VM. Never `terraform/` or `terraform-dr/` apply. **Landed**,
+   cloud VM. Never `terraform/` or `examples/disaster-recovery/` apply. **Landed**,
    including fixed `gha-runners` / drop TF patch (2026-11-06).
 3. Ticket 3 is Vitaly (PAT).
 4. Ticket 4 Docker-image workflow migration **landed** (hard-coded
