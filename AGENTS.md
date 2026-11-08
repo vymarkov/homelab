@@ -76,8 +76,9 @@ Rules for agents:
   evidence in the PR (commands + outcome); do not commit secrets, OTP, or age
   keys. If Docker/k3d is unavailable, **stop** and say so — do not claim
   success offline. Owner may waive a sub-check in writing with a reason; a
-  silent skip is not a pass. Wire new TF flags through `examples/complete/`
-  when the feature should run there (see “Adding a new Helm release”).
+  silent skip is not a pass. Wire new apps through `examples/complete/main.tf`
+  **enabled by default** (literal `true`; see **Examples wrappers** and
+  “Adding a new Helm release”).
 - After the sandbox is provisioned, Tailscale UI login (Pocket ID email OTP
   via Mailpit) is [docs/testing/ui-checks.md](docs/testing/ui-checks.md). Run
   those checks on the tailnet worker, not the cloud box. `mailpit_enabled`
@@ -150,6 +151,45 @@ Exceptions (document clearly when they apply):
   (shared name; opt-in). Enable on **one** cluster with
   `TF_VAR_github_actions_runners_enabled=true` plus both ARC entries in
   that profile overlay. Never Helm values.
+- **Hermes Agent keys** (ADR-029): TF `Secret/hermes-leader` in
+  `platform-apps` (`OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN`,
+  `API_SERVER_KEY`) from `hermes_openrouter_api_key` /
+  `hermes_telegram_bot_token` / `hermes_api_server_key`. k3d: YAML
+  `hermes.*` in committed `examples/complete/secrets.enc.yaml`. Prod:
+  those vars in that cluster’s `terraform.enc.tfvars`. Workload is Argo
+  `hermes-roster`; never Helm values.
+
+### Reloader (hard rule — ADR-015)
+
+Stakater Reloader restarts pods when an opted-in Secret or ConfigMap is
+**created or updated**. `autoReloadAll` is **false** — workloads reload only
+when their own Deployment / StatefulSet / DaemonSet names the object.
+Reloader watches only `homepage` and `platform-apps`
+(`argocd/platform/reloader/values.yaml`). Prefer those namespaces for apps
+that need reloads; do **not** add a namespace to Reloader’s list unless it
+always exists (a missing listed ns fails `platform-reloader` sync). Do **not**
+copy Reloader’s Role onto another SA.
+
+**Always** wire Reloader when an app consumes a Secret or ConfigMap
+(`secretKeyRef`, `envFrom`, volume mount, `existingSecret`, chart
+`extraEnvFrom`, etc.) — including TF-seeded OIDC/public config and
+SopsSecret-materialized Secrets. Ship the annotations in the same PR that
+adds or changes the mount:
+
+1. Put annotations on the **workload object metadata** (Deployment /
+   StatefulSet / DaemonSet), **not** the pod template. Chart knobs vary
+   (`annotations`, `deploymentAnnotations`, raw `deployment.yaml`).
+2. List every Secret the workload reads:
+   `secret.reloader.stakater.com/reload: "name-a,name-b"`.
+3. List every ConfigMap the workload reads:
+   `configmap.reloader.stakater.com/reload: "name-c"`.
+4. When you add or rename a Secret/ConfigMap later, **update the annotation
+   list** in the same change. Omitting a name means no roll on create/update.
+5. Do not use `reloader.stakater.com/auto` or `search`/`match`. ApplicationSet
+   already ignores Reloader’s `last-reloaded-from` annotation for every app.
+
+Examples: Homepage (`homepage-oidc`), Backstage, Verdaccio, One-Time Secret,
+Hermes (`hermes-leader` / `hermes-config`).
 
 ## Terraform conventions
 
@@ -241,6 +281,28 @@ Use `[0]` index or splat when referencing counted resources.
 - Namespace local: `<component>_namespace`
 - Sensitive vars: mark `sensitive = true`
 
+### Examples wrappers (hard rule)
+
+**`examples/complete/` always enables apps by default.** When wiring a new
+day-2 / platform app into the k3d wrapper, set its module input to on in
+`examples/complete/main.tf` with a **literal** (`foo_enabled = true`), not a
+new wrapper variable defaulted false. Pair that with the k3d Argo profile /
+roster so the workload is on too. Secrets still come from
+`local.secrets` / `secrets.enc.yaml`.
+
+**Ask the human before adding any new `variable` block under `examples/`**
+(especially `examples/complete/variables.tf`). Do not invent new toggles or
+passthrough vars for the k3d wrapper without explicit approval. New
+root-module variables in `terraform/variables.tf` (default `false` for prod
+safety) and `terraform-dr/` (usually off) are fine; the complete example
+stays thin and **on**.
+
+Exceptions (keep off or gated unless the human says otherwise): greenfield
+chicken-egg flags (`argocd_root_app_enabled`, `tailscale_dnsconfig_enabled`,
+`pocketid_oidc_enabled` sequencing in README), shared cross-cluster names
+(`github_actions_runners_enabled`), and anything the ADR marks opt-in for
+k3d. Ask before adding another exception.
+
 ### Local Helm charts (`helm/charts/`)
 Any change under `helm/charts/**` must bump that chart's `Chart.yaml`
 `version`. The provider does **not** diff rendered templates, so an
@@ -262,7 +324,7 @@ adds the chart). That job uses `fetch-depth: 0` and fetches `master`.
 4. Gate all resources with `count = var.<component>_enabled ? 1 : 0`.
 5. Use `create_namespace = true` on the `helm_release`.
 6. Update `TODO.md` to mark the item done.
-7. Wire the variable through `terraform-dr/main.tf` if it should participate in DR tests, and through `examples/complete/main.tf` if it should be testable on the local k3d cluster.
+7. Wire the variable through `terraform-dr/main.tf` if it should participate in DR tests, and through `examples/complete/main.tf` for local k3d. **Do not** add a new `examples/complete` variable unless the human approved it (see **Examples wrappers**); use a literal `*_enabled = true` in `main.tf` so the complete example enables the app by default.
 
 ## ArgoCD applications
 
@@ -275,6 +337,40 @@ Bootstrap ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
 2. Break-glass: `kubectl apply -f argocd/root-app.yaml` if the TF flag is off.
    That file is the prod profile. On k3d it resets `spec.source.path` off
    `argocd/profiles/k3d`; re-run `just provision` instead.
+
+**`root` `targetRevision` (SSA / field managers).** Terraform always applies
+`spec.source.targetRevision` from `argocd/root-app.yaml` (today `HEAD`). There
+is no TF variable to pin a feature branch. Non-prod only rewrites
+`spec.source.path` via `argocd_features_profile` (`k3d` →
+`argocd/profiles/k3d`).
+
+Do **not** change `root` with plain `kubectl patch` / `kubectl edit` — that
+registers field manager `kubectl-patch` on `.spec.source.targetRevision`. The
+next `terraform apply` / `just provision` then fails with:
+
+```text
+Apply failed with 1 conflict: conflict with "kubectl-patch" using
+argoproj.io/v1alpha1: .spec.source.targetRevision
+```
+
+Reclaim the field for Terraform (manager name **`Terraform`**, capital T —
+matches the kubernetes provider), then provision. Use the revision from
+`root-app.yaml` (usually `HEAD`) unless you are only clearing the conflict
+before TF resets it:
+
+```bash
+eval "$(just k3d-env)"
+REV=HEAD   # must match argocd/root-app.yaml for a clean TF apply
+kubectl -n argocd get application root -o yaml \
+  | yq ".spec.source.targetRevision = \"$REV\"
+      | del(.metadata.resourceVersion, .metadata.uid, .metadata.generation,
+           .metadata.creationTimestamp, .metadata.managedFields, .status)" \
+  | kubectl apply --server-side --force-conflicts --field-manager=Terraform -f -
+devbox run -- just provision
+```
+
+Permanent pins belong in `argocd/root-app.yaml` + Terraform apply. Prefer
+merging the branch so `HEAD` has the manifests over a long-lived live pin.
 
 Greenfield: `kubernetes_manifest` needs CRDs at plan time. On `examples/complete/`,
 keep `argocd_root_app_enabled` and `tailscale_dnsconfig_enabled` false, apply,
@@ -303,6 +399,8 @@ Day-2 app credentials: follow ADR-005 / Secrets — encrypted `SopsSecret` CRs
 via the SOPS Secrets Operator; do not put plaintext passwords in Argo Helm
 values. `features.yaml` will gain operator (and optional secrets-path) entries
 in implement PRs; schema stays the same.
+When the app mounts those Secrets/ConfigMaps, also follow **Reloader (hard
+rule — ADR-015)** so create/rotate rolls the pods without a manual restart.
 
 ### Argo CD SSO (Pocket ID)
 
@@ -498,6 +596,13 @@ ADRs live in `docs/decisions/`. When writing or updating an ADR:
   explicit upgrade exception. **Coder:** CE = one external auth provider;
   multiple need Premium — see [external auth](https://coder.com/docs/admin/external-auth).
 
+When writing or updating an ADR for an app that mounts Secrets or ConfigMaps:
+
+- **Require Reloader annotations** (ADR-015) in Decision/Acceptance — list
+  every Secret/ConfigMap name on the workload metadata; note the namespace is
+  already watched (`homepage` / `platform-apps`) or document why Reloader is
+  out of scope. Do not leave “manual rollout restart” as the default path.
+
 When writing or updating an ADR for an app that needs authentication:
 
 - **Consider OIDC up front** (Pocket ID) in Decision/Consequences even if
@@ -520,6 +625,8 @@ When writing or updating an ADR for an app that needs authentication:
 
 - Do not commit `.env`, `terraform.tfvars`, or any decrypted secrets.
 - Do not apply `terraform/` (production Neon backend) against the local k3d cluster; use `examples/complete/`.
+- Do not add new `variable` blocks under `examples/` (e.g. `examples/complete/variables.tf`) without asking first — prefer literals / `local.secrets` in `examples/*/main.tf` (see **Examples wrappers**).
+- Do not leave a new app disabled in `examples/complete/` by default — enable it with a literal `*_enabled = true` in `main.tf` unless it is a documented exception (greenfield sequencing, shared-name opt-in, or human-approved).
 - Do not hardcode `count = 0` or `count = 1` — use the enable variable.
 - Do not create `kubernetes_namespace` resources for Helm-managed namespaces.
   Exceptions: namespaces Terraform writes into before Argo syncs (for example
@@ -543,6 +650,11 @@ When writing or updating an ADR for an app that needs authentication:
   alone — follow **Cluster prerequisites for Kubernetes resources** (verify on
   the target kubecontext; check every new/enabled resource type, not only
   table rows).
+- Do not ship (or ADR) a workload that mounts Secrets/ConfigMaps in
+  `homepage` or `platform-apps` without Reloader reload annotations naming
+  those objects on the Deployment/StatefulSet/DaemonSet metadata (ADR-015).
+  Do not add Reloader `namespaces` entries for namespaces that may be absent.
+  Do not copy Reloader’s namespaced Role onto another app SA.
 - Do not inline day-2 app passwords into Helm values in Git or Terraform —
   use encrypted `SopsSecret` CRs + SOPS Secrets Operator (ADR-005). Exceptions:
   age private key bootstrap (TF/one-shot, never Git); temporary TF seeding only
@@ -551,4 +663,6 @@ When writing or updating an ADR for an app that needs authentication:
   TF `Secret/verdaccio-s3` and `Secret/verdaccio-htpasswd` (ADR-026);
   TF `Secret/gha-runner-github` from `gha_runner_github_token` (ADR-027;
   k3d ciphertext is committed `examples/complete/secrets.enc.yaml`
-  `gha_runners.github_token`).
+  `gha_runners.github_token`);
+  TF `Secret/hermes-leader` from `hermes_*` vars (ADR-029; k3d
+  `examples/complete/secrets.enc.yaml` `hermes.*`).

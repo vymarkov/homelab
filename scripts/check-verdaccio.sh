@@ -106,6 +106,7 @@ yq -e '.[] | select(.name == "app-verdaccio" and .enabled == "false" and .source
 yq -e '.[] | select(.name == "app-verdaccio" and .enabled == "true")' argocd/config/features.k3d.yaml >/dev/null
 # Prod enables Verdaccio + ARC runners (ADR-026 / ADR-027) and OneTimeSecret
 # (ADR-028). Overlay keys: name, enabled, optional valueFiles.
+# Hermes Secret is Terraform-owned (ADR-029); not a features overlay row.
 yq -e '.[] | select(.name == "app-verdaccio" and .enabled == "true")' argocd/config/features.prod.yaml >/dev/null
 yq -e '.[] | select(.name == "platform-gha-runner-scale-set-controller" and .enabled == "true")' argocd/config/features.prod.yaml >/dev/null
 yq -e '.[] | select(.name == "self-hosted-github-runners" and .enabled == "true")' argocd/config/features.prod.yaml >/dev/null

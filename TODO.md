@@ -18,4 +18,4 @@
 - [x] Setup GitHub Actions Workflow to create Kubernetes cluster for testing terraform configuration, we want to make sure that it will be possible to setup Kubernetes cluster from scratch on every push to main branch
 - [x] Provision parallel Talos Kubernetes cluster on Proxmox via `terraform-talos/` (1 CP + 3 workers); regenerate Proxmox API token if `pve --insecure version` returns 401, then apply and verify `kubectl --kubeconfig=kubeconfig-talos get nodes`
 - [ ] Deploy [BitWarden](https://bitwarden.com/)
-- [ ] Deploy [Hermes Agents](https://hermes-agent.nousresearch.com/)
+- [ ] Deploy [Hermes Agents](https://hermes-agent.nousresearch.com/) team ([ADR-029](docs/decisions/ADR-029-hermes-agent.md); [`jyje/hermes-agent-helm`](https://github.com/jyje/hermes-agent-helm) `1.23.0`; design [2026-11-07](docs/superpowers/specs/2026-11-07-hermes-agent-team-design.md); Postgres follow-up [ADR-030](docs/decisions/ADR-030-hermes-postgres-state-follow-up.md))

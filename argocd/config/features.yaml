@@ -328,3 +328,6 @@
   namespace: platform-apps
   createNamespace: "false"
   wave: "10"
+
+# Hermes Agent (ADR-029): Helm release from hermes-roster ApplicationSet.
+# Secret hermes-leader is Terraform-owned (ADR-005 exception), not a features row.

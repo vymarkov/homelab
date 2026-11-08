@@ -48,6 +48,7 @@ platform CRDs and a Healthy Pocket ID:
 | `coder_enabled` | `true` |
 | `backstage_enabled` | `true` |
 | `onetimesecret_enabled` | `true` (ADR-028; ConfigMap `onetimesecret-config` + Pocket ID OIDC client/Secret in `platform-apps`; workload is Argo `app-onetimesecret`) |
+| Hermes (ADR-029) | Always on in `main.tf` (`hermes_agent_enabled = true`): ConfigMap `hermes-config` (incl. `TELEGRAM_ALLOWED_USERS`), Secret `hermes-leader`, Pocket ID group `hermes-users` and public client `hermes` in `platform-apps`; no OIDC Secret; workload is Argo `hermes-roster` |
 | `verdaccio_enabled` | `true` (ADR-026; Secrets/Ingress only — workload is Argo `app-verdaccio`) |
 | `github_actions_runners_enabled` | `false` (ADR-027; namespaces/Secret/NP; Argo runs the charts). Shared GitHub name `gha-runners` is opt-in — enable with `TF_VAR_github_actions_runners_enabled=true` on **one** cluster at a time and add both ARC entries to `features.k3d.yaml` (PAT in committed `examples/complete/secrets.enc.yaml` as `gha_runners.github_token`). |
 | `tailscale_dnsconfig_enabled` | `false` |
@@ -91,6 +92,7 @@ Nested keys consumed by `main.tf`:
 | `cursor.extra_env` | Extra agent env (SOPS); `main.tf` also merges `KUBE_CONFIG_PATH=/workspace/kubeconfig` (file not provisioned) |
 | `verdaccio.htpasswd` | Pre-built bcrypt lines for Secret `verdaccio-htpasswd` (user `ci`) |
 | `gha_runners.github_token` | Fine-grained PAT for ARC. YAML key in the **committed** SOPS `secrets.enc.yaml`; `examples/complete/main.tf` maps it to Terraform `gha_runner_github_token`. Required when `github_actions_runners_enabled=true` (precondition names this key); with the default-false flag, plan skips the Secret. |
+| `hermes.openrouter_api_key` / `telegram_bot_token` / `api_server_key` | Hermes Secret `hermes-leader` (ADR-029). Mapped to `hermes_*` Terraform vars. Required (Hermes is always enabled in this wrapper). |
 
 ## Greenfield flags (CRD chicken-egg)
 

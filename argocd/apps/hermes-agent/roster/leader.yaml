@@ -1,0 +1,6 @@
+# Hermes roster entry (ADR-029). One file per agent; v1 = leader only.
+# Read by ApplicationSet hermes-roster (git files generator).
+name: leader
+role: leader
+releaseName: hermes-leader
+enabled: "true"
