@@ -76,8 +76,9 @@ Rules for agents:
   evidence in the PR (commands + outcome); do not commit secrets, OTP, or age
   keys. If Docker/k3d is unavailable, **stop** and say so — do not claim
   success offline. Owner may waive a sub-check in writing with a reason; a
-  silent skip is not a pass. Wire new TF flags through `examples/complete/`
-  when the feature should run there (see “Adding a new Helm release”).
+  silent skip is not a pass. Wire new apps through `examples/complete/main.tf`
+  **enabled by default** (literal `true`; see **Examples wrappers** and
+  “Adding a new Helm release”).
 - After the sandbox is provisioned, Tailscale UI login (Pocket ID email OTP
   via Mailpit) is [docs/testing/ui-checks.md](docs/testing/ui-checks.md). Run
   those checks on the tailnet worker, not the cloud box. `mailpit_enabled`
@@ -280,6 +281,28 @@ Use `[0]` index or splat when referencing counted resources.
 - Namespace local: `<component>_namespace`
 - Sensitive vars: mark `sensitive = true`
 
+### Examples wrappers (hard rule)
+
+**`examples/complete/` always enables apps by default.** When wiring a new
+day-2 / platform app into the k3d wrapper, set its module input to on in
+`examples/complete/main.tf` with a **literal** (`foo_enabled = true`), not a
+new wrapper variable defaulted false. Pair that with the k3d Argo profile /
+roster so the workload is on too. Secrets still come from
+`local.secrets` / `secrets.enc.yaml`.
+
+**Ask the human before adding any new `variable` block under `examples/`**
+(especially `examples/complete/variables.tf`). Do not invent new toggles or
+passthrough vars for the k3d wrapper without explicit approval. New
+root-module variables in `terraform/variables.tf` (default `false` for prod
+safety) and `terraform-dr/` (usually off) are fine; the complete example
+stays thin and **on**.
+
+Exceptions (keep off or gated unless the human says otherwise): greenfield
+chicken-egg flags (`argocd_root_app_enabled`, `tailscale_dnsconfig_enabled`,
+`pocketid_oidc_enabled` sequencing in README), shared cross-cluster names
+(`github_actions_runners_enabled`), and anything the ADR marks opt-in for
+k3d. Ask before adding another exception.
+
 ### Local Helm charts (`helm/charts/`)
 Any change under `helm/charts/**` must bump that chart's `Chart.yaml`
 `version`. The provider does **not** diff rendered templates, so an
@@ -301,7 +324,7 @@ adds the chart). That job uses `fetch-depth: 0` and fetches `master`.
 4. Gate all resources with `count = var.<component>_enabled ? 1 : 0`.
 5. Use `create_namespace = true` on the `helm_release`.
 6. Update `TODO.md` to mark the item done.
-7. Wire the variable through `terraform-dr/main.tf` if it should participate in DR tests, and through `examples/complete/main.tf` if it should be testable on the local k3d cluster.
+7. Wire the variable through `terraform-dr/main.tf` if it should participate in DR tests, and through `examples/complete/main.tf` for local k3d. **Do not** add a new `examples/complete` variable unless the human approved it (see **Examples wrappers**); use a literal `*_enabled = true` in `main.tf` so the complete example enables the app by default.
 
 ## ArgoCD applications
 
@@ -602,6 +625,8 @@ When writing or updating an ADR for an app that needs authentication:
 
 - Do not commit `.env`, `terraform.tfvars`, or any decrypted secrets.
 - Do not apply `terraform/` (production Neon backend) against the local k3d cluster; use `examples/complete/`.
+- Do not add new `variable` blocks under `examples/` (e.g. `examples/complete/variables.tf`) without asking first — prefer literals / `local.secrets` in `examples/*/main.tf` (see **Examples wrappers**).
+- Do not leave a new app disabled in `examples/complete/` by default — enable it with a literal `*_enabled = true` in `main.tf` unless it is a documented exception (greenfield sequencing, shared-name opt-in, or human-approved).
 - Do not hardcode `count = 0` or `count = 1` — use the enable variable.
 - Do not create `kubernetes_namespace` resources for Helm-managed namespaces.
   Exceptions: namespaces Terraform writes into before Argo syncs (for example
