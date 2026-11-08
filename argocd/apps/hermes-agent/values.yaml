@@ -56,6 +56,12 @@ ingress:
   enabled: true
   className: tailscale
 
+# Reloader (ADR-015): opt-in on the Deployment; platform-apps is watched.
+# Roll pods when TF Secret/ConfigMap content changes.
+deploymentAnnotations:
+  secret.reloader.stakater.com/reload: "hermes-leader"
+  configmap.reloader.stakater.com/reload: "hermes-config"
+
 # Secret hermes-leader (TF): OPENROUTER_API_KEY, TELEGRAM_BOT_TOKEN, API_SERVER_KEY.
 # ConfigMap hermes-config (TF): OIDC_ISSUER, OIDC_CLIENT_ID, hosts, URLs.
 extraEnvFrom:
