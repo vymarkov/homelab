@@ -18,6 +18,38 @@ locals {
   hermes_dashboard_port    = 9119
   hermes_api_port          = 8642
   hermes_oidc_client_id    = "hermes"
+
+  # Workload toggle is roster YAML (not features.yaml). ApplicationSet
+  # hermes-roster selects matchLabels enabled=true on these files.
+  hermes_roster_dir = "${path.module}/../argocd/apps/hermes-agent/roster"
+  hermes_roster_entries = [
+    for f in fileset(local.hermes_roster_dir, "*.yaml") :
+    yamldecode(file("${local.hermes_roster_dir}/${f}"))
+  ]
+  hermes_roster_enabled = length([
+    for e in local.hermes_roster_entries : e
+    if try(tostring(e.enabled), "") == "true"
+  ]) > 0
+}
+
+# Roster-vs-flag mismatch: warn only (same idea as verdaccio_profile). Hermes
+# is not in features.yaml; disable both hermes_agent_enabled and roster
+# enabled flags together. A failed check does not block plan.
+check "hermes_roster" {
+  assert {
+    condition     = var.hermes_agent_enabled == local.hermes_roster_enabled
+    error_message = "hermes_agent_enabled (${var.hermes_agent_enabled}) disagrees with argocd/apps/hermes-agent/roster/*.yaml enabled=true (${local.hermes_roster_enabled}). Workload is Argo hermes-roster; ConfigMap/Secret are Terraform."
+  }
+}
+
+# Warn-only (ADR-006 Layer 3): hermes-config still gets OIDC_* when Hermes is
+# on; the public Pocket ID client is created only with pocketid_oidc_enabled.
+# Do not fail plan — greenfield applies Hermes TF before OIDC Layer 3.
+check "hermes_oidc_layer" {
+  assert {
+    condition     = !var.hermes_agent_enabled || var.pocketid_oidc_enabled
+    error_message = "hermes_agent_enabled is true but pocketid_oidc_enabled is false: hermes-config has OIDC_* but Pocket ID client hermes is not created yet (ADR-006 Layer 3)."
+  }
 }
 
 resource "kubernetes_config_map_v1" "hermes_config" {
