@@ -71,3 +71,79 @@ resource "kubernetes_network_policy_v1" "backstage_allow_ingress" {
     }
   }
 }
+
+# OneTimeSecret is reached only through its Tailscale Ingress (chart values),
+# whose proxy pod runs in tailscale-system. Valkey is a ClusterIP Service used
+# in-namespace only (not selected here; no cross-namespace allow). Labels of
+# chart app-template 4.6.2 (release = Argo app name, controller = ots).
+resource "kubernetes_network_policy_v1" "onetimesecret_allow_ingress" {
+  count = var.network_policies_enabled && var.onetimesecret_enabled ? 1 : 0
+
+  metadata {
+    name      = "onetimesecret-allow-ingress"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  spec {
+    pod_selector {
+      match_labels = {
+        "app.kubernetes.io/instance"   = "app-onetimesecret"
+        "app.kubernetes.io/controller" = "ots"
+      }
+    }
+    policy_types = ["Ingress"]
+
+    ingress {
+      from {
+        namespace_selector {
+          match_labels = {
+            "kubernetes.io/metadata.name" = "tailscale-system"
+          }
+        }
+      }
+      ports {
+        protocol = "TCP"
+        port     = local.onetimesecret_port
+      }
+    }
+  }
+}
+
+# Hermes leader (ADR-029) is reached only through Tailscale Ingress proxies in
+# tailscale-system: dashboard 9119 and API 8642. Selector assumes release name
+# hermes-leader; confirmed against helm template (pod label instance=hermes-leader).
+resource "kubernetes_network_policy_v1" "hermes_leader_allow_ingress" {
+  count = var.network_policies_enabled && var.hermes_agent_enabled ? 1 : 0
+
+  metadata {
+    name      = "hermes-leader-allow-ingress"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  spec {
+    pod_selector {
+      match_labels = {
+        "app.kubernetes.io/instance" = "hermes-leader"
+      }
+    }
+    policy_types = ["Ingress"]
+
+    ingress {
+      from {
+        namespace_selector {
+          match_labels = {
+            "kubernetes.io/metadata.name" = "tailscale-system"
+          }
+        }
+      }
+      ports {
+        protocol = "TCP"
+        port     = local.hermes_dashboard_port
+      }
+      ports {
+        protocol = "TCP"
+        port     = local.hermes_api_port
+      }
+    }
+  }
+}

@@ -104,11 +104,24 @@ tag=$(yq -r '.image.tag' "$values")
 # ApplicationSet entry + overlay keys.
 yq -e '.[] | select(.name == "app-verdaccio" and .enabled == "false" and .sourcePath == "helm/charts/verdaccio" and .createNamespace == "false")' argocd/config/features.yaml >/dev/null
 yq -e '.[] | select(.name == "app-verdaccio" and .enabled == "true")' argocd/config/features.k3d.yaml >/dev/null
-prod_len=$(yq -r 'length' argocd/config/features.prod.yaml)
-[[ "$prod_len" == "0" ]] || {
-  echo "features.prod.yaml must stay [] in this PR" >&2
+# Prod enables Verdaccio + ARC runners (ADR-026 / ADR-027) and OneTimeSecret
+# (ADR-028). Overlay keys: name, enabled, optional valueFiles.
+# Hermes Secret is Terraform-owned (ADR-029); not a features overlay row.
+yq -e '.[] | select(.name == "app-verdaccio" and .enabled == "true")' argocd/config/features.prod.yaml >/dev/null
+yq -e '.[] | select(.name == "platform-gha-runner-scale-set-controller" and .enabled == "true")' argocd/config/features.prod.yaml >/dev/null
+yq -e '.[] | select(.name == "self-hosted-github-runners" and .enabled == "true")' argocd/config/features.prod.yaml >/dev/null
+yq -e '.[] | select(.name == "app-onetimesecret" and .enabled == "true")' argocd/config/features.prod.yaml >/dev/null
+yq -e '.[] | select(.name == "app-onetimesecret-database" and .enabled == "true")' argocd/config/features.prod.yaml >/dev/null
+yq -e '.[] | select(.name == "app-onetimesecret-secrets" and .enabled == "true")' argocd/config/features.prod.yaml >/dev/null
+[[ "$(yq -r 'length' argocd/config/features.prod.yaml)" == "6" ]] || {
+  echo "features.prod.yaml must have exactly 6 entries (verdaccio + both ARC apps + 3 OTS)" >&2
   exit 1
 }
+extra_keys=$(yq -r '.[] | keys | .[]' argocd/config/features.prod.yaml | sort -u | grep -Ev '^(name|enabled|valueFiles)$' || true)
+if [[ -n "$extra_keys" ]]; then
+  echo "features.prod.yaml entries may only set name, enabled, optional valueFiles; extra: $extra_keys" >&2
+  exit 1
+fi
 
 # Restore Job lives in the runbook, not in the chart (Jobs are immutable; do
 # not sync a restore on every Argo reconcile).

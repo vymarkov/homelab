@@ -1,0 +1,4 @@
+# Leader-only knobs (ADR-029). Roster v1 has a single entry.
+fullnameOverride: hermes-leader
+team:
+  enabled: false

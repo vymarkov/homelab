@@ -150,10 +150,18 @@ if grep -q valuesObject "$tmpdir/directory.yaml"; then
 fi
 yq -e '.spec.source.path == "argocd/apps/dir"' "$tmpdir/directory.yaml" >/dev/null
 
-# Local features.yaml: only Atuin carries the block; render that generator item.
-# Assert href shape (https URL), not a literal MagicDNS hostname.
+# Local features.yaml: Atuin carries the ApplicationSet homepage block.
+# OneTimeSecret (ADR-028) sets gethomepage annotations in Helm values instead
+# so href can follow onetimesecret${ts_suffix} via valueFiles.
 names=$(yq -r '.[] | select(has("homepage")) | .name' "$root/argocd/config/features.yaml")
-test "$names" = "app-atuin"
+test "$names" = $'app-atuin'
+yq -e '.[] | select(.name == "app-onetimesecret") | has("homepage") | not' "$root/argocd/config/features.yaml" >/dev/null
+k3d_href=$(yq -r '.ingress.main.annotations["gethomepage.dev/href"]' "$root/argocd/apps/onetimesecret/values-k3d.yaml")
+prod_href=$(yq -r '.ingress.main.annotations["gethomepage.dev/href"]' "$root/argocd/apps/onetimesecret/values-prod.yaml")
+base_href=$(yq -r '.ingress.main.annotations["gethomepage.dev/href"]' "$root/argocd/apps/onetimesecret/values.yaml")
+test "$k3d_href" = "https://onetimesecret-homelab-sandbox-101.tailc64409.ts.net"
+test "$prod_href" = "https://onetimesecret.tailc64409.ts.net"
+test "$base_href" = "$prod_href"
 yq -e '.[] | select(.name == "app-atuin") | .homepage.podSelector == "app.kubernetes.io/instance=app-atuin"' "$root/argocd/config/features.yaml" >/dev/null
 atuin_href=$(yq -r '.[] | select(.name == "app-atuin") | .homepage.href' "$root/argocd/config/features.yaml")
 [[ "$atuin_href" == https://* ]]
@@ -170,6 +178,18 @@ test "$rendered_href" = "$atuin_href"
 yq -e '.[] | select(.name == "platform-pocket-id")' "$root/argocd/config/features.yaml" > "$tmpdir/pocket.item.yaml"
 (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/pocket.item.yaml") > "$tmpdir/pocket.yaml"
 yq -e '.spec.sources[0].helm | has("valuesObject") | not' "$tmpdir/pocket.yaml" >/dev/null
+
+yq -e '.[] | select(.name == "self-hosted-github-runners")' "$root/argocd/config/features.yaml" > "$tmpdir/gha-scaleset.item.yaml"
+(cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/gha-scaleset.item.yaml") > "$tmpdir/gha-scaleset.yaml"
+yq -e '.spec.syncPolicy.syncOptions[] | select(. == "ServerSideApply=true")' "$tmpdir/gha-scaleset.yaml" >/dev/null
+if yq -e '.spec.syncPolicy.syncOptions[] | select(. == "PruneLast=true")' "$tmpdir/gha-scaleset.yaml" >/dev/null 2>&1; then
+  echo "PruneLast must not be on self-hosted-github-runners (UNSET patch path removed)" >&2
+  exit 1
+fi
+if yq -e '.spec.syncPolicy.syncOptions[] | select(. == "PruneLast=true")' "$tmpdir/pocket.yaml" >/dev/null 2>&1; then
+  echo "PruneLast must not be on platform-pocket-id" >&2
+  exit 1
+fi
 
 # ADR-015: one ignoreDifferences list on every app (Reloader annotation), plus CNPG extras.
 if [[ $(grep -c '^[[:space:]]*ignoreDifferences:' "$root/argocd/bootstrap/applicationset.yaml") -ne 1 ]]; then

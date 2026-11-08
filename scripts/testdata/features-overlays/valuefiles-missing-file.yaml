@@ -1,0 +1,7 @@
+# Schema-valid overlay whose basename is absent under app-atuin valuesPath.
+# Fixture checks are schema-only; live overlays (argocd/config/features.*.yaml)
+# resolve each basename against base valuesPath.
+- name: app-atuin
+  enabled: "true"
+  valueFiles:
+    - missing-values.yaml

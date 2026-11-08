@@ -180,9 +180,10 @@ Scope: catalog + OIDC sign-in + app shell. Edits, and nothing else:
 - `shortcut:` amd64 only (Talos and Hetzner nodes are x86). Actions are
   pinned by tag and base images are not pinned by digest, like the repo's
   other workflows and images.
-- `GITHUB_TOKEN` is enough because Actions creates the package (the
-  ADR-011 `GHCR_TOKEN` workaround exists only because that package was first
-  pushed by a user PAT). Package visibility: **public** (Vitaly,
+- `GITHUB_TOKEN` is enough because Actions creates the package. PAT-created
+  packages (the old ADR-011 `k8s-homelab` images) need repo **Write** on
+  Package settings → Manage Actions access; workflows do not use
+  `GHCR_TOKEN`. Package visibility: **public** (Vitaly,
   2026-10-21); set it once in the GitHub UI after the first push.
 - **Blocked today:** GitHub Actions does not run jobs on this account. This
   blocks the prod rollout (§5), not the k3d test (§6).

@@ -1,0 +1,3 @@
+- name: app-atuin
+  enabled: "true"
+  valueFiles: "values-k3d.yaml"

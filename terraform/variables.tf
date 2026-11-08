@@ -192,6 +192,48 @@ variable "backstage_enabled" {
   default     = false
 }
 
+# OneTimeSecret (ADR-028) — TF owns onetimesecret-config ConfigMap + OIDC client/Secret in platform-apps (ADR-019).
+variable "onetimesecret_enabled" {
+  description = "Enable OneTimeSecret TF objects (ConfigMap onetimesecret-config, OIDC client/secret) in platform-apps"
+  type        = bool
+  default     = false
+}
+
+# Hermes Agent (ADR-029) — TF owns hermes-config ConfigMap, Secret hermes-leader,
+# and public Pocket ID client in platform-apps (ADR-019). Workload is Argo hermes-roster.
+variable "hermes_agent_enabled" {
+  description = "Enable Hermes TF objects (ConfigMap hermes-config, Secret hermes-leader, Pocket ID public client) in platform-apps; workload is Argo hermes-roster"
+  type        = bool
+  default     = false
+}
+
+variable "hermes_openrouter_api_key" {
+  description = "OpenRouter API key for Hermes (ADR-029). k3d: hermes.openrouter_api_key in examples/complete/secrets.enc.yaml. Prod: hermes_openrouter_api_key in terraform.enc.tfvars. Never Helm values."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "hermes_telegram_bot_token" {
+  description = "Telegram bot token for Hermes (ADR-029). k3d: hermes.telegram_bot_token in examples/complete/secrets.enc.yaml. Prod: hermes_telegram_bot_token in terraform.enc.tfvars. Never Helm values."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "hermes_api_server_key" {
+  description = "Bearer key for Hermes OpenAI-compatible API :8642 (ADR-029). k3d: hermes.api_server_key in examples/complete/secrets.enc.yaml. Prod: hermes_api_server_key in terraform.enc.tfvars. Never Helm values."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "hermes_telegram_allowed_users" {
+  description = "Comma-separated Telegram numeric user IDs for TELEGRAM_ALLOWED_USERS (ADR-029). Empty keeps pairing-only admission. Written to ConfigMap hermes-config."
+  type        = string
+  default     = ""
+}
+
 variable "backstage_coder_token" {
   description = "Coder API token for the Backstage workspaces plugin (SOPS; Template Admin user, workspace:read user:read). Empty disables the plugin. ADR-024."
   type        = string
@@ -429,11 +471,12 @@ variable "cursor_self_hosted_agents_github_username" {
   default     = ""
 }
 
-# NetworkPolicy in platform-apps / platform-system / garage.
+# NetworkPolicy in platform-apps / platform-system / garage / arc-*.
 # Off until the CNI ADR: prod flannel does not enforce it. The shared namespaces
 # themselves have no flag. Garage policies also need object_storage_enabled.
+# arc-systems / arc-runners policies also need github_actions_runners_enabled (ADR-027).
 variable "network_policies_enabled" {
-  description = "Create default-deny ingress + per-app allow NetworkPolicies in platform-apps, platform-system, and garage"
+  description = "Create default-deny ingress + per-app allow NetworkPolicies in platform-apps, platform-system, garage, and arc-systems/arc-runners"
   type        = bool
   default     = false
 }

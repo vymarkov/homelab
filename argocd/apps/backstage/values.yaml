@@ -12,8 +12,8 @@
 # never change; rotation relies on Reloader, not a manual rollout.
 # Production: apply TF from this PR checkout first (plan = helm_release.argocd
 # in-place + token + Secret + ConfigMap). No master-apply before merge.
-# Merge commit (not squash) after Vitaly's «go» = autoSync of sha-a09e974.
-# Image pin is sha-a09e974 (ADR-022).
+# Merge commit (not squash) after Vitaly's «go» = autoSync of sha-f4db6cc.
+# Image pin is sha-f4db6cc (ADR-024).
 # Argo's release name is the Application name (app-backstage); pin the
 # Service name so the TF Ingress (local.backstage_service) matches.
 fullnameOverride: backstage
@@ -36,12 +36,12 @@ backstage:
   image:
     registry: ghcr.io
     repository: vymarkov/backstage
-    # workflow_dispatch publish of PR commit a09e974 (ADR-022 plugin;
-    # Actions run 40540026762). GHCR docker-content-digest from
+    # master push publish of merge commit f4db6cce (ADR-024 plugin;
+    # Actions run 41329977511). GHCR docker-content-digest from
     # build-push-action containerimage.digest / pushed manifest.
     # Chart 2.10.2: digest takes precedence over tag (repo@sha256:…).
-    tag: sha-a09e974
-    digest: sha256:f67c791af81a3e0c39fc0062737b6dfa1bf7e3eef5e9817b6929f18250f3a5dc
+    tag: sha-f4db6cc
+    digest: sha256:8c38ba7dba25a57ae706f3e72eef0e96a2f81bbf95a6df4488a37c14caa5f596
     # Explicit: chart default is ""; non-latest would still default to
     # IfNotPresent, but k3d local import (just backstage-k3d-import) needs it.
     pullPolicy: IfNotPresent

@@ -49,6 +49,12 @@ variable "backstage_enabled" {
   default     = true
 }
 
+variable "onetimesecret_enabled" {
+  description = "Deploy OneTimeSecret (ADR-028) TF objects into platform-apps: ConfigMap onetimesecret-config and Pocket ID OIDC client/Secret; set false to skip"
+  type        = bool
+  default     = true
+}
+
 variable "backstage_remote_clusters" {
   description = "Other clusters this Backstage lists (ADR-021). Empty by default."
   type = map(object({
@@ -107,6 +113,12 @@ variable "verdaccio_enabled" {
   description = "Create Verdaccio Secrets / ConfigMap / Ingress in platform-apps (workload is Argo app-verdaccio, ADR-026)"
   type        = bool
   default     = true
+}
+
+variable "github_actions_runners_enabled" {
+  description = "Create arc-systems / arc-runners, Secret gha-runner-github, and ingress-deny NetworkPolicies (workloads are Argo ARC apps, ADR-027). Default false so shared GitHub name gha-runners is opt-in; enable with TF_VAR_github_actions_runners_enabled=true on one cluster at a time and add both ARC entries to features.k3d.yaml (PAT already in committed examples/complete/secrets.enc.yaml as gha_runners.github_token)."
+  type        = bool
+  default     = false
 }
 
 variable "mailpit_enabled" {

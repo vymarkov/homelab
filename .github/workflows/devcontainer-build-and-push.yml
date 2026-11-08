@@ -3,12 +3,17 @@
 # …/devcontainer path — see .github/workflows/devcontainer-prebuild.yml,
 # .cursor/environment.json, and ADR-011).
 # Bake source: .devcontainer/devcontainer.build.json (thin default is image-only).
+# Runs on ARC scale set gha-runners (ADR-027). Needs enough DinD ephemeral
+# storage for a Nix/devbox bake (tens of GB); bump scale-set limits if the
+# job fails on disk.
 name: Build DevContainer (DevPod / Cursor)
 
 on:
   schedule:
     - cron: "0 8 * * *"
   push:
+    branches:
+      - master
     paths:
       - ".devcontainer/**"
       - ".github/workflows/devcontainer-build-and-push.yml"
@@ -20,7 +25,7 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: gha-runners
     permissions:
       contents: read
       packages: write
@@ -29,15 +34,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      # Same as Coder prebuild — Nix/devbox bake needs ~tens of GB free.
-      - name: Free disk space
-        uses: jlumbroso/free-disk-space@v1.3.1
-        with:
-          tool-cache: false
-          docker-images: true
-          large-packages: true
-          swap-storage: true
 
       - name: Install cosign
         if: github.event_name != 'pull_request'
@@ -48,36 +44,22 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # Prefer GHCR_TOKEN (packages:write PAT). GITHUB_TOKEN often lacks write on
-      # user packages first created outside Actions (write_package denied).
+      # Native GITHUB_TOKEN (job permissions packages: write). If the package
+      # was first created outside Actions, grant this repo Write in GHCR
+      # package settings → Manage Actions access (or pushes stay denied).
       - name: Log into registry ${{ env.REGISTRY }}
         if: github.event_name != 'pull_request'
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
           registry: ${{ env.REGISTRY }}
-          username: ${{ github.repository_owner }}
-          password: ${{ secrets.GHCR_TOKEN }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-
-      - name: Install Eget
-        shell: bash
-        run: |
-          curl -o eget.sh https://zyedidia.github.io/eget.sh
-          shasum -a 256 eget.sh
-          bash eget.sh
-          mv ./eget /usr/local/bin/eget
-          eget --version
-
-      - name: Install DevPod CLI
-        shell: bash
-        run: |
-          eget https://github.com/loft-sh/devpod/releases/download/v0.6.15/devpod-linux-amd64 --to /usr/local/bin/devpod
-          devpod version
 
       - name: Build DevContainer And Push To Registry
         shell: bash

@@ -3,10 +3,11 @@ name: devcontainer-setup-cache
 description: >-
   Sets up Dev Container image caching for a GitHub repo that publishes to GHCR:
   bake config with cacheFrom, thin image pin, GitHub Actions prebuild push with
-  GITHUB_TOKEN (GHCR_TOKEN only if write_package fails), and a verify loop that
-  proves remote cache hits after deleting local images. Use when enabling or
-  fixing Dev Container GHCR cache/prebuild for a repo, wiring cacheFrom, or
-  debugging write_package / missing packages scopes on GHCR.
+  native GITHUB_TOKEN (packages: write; grant repo Write on PAT-created
+  packages), and a verify loop that proves remote cache hits after deleting
+  local images. Use when enabling or fixing Dev Container GHCR cache/prebuild
+  for a repo, wiring cacheFrom, or debugging write_package / missing packages
+  scopes on GHCR.
 ---
 
 # Setup Dev Container cache (GitHub + GHCR)
@@ -42,10 +43,13 @@ CI builds this file. Optional thin `.devcontainer/devcontainer.json` can pin
 - Triggers: `workflow_dispatch`, schedule, `push` to default branch filtered to
   `.devcontainer/**` and the workflow file.
 - `permissions: contents: read`, `packages: write`.
-- Login with **`secrets.GITHUB_TOKEN`** (default), username
-  `${{ github.actor }}` or `${{ github.repository_owner }}`.
+- Login with **`secrets.GITHUB_TOKEN`** and username `${{ github.actor }}`
+  (docker/login-action). Job `permissions: contents: read, packages: write`.
 - Prefer letting **CI create the package** on first push (avoid a local probe
   push that owns the package under a user PAT).
+- If the package already exists (PAT-created), grant this repository **Write**
+  under GHCR Package settings → Manage Actions access. Do not add a long-lived
+  PAT for CI in this lab (`GHCR_TOKEN` remains as an unused leftover secret).
 - `devcontainers/ci@v0.3`:
   - `configFile` → bake file
   - `imageName` → `ghcr.io/<owner>/<repo>/devcontainer`
@@ -71,19 +75,16 @@ gh run view <id> --log-failed
 # Expect GHCR tags: <default_branch>, sha-*
 ```
 
-### Edge case: `write_package` denied → `GHCR_TOKEN`
+### Edge case: `write_package` / `denied: denied`
 
-If the build succeeds but push fails with `write_package`, the package was
-likely first published by a **user PAT**; Actions `GITHUB_TOKEN` has no Write
-on it. Then either:
+If the build succeeds but push fails, the package was likely first published
+by a **user PAT**; Actions `GITHUB_TOKEN` has no Write on it until:
 
-1. Grant the repo **Write** on that GHCR package (keeps using `GITHUB_TOKEN`), or
-2. Add a packages-write PAT as repo secret and login with it:
+1. GitHub → the package → Package settings → **Manage Actions access**
+2. Add repository `<owner>/<repo>` with role **Write**
 
-```bash
-gh secret set GHCR_TOKEN --repo <owner>/<repo>
-# password: ${{ secrets.GHCR_TOKEN }} in the workflow login step
-```
+This lab does **not** fall back to a long-lived `GHCR_TOKEN` PAT in
+workflows. Native `GITHUB_TOKEN` is the login.
 
 ## 3. Verify (required before setup done)
 
@@ -129,7 +130,7 @@ Fail if rmi skipped, warm ≈ cold, or full Feature reinstall.
 | Symptom | Fix |
 | --- | --- |
 | Local: token scopes mismatch | Packages read/write PAT → `docker login ghcr.io -u <user> --password-stdin` |
-| CI: `write_package` after a successful build | **Edge case:** grant repo Write on the package, or `GHCR_TOKEN` PAT — see §2 |
+| CI: `write_package` / `denied` after a successful build | Grant repo **Write** on the GHCR package (Manage Actions access); keep native `GITHUB_TOKEN` |
 | Thin `"image":` / Codespaces: `No manifest found` | CI has not published `:<default_branch>`, or private package lacks pull access |
 
 ## Checklist
@@ -138,4 +139,4 @@ Fail if rmi skipped, warm ≈ cold, or full Feature reinstall.
 2. Prebuild CI pushes `…/devcontainer:<default_branch>` + `sha-*` with **`GITHUB_TOKEN`** + `packages: write`.
 3. `.dockerignore` allowlists bake `COPY` paths.
 4. Verify: push → **delete local images** → warm → remote cache hit.
-5. Only if `write_package` fails: fix package ACLs or add `GHCR_TOKEN`.
+5. Only if `write_package` fails: grant the repo Write on the GHCR package.

@@ -11,9 +11,10 @@ cd "$REPO_ROOT"
 
 NIX_PROFILE_SH="$HOME/.nix-profile/etc/profile.d/nix.sh"
 
-# devbox.json uses `env_from: .env`, so the file must exist. Seed it from the
-# committed example (empty placeholders; real secrets are injected as Cloud
-# Agent secrets / env vars, never committed).
+# .envrc loads .env via direnv (`devbox generate direnv --env-file .env`),
+# so the file must exist. Seed it from the committed example (empty
+# placeholders; real secrets are injected as Cloud Agent secrets / env
+# vars, never committed).
 if [ ! -f .env ]; then
   echo "install: creating .env from .env.example"
   cp .env.example .env

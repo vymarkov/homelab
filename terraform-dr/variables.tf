@@ -138,6 +138,39 @@ variable "atuin_enabled" {
   default     = false
 }
 
+variable "hermes_agent_enabled" {
+  description = "Enable Hermes ConfigMap, Secret hermes-leader, and Pocket ID public client (ADR-029); default off in DR"
+  type        = bool
+  default     = false
+}
+
+variable "hermes_openrouter_api_key" {
+  description = "OpenRouter API key for Hermes (ADR-029); unused while hermes_agent_enabled is false"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "hermes_telegram_bot_token" {
+  description = "Telegram bot token for Hermes (ADR-029); unused while hermes_agent_enabled is false"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "hermes_api_server_key" {
+  description = "Hermes API_SERVER_KEY (ADR-029); unused while hermes_agent_enabled is false"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "hermes_telegram_allowed_users" {
+  description = "Comma-separated Telegram user IDs for TELEGRAM_ALLOWED_USERS (ADR-029); unused while hermes_agent_enabled is false"
+  type        = string
+  default     = ""
+}
+
 variable "coder_enabled" {
   description = "Enable Coder namespace, coder-public ConfigMap, and Tailscale Ingress (Helm stays Argo)"
   type        = bool
