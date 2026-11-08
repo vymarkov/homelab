@@ -158,6 +158,38 @@ Exceptions (document clearly when they apply):
   those vars in that cluster’s `terraform.enc.tfvars`. Workload is Argo
   `hermes-roster`; never Helm values.
 
+### Reloader (hard rule — ADR-015)
+
+Stakater Reloader restarts pods when an opted-in Secret or ConfigMap is
+**created or updated**. `autoReloadAll` is **false** — workloads reload only
+when their own Deployment / StatefulSet / DaemonSet names the object.
+Reloader watches only `homepage` and `platform-apps`
+(`argocd/platform/reloader/values.yaml`). Prefer those namespaces for apps
+that need reloads; do **not** add a namespace to Reloader’s list unless it
+always exists (a missing listed ns fails `platform-reloader` sync). Do **not**
+copy Reloader’s Role onto another SA.
+
+**Always** wire Reloader when an app consumes a Secret or ConfigMap
+(`secretKeyRef`, `envFrom`, volume mount, `existingSecret`, chart
+`extraEnvFrom`, etc.) — including TF-seeded OIDC/public config and
+SopsSecret-materialized Secrets. Ship the annotations in the same PR that
+adds or changes the mount:
+
+1. Put annotations on the **workload object metadata** (Deployment /
+   StatefulSet / DaemonSet), **not** the pod template. Chart knobs vary
+   (`annotations`, `deploymentAnnotations`, raw `deployment.yaml`).
+2. List every Secret the workload reads:
+   `secret.reloader.stakater.com/reload: "name-a,name-b"`.
+3. List every ConfigMap the workload reads:
+   `configmap.reloader.stakater.com/reload: "name-c"`.
+4. When you add or rename a Secret/ConfigMap later, **update the annotation
+   list** in the same change. Omitting a name means no roll on create/update.
+5. Do not use `reloader.stakater.com/auto` or `search`/`match`. ApplicationSet
+   already ignores Reloader’s `last-reloaded-from` annotation for every app.
+
+Examples: Homepage (`homepage-oidc`), Backstage, Verdaccio, One-Time Secret,
+Hermes (`hermes-leader` / `hermes-config`).
+
 ## Terraform conventions
 
 `terraform -chdir=terraform fmt` also parses `terraform.enc.tfvars` (SOPS
@@ -283,6 +315,40 @@ Bootstrap ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
    That file is the prod profile. On k3d it resets `spec.source.path` off
    `argocd/profiles/k3d`; re-run `just provision` instead.
 
+**`root` `targetRevision` (SSA / field managers).** Terraform always applies
+`spec.source.targetRevision` from `argocd/root-app.yaml` (today `HEAD`). There
+is no TF variable to pin a feature branch. Non-prod only rewrites
+`spec.source.path` via `argocd_features_profile` (`k3d` →
+`argocd/profiles/k3d`).
+
+Do **not** change `root` with plain `kubectl patch` / `kubectl edit` — that
+registers field manager `kubectl-patch` on `.spec.source.targetRevision`. The
+next `terraform apply` / `just provision` then fails with:
+
+```text
+Apply failed with 1 conflict: conflict with "kubectl-patch" using
+argoproj.io/v1alpha1: .spec.source.targetRevision
+```
+
+Reclaim the field for Terraform (manager name **`Terraform`**, capital T —
+matches the kubernetes provider), then provision. Use the revision from
+`root-app.yaml` (usually `HEAD`) unless you are only clearing the conflict
+before TF resets it:
+
+```bash
+eval "$(just k3d-env)"
+REV=HEAD   # must match argocd/root-app.yaml for a clean TF apply
+kubectl -n argocd get application root -o yaml \
+  | yq ".spec.source.targetRevision = \"$REV\"
+      | del(.metadata.resourceVersion, .metadata.uid, .metadata.generation,
+           .metadata.creationTimestamp, .metadata.managedFields, .status)" \
+  | kubectl apply --server-side --force-conflicts --field-manager=Terraform -f -
+devbox run -- just provision
+```
+
+Permanent pins belong in `argocd/root-app.yaml` + Terraform apply. Prefer
+merging the branch so `HEAD` has the manifests over a long-lived live pin.
+
 Greenfield: `kubernetes_manifest` needs CRDs at plan time. On `examples/complete/`,
 keep `argocd_root_app_enabled` and `tailscale_dnsconfig_enabled` false, apply,
 then set them true. Sequence: [examples/complete/README.md](examples/complete/README.md).
@@ -310,6 +376,8 @@ Day-2 app credentials: follow ADR-005 / Secrets — encrypted `SopsSecret` CRs
 via the SOPS Secrets Operator; do not put plaintext passwords in Argo Helm
 values. `features.yaml` will gain operator (and optional secrets-path) entries
 in implement PRs; schema stays the same.
+When the app mounts those Secrets/ConfigMaps, also follow **Reloader (hard
+rule — ADR-015)** so create/rotate rolls the pods without a manual restart.
 
 ### Argo CD SSO (Pocket ID)
 
@@ -505,6 +573,13 @@ ADRs live in `docs/decisions/`. When writing or updating an ADR:
   explicit upgrade exception. **Coder:** CE = one external auth provider;
   multiple need Premium — see [external auth](https://coder.com/docs/admin/external-auth).
 
+When writing or updating an ADR for an app that mounts Secrets or ConfigMaps:
+
+- **Require Reloader annotations** (ADR-015) in Decision/Acceptance — list
+  every Secret/ConfigMap name on the workload metadata; note the namespace is
+  already watched (`homepage` / `platform-apps`) or document why Reloader is
+  out of scope. Do not leave “manual rollout restart” as the default path.
+
 When writing or updating an ADR for an app that needs authentication:
 
 - **Consider OIDC up front** (Pocket ID) in Decision/Consequences even if
@@ -550,6 +625,11 @@ When writing or updating an ADR for an app that needs authentication:
   alone — follow **Cluster prerequisites for Kubernetes resources** (verify on
   the target kubecontext; check every new/enabled resource type, not only
   table rows).
+- Do not ship (or ADR) a workload that mounts Secrets/ConfigMaps in
+  `homepage` or `platform-apps` without Reloader reload annotations naming
+  those objects on the Deployment/StatefulSet/DaemonSet metadata (ADR-015).
+  Do not add Reloader `namespaces` entries for namespaces that may be absent.
+  Do not copy Reloader’s namespaced Role onto another app SA.
 - Do not inline day-2 app passwords into Helm values in Git or Terraform —
   use encrypted `SopsSecret` CRs + SOPS Secrets Operator (ADR-005). Exceptions:
   age private key bootstrap (TF/one-shot, never Git); temporary TF seeding only
