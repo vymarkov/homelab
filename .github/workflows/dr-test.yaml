@@ -72,7 +72,7 @@ jobs:
       - name: Decrypt terraform variables
         env:
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
-        run: sops -d terraform-dr/terraform.enc.tfvars > terraform-dr/terraform.tfvars
+        run: sops -d examples/disaster-recovery/terraform.enc.tfvars > examples/disaster-recovery/terraform.tfvars
 
       # irashack/pocketid is not on the public registry yet (Trozz#96 /secrets fix).
       - name: Install pocketid provider mirror
@@ -81,14 +81,14 @@ jobs:
           echo "TF_CLI_CONFIG_FILE=${HOME}/.config/terraform/pocketid-irashack.tfrc" >> "$GITHUB_ENV"
 
       - name: Terraform init
-        working-directory: terraform-dr
+        working-directory: examples/disaster-recovery
         env:
           PG_CONN_STR: ${{ secrets.TF_DR_PG_CONN_STR }}
           KUBE_CONFIG_PATH: ${{ env.CI_KUBECONFIG }}
         run: terraform init
 
       - name: Terraform apply
-        working-directory: terraform-dr
+        working-directory: examples/disaster-recovery
         env:
           PG_CONN_STR: ${{ secrets.TF_DR_PG_CONN_STR }}
           KUBE_CONFIG_PATH: ${{ env.CI_KUBECONFIG }}
@@ -109,7 +109,7 @@ jobs:
 
       - name: Terraform destroy
         if: always() && github.event.inputs.keep_cluster != 'true'
-        working-directory: terraform-dr
+        working-directory: examples/disaster-recovery
         env:
           PG_CONN_STR: ${{ secrets.TF_DR_PG_CONN_STR }}
           KUBE_CONFIG_PATH: ${{ env.CI_KUBECONFIG }}

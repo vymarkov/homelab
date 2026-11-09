@@ -1,3 +1,0 @@
-# Minimal linkding chart values — expand from terraform/linkding.tf as needed.
-# cloudflared Deployment stays out of this chart (TF or separate Application).
-{}

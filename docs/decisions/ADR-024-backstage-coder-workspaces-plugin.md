@@ -136,7 +136,7 @@ Vitaly, 2026-10-28:
    - Secret `backstage-coder` in `platform-apps`, with key `CODER_SESSION_TOKEN` and `count = enabled ? 1 : 0`.
    - ConfigMap `backstage-coder`, with key `app-config.coder.yaml`, created whenever `backstage_enabled` so the `extraAppConfig` mount never dangles. It contains `coder: {}` when disabled and `depends_on` the Secret.
    - `baseUrl` is built from the in-cluster Service. `externalUrl` = `local.coder_access_url`.
-   - New variable `backstage_coder_token` (sensitive, default `""`), wired through `terraform-dr/` and `examples/complete/` the same way `coderd_api_token` is.
+   - New variable `backstage_coder_token` (sensitive, default `""`), wired through `examples/disaster-recovery/` and `examples/complete/` the same way `coderd_api_token` is.
    - No `prevent_destroy`.
 
 10. **Argo values** (`argocd/apps/backstage/values.yaml`):

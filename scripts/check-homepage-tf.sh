@@ -38,7 +38,7 @@ fi
 
 if grep -n 'homepage_enabled' terraform/variables.tf terraform/homepage.tf \
   terraform/pocketid-oidc.tf examples/complete/variables.tf examples/complete/main.tf \
-  terraform-dr/variables.tf terraform-dr/main.tf; then
+  examples/disaster-recovery/variables.tf examples/disaster-recovery/main.tf; then
   echo "homepage_enabled was removed; Homepage is always deployed" >&2
   exit 1
 fi

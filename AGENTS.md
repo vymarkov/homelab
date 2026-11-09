@@ -10,7 +10,7 @@ Secrets are encrypted with SOPS + age.
 
 ```
 terraform/        # Helm releases and Kubernetes resources via Terraform
-terraform-dr/     # Disposable DR/test wrapper (Neon pg backend, Hetzner CI)
+examples/disaster-recovery/          # Disposable DR/test wrapper (Neon pg backend, Hetzner CI)
 examples/complete/    # Local wrapper for the k3d cluster (local state)
 argocd/           # ArgoCD application manifests
 hetzner/          # hetzner-k3s cluster config
@@ -294,7 +294,7 @@ roster so the workload is on too. Secrets still come from
 (especially `examples/complete/variables.tf`). Do not invent new toggles or
 passthrough vars for the k3d wrapper without explicit approval. New
 root-module variables in `terraform/variables.tf` (default `false` for prod
-safety) and `terraform-dr/` (usually off) are fine; the complete example
+safety) and `examples/disaster-recovery/` (usually off) are fine; the complete example
 stays thin and **on**.
 
 Exceptions (keep off or gated unless the human says otherwise): greenfield
@@ -324,7 +324,7 @@ adds the chart). That job uses `fetch-depth: 0` and fetches `master`.
 4. Gate all resources with `count = var.<component>_enabled ? 1 : 0`.
 5. Use `create_namespace = true` on the `helm_release`.
 6. Update `TODO.md` to mark the item done.
-7. Wire the variable through `terraform-dr/main.tf` if it should participate in DR tests, and through `examples/complete/main.tf` for local k3d. **Do not** add a new `examples/complete` variable unless the human approved it (see **Examples wrappers**); use a literal `*_enabled = true` in `main.tf` so the complete example enables the app by default.
+7. Wire the variable through `examples/disaster-recovery/main.tf` if it should participate in DR tests, and through `examples/complete/main.tf` for local k3d. **Do not** add a new `examples/complete` variable unless the human approved it (see **Examples wrappers**); use a literal `*_enabled = true` in `main.tf` so the complete example enables the app by default.
 
 ## ArgoCD applications
 

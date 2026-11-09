@@ -127,7 +127,7 @@ Installed via the thin `devcontainer.json` customizations:
 
 ## Secrets Management
 
-If `SOPS_AGE_KEY` is set in your environment, the `post-create.sh` script will automatically decrypt `terraform/terraform.enc.tfvars` and `terraform-dr/terraform.enc.tfvars`.
+If `SOPS_AGE_KEY` is set in your environment, the `post-create.sh` script will automatically decrypt `terraform/terraform.enc.tfvars` and `examples/disaster-recovery/terraform.enc.tfvars`.
 
 To decrypt manually:
 

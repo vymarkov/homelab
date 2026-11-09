@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Do not change `terraform/`, `terraform-dr/`, or `decrypt_secrets.sh` for production/DR.
+- Do not change `terraform/`, `examples/disaster-recovery/`, or `decrypt_secrets.sh` for production/DR.
 - Do not commit plaintext secrets, `.tfvars`, or `*.tfstate`.
 - Age recipient: lab key already in `.sops.yaml`.
 - Module source after move: `../../terraform`.

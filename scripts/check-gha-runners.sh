@@ -49,8 +49,8 @@ if grep -q 'kubernetes_config_map_v1" "gha_runner_scale_set"' "$tf"; then
   exit 1
 fi
 
-if grep -q 'github_actions_runners_enabled' terraform-dr/main.tf terraform-dr/variables.tf; then
-  echo "terraform-dr must not wire github_actions_runners_enabled (ADR-027 v1)" >&2
+if grep -q 'github_actions_runners_enabled' examples/disaster-recovery/main.tf examples/disaster-recovery/variables.tf; then
+  echo "examples/disaster-recovery must not wire github_actions_runners_enabled (ADR-027 v1)" >&2
   exit 1
 fi
 

@@ -10,7 +10,7 @@ the SOPS Terraform provider decrypts **Terraform inputs** at plan/apply; the
 in-cluster sops-secrets-operator materializes day-2 Kubernetes Secrets from
 encrypted `SopsSecret` CRs.
 
-Use this root only. `terraform/` and `terraform-dr/` use the Neon `pg` backend.
+Use this root only. `terraform/` and `examples/disaster-recovery/` use the Neon `pg` backend.
 
 ## Prerequisites
 
@@ -80,7 +80,6 @@ Nested keys consumed by `main.tf`:
 | Path | Used for |
 | --- | --- |
 | `sops_operator.age_private_key` | In-cluster sops-secrets-operator |
-| `cloudflare.api_token` | Cloudflare provider / tunnel inputs |
 | `tailscale.oauth_client_id` / `oauth_client_secret` | Tailscale operator |
 | `tailscale.network_name` | Tailnet MagicDNS suffix (before `.ts.net`) |
 | `argocd.github_token` | Argo CD repo credentials |
