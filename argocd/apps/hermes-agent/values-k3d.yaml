@@ -27,6 +27,8 @@ ingress:
     - hosts:
         - hermes-homelab-sandbox-101
 
+# Custom second Ingress (chart extraResources). Not OIDC: peers use
+# Bearer API_SERVER_KEY. Hostname hermes-api-homelab-sandbox-101.
 extraResources:
   - apiVersion: networking.k8s.io/v1
     kind: Ingress
