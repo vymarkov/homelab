@@ -1,0 +1,27 @@
+# ADR-032: semantic-release on push to master.
+# Do not set mergePattern — GitHub merge subjects must not bump
+# (branch feat/fix commits already do; a mergePattern would double-count).
+branches:
+  - master
+plugins:
+  - - "@semantic-release/commit-analyzer"
+    - preset: conventionalcommits
+      # First rule wins. Cap breaking to minor while on 0.x.
+      # Remove this breaking→minor rule when leaving 0.x for 1.0.0.
+      releaseRules:
+        - breaking: true
+          release: minor
+        - type: feat
+          release: minor
+        - type: fix
+          release: patch
+        - type: perf
+          release: patch
+  - - "@semantic-release/release-notes-generator"
+    - preset: conventionalcommits
+  - "@semantic-release/changelog"
+  - - "@semantic-release/git"
+    - assets:
+        - CHANGELOG.md
+      message: "chore(release): ${nextRelease.version} [skip ci]"
+  - "@semantic-release/github"
