@@ -303,7 +303,13 @@ PAT:
    `restartPolicy: Always`, `privileged: true`, `startupProbe`, volumes
    `work` / `dind-sock` / `dind-externals`, runner `DOCKER_HOST`).
    Setting `containerMode.type: dind` **and** a `dind` override renders
-   **two** init containers named `dind` (API reject).
+   **two** init containers named `dind` (API reject). Nested `dockerd`
+   gets `--mtu=1450` and
+   `--default-network-opt=bridge=com.docker.network.driver.mtu=1450`
+   (native dockerd flags on that copied spec; docker 27.4.1). 1450 is
+   pod `eth0` on overlay CNI (k3s flannel VXLAN / Tailscale overhead);
+   default `docker0` MTU 1500 PMTU-black-holes TLS from bridge
+   containers (curl 28/35).
 2. Persistent VM runners. Rejected.
 3. `containerMode: kubernetes` / `kubernetes-novolume`. Rejected for v1:
    image builds need a Docker daemon.
@@ -459,7 +465,8 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
      `controllerServiceAccount` set explicitly, full DinD `template`
      (Options §4) with both images pinned by digest and
      CPU/memory/`ephemeral-storage` on runner and `dind`,
-     `automountServiceAccountToken: false`.
+     `automountServiceAccountToken: false`, DinD `--mtu=1450` (and the
+     matching default-network-opt) so nested `docker0` matches pod eth0.
 4. **Repository-level** runners only. Follow-up workflows (not this PR)
    select the runner with:
 

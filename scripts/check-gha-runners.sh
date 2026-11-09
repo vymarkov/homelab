@@ -181,6 +181,22 @@ dind_count=$(printf '%s\n' "$dind_containers" | sed '/^$/d' | wc -l)
   exit 1
 }
 
+dind_args=$(yq -r '
+  select(.kind == "AutoscalingRunnerSet")
+  | .spec.template.spec
+  | ((.initContainers // []) + (.containers // []))
+  | .[] | select(.name == "dind") | .args[]
+' "$tmpdir/scaleset.yaml")
+dind_mtu=$(printf '%s\n' "$dind_args" | sed -n 's/^--mtu=//p')
+[[ "$dind_mtu" == "1450" ]] || {
+  echo "dind --mtu must be 1450 (pod eth0 / overlay CNI); got ${dind_mtu:-<missing>}" >&2
+  exit 1
+}
+printf '%s\n' "$dind_args" | grep -qx -- "--default-network-opt=bridge=com.docker.network.driver.mtu=${dind_mtu}" || {
+  echo "dind --default-network-opt must reuse --mtu=${dind_mtu} for user-defined bridges" >&2
+  exit 1
+}
+
 secret_names=$(yq -r 'select(.kind == "Secret") | .metadata.name' "$tmpdir/scaleset.yaml" | sed '/^$/d')
 if [[ -n "$secret_names" ]]; then
   echo "scale-set template must not create a GitHub Secret (variation C); got: $secret_names" >&2
