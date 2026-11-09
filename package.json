@@ -1,0 +1,15 @@
+{
+  "name": "k8s-homelab",
+  "private": true,
+  "description": "Root CI package for commitlint and semantic-release (ADR-032). Not published.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "commitlint": "commitlint"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "20.1.0",
+    "@commitlint/config-conventional": "20.0.0"
+  }
+}
