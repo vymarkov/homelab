@@ -6,6 +6,7 @@
 # Runs on ARC scale set gha-runners (ADR-027). Needs enough DinD ephemeral
 # storage for a Nix/devbox bake (tens of GB); bump scale-set limits if the
 # job fails on disk.
+# pull_request builds without pushing (no GHCR write).
 name: Build DevContainer (DevPod / Cursor)
 
 on:
@@ -17,6 +18,10 @@ on:
     paths:
       - ".devcontainer/**"
       - ".github/workflows/devcontainer-build-and-push.yml"
+  pull_request:
+    paths:
+      - ".devcontainer/**"
+      - ".github/workflows/devcontainer-build-and-push.yml"
   workflow_dispatch:
 
 env:
@@ -25,7 +30,7 @@ env:
 
 jobs:
   build:
-    runs-on: gha-runners
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'gha-runners' || 'ubuntu-24.04' }}
     permissions:
       contents: read
       packages: write
@@ -35,6 +40,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Diagnose DinD MTU and GitHub release TLS
+        continue-on-error: true
+        run: |
+          set +e
+          echo '=== ip link (runner) ==='
+          ip -o link || true
+          echo '=== docker info MTU ==='
+          docker info 2>/dev/null | grep -iE 'mtu|Server Version' || true
+          echo '=== docker bridge ==='
+          docker network inspect bridge --format 'mtu={{index .Options "com.docker.network.driver.mtu"}} name={{.Name}}' 2>/dev/null || true
+          asset="https://github.com/jetify-com/devbox/releases/download/0.13.6/devbox_0.13.6_linux_amd64.tar.gz"
+          echo "=== curl -sv --max-time 30 ${asset} (runner) ==="
+          curl -sv --max-time 30 -o /dev/null "$asset" > /tmp/curl-runner.txt 2>&1
+          echo "curl_exit=$?"
+          tail -n 40 /tmp/curl-runner.txt
+          echo '=== curl from a container on the default bridge ==='
+          docker run --rm curlimages/curl:8.16.0 curl -sv --max-time 30 -o /dev/null "$asset" > /tmp/curl-bridge.txt 2>&1
+          echo "docker_curl_exit=$?"
+          tail -n 40 /tmp/curl-bridge.txt
+
       - name: Install cosign
         if: github.event_name != 'pull_request'
         uses: sigstore/cosign-installer@59acb6260d9c0ba8f4a2f9d9b48431a222b68e20 #v3.5.0
@@ -43,10 +68,19 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # Hypothesis: nested DinD docker0 is 1500 while CNI is ~1450, which
+          # black-holes large TLS to release-assets.githubusercontent.com
+          # (curl 35 after ~300s on the Devbox GitHub tarball). Host net
+          # inherits the DinD sidecar NIC MTU. The Dockerfile also retries
+          # that download with timeouts.
+          driver-opts: network=host
 
       # Native GITHUB_TOKEN (job permissions packages: write). If the package
-      # was first created outside Actions, grant this repo Write in GHCR
-      # package settings → Manage Actions access (or pushes stay denied).
+      # was first created outside Actions, GITHUB_TOKEN cannot write until the
+      # owner grants this repository Write in GHCR package settings → Manage
+      # Actions access (`denied: permission_denied: write_package`). That is a
+      # UI setting, not a workflow change. PRs never log in or push.
       - name: Log into registry ${{ env.REGISTRY }}
         if: github.event_name != 'pull_request'
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
@@ -68,7 +102,12 @@ jobs:
           devpod provider add docker
           devpod provider list
           # Explicit bake config — default .devcontainer/devcontainer.json is thin "image" only (ADR-011).
+          extra=()
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            extra+=(--skip-push)
+          fi
           devpod build . \
             --provider docker \
             --devcontainer-path .devcontainer/devcontainer.build.json \
-            --repository ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+            --repository ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }} \
+            "${extra[@]}"
