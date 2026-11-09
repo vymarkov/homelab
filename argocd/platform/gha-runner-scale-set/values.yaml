@@ -49,10 +49,18 @@ template:
             mountPath: /home/runner/tmpDir
       - name: dind
         image: docker:27.4.1-dind@sha256:3c8fb358b82767a38189e54a89a2ba8d71109f0a17efa87fd009ef8283c46df6
+        # Native dockerd flags (docker 27.4.1). Chart containerMode.type: dind
+        # is unset on purpose (ADR-027): that plus a dind override emits two
+        # init containers named dind. Same flags the chart would pass.
+        # 1450 matches pod eth0 on overlay CNI (k3s flannel VXLAN / Tailscale
+        # overhead). Nested docker0 defaults to 1500; TLS Client Hello
+        # (~1556 B) then PMTU-black-holes (curl 28/35).
         args:
           - dockerd
           - --host=unix:///var/run/docker.sock
           - --group=$(DOCKER_GROUP_GID)
+          - --mtu=1450
+          - --default-network-opt=bridge=com.docker.network.driver.mtu=1450
         env:
           - name: DOCKER_GROUP_GID
             value: "123"
