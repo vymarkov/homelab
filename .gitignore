@@ -54,3 +54,6 @@ terraform.rc
 
 # Local git worktrees (superpowers / agent isolation)
 .worktrees/
+
+# Root Node toolchain for commitlint / semantic-release (ADR-032)
+node_modules/
