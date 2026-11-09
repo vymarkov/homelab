@@ -3,10 +3,14 @@
 # (branch feat/fix commits already do; a mergePattern would double-count).
 branches:
   - master
+# Default; set explicitly so a future semantic-release default change is obvious.
+tagFormat: "v${version}"
 plugins:
   - - "@semantic-release/commit-analyzer"
     - preset: conventionalcommits
-      # First rule wins. Cap breaking to minor while on 0.x.
+      # Custom rules replace the analyzer defaults entirely. Among matching
+      # custom rules, the highest release type wins (major > minor > patch).
+      # breaking→minor is therefore the 0.x cap (a matching feat still minor).
       # Remove this breaking→minor rule when leaving 0.x for 1.0.0.
       releaseRules:
         - breaking: true

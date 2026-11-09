@@ -30,8 +30,8 @@ jobs:
       - id: seed
         name: Require a v* seed tag
         run: |
-          if [ -z "$(git tag -l 'v*')" ]; then
-            echo "::notice::No v* tag found; skipping release. Seed with: git tag v0.1.0 <sha> && git push origin v0.1.0 (ADR-032)"
+          if [ -z "$(git tag -l 'v*' --merged HEAD)" ]; then
+            echo "::warning::No v* tag found; skipping release. Seed with: git tag v0.1.0 <sha> && git push origin v0.1.0 (ADR-032)"
             echo "proceed=false" >> "$GITHUB_OUTPUT"
           else
             echo "proceed=true" >> "$GITHUB_OUTPUT"
