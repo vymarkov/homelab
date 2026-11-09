@@ -1,3 +1,9 @@
+## [0.1.2](https://github.com/vymarkov/k8s-homelab/compare/v0.1.1...v0.1.2) (2026-11-09)
+
+### Bug Fixes
+
+* **arc:** set DinD dockerd MTU to 1450 for gha-runners ([dc583c6](https://github.com/vymarkov/k8s-homelab/commit/dc583c61457f410d9f9cf61061750829c29e3ab9))
+
 ## [0.1.1](https://github.com/vymarkov/k8s-homelab/compare/v0.1.0...v0.1.1) (2026-11-09)
 
 ### Bug Fixes
