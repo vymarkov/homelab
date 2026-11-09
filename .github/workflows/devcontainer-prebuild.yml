@@ -76,30 +76,36 @@ jobs:
         continue-on-error: true
         run: |
           set +e
-          echo '=== ip link (runner) ==='
-          ip -o link || true
-          echo '=== docker info MTU ==='
+          echo '=== net mtu (runner) ==='
+          for n in /sys/class/net/*/mtu; do echo "$n=$(cat "$n")"; done
+          ip -o link 2>/dev/null || true
+          echo '=== docker info ==='
           docker info 2>/dev/null | grep -iE 'mtu|Server Version' || true
           echo '=== docker bridge ==='
           docker network inspect bridge --format 'mtu={{index .Options "com.docker.network.driver.mtu"}} name={{.Name}}' 2>/dev/null || true
+          echo '=== dind host-net eth0 mtu ==='
+          docker run --rm --network host alpine:3.20 cat /sys/class/net/eth0/mtu 2>/dev/null || true
           asset="https://github.com/jetify-com/devbox/releases/download/0.13.6/devbox_0.13.6_linux_amd64.tar.gz"
-          echo "=== curl -sv --max-time 30 ${asset} (runner) ==="
-          curl -sv --max-time 30 -o /dev/null "$asset" > /tmp/curl-runner.txt 2>&1
+          echo "=== curl -svL --max-time 30 ${asset} (runner) ==="
+          curl -svL --max-time 30 -o /dev/null "$asset" > /tmp/curl-runner.txt 2>&1
           echo "curl_exit=$?"
           tail -n 40 /tmp/curl-runner.txt
-          echo '=== curl from a container on the default bridge ==='
-          docker run --rm curlimages/curl:8.16.0 curl -sv --max-time 30 -o /dev/null "$asset" > /tmp/curl-bridge.txt 2>&1
+          echo '=== curl -svL from a container on the default bridge ==='
+          docker run --rm curlimages/curl:8.16.0 curl -svL --max-time 30 -o /dev/null "$asset" > /tmp/curl-bridge.txt 2>&1
           echo "docker_curl_exit=$?"
           tail -n 40 /tmp/curl-bridge.txt
 
-      - name: Set up Docker Buildx
+      # Host net is the nested-DinD workaround (ARC only). On hosted arm64 it
+      # broke Feature zyedidia/eget; that leg already had MTU 1500 and curl 0.
+      - name: Set up Docker Buildx (ARC nested DinD)
+        if: matrix.runner == 'gha-runners'
         uses: docker/setup-buildx-action@v4
         with:
-          # Hypothesis: nested DinD docker0 is 1500 while CNI is ~1450, which
-          # black-holes large TLS to release-assets.githubusercontent.com.
-          # Host net inherits the DinD sidecar NIC MTU. Confirmed vs not is
-          # the diagnostic step above.
           driver-opts: network=host
+
+      - name: Set up Docker Buildx
+        if: matrix.runner != 'gha-runners'
+        uses: docker/setup-buildx-action@v4
 
       # Native GITHUB_TOKEN (packages: write). login/push are skipped on PRs.
       #
