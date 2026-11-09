@@ -1,7 +1,9 @@
 // ADR-032: Conventional Commits on every non-merge commit.
-// Parser matches semantic-release's conventionalcommits preset (feat!: / BREAKING CHANGE:).
+// Explicit conventionalcommits parser so feat!: / BREAKING CHANGE: keep
+// working even if @commitlint/config-conventional drops that preset.
 export default {
   extends: ["@commitlint/config-conventional"],
+  parserPreset: "conventional-changelog-conventionalcommits",
   defaultIgnores: true,
   // GitHub "Merge pull request #N" is ignored by defaultIgnores.
   // This repo also uses "Merge PR #N: …" merge subjects.
