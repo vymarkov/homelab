@@ -49,9 +49,12 @@ service:
     - name: api-server
       port: 8642
 
-# Chart Ingress = dashboard only. The API gets a second Ingress from
-# extraResources in the profile overlays (Tailscale operator = one MagicDNS
-# name per Ingress; the chart models a single Ingress).
+# Chart Ingress = dashboard only (OIDC). The chart can put a second host on
+# that same Ingress (values-ingress-listeners.yaml), but Tailscale MagicDNS
+# is one hostname per Ingress object, so the API is a second Ingress via
+# chart extraResources in the profile overlays. No OIDC/forward-auth on the
+# API: Bearer API_SERVER_KEY only. Peer URL is https://hermes-api${ts_suffix}.<tailnet>.ts.net
+# (not the dashboard host).
 ingress:
   enabled: true
   className: tailscale

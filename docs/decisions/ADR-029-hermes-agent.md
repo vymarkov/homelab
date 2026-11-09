@@ -300,7 +300,15 @@ installed on k3d in this docs pass)
   sessions/memory; keys remain in Terraform-managed Secret (encrypted tfvars /
   `secrets.enc.yaml`).
 - Dashboard and API are on Tailscale; dashboard needs Pocket ID
-  `hermes-users`. API uses `API_SERVER_KEY` only.
+  `hermes-users`. API uses `API_SERVER_KEY` only. Remote peers must use
+  `https://hermes-api${ts_suffix}.<tailnet>.ts.net` (prod:
+  `https://hermes-api.tailc64409.ts.net`):
+  `hermes peer add <name> --url <that URL> --key <API_SERVER_KEY>`.
+  The dashboard host (`hermes${ts_suffix}`, port 9119, OIDC) is the
+  wrong origin for `/v1/runs`. The API Ingress is chart
+  `extraResources` (second object: Tailscale is one MagicDNS name per
+  Ingress; the chart Ingress is a single resource). No OIDC in front of
+  8642.
 - Telegram is wired in v1 so the bus exists before members; multi-bot handoffs
   wait for roster expansion (experimental upstream).
 - `platform-apps` means no runtime Secret isolation from neighbors (ADR-019).
