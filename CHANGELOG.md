@@ -1,3 +1,9 @@
+## [0.1.3](https://github.com/vymarkov/k8s-homelab/compare/v0.1.2...v0.1.3) (2026-11-11)
+
+### Bug Fixes
+
+* update actions-runner image digest to include just CLI ([d92cbb2](https://github.com/vymarkov/k8s-homelab/commit/d92cbb2d9e3f2ba00c103c270071a3572a4adecb))
+
 ## [0.1.2](https://github.com/vymarkov/k8s-homelab/compare/v0.1.1...v0.1.2) (2026-11-09)
 
 ### Bug Fixes
