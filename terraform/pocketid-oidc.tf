@@ -2,6 +2,11 @@
 # Enable only after IdP Healthy with STATIC_API_KEY mounted (see docs/oidc-pocket-id.md).
 # Requires provider >= 2.4.0 for Pocket ID >=2.14 client secret creation (Trozz#96/#97).
 # Client secret is only available at create time and is stored in Terraform state.
+#
+# Pocket ID creates the STATIC_API_KEY admin user on first successful auth
+# (initStaticApiKeyUser). Parallel first-time creates race on that fixed user ID
+# and return HTTP 401 "You are not signed in". Seed via immich_users; every other
+# pocketid_group depends_on it so only one request does the create.
 
 resource "pocketid_group" "immich_users" {
   count = var.pocketid_oidc_enabled ? 1 : 0
@@ -39,6 +44,8 @@ resource "pocketid_group" "coder_users" {
 
   name          = "coder-users"
   friendly_name = "Coder users"
+
+  depends_on = [pocketid_group.immich_users]
 }
 
 resource "pocketid_client" "coder" {
@@ -88,6 +95,8 @@ resource "pocketid_group" "argocd_admins" {
 
   name          = "argocd-admins"
   friendly_name = "Argo CD admins"
+
+  depends_on = [pocketid_group.immich_users]
 }
 
 resource "pocketid_client" "argocd" {
@@ -112,6 +121,8 @@ resource "pocketid_group" "homepage_users" {
 
   name          = "homepage-users"
   friendly_name = "Homepage users"
+
+  depends_on = [pocketid_group.immich_users]
 }
 
 resource "pocketid_client" "homepage" {
@@ -150,6 +161,8 @@ resource "pocketid_group" "backstage_users" {
 
   name          = "backstage-users"
   friendly_name = "Backstage users"
+
+  depends_on = [pocketid_group.immich_users]
 }
 
 # Backstage's OIDC module (openid-client) sends S256 PKCE by default.
@@ -189,6 +202,8 @@ resource "pocketid_group" "onetimesecret_users" {
 
   name          = "onetimesecret-users"
   friendly_name = "OneTimeSecret users"
+
+  depends_on = [pocketid_group.immich_users]
 }
 
 # oauth2-proxy sidecar (ADR-028). Pocket ID still requires PKCE on this client.
@@ -237,6 +252,8 @@ resource "pocketid_group" "hermes_users" {
 
   name          = "hermes-users"
   friendly_name = "Hermes users"
+
+  depends_on = [pocketid_group.immich_users]
 }
 
 # Public client (ADR-029): the dashboard does PKCE with no client secret, so

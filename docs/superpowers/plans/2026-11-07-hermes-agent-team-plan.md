@@ -36,7 +36,7 @@
 | `terraform/network-policies.tf` | Allow Tailscale → 9119 + 8642 |
 | `terraform/variables.tf` | `hermes_agent_enabled` |
 | `examples/complete/variables.tf` + `main.tf` + README | Wire flag default `true` for sandbox |
-| `terraform-dr/main.tf` | Pass-through flag if DR should participate (default false OK) |
+| `examples/disaster-recovery/main.tf` | Pass-through flag if DR tests should participate (default false OK) |
 | `argocd/apps/hermes-agent/values.yaml` | Shared leader Helm values |
 | `argocd/apps/hermes-agent/values-leader.yaml` | Leader-only knobs (`fullnameOverride`, team off) |
 | `argocd/apps/hermes-agent/values-k3d.yaml` | k3d Ingress hosts + Homepage href + trustedProxies |
@@ -62,7 +62,7 @@
 - Modify: `terraform/pocketid-oidc.tf`
 - Modify: `terraform/network-policies.tf`
 - Modify: `examples/complete/variables.tf`, `examples/complete/main.tf`, `examples/complete/README.md`
-- Modify: `terraform-dr/main.tf` (pass `hermes_agent_enabled = var.hermes_agent_enabled` or hardcode `false` with comment — prefer variable default false in DR)
+- Modify: `examples/disaster-recovery/main.tf` (pass `hermes_agent_enabled = var.hermes_agent_enabled` or hardcode `false` with comment — prefer variable default false in DR)
 
 **Interfaces:**
 - Consumes: `local.ts_suffix`, `local.pocket_id_app_url`, `var.tailnet_network_name`, `kubernetes_namespace_v1.platform_apps`
@@ -226,7 +226,7 @@ Expected: Validate successful (or only pre-existing unrelated errors). Fix Herme
 - [ ] **Step 8: Optional commit**
 
 ```bash
-git add terraform/hermes-agent.tf terraform/variables.tf terraform/pocketid-oidc.tf terraform/network-policies.tf examples/complete/ terraform-dr/main.tf docs/superpowers/specs/2026-11-07-hermes-agent-team-design.md
+git add terraform/hermes-agent.tf terraform/variables.tf terraform/pocketid-oidc.tf terraform/network-policies.tf examples/complete/ examples/disaster-recovery/main.tf docs/superpowers/specs/2026-11-07-hermes-agent-team-design.md
 git commit -m "feat(hermes): Terraform ConfigMap, public Pocket ID client, NP"
 ```
 

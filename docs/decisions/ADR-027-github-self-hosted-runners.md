@@ -3,8 +3,11 @@
 - Status: Accepted (Vitaly, 2026-11-01). Naming amended 2026-11-06:
   fixed `runnerScaleSetName: gha-runners` in Git values; Terraform
   Helm-parameter patch / `gha-runners-UNSET` removed. Tickets 1–2 landed;
-  remaining follow-ups are PAT confirm and workflow migration.
-- Date: 2026-11-01 (naming amendment 2026-11-06)
+  remaining follow-ups are PAT confirm and workflow migration. DR host
+  amended 2026-11-13: `dr-test.yaml` runs on the dedicated Proxmox VM
+  runner (vymarkov/homelab-infra ADR-013); the GitHub-hosted exception is
+  withdrawn. Merge is pending the green cutover run.
+- Date: 2026-11-01 (naming amendment 2026-11-06; DR host 2026-11-13)
 - Deciders: Vitaly Markov
 - Related:
   - [issue #73](https://github.com/vymarkov/k8s-homelab/issues/73)
@@ -25,7 +28,9 @@
 ## Recommendation (accepted by Vitaly, 2026-11-01)
 
 1. Fine-grained PAT, because it is for a **single repository**.
-2. Runners **in the Kubernetes cluster** (official ARC), not VMs.
+2. Runners **in the Kubernetes cluster** (official ARC), not VMs — except
+   the DR test's dedicated Proxmox VM runner (homelab-infra ADR-013),
+   which is not a general VM pool.
 3. Do **not** enable on prod now.
 4. Privileged DinD is an **accepted risk**, confined to `arc-runners`.
 5. Credentials via **Terraform Secret** from SOPS (k3d: committed
@@ -126,10 +131,11 @@ cluster **`k3d-homelab-sandbox`** (kubecontext `k3d-homelab-sandbox`):
 - **F9. Workflows on `master` (`f4db6cce`, 2026-11-01).** There is **no**
   workflow named `test-cluster`. `TODO.md` item “Setup GitHub Actions
   Workflow to create Kubernetes cluster…” is checked; the closest file is
-  `.github/workflows/dr-test.yaml` (`workflow_dispatch` only; `push:` is
-  commented out). Local k3d is `just k3d-up` / `examples/complete/`, not
-  GHA. `build-verdaccio-image.yml` and `verdaccio-npm.yml` **are on master**
-  (ADR-026).
+  `.github/workflows/dr-test.yaml` (path-filtered `pull_request`/`push` plus
+  `workflow_dispatch`; two-cluster k3d CNPG harness under
+  `examples/disaster-recovery/`). Day-2 local k3d remains `just k3d-up` /
+  `examples/complete/`. `build-verdaccio-image.yml` and `verdaccio-npm.yml`
+  **are on master** (ADR-026).
 
   | File | `on` | `runs-on` | Docker / k3d? |
   | --- | --- | --- | --- |
@@ -140,7 +146,7 @@ cluster **`k3d-homelab-sandbox`** (kubecontext `k3d-homelab-sandbox`):
   | `verdaccio-npm.yml` | `workflow_dispatch` only | `ubuntu-24.04` | No Docker. Tailscale OAuth (`TS_OAUTH_*`, `tag:ci`) plus `VERDACCIO_URL` / `VERDACCIO_NPM_TOKEN`. **Stay GitHub-hosted.** |
   | `devcontainer-prebuild.yml` | `schedule` `30 8 * * *`, `push` `master` (paths), `workflow_dispatch` | matrix: `gha-runners` (amd64) + `ubuntu-24.04-arm`; manifest `gha-runners` | Docker / `devcontainers/ci`; **native arm64 hosted**; free-disk-space only on hosted legs; `GITHUB_TOKEN`. |
   | `devcontainer-build-and-push.yml` | `schedule` `0 8 * * *`, `push` (paths), `workflow_dispatch` | `gha-runners` | Docker Buildx + cosign; native `GITHUB_TOKEN` (`packages: write`); no `free-disk-space` (hosted-VM only). Needs tens of GB DinD ephemeral storage for Nix/devbox bake. |
-  | `dr-test.yaml` | `workflow_dispatch` only | `ubuntu-latest` | Creates a **Hetzner** k3s cluster (`hetzner-k3s`); not k3d. **Stay GitHub-hosted** (never from inside the homelab). |
+  | `dr-test.yaml` | `pull_request`/`push` (paths), `workflow_dispatch` | `k3d-runner` | Proxmox VM runner (homelab-infra ADR-013): path-filtered two-cluster k3d CNPG harness, kernel Tailscale and toolchain preinstalled; not a general host for homelab k3d. Never from inside the homelab cluster. |
 - **F10. Billing / minutes.** GitHub documents self-hosted runners as
   **not consuming GitHub-hosted minutes**. This repo’s workflows do **not**
   record a minutes-quota incident. What **is** in git: GitHub-hosted
@@ -427,13 +433,14 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
 | `verdaccio-npm.yml` | **Stay GitHub-hosted** | Tailscale OAuth + Verdaccio secrets |
 | `devcontainer-build-and-push.yml` | **`gha-runners`** | Bump DinD `ephemeral-storage` if bake OOMs on disk |
 | `devcontainer-prebuild.yml` | amd64 + manifest on **`gha-runners`**; arm64 **`ubuntu-24.04-arm`** | Never replace the arm hosted runner |
-| `dr-test.yaml` | **Stay GitHub-hosted** | Never run from inside the homelab cluster |
+| `dr-test.yaml` | **`k3d-runner`** (Proxmox VM runner, homelab-infra ADR-013) | Never run from inside the homelab cluster |
 | “test-cluster” / k3d-in-GHA | **Does not exist** on `master` | Do not invent it here |
 
 ## Decision (accepted by Vitaly, 2026-11-01)
 
 1. **Run ARC on the cluster that already exists**, not on VMs and not on
-   Cursor workers. **Argo CD** deploys the two official OCI charts
+   Cursor workers — except the dedicated DR test VM runner
+   (homelab-infra ADR-013). **Argo CD** deploys the two official OCI charts
    **0.15.1**. **Terraform** owns `arc-systems` + `arc-runners`, PSA
    `privileged` on `arc-runners`, the GitHub credential Secret, and
    ingress-deny NetworkPolicies when that flag is on.

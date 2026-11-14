@@ -74,7 +74,7 @@ resource "kubernetes_secret_v1" "coder_github_external_auth" {
 
 # Tailscale Serve — host must match CODER_ACCESS_URL; chart ingress disabled in Argo values.
 resource "kubernetes_ingress_v1" "coder_tailscale" {
-  count = var.coder_enabled ? 1 : 0
+  count = var.coder_enabled && var.tailscale_operator_enabled ? 1 : 0
 
   metadata {
     name        = "coder"

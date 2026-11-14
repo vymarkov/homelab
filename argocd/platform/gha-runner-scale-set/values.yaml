@@ -42,7 +42,7 @@ template:
     automountServiceAccountToken: false
     initContainers:
       - name: init-dind-externals
-        image: ghcr.io/vymarkov/k8s-homelab/actions-runner:master@sha256:c292974c5ff6d01cd77f5355957dec95a2c98043db7734196965373ef450394e
+        image: ghcr.io/vymarkov/k8s-homelab/actions-runner:master@sha256:8dbce94ecf0380c261d223ce1ef603fc3150d3236ab493bb90e3f186dad00343
         command: ["cp", "-r", "/home/runner/externals/.", "/home/runner/tmpDir/"]
         volumeMounts:
           - name: dind-externals
@@ -93,7 +93,7 @@ template:
             mountPath: /home/runner/externals
     containers:
       - name: runner
-        image: ghcr.io/vymarkov/k8s-homelab/actions-runner:master@sha256:c292974c5ff6d01cd77f5355957dec95a2c98043db7734196965373ef450394e
+        image: ghcr.io/vymarkov/k8s-homelab/actions-runner:master@sha256:8dbce94ecf0380c261d223ce1ef603fc3150d3236ab493bb90e3f186dad00343
         command: ["/home/runner/run.sh"]
         env:
           - name: DOCKER_HOST

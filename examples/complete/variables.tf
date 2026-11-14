@@ -84,10 +84,16 @@ variable "object_storage_enabled" {
   default     = true
 }
 
+variable "postgresql_backup_enabled" {
+  description = "Create Secret postgresql-s3-backup for the GitOps CNPG Cluster (k3d default true; uses Garage). Git overlay features.k3d.yaml still sets backups.enabled; disable both together (see examples/complete README). terraform/ default chart values stay backups off."
+  type        = bool
+  default     = true
+}
+
 variable "object_storage_buckets" {
-  description = "Extra Garage buckets (must include verdaccio when verdaccio_enabled and Garage is on)"
+  description = "Extra Garage buckets (must include verdaccio when verdaccio_enabled and Garage is on; include cnpg when postgresql_backup_enabled)"
   type        = list(string)
-  default     = ["argocd", "verdaccio"]
+  default     = ["argocd", "verdaccio", "cnpg"]
 }
 
 variable "object_storage_bucket" {

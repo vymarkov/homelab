@@ -36,6 +36,7 @@ examples/complete/backstage-remote.auto.tfvars.json
 # Talos parallel cluster credentials (written by terraform-talos)
 kubeconfig
 kubeconfig-k3d
+kubeconfig-k3d-dr-*
 kubeconfig-talos
 talosconfig
 !terraform-truenas-immich/*.enc.tfvars

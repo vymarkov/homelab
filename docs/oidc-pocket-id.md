@@ -81,6 +81,11 @@ filesystem mirror / `TF_CLI_CONFIG_FILE` required.
    Secret `pocket-id-static-api` mounted.
 2. Set `pocketid_oidc_enabled = true`. Adjust `pocketid_immich_callback_urls`
    / `pocketid_coder_callback_urls` if hosts differ from defaults.
+   First successful `STATIC_API_KEY` auth creates a fixed-ID admin user;
+   parallel first-time creates race and return HTTP 401. Terraform seeds via
+   `pocketid_group.immich_users` (`depends_on` on other groups). DR wrappers
+   keep `pocketid_oidc_enabled = false`, so the offline harness never reaches
+   the IdP API.
 3. Decrypt + plan/apply:
 
    ```bash

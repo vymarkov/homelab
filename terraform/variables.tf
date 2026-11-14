@@ -104,6 +104,12 @@ variable "postgresql_backup_s3_secret_key" {
   default     = ""
 }
 
+variable "postgresql_backup_s3_destination_path" {
+  description = "Full barman destinationPath (e.g. s3://cnpg/<prefix>). Empty → s3://<bucket>."
+  type        = string
+  default     = ""
+}
+
 # Atuin variables
 variable "atuin_enabled" {
   description = "Enable Atuin shell history sync server deployment"
@@ -257,13 +263,16 @@ variable "argocd_root_app_enabled" {
 }
 
 variable "argocd_features_profile" {
-  description = "ApplicationSet features overlay profile (ADR-026). prod keeps root path argocd/bootstrap; k3d uses argocd/profiles/k3d."
+  description = "Argo features overlay / profiles/<name> (prod, k3d, disaster-recovery-test)"
   type        = string
   default     = "prod"
 
   validation {
-    condition     = contains(["prod", "k3d"], var.argocd_features_profile)
-    error_message = "argocd_features_profile must be \"prod\" or \"k3d\"."
+    condition = contains(
+      ["prod", "k3d", "disaster-recovery-test"],
+      var.argocd_features_profile
+    )
+    error_message = "argocd_features_profile must be prod, k3d, or disaster-recovery-test."
   }
 }
 
@@ -362,6 +371,12 @@ variable "pocketid_api_token" {
     condition     = !var.argocd_enabled || length(var.pocketid_api_token) >= 16
     error_message = "When argocd_enabled is true, set POCKETID_API_TOKEN (or pocketid_api_token) to a UUID string of at least 16 characters before plan."
   }
+}
+
+variable "pocketid_base_url_override" {
+  description = "Optional Pocket ID API base URL for the trozz/pocketid provider. Empty uses MagicDNS APP_URL. DR CI sets http://127.0.0.1:1411 via kubectl port-forward when the runner host cannot reach MagicDNS."
+  type        = string
+  default     = ""
 }
 
 variable "pocketid_immich_callback_urls" {
@@ -532,4 +547,23 @@ variable "object_storage_secret_access_key" {
     )
     error_message = "Set both object_storage access-key variables, or leave both null."
   }
+}
+
+# DR: CNPG bootstrap recovery from object store
+variable "postgresql_restore_from_object_store" {
+  description = "Enable CNPG bootstrap recovery from object store"
+  type        = bool
+  default     = false
+}
+
+variable "postgresql_restore_cluster_name" {
+  description = "Source cluster name in the object store for recovery"
+  type        = string
+  default     = ""
+}
+
+variable "postgresql_restore_destination_path" {
+  description = "e.g. s3://cnpg/<prefix> for the recovery destination"
+  type        = string
+  default     = ""
 }

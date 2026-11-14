@@ -79,6 +79,10 @@ module "k8s" {
   object_storage_access_key_id     = var.object_storage_access_key_id
   object_storage_secret_access_key = var.object_storage_secret_access_key
 
+  # GitOps Cluster (platform-cnpg-cluster-helm) + k3d values overlay. Empty
+  # postgresql_backup_s3_* so the module fills Garage endpoint/bucket/keys.
+  postgresql_backup_enabled = var.postgresql_backup_enabled
+
   pocketid_oidc_enabled = var.pocketid_oidc_enabled
   pocketid_immich_callback_urls = [
     "http://192.168.8.231:30041/auth/login",

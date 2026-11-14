@@ -286,6 +286,35 @@ yq -r '.[] | .name' <<<"$prod_after" | sed 's/^/  prod: /'
 k3d_after=$(merge_enabled "$features" argocd/config/features.k3d.yaml)
 yq -r '.[] | .name' <<<"$k3d_after" | sed 's/^/  k3d: /'
 
+k3d_cnpg_vf=$(echo "$k3d_after" | yq -r '.[] | select(.name == "platform-cnpg-cluster-helm") | (.valueFiles // [])[]')
+if [[ "$k3d_cnpg_vf" != *values-k3d.yaml* ]]; then
+  echo "k3d platform-cnpg-cluster-helm must layer values-k3d.yaml; got: ${k3d_cnpg_vf:-<none>}" >&2
+  exit 1
+fi
+prod_cnpg_vf=$(echo "$prod_after" | yq -r '.[] | select(.name == "platform-cnpg-cluster-helm") | (.valueFiles // [])[]')
+if [[ "$prod_cnpg_vf" == *values-k3d.yaml* ]]; then
+  echo "prod platform-cnpg-cluster-helm must not layer values-k3d.yaml" >&2
+  exit 1
+fi
+
+dr_test_after=$(merge_enabled "$features" argocd/config/disaster-recovery-test.yaml)
+# merge_enabled keeps only enabled=="true"; disabled apps are absent.
+for _dr_cnpg_app in platform-cnpg-cluster-helm platform-cnpg-cluster; do
+  _ov_en=$(yq -r \
+    ".[] | select(.name == \"${_dr_cnpg_app}\") | .enabled" \
+    argocd/config/disaster-recovery-test.yaml)
+  if [[ "$_ov_en" != "false" ]]; then
+    echo "disaster-recovery-test.yaml ${_dr_cnpg_app} must be enabled false (TF owns Cluster); got: ${_ov_en:-<none>}" >&2
+    exit 1
+  fi
+  _merged_en=$(echo "$dr_test_after" | yq -r \
+    ".[] | select(.name == \"${_dr_cnpg_app}\") | .enabled")
+  if [[ -n "$_merged_en" ]]; then
+    echo "disaster-recovery-test merged enabled set must omit ${_dr_cnpg_app}; got enabled=${_merged_en}" >&2
+    exit 1
+  fi
+done
+
 # Bootstrap may render multiple ApplicationSets (homelab + hermes-roster).
 # Features-overlay checks apply only to the homelab ApplicationSet.
 appset_from_build() {
@@ -340,6 +369,20 @@ if [[ "$(echo "$prod_build" | base_path_from_build)" != "argocd/config/features.
   exit 1
 fi
 
+dr_test_build_all=$(kustomize_build argocd/profiles/disaster-recovery-test)
+dr_test_build=$(echo "$dr_test_build_all" | appset_from_build homelab)
+dr_test_hermes=$(echo "$dr_test_build_all" | appset_from_build hermes-roster)
+
+dr_test_overlay_path=$(echo "$dr_test_build" | overlay_path_from_build)
+if [[ "$dr_test_overlay_path" != "argocd/config/disaster-recovery-test.yaml" ]]; then
+  echo "disaster-recovery-test kustomize overlay path is $dr_test_overlay_path" >&2
+  exit 1
+fi
+if [[ -n "$(echo "$dr_test_hermes" | yq -r '.metadata.name // ""')" ]]; then
+  echo "disaster-recovery-test must delete ApplicationSet/hermes-roster" >&2
+  exit 1
+fi
+
 prod_hermes_values=$(echo "$prod_hermes" | hermes_profile_values_from_build)
 k3d_hermes_values=$(echo "$k3d_hermes" | hermes_profile_values_from_build)
 if [[ "$prod_hermes_values" != "values-prod.yaml" ]]; then
@@ -356,6 +399,19 @@ if ! diff -u \
   <(echo "$prod_build" | yq -P 'sort_keys(..)') \
   <(echo "$k3d_build" | yq -P 'sort_keys(..)' | sed "s#argocd/config/features.k3d.yaml#argocd/config/features.prod.yaml#"); then
   echo "k3d homelab ApplicationSet must differ from prod only in the overlay path" >&2
+  exit 1
+fi
+
+# DR test profile vs prod: overlay path + optional pre-merge git revision pin.
+normalize_dr_appset() {
+  yq -P 'sort_keys(..)' \
+    | sed -e "s#argocd/config/disaster-recovery-test.yaml#argocd/config/features.prod.yaml#" \
+      -e 's#revision: refactor/examples-dr#revision: HEAD#'
+}
+if ! diff -u \
+  <(echo "$prod_build" | yq -P 'sort_keys(..)') \
+  <(echo "$dr_test_build" | normalize_dr_appset); then
+  echo "disaster-recovery-test homelab ApplicationSet must differ from prod only in overlay path / pre-merge revision pin" >&2
   exit 1
 fi
 
@@ -477,9 +533,11 @@ if [[ "$(echo "$missing" | yq 'length')" -ne 0 ]]; then
   exit 1
 fi
 # Shared names: k3d minus allowed extras equals master items.
+# Overlay valueFiles on an existing app (ADR-026) is allowed; do not treat
+# that extra key as a field change vs ${against}.
 if ! diff -u \
-  <(yq -P 'sort_by(.name) | map(sort_keys(.))' "$tmpdir/before.json") \
-  <(yq -P 'map(select(.name != "app-verdaccio" and .name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/k3d.json"); then
+  <(yq -P 'sort_by(.name) | map(del(.valueFiles) | sort_keys(.))' "$tmpdir/before.json") \
+  <(yq -P 'map(select(.name != "app-verdaccio" and .name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(del(.valueFiles) | sort_keys(.))' "$tmpdir/k3d.json"); then
   echo "k3d changed existing app fields vs ${against}" >&2
   exit 1
 fi

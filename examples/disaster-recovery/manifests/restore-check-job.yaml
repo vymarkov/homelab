@@ -1,0 +1,37 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: dr-restore-check
+  namespace: postgresql
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: check
+          image: postgres:16.4
+          env:
+            - { name: PGHOST, value: postgresql-rw.postgresql.svc.cluster.local }
+            - { name: PGPORT, value: "5432" }
+            - { name: PGDATABASE, value: app }
+            - name: PGUSER
+              valueFrom: { secretKeyRef: { name: postgresql-app, key: username } }
+            - name: PGPASSWORD
+              valueFrom: { secretKeyRef: { name: postgresql-app, key: password } }
+            - name: RUN_ID
+              valueFrom: { configMapKeyRef: { name: dr-run, key: run_id } }
+          command: ["bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              n="$(psql -tA -v ON_ERROR_STOP=1 -v run_id="$RUN_ID" <<'SQL'
+              SELECT count(*) FROM dr_marker WHERE run_id = :'run_id';
+              SQL
+              )"
+              if [[ "${n:-0}" -lt 1 ]]; then
+                echo "marker row run_id=$RUN_ID missing on recovery" >&2
+                exit 1
+              fi
+              echo "restore_match=yes run_id=$RUN_ID rows=$n"

@@ -3,6 +3,11 @@
 # ARC runners stay off here (match examples/complete github_actions_runners_enabled
 # default false). Opt-in: TF_VAR_github_actions_runners_enabled=true and add both
 # ARC entries enabled: "true" on the one cluster that should own gha-runners.
+# CNPG backups: values-k3d.yaml only (Garage). Prod overlay must not add this.
+- name: platform-cnpg-cluster-helm
+  enabled: "true"
+  valueFiles:
+    - values-k3d.yaml
 - name: app-verdaccio
   enabled: "true"
 - name: app-onetimesecret-database

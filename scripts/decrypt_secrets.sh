@@ -6,7 +6,9 @@ set -euo pipefail
 # Decrypt terraform.tfvars for use with Terraform
 
 sops decrypt ./terraform/terraform.enc.tfvars >terraform/terraform.tfvars
-sops decrypt ./examples/disaster-recovery/terraform.enc.tfvars >examples/disaster-recovery/terraform.tfvars
+if [[ -f ./examples/disaster-recovery/terraform.enc.tfvars ]]; then
+  sops decrypt ./examples/disaster-recovery/terraform.enc.tfvars >examples/disaster-recovery/terraform.tfvars
+fi
 if [[ -f ./terraform-talos/terraform.enc.tfvars ]]; then
   sops decrypt ./terraform-talos/terraform.enc.tfvars >terraform-talos/terraform.tfvars
 fi
