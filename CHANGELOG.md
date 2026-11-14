@@ -1,3 +1,9 @@
+## [0.2.0](https://github.com/vymarkov/k8s-homelab/compare/v0.1.3...v0.2.0) (2026-11-14)
+
+### Features
+
+* **dr:** add local k3d disaster recovery example ([4d51d9d](https://github.com/vymarkov/k8s-homelab/commit/4d51d9d15ed2bf202b72fa5894fa9ead9252e00c))
+
 ## [0.1.3](https://github.com/vymarkov/k8s-homelab/compare/v0.1.2...v0.1.3) (2026-11-11)
 
 ### Bug Fixes
