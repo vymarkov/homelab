@@ -46,30 +46,16 @@ Terraform-owned. Operator remains Argo `platform-cnpg-operator`. TF seeds
 `secret.create=false`. ARC / GHA runners stay off. Tailscale operator defaults
 **off**.
 
-### Committed branch pin (no runtime repin)
+### No runtime repin
 
-The profile is fetched from the branch under test by a pin that lives **in Git**,
-not by a script mutating the live object:
-
-- `argocd/root-app.yaml` `spec.source.targetRevision` names the working branch
-  (e.g. `refactor/examples-dr`); at merge it goes back to `HEAD`.
-- The DR profile
-  (`argocd/profiles/disaster-recovery-test/kustomization.yaml`) pins the
-  ApplicationSet **generator** `revision` to the same branch, so the profile is
-  fetched from it. The generated apps' source `targetRevision` stays `HEAD`
-  (`argocd/bootstrap/applicationset.yaml` hardcodes it) — the overlay guard
-  allows only the overlay path plus the generator revision pin.
-- `tests/isolation.sh` guards a stale or half-reverted pin: a run on `master`
-  requires `HEAD` (a branch pin must never land on master); on any other branch
-  it requires root and the DR profile to agree on that same branch (the root pin
-  must equal the branch under test, and the profile generator revision must name
-  it). If root is `HEAD`, no branch pin may remain anywhere in the DR profile
-  (half-revert guard). Pre-merge PRs against master may carry the pin until the
-  merge commit reverts it. Revert both to `HEAD` at merge.
-
-Argo fetches the **named branch** in the pin, not the local checkout or the CI
-merge commit — so the synced revision is whatever that branch points at on the
-remote, independent of the working tree.
+The harness never mutates live Argo objects. `argocd/root-app.yaml` tracks
+`HEAD`, and the DR profile
+(`argocd/profiles/disaster-recovery-test/kustomization.yaml`) differs from prod
+only in the features overlay path — it pins no ApplicationSet generator or
+template revision. `tests/isolation.sh` enforces this: root must be `HEAD` and
+the DR profile must not pin a branch revision. (The one-time runtime
+`pin_git_revision` helper is gone; see
+[ADR-033](../../docs/decisions/ADR-033-prefer-git-over-runtime-scripts.md).)
 
 ## Success bar
 

@@ -217,21 +217,14 @@ grep -Fq 'disaster-recovery-test.yaml' "$dr_prof" \
 root_app="$root/argocd/root-app.yaml"
 profile="$root/argocd/profiles/disaster-recovery-test/kustomization.yaml"
 rev="$(yq -r '.spec.source.targetRevision' "$root_app")"
-branch="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-$(git -C "$root" rev-parse --abbrev-ref HEAD 2>/dev/null || true)}}"
-# A push to master must ship HEAD: a stale branch pin must never land on master.
-# Pre-merge PRs against master may carry the branch pin until the merge commit
-# reverts it, so this is checked on master's own runs, not on the PR run.
-# (The half-revert case below still fails on master: rev HEAD but a profile pin.)
-if [[ "${GITHUB_REF_NAME:-}" == "master" ]]; then
-  [[ "$rev" == "HEAD" ]] || fail "root-app.yaml targetRevision must be HEAD on master (got $rev)"
+# No runtime repin and no committed branch pin: root tracks HEAD and the DR
+# profile must not pin ApplicationSet generator/template revisions.
+[[ "$rev" == "HEAD" ]] || fail "root-app.yaml targetRevision must be HEAD (got $rev)"
+if grep -Fq 'git/revision' "$profile"; then
+  fail "DR profile must not pin ApplicationSet generator revisions"
 fi
-if [[ "$rev" != "HEAD" ]]; then
-  [[ "$rev" == "$branch" ]] || fail "root-app.yaml pin ($rev) must equal the branch under test ($branch)"
-  grep -Fq "value: $rev" "$profile" || fail "DR profile generator revision must pin $rev"
-else
-  # HEAD means no branch pin may remain anywhere in the DR profile (half-revert guard).
-  ! grep -Eq '(value|targetRevision):[[:space:]]*(refactor|feature|fix|release)/' "$profile" \
-    || fail "root-app.yaml is HEAD but the DR profile still pins a branch"
+if grep -Eq 'targetRevision:[[:space:]]*(refactor|feature|fix|release)/' "$profile"; then
+  fail "DR profile must not pin a branch revision"
 fi
 grep -Fq '$patch: delete' "$dr_prof" \
   || fail "disaster-recovery-test must \$patch: delete hermes-roster"

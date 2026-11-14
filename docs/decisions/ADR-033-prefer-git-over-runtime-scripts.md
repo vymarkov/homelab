@@ -59,10 +59,8 @@ with a known revert.
 - **A committed pin can be forgotten.** Because a branch pin is a real edit
   (not runtime-detected), it needs a guard that fails loudly on a stale or
   half-reverted value. In this repo `examples/disaster-recovery/tests/isolation.sh`
-  is that guard: on `master` it requires `targetRevision: HEAD`; on any other
-  branch it requires `argocd/root-app.yaml` to name the branch under test **and**
-  the DR-profile generator revision to match it. If root is `HEAD`, no branch
-  pin may remain in the DR profile (half-revert guard).
+  is that guard: it requires `argocd/root-app.yaml` to track `HEAD` and the DR
+  profile to pin no branch revision.
 - **Single-branch vs arbitrary-PR-branch tradeoff.** A committed pin supports
   one branch per checkout: to test branch X you commit X as the pin and push.
   The runtime repin could follow whatever branch the working tree was on.
@@ -77,15 +75,19 @@ The same change that deleted `examples/disaster-recovery/scripts/` (marker,
 backup, restore-check and provision logic) replaced `pin_git_revision` with a
 committed pin:
 
-1. `argocd/root-app.yaml` `.spec.source.targetRevision` names the working
-   branch pre-merge (e.g. `refactor/examples-dr`); it is reverted to `HEAD` at
-   merge. Terraform applies it, so Terraform remains the field manager.
-2. `argocd/profiles/disaster-recovery-test/kustomization.yaml` pins the
-   ApplicationSet generator `revision` to the same branch, so the profile is
+1. `argocd/root-app.yaml` `.spec.source.targetRevision` named the working branch
+   pre-merge (e.g. `refactor/examples-dr`); Terraform applies it, so Terraform
+   remains the field manager.
+2. `argocd/profiles/disaster-recovery-test/kustomization.yaml` pinned the
+   ApplicationSet generator `revision` to the same branch, so the profile was
    fetched from it. The generated apps' source `targetRevision` stays `HEAD`
    (`bootstrap/applicationset.yaml` hardcodes it) — the overlay guard allows
    only the overlay path plus the generator revision pin.
 3. `tests/isolation.sh` guards a stale/forgotten revert.
 
-See `examples/disaster-recovery/README.md` §"Committed branch pin (no runtime
-repin)".
+The pre-merge pin was reverted when `refactor/examples-dr` merged to `master`:
+the steady state is `root-app.yaml` = `HEAD` with the DR profile differing from
+prod only in the overlay path and pinning no revision. `tests/isolation.sh`
+enforces that steady state.
+
+See `examples/disaster-recovery/README.md` §"No runtime repin".

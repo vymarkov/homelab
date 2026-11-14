@@ -17,7 +17,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/vymarkov/k8s-homelab.git
-    targetRevision: refactor/examples-dr
+    targetRevision: HEAD
     path: argocd/bootstrap
   destination:
     server: https://kubernetes.default.svc
