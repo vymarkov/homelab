@@ -34,7 +34,7 @@ resource "kubernetes_config_map_v1" "pocket_id_public" {
 
 # Tailscale Serve — host must match APP_URL; chart ingress disabled in Argo values.
 resource "kubernetes_ingress_v1" "pocket_id_tailscale" {
-  count = var.argocd_enabled ? 1 : 0
+  count = var.argocd_enabled && var.tailscale_operator_enabled ? 1 : 0
 
   metadata {
     name        = "pocket-id"

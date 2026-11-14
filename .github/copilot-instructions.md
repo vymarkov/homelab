@@ -23,13 +23,12 @@ Build, test, and lint commands
   - Run a single-target plan/apply: terraform -chdir=terraform plan -target=<resource_or_module>
 
 - Secrets (SOPS + age):
-  - Decrypt terraform variables for examples/disaster-recovery (used by CI):
-    SOPS_AGE_KEY=<private-key> sops -d examples/disaster-recovery/terraform.enc.tfvars > examples/disaster-recovery/terraform.tfvars
+  - examples/disaster-recovery uses a local Terraform backend (no encrypted tfvars in CI).
   - Helper scripts: ./scripts/decrypt_secrets.sh and ./scripts/encrypt_secrets.sh
   - Do NOT commit decrypted terraform.tfvars; terraform/terraform.tfvars is gitignored.
 
 - CI/Integration test workflow:
-  - A GitHub Actions workflow (.github/workflows/dr-test.yaml) runs a full DR/integration test by creating an ephemeral Hetzner k3s cluster, applying examples/disaster-recovery, validating resources, and destroying the cluster. Trigger manually via Actions -> DR Test -> Run workflow.
+  - A GitHub Actions workflow (.github/workflows/dr-test.yaml) runs a two-cluster k3d CNPG backup/restore on self-hosted gha-runners (no SOPS, no Hetzner).
 
 - Linting: no central linter configured in repo; run terraform fmt/validate as above. Use helm/argocd validation manually as needed (helm lint, argocd CLI).
 
@@ -44,7 +43,7 @@ High-level architecture (big picture)
 - Networking & access:
   - Tailscale used for private networking between nodes and to set node IPs for k3s
   - Persistent volumes use the cluster StorageClass (local-path on k3s)
-- Secrets: SOPS + age encrypt terraform.tfvars files (terraform/terraform.enc.tfvars and examples/disaster-recovery/terraform.enc.tfvars); examples/complete uses secrets.enc.yaml via the SOPS Terraform provider
+- Secrets: SOPS + age encrypt terraform.tfvars files (terraform/terraform.enc.tfvars); examples/complete uses secrets.enc.yaml via the SOPS Terraform provider
 - GitOps: argocd/ contains ArgoCD application manifests and scheduled backup manifests
 - Dev environment: devbox.json and .devcontainer describe reproducible developer environments and the devcontainer image build
 

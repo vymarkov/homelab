@@ -11,7 +11,7 @@ locals {
   homepage_port      = 3000
 }
 
-# Was count-gated; always-on now. Keep addresses stable if state has [0].
+# Namespace/ConfigMap were count-gated; always-on now. Keep addresses stable if state has [0].
 moved {
   from = kubernetes_namespace_v1.homepage[0]
   to   = kubernetes_namespace_v1.homepage
@@ -22,9 +22,10 @@ moved {
   to   = kubernetes_config_map_v1.homepage_public
 }
 
+# Count reintroduced (tailscale_operator_enabled). Reverse prior always-on move.
 moved {
-  from = kubernetes_ingress_v1.homepage_tailscale[0]
-  to   = kubernetes_ingress_v1.homepage_tailscale
+  from = kubernetes_ingress_v1.homepage_tailscale
+  to   = kubernetes_ingress_v1.homepage_tailscale[0]
 }
 
 resource "kubernetes_namespace_v1" "homepage" {
@@ -47,6 +48,8 @@ resource "kubernetes_config_map_v1" "homepage_public" {
 }
 
 resource "kubernetes_ingress_v1" "homepage_tailscale" {
+  count = var.tailscale_operator_enabled ? 1 : 0
+
   metadata {
     name        = "homepage"
     namespace   = kubernetes_namespace_v1.homepage.metadata[0].name

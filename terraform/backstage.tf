@@ -65,7 +65,7 @@ resource "kubernetes_config_map_v1" "backstage_public" {
 
 # Tailscale Serve — host must match BACKSTAGE_BASE_URL; chart ingress disabled in Argo values.
 resource "kubernetes_ingress_v1" "backstage_tailscale" {
-  count = var.backstage_enabled ? 1 : 0
+  count = var.backstage_enabled && var.tailscale_operator_enabled ? 1 : 0
 
   metadata {
     name        = "backstage"

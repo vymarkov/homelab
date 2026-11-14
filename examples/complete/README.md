@@ -10,7 +10,7 @@ the SOPS Terraform provider decrypts **Terraform inputs** at plan/apply; the
 in-cluster sops-secrets-operator materializes day-2 Kubernetes Secrets from
 encrypted `SopsSecret` CRs.
 
-Use this root only. `terraform/` and `examples/disaster-recovery/` use the Neon `pg` backend.
+Use this root only. `terraform/` uses the Neon `pg` backend. `examples/disaster-recovery/` is a local-backend k3d example.
 
 ## Prerequisites
 
@@ -55,15 +55,38 @@ platform CRDs and a Healthy Pocket ID:
 | `coder_template_enabled` | `false` |
 | `mailpit_enabled` | `true` (ADR-023 k3d SMTP catcher for UI OTP; set false to skip) |
 | `object_storage_bucket` | `"default"` (Garage bootstrap bucket; override with `TF_VAR_object_storage_bucket`) |
+| `object_storage_buckets` | `["argocd", "verdaccio", "cnpg"]` (must include `cnpg` when `postgresql_backup_enabled`) |
 | `object_storage_access_key_id` | `null` (Terraform generates `GK` + 24 lowercase hex; or set both keys) |
 | `object_storage_secret_access_key` | `null` (Terraform generates 64 lowercase hex; sensitive; set both or neither) |
+| `postgresql_backup_enabled` | `true` (k3d GitOps CNPG → Garage). Secret is Terraform; Cluster spec is `features.k3d.yaml` → `values-k3d.yaml`. **Not** a `terraform/` / prod default. |
 
 Hardcoded in `main.tf`: Tailscale operator, Argo CD (+ UI),
 sops-secrets-operator, `coder_external_auth_enabled = true`,
 cursor self-hosted agents (`enabled = true`),
 `object_storage_enabled = true` (`terraform/` default remains `false`),
-and `object_storage_buckets = ["argocd", "verdaccio"]`.
+and `object_storage_buckets` default `["argocd", "verdaccio", "cnpg"]`.
 Those need the nested secrets below.
+
+### PostgreSQL backups (k3d example only)
+
+GitOps Cluster `postgresql` (`platform-cnpg-cluster-helm`) is the source of
+truth. Base `argocd/platform/cnpg-cluster/values.yaml` keeps
+`backups.enabled: false` (prod). The k3d overlay
+`argocd/config/features.k3d.yaml` layers `values-k3d.yaml` (Garage
+`http://garage.garage.svc.cluster.local:3900`, bucket `cnpg`, prefix
+`/cluster/postgresql`). Keys stay in Secret `postgresql-s3-backup` from
+Terraform when `postgresql_backup_enabled` and Garage are on — **not** in
+Helm values.
+
+Disable (both; overlay without the Secret makes the Cluster unhealthy):
+
+1. Remove the `platform-cnpg-cluster-helm` `valueFiles` entry from
+   `features.k3d.yaml`, or set `backups.enabled: false` in `values-k3d.yaml`.
+2. `TF_VAR_postgresql_backup_enabled=false`.
+
+External S3 instead of Garage: set `postgresql_backup_s3_endpoint` /
+`bucket` / keys on the module (not committed) and keep `object_storage_enabled`
+or point `destinationPath` at that bucket. Do not put credentials in git.
 
 Bare `plan` / `apply` without `-var` uses the ready defaults. On a **cold**
 cluster that fails plan-time CRD lookups — use Step 1 overrides or

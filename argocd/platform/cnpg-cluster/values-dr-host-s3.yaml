@@ -1,0 +1,36 @@
+# DR source overlay: CNPG backups → host Compose Garage (not in-cluster Garage).
+# Credentials: Terraform Secret postgresql-s3-backup. Pin GARAGE_S3_PORT=19091
+# (unique CI ports need fixed 19091 + COMPOSE_PROJECT_NAME, or a later overlay).
+backups:
+  enabled: true
+  method: barmanObjectStore
+  provider: s3
+  destinationPath: s3://cnpg/cluster/postgresql
+  endpointURL: http://host.k3d.internal:19091
+  s3:
+    bucket: cnpg
+    path: /cluster/postgresql
+    region: garage
+    inheritFromIAMRole: false
+  wal:
+    compression: gzip
+    encryption: ""
+  data:
+    compression: gzip
+    encryption: ""
+  secret:
+    create: false
+    name: postgresql-s3-backup
+  # GitOps ScheduledBackup is argocd/postgresql/scheduled-backup.yaml
+  scheduledBackups: []
+  retentionPolicy: "7d"
+
+# Chart 0.8.1 copies backups.s3.region into the generated Secret only, not
+# Cluster.spec. Garage s3_region is "garage"; barman-cloud defaults to
+# us-east-1 and Garage 400s the first PUT (WAL then retries; base backup hangs).
+cluster:
+  env:
+    - name: AWS_DEFAULT_REGION
+      value: garage
+    - name: AWS_REGION
+      value: garage

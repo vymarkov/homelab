@@ -226,7 +226,7 @@ resource "kubernetes_manifest" "argocd_root" {
 
 # Tailscale Ingress for ArgoCD UI
 resource "kubernetes_ingress_v1" "argocd_tailscale" {
-  count = var.argocd_enabled && var.argocd_ui_enabled ? 1 : 0
+  count = var.argocd_enabled && var.argocd_ui_enabled && var.tailscale_operator_enabled ? 1 : 0
 
   metadata {
     name        = "argocd"

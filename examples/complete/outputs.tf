@@ -9,6 +9,11 @@ output "argocd_url" {
   value       = nonsensitive(module.k8s.argocd_url)
 }
 
+output "pocket_id_app_url" {
+  description = "Pocket ID MagicDNS URL (Layer 3 issuer). Null when Argo CD is off."
+  value       = nonsensitive(module.k8s.pocket_id_app_url)
+}
+
 output "homepage_url" {
   description = "Homepage UI URL"
   value       = nonsensitive(module.k8s.homepage_url)

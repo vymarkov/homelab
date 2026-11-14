@@ -71,7 +71,7 @@ resource "helm_release" "atuin" {
 }
 
 resource "kubernetes_ingress_v1" "atuin_tailscale" {
-  count = var.atuin_enabled ? 1 : 0
+  count = var.atuin_enabled && var.tailscale_operator_enabled ? 1 : 0
 
   metadata {
     name        = "atuin"

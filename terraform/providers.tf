@@ -36,14 +36,9 @@ terraform {
   }
 }
 
-provider "helm" {
-  kubernetes = {
-    # config_path  = "/home/brucewayne/k8s-homelab/.kube/config"
-  }
-
-  registries = [
-  ]
-}
+# Empty proxy config: lets callers (e.g. examples/disaster-recovery) pass an
+# aliased helm provider, while the root (prod) uses the default from env.
+provider "helm" {}
 
 provider "tailscale" {
   oauth_client_id     = var.tailscale_oauth_client_id
@@ -66,10 +61,15 @@ provider "aws" {
 }
 
 # ADR-006 Layer 3 — OIDC clients after Pocket IdP is Healthy. base_url matches
-# ConfigMap APP_URL (MagicDNS). api_token = POCKETID_API_TOKEN / var
-# (UUID set before plan; same value as Secret STATIC_API_KEY).
+# ConfigMap APP_URL (MagicDNS) unless pocketid_base_url_override is set (DR CI
+# port-forward). api_token = POCKETID_API_TOKEN / var (UUID set before plan;
+# same value as Secret STATIC_API_KEY).
 provider "pocketid" {
-  base_url  = local.pocket_id_app_url
+  base_url = (
+    var.pocketid_base_url_override != ""
+    ? var.pocketid_base_url_override
+    : local.pocket_id_app_url
+  )
   api_token = var.pocketid_api_token
 }
 

@@ -26,7 +26,8 @@
     "opencode@1.18.21",
     "bat@0.26.1",
     "util-linux@2.42.2",
-    "lazygit@latest"
+    "lazygit@latest",
+    "just@latest"
   ],
   "shell": {
     "init_hook": ["echo 'Welcome to devbox!' > /dev/null"],

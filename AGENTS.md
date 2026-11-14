@@ -10,7 +10,7 @@ Secrets are encrypted with SOPS + age.
 
 ```
 terraform/        # Helm releases and Kubernetes resources via Terraform
-examples/disaster-recovery/          # Disposable DR/test wrapper (Neon pg backend, Hetzner CI)
+examples/disaster-recovery/          # Local k3d Postgres DR example (local backend)
 examples/complete/    # Local wrapper for the k3d cluster (local state)
 argocd/           # ArgoCD application manifests
 hetzner/          # hetzner-k3s cluster config
@@ -111,6 +111,10 @@ Rules for agents:
   `SOPS_AGE_KEY` GitHub Actions secret.
 - Do not put `conn_str` in `backend.tf` — the pg backend reads `PG_CONN_STR`
   from the environment.
+- Exception: `examples/disaster-recovery/.env` is **committed on purpose** with
+  fixed, non-production DR test keys (Garage/S3 plus its AWS aliases). It is
+  the single source for Compose `env_file`, Just `dotenv-load`, and the DR
+  scripts. Never put real credentials there.
 
 ### Day-2 app secrets (hard rule — ADR-005)
 
@@ -372,6 +376,15 @@ devbox run -- just provision
 Permanent pins belong in `argocd/root-app.yaml` + Terraform apply. Prefer
 merging the branch so `HEAD` has the manifests over a long-lived live pin.
 
+**Prefer Git over scripts for GitOps state.** If a cluster-side GitOps value
+(an Argo Application/ApplicationSet `revision`/`targetRevision`, a feature
+flag, a manifest field) can be set by editing a committed file and letting
+Terraform/Argo apply it, do that. Do **not** add `kubectl`/`yq`/`patch`
+mutators that rewrite live objects to work around a hardcoded value. Runtime
+mutation is a last resort, only when Git genuinely cannot express the value
+(e.g. testing an unmerged branch), and then it must be temporary with a
+documented revert. ([ADR-033](docs/decisions/ADR-033-prefer-git-over-runtime-scripts.md))
+
 Greenfield: `kubernetes_manifest` needs CRDs at plan time. On `examples/complete/`,
 keep `argocd_root_app_enabled` and `tailscale_dnsconfig_enabled` false, apply,
 then set them true. Sequence: [examples/complete/README.md](examples/complete/README.md).
@@ -623,7 +636,8 @@ When writing or updating an ADR for an app that needs authentication:
 
 ## What NOT to do
 
-- Do not commit `.env`, `terraform.tfvars`, or any decrypted secrets.
+- Do not commit `.env`, `terraform.tfvars`, or any decrypted secrets
+  (exception: the fixed test-only `examples/disaster-recovery/.env`).
 - Do not apply `terraform/` (production Neon backend) against the local k3d cluster; use `examples/complete/`.
 - Do not add new `variable` blocks under `examples/` (e.g. `examples/complete/variables.tf`) without asking first — prefer literals / `local.secrets` in `examples/*/main.tf` (see **Examples wrappers**).
 - Do not leave a new app disabled in `examples/complete/` by default — enable it with a literal `*_enabled = true` in `main.tf` unless it is a documented exception (greenfield sequencing, shared-name opt-in, or human-approved).

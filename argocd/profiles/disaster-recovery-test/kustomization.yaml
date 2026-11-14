@@ -1,0 +1,32 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../bootstrap
+patches:
+  - target:
+      group: argoproj.io
+      kind: ApplicationSet
+      name: homelab
+    patch: |-
+      - op: test
+        path: /spec/generators/0/merge/generators/1/git/files/0/path
+        value: argocd/config/features.prod.yaml
+      - op: replace
+        path: /spec/generators/0/merge/generators/1/git/files/0/path
+        value: argocd/config/disaster-recovery-test.yaml
+      # Pre-merge: fetch features from this branch (not master HEAD).
+      # After merge to master, set these back to HEAD (or drop the ops).
+      - op: replace
+        path: /spec/generators/0/merge/generators/0/git/revision
+        value: refactor/examples-dr
+      - op: replace
+        path: /spec/generators/0/merge/generators/1/git/revision
+        value: refactor/examples-dr
+  # DR test: do not deploy Hermes (no Tailscale/OIDC path).
+  - patch: |-
+      $patch: delete
+      apiVersion: argoproj.io/v1alpha1
+      kind: ApplicationSet
+      metadata:
+        name: hermes-roster
+        namespace: argocd

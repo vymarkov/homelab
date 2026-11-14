@@ -9,7 +9,7 @@ complete_dir := source_directory()
 repo_root := parent_directory(parent_directory(complete_dir))
 tf_chdir := "examples/complete"
 secrets_file := complete_dir / "secrets.enc.yaml"
-kubeconfig := env_var_or_default("K3D_KUBECONFIG", repo_root / "kubeconfig")
+kubeconfig := env("K3D_KUBECONFIG", repo_root / "kubeconfig")
 k3d := require("k3d")
 kubectl := require("kubectl")
 
@@ -27,7 +27,7 @@ environment := env("ENV", devpod_workspace_id)
 k3d-status:
     #!/usr/bin/env bash
     set -euo pipefail
-    name={{quote(env_var_or_default("K3D_CLUSTER_NAME", "homelab-sandbox"))}}
+    name={{quote(env("K3D_CLUSTER_NAME", "homelab-sandbox"))}}
     kubeconfig={{quote(kubeconfig)}}
     {{k3d}} cluster get "$name"
     if [[ -f "$kubeconfig" ]]; then
@@ -45,7 +45,7 @@ k3d-up:
     #!/usr/bin/env bash
     set -euo pipefail
     driver=$(docker info --format '{{{{.Driver}}' 2>/dev/null) || { echo "Error: cannot talk to the Docker daemon. Is it running?" >&2; exit 1; }
-    name={{quote(env_var_or_default("K3D_CLUSTER_NAME", "homelab-sandbox"))}}
+    name={{quote(env("K3D_CLUSTER_NAME", "homelab-sandbox"))}}
     kubeconfig={{quote(kubeconfig)}}
     net="k3d-${name}"
     extra=()
@@ -75,7 +75,7 @@ k3d-up:
 k3d-down:
     #!/usr/bin/env bash
     set -euo pipefail
-    name={{quote(env_var_or_default("K3D_CLUSTER_NAME", "homelab-sandbox"))}}
+    name={{quote(env("K3D_CLUSTER_NAME", "homelab-sandbox"))}}
     kubeconfig={{quote(kubeconfig)}}
     {{k3d}} cluster delete "$name" 2>/dev/null || true
     rm -f "$kubeconfig"
@@ -109,6 +109,25 @@ provision env=(environment):
     apply_all() {
       terraform -chdir={{tf_chdir}} apply -auto-approve
     }
+    # trozz/pocketid uses MagicDNS APP_URL, not the in-cluster Service.
+    # Argo Application Healthy is not enough: Layer 3 502s until the
+    # Tailscale Ingress hostname answers.
+    wait_pocket_id_magicdns() {
+      local pid_url code
+      pid_url="$({{kubectl}} get cm pocket-id-public -n pocket-id -o jsonpath='{.data.APP_URL}' 2>/dev/null || true)"
+      [[ -n "$pid_url" ]] || { echo "Pocket ID APP_URL ConfigMap missing; Layer 3 would 502" >&2; return 1; }
+      echo "Waiting for Pocket ID MagicDNS (Argo Healthy is not sufficient for Layer 3)"
+      for _ in $(seq 1 60); do
+        code="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 "${pid_url}/" || true)"
+        if [[ "$code" == "200" || "$code" == "302" || "$code" == "204" ]]; then
+          echo "Pocket ID MagicDNS HTTP $code"
+          return 0
+        fi
+        sleep 5
+      done
+      echo "Pocket ID MagicDNS not reachable (last HTTP ${code:-none}); skipping Layer 3 would avoid 502" >&2
+      return 1
+    }
     if in_state "module.k8s.pocketid_client.argocd[0]"; then
       echo "Argo CD Pocket ID client is already in state; applying the full configuration"
       apply_all
@@ -125,6 +144,7 @@ provision env=(environment):
     }
     if pocket_id_healthy; then
       echo "platform-pocket-id is already Healthy"
+      wait_pocket_id_magicdns
       apply_all
       exit 0
     fi
@@ -140,6 +160,7 @@ provision env=(environment):
       fi
       if pocket_id_healthy; then
         echo "platform-pocket-id is already Healthy"
+        wait_pocket_id_magicdns
         apply_all
         exit 0
       fi
@@ -158,6 +179,7 @@ provision env=(environment):
     done
     [[ "$found" == "1" ]] || { echo "platform-pocket-id was not created" >&2; exit 1; }
     argocd app wait platform-pocket-id --health --timeout 900
+    wait_pocket_id_magicdns
     apply_all
 
 # Delete Pocket ID clients while the API is up, destroy examples/complete, then delete k3d.
