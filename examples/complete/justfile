@@ -92,7 +92,7 @@ k3d-env:
 
 [group('k3d')]
 provision env=(environment):
-    just --justfile {{quote(common_jf)}} provision {{quote(tf_dir)}} {{quote(secrets_file)}} "true" {{quote(env)}}
+    just --justfile {{quote(common_jf)}} provision {{quote(tf_dir)}} {{quote(secrets_file)}} {{quote(env)}}
 
 # Delete Pocket ID clients while the API is up, destroy examples/complete, then delete k3d.
 [group('k3d')]

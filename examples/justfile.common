@@ -17,11 +17,11 @@ devpod_workspace_id := if env("DEVPOD", "false") == "true" {
 environment := env("ENV", devpod_workspace_id)
 
 # Provision one example's Terraform root against the local k3d cluster.
+# Same phased flow for every example.
 # tf_dir        terraform root, relative to the repo root
 # secrets_file  age-encrypted secrets to require; "" selects the 1Password path
-# argocd        "true" runs the phased Argo CD/Pocket ID bootstrap, "false" a single apply
 [group('k3d')]
-provision tf_dir secrets_file="" argocd="false" env=environment:
+provision tf_dir secrets_file="" env=environment:
     #!/usr/bin/env bash
     set -euo pipefail
     cd {{quote(repo_root)}}
@@ -37,10 +37,6 @@ provision tf_dir secrets_file="" argocd="false" env=environment:
     export KUBE_CONFIG_PATH={{quote(kubeconfig)}}
 
     terraform -chdir={{tf_dir}} init -input=false
-    if [[ "{{argocd}}" != "true" ]]; then
-      terraform -chdir={{tf_dir}} apply -auto-approve -var "env={{env}}"
-      exit 0
-    fi
     # state list rejects -var, which TF_CLI_ARGS would otherwise inject.
     state="$(TF_CLI_ARGS= terraform -chdir={{tf_dir}} state list 2>/dev/null || true)"
     # This overwrites TF_CLI_ARGS: extra -var flags on the just command are
