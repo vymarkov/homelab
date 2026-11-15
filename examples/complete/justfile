@@ -7,8 +7,9 @@
 complete_dir := source_directory()
 # this justfile lives at examples/complete/ → two levels up is the repo root
 repo_root := parent_directory(parent_directory(complete_dir))
-tf_chdir := "examples/complete"
+tf_dir := "examples/complete"
 secrets_file := complete_dir / "secrets.enc.yaml"
+common_jf := source_directory() / "../justfile.common"
 kubeconfig := env("K3D_KUBECONFIG", repo_root / "kubeconfig")
 k3d := require("k3d")
 kubectl := require("kubectl")
@@ -91,98 +92,11 @@ k3d-env:
 
 [group('k3d')]
 provision env=(environment):
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cd {{quote(repo_root)}}
-    [[ -f {{quote(secrets_file)}} ]] || { echo "Missing {{secrets_file}} (age-encrypted secrets)" >&2; exit 1; }
-    [[ -f {{quote(kubeconfig)}} ]] || { echo "Run just k3d-up first" >&2; exit 1; }
-    eval "$(just k3d-env)"
-
-    terraform -chdir={{tf_chdir}} init -input=false
-    # state list rejects -var, which TF_CLI_ARGS would otherwise inject.
-    state="$(TF_CLI_ARGS= terraform -chdir={{tf_chdir}} state list 2>/dev/null || true)"
-    # This overwrites TF_CLI_ARGS: extra -var flags on the just command are
-    # not forwarded. For ADR-021 Phase 2 on k3d use
-    # TF_VAR_backstage_remote_reader_enabled=true (default remains false).
-    export TF_CLI_ARGS='-var=env={{env}}'
-    in_state() { grep -qxF "$1" <<<"$state"; }
-    apply_all() {
-      terraform -chdir={{tf_chdir}} apply -auto-approve
-    }
-    # trozz/pocketid uses MagicDNS APP_URL, not the in-cluster Service.
-    # Argo Application Healthy is not enough: Layer 3 502s until the
-    # Tailscale Ingress hostname answers.
-    wait_pocket_id_magicdns() {
-      local pid_url code
-      pid_url="$({{kubectl}} get cm pocket-id-public -n pocket-id -o jsonpath='{.data.APP_URL}' 2>/dev/null || true)"
-      [[ -n "$pid_url" ]] || { echo "Pocket ID APP_URL ConfigMap missing; Layer 3 would 502" >&2; return 1; }
-      echo "Waiting for Pocket ID MagicDNS (Argo Healthy is not sufficient for Layer 3)"
-      for _ in $(seq 1 60); do
-        code="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 "${pid_url}/" || true)"
-        if [[ "$code" == "200" || "$code" == "302" || "$code" == "204" ]]; then
-          echo "Pocket ID MagicDNS HTTP $code"
-          return 0
-        fi
-        sleep 5
-      done
-      echo "Pocket ID MagicDNS not reachable (last HTTP ${code:-none}); skipping Layer 3 would avoid 502" >&2
-      return 1
-    }
-    if in_state "module.k8s.pocketid_client.argocd[0]"; then
-      echo "Argo CD Pocket ID client is already in state; applying the full configuration"
-      apply_all
-      exit 0
-    fi
-    if ! in_state "module.k8s.helm_release.argocd[0]"; then
-      terraform -chdir={{tf_chdir}} apply -auto-approve -var 'argocd_root_app_enabled=false' -var 'pocketid_oidc_enabled=false' -var 'coder_enabled=false'
-    fi
-    if ! in_state "module.k8s.kubernetes_manifest.argocd_root[0]"; then
-      terraform -chdir={{tf_chdir}} apply -auto-approve -var 'argocd_root_app_enabled=true' -var 'pocketid_oidc_enabled=false' -var 'coder_enabled=false'
-    fi
-    pocket_id_healthy() {
-      [[ "$({{kubectl}} get application platform-pocket-id -n argocd -o jsonpath='{.status.health.status}' 2>/dev/null || true)" == "Healthy" ]]
-    }
-    if pocket_id_healthy; then
-      echo "platform-pocket-id is already Healthy"
-      wait_pocket_id_magicdns
-      apply_all
-      exit 0
-    fi
-    pass="$(TF_CLI_ARGS= terraform -chdir={{tf_chdir}} output -raw argocd_admin_password)"
-    url="$(TF_CLI_ARGS= terraform -chdir={{tf_chdir}} output -raw argocd_url)"
-    host="${url#https://}"
-    echo "Waiting for $url/healthz"
-    healthy=0
-    for _ in $(seq 1 60); do
-      if curl -fsS -k --max-time 10 "$url/healthz" >/dev/null; then
-        healthy=1
-        break
-      fi
-      if pocket_id_healthy; then
-        echo "platform-pocket-id is already Healthy"
-        wait_pocket_id_magicdns
-        apply_all
-        exit 0
-      fi
-      sleep 10
-    done
-    [[ "$healthy" == "1" ]] || { echo "Argo CD did not become healthy; re-run just provision" >&2; exit 1; }
-    argocd login "$host" --grpc-web --insecure --username admin --password "$pass"
-    echo "Waiting for platform-pocket-id"
-    found=0
-    for _ in $(seq 1 60); do
-      if argocd app get platform-pocket-id >/dev/null 2>&1; then
-        found=1
-        break
-      fi
-      sleep 10
-    done
-    [[ "$found" == "1" ]] || { echo "platform-pocket-id was not created" >&2; exit 1; }
-    argocd app wait platform-pocket-id --health --timeout 900
-    wait_pocket_id_magicdns
-    apply_all
+    just --justfile {{quote(common_jf)}} provision {{quote(tf_dir)}} {{quote(secrets_file)}} {{quote(env)}}
 
 # Delete Pocket ID clients while the API is up, destroy examples/complete, then delete k3d.
+# Tolerates drift (IdP gone, resources already removed): the Pocket ID pre-apply
+# is best-effort and the destroy skips refresh.
 [group('k3d')]
 destroy:
     #!/usr/bin/env bash
@@ -190,9 +104,20 @@ destroy:
     cd {{quote(repo_root)}}
     [[ -f {{quote(secrets_file)}} ]] || { echo "Missing {{secrets_file}} (age-encrypted secrets)" >&2; exit 1; }
     eval "$(just k3d-env)"
-    terraform -chdir={{tf_chdir}} init -input=false
-    terraform -chdir={{tf_chdir}} apply -auto-approve -var 'pocketid_oidc_enabled=false'
-    terraform -chdir={{tf_chdir}} apply -destroy -auto-approve
+    terraform -chdir={{tf_dir}} init -input=false
+    # Remove Pocket ID Layer-3 clients while the IdP is up. Best-effort: a gone
+    # IdP (404) or state drift must not block teardown. On drift, drop the stale
+    # pocketid_* entries so the destroy below can proceed.
+    if ! terraform -chdir={{tf_dir}} apply -auto-approve -var 'pocketid_oidc_enabled=false'; then
+      echo "WARN: pocketid pre-destroy apply failed (IdP drift?); removing stale pocketid state" >&2
+      # Best-effort: drop stale pocketid_* addresses (there may be none).
+      mapfile -t pocketid_addrs < <(terraform -chdir={{tf_dir}} state list 2>/dev/null | grep -E 'pocketid_(client|group)' || true)
+      for addr in "${pocketid_addrs[@]:-}"; do
+        [ -n "$addr" ] && terraform -chdir={{tf_dir}} state rm "$addr"
+      done
+    fi
+    # -refresh=false: do not read each resource first (some may already be gone).
+    terraform -chdir={{tf_dir}} apply -destroy -auto-approve -refresh=false
     just k3d-down
 
 # Poll Mailpit for a Pocket ID "Login Code" mail and print only the code.
