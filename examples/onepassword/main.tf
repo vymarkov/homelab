@@ -36,6 +36,11 @@ module "k8s" {
   # so keep this off for the first applies (same as examples/complete).
   tailscale_dnsconfig_enabled = false
 
+  # Same as examples/complete: the SOPS Secrets Operator materializes the
+  # SopsSecret CRs (Pocket ID DB + encryption, Postgres role) from Git.
+  sops_secrets_operator_enabled = true
+  sops_age_private_key          = local.op_fields["sops_age_private_key"]
+
   argocd_enabled          = true
   argocd_ui_enabled       = true
   argocd_features_profile = "k3d"
