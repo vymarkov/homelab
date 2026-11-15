@@ -51,8 +51,8 @@ against Forgejo's configuration reference before implementation.
 3. **Storage.**
    - Repository data: RWO PVC (`forgejo-data`), default size, no S3.
    - LFS, attachments, packages: S3 via an **external bucket on both k3d and
-     prod**, not in-cluster Garage. Provider is S3-compatible; Cloudflare R2
-     is assumed unless the owner says otherwise. Bucket and keys are created
+     prod**, not in-cluster Garage. Provider: **Cloudflare R2** (confirmed by
+     the owner; also the backup target). Bucket and keys are created
      outside the cluster and delivered through SopsSecret (ADR-005). Garage
      (ADR-025) is not used by Forgejo in this ADR.
 4. **Backups.**
@@ -97,9 +97,8 @@ against Forgejo's configuration reference before implementation.
    confirmed, the CronJob is not assumed to cover the database.
 2. **Forgejo S3 types.** Verify which storage types Forgejo 15 supports on
    S3 (LFS, attachments, packages, avatars).
-3. **Bucket provider.** Decided: external S3-compatible bucket. Confirm the
-   provider (R2 assumed) and the bucket names for k3d and prod, which must be
-   separate.
+3. **Bucket names.** Provider is decided (Cloudflare R2). Choose separate
+   bucket names for k3d and prod, for LFS/attachments and for backups.
 4. **StorageClass.** Confirm the storage class on k3d and prod before setting the
    PVC (`kubectl get sc` after `just k3d-up`).
 5. **Feature flag names.** Pick the Terraform variable names for the backup
