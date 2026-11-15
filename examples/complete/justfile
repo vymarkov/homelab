@@ -110,8 +110,10 @@ destroy:
     # pocketid_* entries so the destroy below can proceed.
     if ! terraform -chdir={{tf_dir}} apply -auto-approve -var 'pocketid_oidc_enabled=false'; then
       echo "WARN: pocketid pre-destroy apply failed (IdP drift?); removing stale pocketid state" >&2
-      terraform -chdir={{tf_dir}} state list 2>/dev/null | grep -E 'pocketid_(client|group)' | while read -r addr; do
-        terraform -chdir={{tf_dir}} state rm "$addr"
+      # Best-effort: drop stale pocketid_* addresses (there may be none).
+      mapfile -t pocketid_addrs < <(terraform -chdir={{tf_dir}} state list 2>/dev/null | grep -E 'pocketid_(client|group)' || true)
+      for addr in "${pocketid_addrs[@]:-}"; do
+        [ -n "$addr" ] && terraform -chdir={{tf_dir}} state rm "$addr"
       done
     fi
     # -refresh=false: do not read each resource first (some may already be gone).

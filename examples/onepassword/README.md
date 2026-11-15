@@ -23,7 +23,7 @@ output.
 
 ## 1Password setup
 
-1. Create a **dedicated vault** (default name `k8s-homelab-example`). Do not
+1. Create a **dedicated vault** (default name `homelab-vault`). Do not
    reuse a personal vault.
 2. Create one item titled `terraform` (category can be Login or API Credential)
    with a custom section whose field **labels** match the table below. Use
@@ -102,6 +102,12 @@ exports `KUBECONFIG`/`KUBE_CONFIG_PATH` for you:
 ```bash
 devbox run -- just --justfile examples/onepassword/justfile provision
 ```
+
+> **Greenfield:** a bare `plan`/`apply` on a fresh k3d cluster fails while the
+> `Application` CRD does not exist yet (`argocd_root_app_enabled` defaults
+> `true`). Use `just provision` (it applies with the root app off first), or
+> `-var 'argocd_root_app_enabled=false'` for the first apply — see
+> [`examples/complete/README.md`](../complete/README.md).
 
 The manual `export` lines above are only needed for bare `terraform` calls.
 `env` defaults to `1password-example` (this example's `variables.tf`); pass an
