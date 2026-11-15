@@ -77,7 +77,8 @@ Verified against the Forgejo docs (`admin/config-cheat-sheet`,
        `object_storage_buckets`.
      - **prod: external Cloudflare R2.** Garage stays off on prod. Bucket and
        keys are created outside the cluster.
-     - Keys for both are delivered through SopsSecret (ADR-005).
+     - S3 keys for both are **Terraform-seeded Secrets**, not SopsSecret (see
+       Decision 7).
    - Buckets (four, one per environment and purpose):
      `forgejo-k3d-data`, `forgejo-k3d-backup` (Garage) and
      `forgejo-prod-data`, `forgejo-prod-backup` (R2).
@@ -97,11 +98,23 @@ Verified against the Forgejo docs (`admin/config-cheat-sheet`,
 6. **SSO.** Pocket ID as a Forgejo OpenID provider through `gitea.oauth` with
    `existingSecret`. Group `forgejo-users` and client `forgejo` created in
    Terraform Layer 3 (`terraform/pocketid-oidc.tf`), with `allowed_user_groups`.
-7. **Secrets.** Every app credential (database, Garage keys, R2 keys, OIDC
-   client secret, mirror token) goes through encrypted `SopsSecret` CRs
-   (ADR-005). No Terraform seeding and no inline values.
+7. **Secrets.**
+   - **S3 keys (exception to ADR-005, owner decision 2026-11-15):** Terraform
+     creates `Secret/forgejo-s3` (data bucket keys) and
+     `Secret/forgejo-backup-s3` (backup bucket keys) in `platform-apps`,
+     referenced as `kubernetes_namespace_v1.platform_apps.metadata[0].name`.
+     Reason: the values are per cluster (Garage keys are generated per
+     cluster, R2 keys per environment), so they cannot live in one git
+     SopsSecret. Same pattern as `verdaccio-s3` (ADR-026). k3d values come
+     from the committed `examples/complete/secrets.enc.yaml`; prod values
+     from that cluster's `terraform.enc.tfvars`. Never in Helm values.
+   - **Everything else** (database, OIDC client secret, GitHub mirror token)
+     stays encrypted `SopsSecret` CRs (ADR-005). No inline values.
+   - The implement PR adds this exception to the Day-2 secrets list in
+     `AGENTS.md` (this ADR-only PR does not change `AGENTS.md`).
 8. **Reloader.** `deployment.annotations` on the Forgejo Deployment lists every
-   Secret it reads: `secret.reloader.stakater.com/reload: "<names>"`.
+   Secret it reads, including the Terraform-seeded `forgejo-s3`:
+   `secret.reloader.stakater.com/reload: "<names>"`.
 9. **Rollout.** Enabled on k3d first (`examples/complete`, literal `true`).
    Disabled on prod until the owner enables it. Wave ≥ 10, after CNPG and
    Pocket ID are Healthy.
@@ -119,6 +132,8 @@ Verified against the Forgejo docs (`admin/config-cheat-sheet`,
 - Push-mirror to GitHub requires a token with Contents write on
   `vymarkov/dotfiles` only. This is a new credential and goes through
   SopsSecret.
+- S3 keys are in Terraform state (Neon `pg` backend on prod) because they are
+  Terraform-seeded. State access therefore gives access to the buckets.
 - Forgejo Actions and any runner pool are out of scope and will be decided in
   a separate ADR.
 - Backstage integration is deferred.
