@@ -70,17 +70,21 @@ Verified against the Forgejo docs (`admin/config-cheat-sheet`,
    GitHub. GitHub is a read/backup copy, not the write target, for this repo.
 3. **Storage.**
    - Repository data: RWO PVC (`forgejo-data`), default size, no S3.
-   - LFS, attachments, packages: S3 via an **external bucket on both k3d and
-     prod**, not in-cluster Garage. Provider: **Cloudflare R2** (confirmed by
-     the owner; also the backup target). Bucket and keys are created
-     outside the cluster and delivered through SopsSecret (ADR-005). Garage
-     (ADR-025) is not used by Forgejo in this ADR.
+   - LFS, attachments, packages: S3, with the provider set per environment.
+     - **k3d (local cluster): always in-cluster Garage** (ADR-025), which is
+       already on there (`object_storage_enabled = true` in
+       `examples/complete`). Buckets are declared through
+       `object_storage_buckets`.
+     - **prod: external Cloudflare R2.** Garage stays off on prod. Bucket and
+       keys are created outside the cluster.
+     - Keys for both are delivered through SopsSecret (ADR-005).
    - Buckets (four, one per environment and purpose):
-     `forgejo-k3d-data`, `forgejo-k3d-backup`, `forgejo-prod-data`,
-     `forgejo-prod-backup`.
+     `forgejo-k3d-data`, `forgejo-k3d-backup` (Garage) and
+     `forgejo-prod-data`, `forgejo-prod-backup` (R2).
 4. **Backups.**
-   - Target: **Cloudflare R2** (S3-compatible, off-cluster). Not Hetzner, not
-     in-cluster Garage.
+   - Target: **prod: Cloudflare R2** (S3-compatible, off-cluster). **k3d:
+     in-cluster Garage** (the local cluster is disposable, so an off-cluster
+     copy is not required there). Hetzner is not used.
    - Method: a CronJob running `forgejo dump --database postgres` against the
      repo PVC, uploading the archive to the `forgejo-<env>-backup` bucket.
      CNPG `ScheduledBackup` continues to cover the database separately, so a
@@ -121,10 +125,14 @@ Verified against the Forgejo docs (`admin/config-cheat-sheet`,
 
 ## Open items
 
-1. **R2 compatibility.** The Forgejo S3 type is documented as tested only
-   with MinIO and Garage. Prove Cloudflare R2 on k3d (upload an LFS object and
-   an attachment, read both back) before Accepted. Fallback if it fails:
-   a different S3 provider, to be decided then.
+1. **R2 compatibility (prod only).** The Forgejo S3 type is documented as
+   tested only with MinIO and Garage v0.8.2. R2 is not listed, and k3d uses
+   Garage, so k3d cannot prove R2. Prove R2 in a disposable check with real
+   R2 credentials (upload and read back an LFS object and an attachment)
+   before prod is enabled. Fallback if it fails: another S3 provider on
+   prod, decided then. Also note that the deployed Garage is v2.5.0 (ADR-025),
+   newer than the documented tested v0.8.2, so the k3d Garage path needs its
+   own check.
 2. **Dump and S3 objects.** Confirm what `forgejo dump` does for LFS,
    attachment and package objects stored in S3 (included, skipped, or must be
    synced separately). Not stated in the docs.
