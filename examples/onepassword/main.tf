@@ -18,7 +18,7 @@ locals {
   op_fields = {
     for f in flatten([
       for s in data.onepassword_item.homelab.section : s.field
-    ]) : trimspace(f.label) => f.value
+    ]) : trimspace(f.label) => trimspace(f.value)
   }
 }
 
