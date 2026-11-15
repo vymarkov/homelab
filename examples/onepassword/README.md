@@ -3,7 +3,7 @@
 Local-state wrapper around `terraform/` that reads **required** module inputs
 from a 1Password vault via the official **1Password/onepassword** provider
 instead of SOPS. Feature flags that need extra secrets (Coder, Pocket ID,
-Argo CD, sops-secrets-operator, Tailscale operator, Linkding, …) stay at
+Argo CD, sops-secrets-operator, Tailscale operator, …) stay at
 the module defaults (off).
 
 The SOPS variant is [`examples/complete`](../complete).
@@ -28,12 +28,19 @@ output.
 2. Create one item titled `terraform` (category can be Login or API Credential)
    with a custom section whose field **labels** match the table below. Use
    obvious placeholders until you point this at a real cluster.
-3. Create a **service account** with **read-only** access to that vault only.
-4. Export the token in the shell that runs Terraform (never commit it, never
-   put it in tfvars):
+3. Create a **service account** with **read-only** access to that vault only
+   (requires a Business/Teams account). In the 1Password web app as an
+   owner/admin go to **Developer → Service Accounts**
+   ([direct link](https://start.1password.com/developer-tools/infrastructure-secrets/serviceaccount/)),
+   click **Create a Service Account**, give it a name (e.g.
+   `k8s-homelab-terraform`), and grant **Read only** access to the dedicated
+   vault — never a personal vault. See the
+   [service-accounts docs](https://developer.1password.com/docs/service-accounts/).
+4. Copy the generated token (`ops_…`, shown only once) and export it in the
+   shell that runs Terraform (never commit it, never put it in tfvars):
 
 ```bash
-export OP_SERVICE_ACCOUNT_TOKEN
+export OP_SERVICE_ACCOUNT_TOKEN="ops_…"
 ```
 
 Connect is an alternative: set `OP_CONNECT_HOST` and `OP_CONNECT_TOKEN`
@@ -48,16 +55,34 @@ Vault: `k8s-homelab-example` (default). Item title: `terraform` (default).
 
 | Field label | Module variable | Sensitive |
 | --- | --- | --- |
-| `cloudflare_api_token` | `cloudflare_api_token` | yes |
-| `cloudflare_account_id` | `cloudflare_account_id` | no (`nonsensitive()`) |
-| `cloudflare_zone_id` | `cloudflare_zone_id` | no (`nonsensitive()`) |
-| `linkding_hostname` | `linkding_hostname` | no (`nonsensitive()`) |
 | `tailnet_network_name` | `tailnet_network_name` | no (`nonsensitive()`) |
 | `tailscale_oauth_client_id` | `tailscale_oauth_client_id` | yes |
 | `tailscale_oauth_client_secret` | `tailscale_oauth_client_secret` | yes |
 
 Labels must be unique on the item. Put them in any custom section; `main.tf`
 flattens every section.
+
+### Pocket ID API token — create it before `plan`
+
+The default example keeps Argo CD off, so `plan` does not read this field. The
+moment you enable Argo CD, though, `terraform/variables.tf` validation rejects
+`pocketid_api_token` shorter than 16 characters and **`plan` fails**.
+
+Before the first `plan`/`apply` with Argo CD on:
+
+1. Add a field labelled `pocketid_api_token` (sensitive) to the **same
+   `terraform` item** as the fields above. Make it a UUID, for example:
+   ```bash
+   uuidgen   # paste into the terraform item's pocketid_api_token field
+   ```
+2. Map it in `main.tf` alongside the other inputs:
+   ```hcl
+   pocketid_api_token = local.op_fields["pocketid_api_token"]
+   ```
+
+Keep it out of tfvars and Git; it also becomes the in-cluster
+`Secret/pocket-id-static-api` `STATIC_API_KEY`, so the value must stay stable
+across applies.
 
 ## How to run
 
@@ -72,6 +97,16 @@ devbox run -- terraform -chdir=examples/onepassword init
 devbox run -- terraform -chdir=examples/onepassword plan
 devbox run -- terraform -chdir=examples/onepassword apply
 ```
+
+Or use the shared provision recipe (`examples/justfile.common`), which does
+`init` + a single `apply` and exports `KUBECONFIG`/`KUBE_CONFIG_PATH` for you:
+
+```bash
+devbox run -- just --justfile examples/onepassword/justfile provision
+```
+
+The manual `export` lines above are only needed for bare `terraform` calls.
+Pass `just … provision <env>` to override the environment name.
 
 Use a local k3d cluster. Do not point this root at the production or DR
 `pg` backends.
