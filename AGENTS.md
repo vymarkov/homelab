@@ -627,6 +627,16 @@ When writing or updating an ADR for an app that needs authentication:
   (`allowed_user_groups`); prefer TF Layer 3 (`terraform/pocketid-oidc.tf`).
   Name group, client id, and callbacks in the ADR. No shared/unrestricted
   clients without an ADR exception. See [docs/oidc-pocket-id.md](docs/oidc-pocket-id.md).
+- **Always gate a dedicated Pocket ID group behind its app's enable flag.**
+  `pocketid_oidc_enabled` alone must **not** create a group/client/Secret for
+  an app that is not deployed. Gate `pocketid_group`, `pocketid_client`, the
+  TF-seeded `kubernetes_secret_v1`, and the outputs on
+  `var.pocketid_oidc_enabled && var.<app>_enabled` (add `<app>_enabled`, default
+  `false`, if missing — [issue #109](https://github.com/vymarkov/k8s-homelab/issues/109)).
+  Keep exactly one always-created **seed group** (created whenever
+  `pocketid_oidc_enabled` is true) and anchor every consumer group's
+  `depends_on` to it, so any subset of apps can be enabled without losing the
+  first-auth 401-race serialization (ADR-006, `terraform/pocketid-oidc.tf`).
 - **Coder:** Pocket ID UI login only; private clone = external auth (CE: one
   provider) — [ADR-009](docs/decisions/ADR-009-coder-github-external-auth.md).
   Bootstrap/seed exceptions and chart pin:
