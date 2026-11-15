@@ -32,6 +32,9 @@ module "k8s" {
   tailscale_oauth_client_secret = local.op_fields["tailscale_oauth_client_secret"]
 
   tailscale_operator_enabled = true
+  # Greenfield: the DNSConfig CRD only exists after the operator Helm release,
+  # so keep this off for the first applies (same as examples/complete).
+  tailscale_dnsconfig_enabled = false
 
   argocd_enabled          = true
   argocd_ui_enabled       = true
