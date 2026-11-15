@@ -37,9 +37,29 @@ Forgejo 15.0.11) was checked directly on 2026-11-15. What it provides:
 - **Workload annotations.** `deployment.annotations` exists, which is where
   Reloader annotations go (ADR-015), not `podAnnotations`.
 
-Unverified in this draft: the exact list of Forgejo's S3-backed storage types
-(LFS, attachments, packages) is from prior knowledge and must be checked
-against Forgejo's configuration reference before implementation.
+Verified against the Forgejo docs (`admin/config-cheat-sheet`,
+`admin/setup/storage`, `admin/command-line`) on 2026-11-15:
+
+- **S3-capable storage types:** attachments, LFS, avatars, repository avatars,
+  repository archives, packages, Actions logs and Actions artifacts. Git
+  repository data is not in this list.
+- **S3 settings** use `STORAGE_TYPE = minio` with `MINIO_ENDPOINT`,
+  `MINIO_ACCESS_KEY_ID`, `MINIO_SECRET_ACCESS_KEY`, `MINIO_BUCKET`,
+  `MINIO_LOCATION`. `MINIO_USE_SSL` defaults to `false` and must be `true`
+  for an external provider. `MINIO_BASE_PATH` must not be set in the
+  `[storage]` section.
+- **Compatibility risk:** the docs list the S3 type as tested only against
+  MinIO (2021.3.17, 2023-08-23) and Garage v0.8.2. **Cloudflare R2 is not on
+  the tested list.** It must be proven on k3d before this ADR is Accepted.
+- **`forgejo dump`** "compresses all related files and database into zip",
+  with `--database postgres` for the SQL dump (Forgejo's own export, not
+  `pg_dump`), `--type` for the archive format, and `--file -` for stdout.
+  Whether it also fetches LFS/attachment/package objects that live in S3
+  is not stated and is not assumed.
+- **k3d StorageClass:** `local-path` (default, `rancher.io/local-path`,
+  reclaim policy `Delete`, `WaitForFirstConsumer`, no expansion). The chart
+  PVC carries `helm.sh/resource-policy: keep`. Prod StorageClass was not
+  checked (no prod context in this environment).
 
 ## Decision
 
@@ -55,12 +75,16 @@ against Forgejo's configuration reference before implementation.
      the owner; also the backup target). Bucket and keys are created
      outside the cluster and delivered through SopsSecret (ADR-005). Garage
      (ADR-025) is not used by Forgejo in this ADR.
+   - Buckets (four, one per environment and purpose):
+     `forgejo-k3d-data`, `forgejo-k3d-backup`, `forgejo-prod-data`,
+     `forgejo-prod-backup`.
 4. **Backups.**
    - Target: **Cloudflare R2** (S3-compatible, off-cluster). Not Hetzner, not
      in-cluster Garage.
-   - Method: a CronJob running `forgejo dump` against the repo PVC, uploading
-     the archive to R2. CNPG `ScheduledBackup` continues to cover the
-     database (see Open items on the dump/DB split).
+   - Method: a CronJob running `forgejo dump --database postgres` against the
+     repo PVC, uploading the archive to the `forgejo-<env>-backup` bucket.
+     CNPG `ScheduledBackup` continues to cover the database separately, so a
+     database restore does not depend on the dump.
    - The CronJob is gated by its **own** feature flag, separate from the
      Forgejo install flag, default off. Enabling it is an explicit step.
 5. **Namespace and identity.** Namespace `platform-apps` (ADR-019),
@@ -77,6 +101,11 @@ against Forgejo's configuration reference before implementation.
 9. **Rollout.** Enabled on k3d first (`examples/complete`, literal `true`).
    Disabled on prod until the owner enables it. Wave ≥ 10, after CNPG and
    Pocket ID are Healthy.
+10. **Terraform flags** (`terraform/variables.tf`, `bool`, default `false`):
+    `forgejo_enabled` and `forgejo_backup_enabled`. The backup flag is
+    independent of the install flag. `examples/complete/` uses literal `true`
+    for `forgejo_enabled` and keeps `forgejo_backup_enabled` off unless the
+    owner approves a variable or literal there (AGENTS.md).
 
 ## Consequences
 
@@ -92,22 +121,22 @@ against Forgejo's configuration reference before implementation.
 
 ## Open items
 
-1. **Dump vs. database.** Confirm whether `forgejo dump` includes the
-   PostgreSQL data or whether `pg_dump` is needed in the CronJob. Until
-   confirmed, the CronJob is not assumed to cover the database.
-2. **Forgejo S3 types.** Verify which storage types Forgejo 15 supports on
-   S3 (LFS, attachments, packages, avatars).
-3. **Bucket names.** Provider is decided (Cloudflare R2). Choose separate
-   bucket names for k3d and prod, for LFS/attachments and for backups.
-4. **StorageClass.** Confirm the storage class on k3d and prod before setting the
-   PVC (`kubectl get sc` after `just k3d-up`).
-5. **Feature flag names.** Pick the Terraform variable names for the backup
-   CronJob flag (per AGENTS.md: `<component>_*`, default false) and confirm the
-   Forgejo install flag.
+1. **R2 compatibility.** The Forgejo S3 type is documented as tested only
+   with MinIO and Garage. Prove Cloudflare R2 on k3d (upload an LFS object and
+   an attachment, read both back) before Accepted. Fallback if it fails:
+   a different S3 provider, to be decided then.
+2. **Dump and S3 objects.** Confirm what `forgejo dump` does for LFS,
+   attachment and package objects stored in S3 (included, skipped, or must be
+   synced separately). Not stated in the docs.
+3. **Prod StorageClass.** Confirm the StorageClass on prod before setting the
+   PVC. k3d uses `local-path`, whose reclaim policy is `Delete`; the chart
+   PVC keeps `helm.sh/resource-policy: keep`.
+4. **Examples wrapper.** Decide whether `examples/complete/` gets a
+   backup-flag literal (it must not get a new `variable` without approval).
 
 ## Acceptance (before this ADR moves to Accepted)
 
-- Open items 1–5 resolved or explicitly deferred.
+- Open items 1–4 resolved or explicitly deferred.
 - Live k3d check per AGENTS.md: Argo app Synced/Healthy, a push to
   `dotfiles` succeeds, the push-mirror reaches GitHub, and the dump CronJob
   runs once and uploads to R2 with evidence recorded.
