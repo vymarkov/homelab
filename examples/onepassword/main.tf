@@ -18,7 +18,7 @@ locals {
   op_fields = {
     for f in flatten([
       for s in data.onepassword_item.homelab.section : s.field
-    ]) : f.label => f.value
+    ]) : trimspace(f.label) => f.value
   }
 }
 
@@ -27,11 +27,20 @@ module "k8s" {
 
   env = var.env
 
-  cloudflare_api_token          = local.op_fields["cloudflare_api_token"]
-  cloudflare_account_id         = nonsensitive(local.op_fields["cloudflare_account_id"])
-  cloudflare_zone_id            = nonsensitive(local.op_fields["cloudflare_zone_id"])
-  linkding_hostname             = nonsensitive(local.op_fields["linkding_hostname"])
   tailnet_network_name          = nonsensitive(local.op_fields["tailnet_network_name"])
   tailscale_oauth_client_id     = local.op_fields["tailscale_oauth_client_id"]
   tailscale_oauth_client_secret = local.op_fields["tailscale_oauth_client_secret"]
+
+  tailscale_operator_enabled = true
+
+  argocd_enabled          = true
+  argocd_ui_enabled       = true
+  argocd_features_profile = "k3d"
+  argocd_github_token     = local.op_fields["argocd_github_token"]
+  argocd_root_app_enabled = var.argocd_root_app_enabled
+
+  pocketid_oidc_enabled = var.pocketid_oidc_enabled
+  pocketid_api_token    = local.op_fields["pocketid_api_token"]
+
+  coder_enabled = var.coder_enabled
 }

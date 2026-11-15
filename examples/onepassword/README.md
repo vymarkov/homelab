@@ -2,9 +2,9 @@
 
 Local-state wrapper around `terraform/` that reads **required** module inputs
 from a 1Password vault via the official **1Password/onepassword** provider
-instead of SOPS. Feature flags that need extra secrets (Coder, Pocket ID,
-Argo CD, sops-secrets-operator, Tailscale operator, …) stay at
-the module defaults (off).
+instead of SOPS. It runs the **same phased provision flow as
+[`examples/complete`](../complete)** (Argo CD + Pocket ID bootstrap); only the
+secret source differs (1Password instead of SOPS).
 
 The SOPS variant is [`examples/complete`](../complete).
 
@@ -51,38 +51,34 @@ Override vault or item title with `-var='onepassword_vault=…'` /
 
 ### Field map
 
-Vault: `k8s-homelab-example` (default). Item title: `terraform` (default).
+Vault: `homelab-vault` (default). Item title: `terraform` (default).
 
 | Field label | Module variable | Sensitive |
 | --- | --- | --- |
 | `tailnet_network_name` | `tailnet_network_name` | no (`nonsensitive()`) |
 | `tailscale_oauth_client_id` | `tailscale_oauth_client_id` | yes |
 | `tailscale_oauth_client_secret` | `tailscale_oauth_client_secret` | yes |
+| `argocd_github_token` | `argocd_github_token` (read-only PAT, Contents: read on this repo) | yes |
+| `pocketid_api_token` | `pocketid_api_token` (UUID, ≥ 16 chars) | yes |
+
+Every field above must exist **before `plan`** — `main.tf` indexes the item by
+label, so a missing label fails the plan with `Invalid index`.
 
 Labels must be unique on the item. Put them in any custom section; `main.tf`
 flattens every section.
 
-### Pocket ID API token — create it before `plan`
+### Pocket ID API token
 
-The default example keeps Argo CD off, so `plan` does not read this field. The
-moment you enable Argo CD, though, `terraform/variables.tf` validation rejects
-`pocketid_api_token` shorter than 16 characters and **`plan` fails**.
+`argocd_enabled = true` makes `terraform/variables.tf` reject a
+`pocketid_api_token` shorter than 16 characters, so the value in the item must
+be a real UUID:
 
-Before the first `plan`/`apply` with Argo CD on:
+```bash
+uuidgen   # paste into the terraform item's pocketid_api_token field
+```
 
-1. Add a field labelled `pocketid_api_token` (sensitive) to the **same
-   `terraform` item** as the fields above. Make it a UUID, for example:
-   ```bash
-   uuidgen   # paste into the terraform item's pocketid_api_token field
-   ```
-2. Map it in `main.tf` alongside the other inputs:
-   ```hcl
-   pocketid_api_token = local.op_fields["pocketid_api_token"]
-   ```
-
-Keep it out of tfvars and Git; it also becomes the in-cluster
-`Secret/pocket-id-static-api` `STATIC_API_KEY`, so the value must stay stable
-across applies.
+It is read on every `plan`/`apply` and also becomes the in-cluster
+`Secret/pocket-id-static-api` `STATIC_API_KEY`, so keep the value stable.
 
 ## How to run
 
@@ -98,8 +94,9 @@ devbox run -- terraform -chdir=examples/onepassword plan
 devbox run -- terraform -chdir=examples/onepassword apply
 ```
 
-Or use the shared provision recipe (`examples/justfile.common`), which does
-`init` + a single `apply` and exports `KUBECONFIG`/`KUBE_CONFIG_PATH` for you:
+Or use the shared provision recipe (`examples/justfile.common`), which runs
+the same phased Argo CD / Pocket ID bootstrap as `examples/complete` and
+exports `KUBECONFIG`/`KUBE_CONFIG_PATH` for you:
 
 ```bash
 devbox run -- just --justfile examples/onepassword/justfile provision
@@ -111,6 +108,5 @@ Pass `just … provision <env>` to override the environment name.
 Use a local k3d cluster. Do not point this root at the production or DR
 `pg` backends.
 
-A real `plan` / `apply` needs a 1Password account, the vault/item above, and
-`OP_SERVICE_ACCOUNT_TOKEN` (or Connect). This example is validated with
-`fmt` / `init -backend=false` / `validate` only.
+A real `plan` / `apply` needs a 1Password account, the vault/item fields above,
+and `OP_SERVICE_ACCOUNT_TOKEN` (or Connect).

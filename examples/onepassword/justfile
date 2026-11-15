@@ -6,4 +6,4 @@ common_jf := source_directory() / "../justfile.common"
 
 [group('k3d')]
 provision *args:
-    just --justfile {{quote(common_jf)}} provision "examples/onepassword" "" "false" {{args}}
+    just --justfile {{quote(common_jf)}} provision "examples/onepassword" "" {{args}}
