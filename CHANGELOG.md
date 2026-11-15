@@ -1,3 +1,20 @@
+## [0.3.0](https://github.com/vymarkov/k8s-homelab/compare/v0.2.0...v0.3.0) (2026-11-15)
+
+### Features
+
+* **examples:** add minimal 1Password provider example ([57037d7](https://github.com/vymarkov/k8s-homelab/commit/57037d74acc1922f71a25a0372b2e30b4642fb31))
+* **examples:** add onepassword justfile using the shared provision recipe ([3206bf0](https://github.com/vymarkov/k8s-homelab/commit/3206bf0d7a1f5d3267a1b593e89b7e7a20b90430))
+* **examples:** default onepassword env to 1password-example; env is now an optional recipe arg ([5757d1f](https://github.com/vymarkov/k8s-homelab/commit/5757d1f17268451d96d109d5a4d6c8bf56955f93))
+* **examples:** enable the SOPS Secrets Operator in onepassword (age key from 1Password) ([80cbfa4](https://github.com/vymarkov/k8s-homelab/commit/80cbfa4eb26cab3485c775b05591dc29b6dd8053))
+* **examples:** run onepassword through the shared phased provision flow ([5616892](https://github.com/vymarkov/k8s-homelab/commit/56168926f0b603eb0f71d9bbe00d9a7447e05f8b))
+
+### Bug Fixes
+
+* **examples:** keep tailscale_dnsconfig off for the greenfield onepassword flow ([d8b0292](https://github.com/vymarkov/k8s-homelab/commit/d8b0292617f3852444d1610991f77b9657be8272))
+* **examples:** make complete destroy drift-tolerant (best-effort pocketid, no refresh) ([f706841](https://github.com/vymarkov/k8s-homelab/commit/f706841a56d65d10ba732a3b0ba2dae65bcd144b))
+* **examples:** make destroy cleanup survive an empty pocketid list; doc greenfield + vault name ([50d652f](https://github.com/vymarkov/k8s-homelab/commit/50d652ff9c1c6cf59e6052328b4cc77df6ff6c89))
+* **examples:** trim 1Password field values and expose argocd outputs for the phased flow ([582c903](https://github.com/vymarkov/k8s-homelab/commit/582c903f9d3a63a173dbc8826707505f3726ca30))
+
 ## [0.2.0](https://github.com/vymarkov/k8s-homelab/compare/v0.1.3...v0.2.0) (2026-11-14)
 
 ### Features
