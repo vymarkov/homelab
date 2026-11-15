@@ -95,6 +95,8 @@ provision env=(environment):
     just --justfile {{quote(common_jf)}} provision {{quote(tf_dir)}} {{quote(secrets_file)}} {{quote(env)}}
 
 # Delete Pocket ID clients while the API is up, destroy examples/complete, then delete k3d.
+# Tolerates drift (IdP gone, resources already removed): the Pocket ID pre-apply
+# is best-effort and the destroy skips refresh.
 [group('k3d')]
 destroy:
     #!/usr/bin/env bash
@@ -103,8 +105,17 @@ destroy:
     [[ -f {{quote(secrets_file)}} ]] || { echo "Missing {{secrets_file}} (age-encrypted secrets)" >&2; exit 1; }
     eval "$(just k3d-env)"
     terraform -chdir={{tf_dir}} init -input=false
-    terraform -chdir={{tf_dir}} apply -auto-approve -var 'pocketid_oidc_enabled=false'
-    terraform -chdir={{tf_dir}} apply -destroy -auto-approve
+    # Remove Pocket ID Layer-3 clients while the IdP is up. Best-effort: a gone
+    # IdP (404) or state drift must not block teardown. On drift, drop the stale
+    # pocketid_* entries so the destroy below can proceed.
+    if ! terraform -chdir={{tf_dir}} apply -auto-approve -var 'pocketid_oidc_enabled=false'; then
+      echo "WARN: pocketid pre-destroy apply failed (IdP drift?); removing stale pocketid state" >&2
+      terraform -chdir={{tf_dir}} state list 2>/dev/null | grep -E 'pocketid_(client|group)' | while read -r addr; do
+        terraform -chdir={{tf_dir}} state rm "$addr"
+      done
+    fi
+    # -refresh=false: do not read each resource first (some may already be gone).
+    terraform -chdir={{tf_dir}} apply -destroy -auto-approve -refresh=false
     just k3d-down
 
 # Poll Mailpit for a Pocket ID "Login Code" mail and print only the code.
