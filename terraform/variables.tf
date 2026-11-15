@@ -223,7 +223,7 @@ variable "backstage_coder_token" {
 variable "backstage_remote_clusters" {
   description = "Other clusters this Backstage lists (ADR-021). Key = cluster name shown in the tab."
   type = map(object({
-    fqdn  = string # e.g. tailscale-operator-sbx-b.tailc64409.ts.net
+    fqdn  = string # e.g. tailscale-operator-sbx-b.<tailnet>.ts.net
     token = string # that cluster's backstage-remote-reader token (SOPS tfvars)
     title = optional(string)
   }))
@@ -387,14 +387,6 @@ variable "pocketid_immich_callback_urls" {
     "http://192.168.8.231:30041/user-settings",
     "app.immich:///oauth-callback",
     "http://192.168.8.231:30041/api/oauth/mobile-redirect",
-  ]
-}
-
-variable "pocketid_coder_callback_urls" {
-  description = "OIDC redirect URIs for the Coder Pocket ID client (must match CODER_ACCESS_URL + /api/v2/users/oidc/callback)"
-  type        = list(string)
-  default = [
-    "https://coder.tailc64409.ts.net/api/v2/users/oidc/callback",
   ]
 }
 

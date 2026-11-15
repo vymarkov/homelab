@@ -128,7 +128,8 @@
     group: Tools
     icon: atuin.png
     description: Shell history sync
-    href: https://atuin.tailc64409.ts.net
+    # Short Tailscale name; ApplicationSet builds https://<host><tsSuffix>.<tailnet>.ts.net (ADR-035).
+    host: atuin
     podSelector: app.kubernetes.io/instance=app-atuin
 
 # Pocket ID secrets (ADR-006). Enable with/after database; before IdP workload.
@@ -301,9 +302,8 @@
   createNamespace: "false"
   wave: "5"
 
-# Homepage tile annotations live in values.yaml + values-{k3d,prod}.yaml
-# (gethomepage.dev/href must follow onetimesecret${ts_suffix}; ApplicationSet
-# valuesObject cannot differ per profile).
+# Homepage tile annotations live in values.yaml (href tpl()s
+# global.{tailnet,tsSuffix}, ADR-035), not in a features homepage block.
 - name: app-onetimesecret
   enabled: "false"
   autoSync: "true"

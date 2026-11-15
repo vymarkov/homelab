@@ -115,7 +115,9 @@ init_pin=$(yq -r '.template.spec.initContainers[] | select(.name == "init-dind-e
 [[ "$(yq -r '.flags.logLevel' "$controller_values")" == "info" ]]
 
 sa_suffix="-gha-rs-no-permission"
-long_name="gha-runners-homelab-sandbox-101"
+# Scale-set name stays fixed (gha-runners); only the per-env suffix varies.
+# Sample 19-char env (not a real worker) for the override render below.
+long_name="gha-runners-sandbox-example-101"
 [[ ${#long_name} -eq 31 ]]
 [[ ${#long_name} -le 63 ]]
 [[ $((${#long_name} + ${#sa_suffix})) -le 63 ]]

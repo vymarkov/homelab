@@ -5,6 +5,13 @@
 # Profile values: matrix pairs each roster file with a one-element list that
 # carries profileValues. Prod default below; the k3d profile
 # (argocd/profiles/k3d) test+replaces it with values-k3d.yaml.
+#
+# Cluster parameters (ADR-035): the same list element carries tailnet +
+# tsSuffix (empty in Git; Terraform sets them via Application/root
+# spec.source.kustomize.patches). The hermes-agent chart does not tpl()
+# ingress hosts, annotations or dashboard.publicUrl, and its values schema
+# rejects a global key, so this template builds them (and the API Ingress in
+# extraResources) from the roster entry's host / apiHost.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -27,6 +34,8 @@ spec:
           - list:
               elements:
                 - profileValues: values-prod.yaml
+                  tailnet: ""
+                  tsSuffix: ""
       selector:
         matchLabels:
           enabled: "true"
@@ -55,6 +64,50 @@ spec:
               - $values/argocd/apps/hermes-agent/values.yaml
               - $values/argocd/apps/hermes-agent/values-{{ .role }}.yaml
               - $values/argocd/apps/hermes-agent/{{ .profileValues }}
+            {{- $host := printf "%s%s" .host .tsSuffix }}
+            {{- $apiHost := printf "%s%s" .apiHost .tsSuffix }}
+            {{- $url := printf "https://%s.%s.ts.net" $host .tailnet }}
+            valuesObject:
+              dashboard:
+                publicUrl: {{ $url | toJson }}
+              ingress:
+                annotations:
+                  gethomepage.dev/href: {{ $url | toJson }}
+                hosts:
+                  - host: {{ $host | toJson }}
+                    paths:
+                      - path: /
+                        pathType: Prefix
+                        port: 9119
+                tls:
+                  - hosts:
+                      - {{ $host | toJson }}
+              # Second Ingress for the API server (Bearer API_SERVER_KEY, not
+              # OIDC): Tailscale MagicDNS is one hostname per Ingress object.
+              extraResources:
+                - apiVersion: networking.k8s.io/v1
+                  kind: Ingress
+                  metadata:
+                    name: {{ printf "%s-api" .releaseName | toJson }}
+                    labels:
+                      app.kubernetes.io/name: hermes-agent
+                      app.kubernetes.io/instance: {{ .releaseName | toJson }}
+                  spec:
+                    ingressClassName: tailscale
+                    tls:
+                      - hosts:
+                          - {{ $apiHost | toJson }}
+                    rules:
+                      - host: {{ $apiHost | toJson }}
+                        http:
+                          paths:
+                            - path: /
+                              pathType: Prefix
+                              backend:
+                                service:
+                                  name: {{ .releaseName | toJson }}
+                                  port:
+                                    number: 8642
         - repoURL: https://github.com/vymarkov/k8s-homelab.git
           targetRevision: HEAD
           ref: values

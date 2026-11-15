@@ -52,12 +52,25 @@ service:
 # Chart Ingress = dashboard only (OIDC). The chart can put a second host on
 # that same Ingress (values-ingress-listeners.yaml), but Tailscale MagicDNS
 # is one hostname per Ingress object, so the API is a second Ingress via
-# chart extraResources in the profile overlays. No OIDC/forward-auth on the
-# API: Bearer API_SERVER_KEY only. Peer URL is https://hermes-api${ts_suffix}.<tailnet>.ts.net
+# chart extraResources. No OIDC/forward-auth on the API: Bearer
+# API_SERVER_KEY only. Peer URL is https://hermes-api${ts_suffix}.<tailnet>.ts.net
 # (not the dashboard host).
+# hosts, tls, gethomepage.dev/href, dashboard.publicUrl and the API Ingress
+# (extraResources) come from ApplicationSet hermes-roster (ADR-035): the chart
+# does not tpl() them and its schema rejects a global key. Hosts must match
+# Terraform hermes_* locals (hermes${ts_suffix} / hermes-api${ts_suffix}).
 ingress:
   enabled: true
   className: tailscale
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/name: Hermes
+    gethomepage.dev/group: Tools
+    # LobeHub Hermes Agent (https://dashboardicons.com/icons/external/lobehub/hermesagent);
+    # light PNG for Homepage dark theme. Homepage has no lobehub: prefix — absolute URL.
+    gethomepage.dev/icon: https://cdn.jsdelivr.net/npm/@lobehub/icons-static-png@2.6.0/light/hermesagent.png
+    gethomepage.dev/description: Hermes Agent leader
+    gethomepage.dev/pod-selector: app.kubernetes.io/instance=hermes-leader
 
 # Reloader (ADR-015): opt-in on the Deployment; platform-apps is watched.
 # Roll pods when TF Secret/ConfigMap content changes.

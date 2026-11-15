@@ -36,11 +36,18 @@ service:
       http:
         port: 8888
 
+# Cluster parameters (ADR-035). Empty here; ApplicationSet homelab sets them
+# via helm valuesObject from Terraform (tailnet_network_name, ts_suffix).
+# app-template tpl()s ingress hosts and annotations.
+global:
+  tailnet: ""
+  tsSuffix: ""
+
 ingress:
   main:
     className: tailscale
     hosts:
-      - host: atuin
+      - host: "atuin{{ .Values.global.tsSuffix }}"
         paths:
           - path: /
             pathType: Prefix
@@ -49,4 +56,4 @@ ingress:
               port: http
     tls:
       - hosts:
-          - atuin
+          - "atuin{{ .Values.global.tsSuffix }}"

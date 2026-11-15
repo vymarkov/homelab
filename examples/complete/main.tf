@@ -88,9 +88,6 @@ module "k8s" {
     "http://192.168.8.231:30041/auth/login",
     "app.immich:///oauth-callback",
   ]
-  pocketid_coder_callback_urls = [
-    "https://coder.tailc64409.ts.net/api/v2/users/oidc/callback",
-  ]
 
   atuin_enabled           = false
   atuin_open_registration = true
