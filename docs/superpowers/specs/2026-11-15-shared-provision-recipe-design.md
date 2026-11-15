@@ -159,3 +159,14 @@ recipe no longer branches. Supersedes the `argocd` parameter above:
 - Not included (follow-up): `sops_secrets_operator_enabled`, Coder/Backstage/
   OneTimeSecret/Hermes inputs. Risk: the Argo `k3d` profile apps that need
   SopsSecrets may not become Healthy until the sops operator is enabled.
+
+## Revision 2 — 2026-11-15 (owner)
+
+- Recipe signature is now `provision tf_dir secrets_file="" env=""`: `env` is
+  optional. When it is empty the recipe does **not** inject `-var=env=...`, so
+  the example's own `env` default wins (its `variables.tf`/tfvars).
+- `examples/onepassword` sets `env` default `1password-example` in
+  `variables.tf` and its `terraform.tfvars` is removed (single source). The
+  wrapper passes no `env`, so `just provision` yields `argocd-1password-example.*`.
+- `examples/complete` still forwards `env=$HOSTNAME` (`environment`), unchanged.
+- `examples/justfile.common` no longer computes `environment` (moved out).

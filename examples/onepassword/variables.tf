@@ -1,7 +1,7 @@
 variable "env" {
   description = "Deployment environment; suffixes Tailscale MagicDNS names when not prod"
   type        = string
-  default     = "sandbox"
+  default     = "1password-example"
 }
 
 variable "onepassword_vault" {

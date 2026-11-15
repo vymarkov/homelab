@@ -104,7 +104,8 @@ devbox run -- just --justfile examples/onepassword/justfile provision
 ```
 
 The manual `export` lines above are only needed for bare `terraform` calls.
-Pass `just … provision <env>` to override the environment name.
+`env` defaults to `1password-example` (this example's `variables.tf`); pass an
+argument to override it (`just --justfile examples/onepassword/justfile provision myenv`).
 
 Use a local k3d cluster. Do not point this root at the production or DR
 `pg` backends.
