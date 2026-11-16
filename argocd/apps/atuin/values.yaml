@@ -37,10 +37,10 @@ service:
         port: 8888
 
 # Cluster parameters (ADR-035). Empty here; ApplicationSet homelab sets them
-# via helm valuesObject from Terraform (tailnet_network_name, ts_suffix).
+# via helm valuesObject from Terraform (base_domain, ts_suffix).
 # app-template tpl()s ingress hosts and annotations.
 global:
-  tailnet: ""
+  baseDomain: ""
   tsSuffix: ""
 
 ingress:

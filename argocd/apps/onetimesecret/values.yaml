@@ -1,6 +1,6 @@
 # OneTimeSecret — Argo app-onetimesecret (ADR-028). Chart: app-template 4.6.2.
 # Profile overlays: values-k3d.yaml / values-prod.yaml (SMTP). Ingress host and
-# Homepage href derive from global.{tailnet,tsSuffix} (ADR-035).
+# Homepage href derive from global.{baseDomain,tsSuffix} (ADR-035).
 # Release name = Argo app name (app-onetimesecret), so the Valkey Service is
 # app-onetimesecret-valkey (initContainer host; VALKEY_URL in the SopsSecret must match).
 defaultPodOptions:
@@ -320,10 +320,10 @@ persistence:
             readOnly: true
 
 # Cluster parameters (ADR-035). Empty here; ApplicationSet homelab sets them
-# via helm valuesObject from Terraform (tailnet_network_name, ts_suffix).
+# via helm valuesObject from Terraform (base_domain, ts_suffix).
 # app-template tpl()s ingress hosts and annotations.
 global:
-  tailnet: ""
+  baseDomain: ""
   tsSuffix: ""
 
 ingress:
@@ -336,7 +336,7 @@ ingress:
       gethomepage.dev/group: Tools
       gethomepage.dev/icon: mdi-key-variant
       gethomepage.dev/description: One-time secret links
-      gethomepage.dev/href: "https://onetimesecret{{ .Values.global.tsSuffix }}.{{ .Values.global.tailnet }}.ts.net"
+      gethomepage.dev/href: "https://onetimesecret{{ .Values.global.tsSuffix }}.{{ .Values.global.baseDomain }}"
       gethomepage.dev/pod-selector: app.kubernetes.io/instance=app-onetimesecret
     hosts:
       - host: "onetimesecret{{ .Values.global.tsSuffix }}"

@@ -6,7 +6,7 @@
 # carries profileValues. Prod default below; the k3d profile
 # (argocd/profiles/k3d) test+replaces it with values-k3d.yaml.
 #
-# Cluster parameters (ADR-035): the same list element carries tailnet +
+# Cluster parameters (ADR-035): the same list element carries baseDomain +
 # tsSuffix (empty in Git; Terraform sets them via Application/root
 # spec.source.kustomize.patches). The hermes-agent chart does not tpl()
 # ingress hosts, annotations or dashboard.publicUrl, and its values schema
@@ -34,7 +34,7 @@ spec:
           - list:
               elements:
                 - profileValues: values-prod.yaml
-                  tailnet: ""
+                  baseDomain: ""
                   tsSuffix: ""
       selector:
         matchLabels:
@@ -66,7 +66,7 @@ spec:
               - $values/argocd/apps/hermes-agent/{{ .profileValues }}
             {{- $host := printf "%s%s" .host .tsSuffix }}
             {{- $apiHost := printf "%s%s" .apiHost .tsSuffix }}
-            {{- $url := printf "https://%s.%s.ts.net" $host .tailnet }}
+            {{- $url := printf "https://%s.%s" $host .baseDomain }}
             valuesObject:
               dashboard:
                 publicUrl: {{ $url | toJson }}

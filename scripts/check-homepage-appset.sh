@@ -32,7 +32,7 @@ if ! grep -q 'hasKey . "homepage"' <<<"$patch"; then
 fi
 
 # ADR-035: cluster parameters come from generator values, not literals.
-for field in tailnet tsSuffix; do
+for field in baseDomain tsSuffix; do
   if ! grep -q ".values.${field}" <<<"$patch"; then
     echo "templatePatch does not reference .values.${field}" >&2
     exit 1
@@ -49,8 +49,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 printf '%s\n' "$patch" > "$tmpdir/patch.tmpl"
 
 # Base git generator values (ADR-035) as the controller merges them into each
-# features.yaml item; sample cluster parameters, not a real tailnet.
-gen_values() { printf 'values:\n  tailnet: tailexample\n  tsSuffix: -w1\n'; }
+# features.yaml item; sample cluster parameters, not a real domain.
+gen_values() { printf 'values:\n  baseDomain: example.test\n  tsSuffix: -w1\n'; }
 
 render() {
   local name="$1"
@@ -81,7 +81,7 @@ chartVersion: "4.6.2"
 valuesPath: argocd/apps/home
 valueFile: values.yaml
 values:
-  tailnet: tailexample
+  baseDomain: example.test
   tsSuffix: -w1
 homepage:
   name: Home
@@ -103,7 +103,7 @@ chartVersion: "4.6.2"
 valuesPath: argocd/apps/home
 valueFile: values.yaml
 values:
-  tailnet: tailexample
+  baseDomain: example.test
   tsSuffix: -w1
 EOF
 )"
@@ -149,14 +149,14 @@ cp "$tmpdir/home.yaml" "$tmpdir/home-without.yaml"
 yq -i 'del(.spec.sources[0].helm.valuesObject.ingress)' "$tmpdir/home-without.yaml"
 diff -u "$tmpdir/home-no-block.yaml" "$tmpdir/home-without.yaml"
 # Every app-template app gets the cluster parameters, homepage block or not.
-yq -e '.spec.sources[0].helm.valuesObject.global.tailnet == "tailexample"' "$tmpdir/home-no-block.yaml" >/dev/null
+yq -e '.spec.sources[0].helm.valuesObject.global.baseDomain == "example.test"' "$tmpdir/home-no-block.yaml" >/dev/null
 yq -e '.spec.sources[0].helm.valuesObject.global.tsSuffix == "-w1"' "$tmpdir/home-no-block.yaml" >/dev/null
 
 href=$(yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/href"]' "$tmpdir/home.yaml")
 selector=$(yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/pod-selector"]' "$tmpdir/home.yaml")
 enabled=$(yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/enabled"]' "$tmpdir/home.yaml")
 name=$(yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/name"]' "$tmpdir/home.yaml")
-test "$href" = "https://home-w1.tailexample.ts.net"
+test "$href" = "https://home-w1.example.test"
 test "$selector" = "app.kubernetes.io/instance=app-home"
 test "$enabled" = "true"
 test "$name" = "Home"
@@ -173,14 +173,14 @@ yq -e '.spec.source.path == "argocd/apps/dir"' "$tmpdir/directory.yaml" >/dev/nu
 
 # Local features.yaml: Atuin carries the ApplicationSet homepage block.
 # OneTimeSecret (ADR-028) sets gethomepage annotations in Helm values instead;
-# its href tpl()s global.{tailnet,tsSuffix} (ADR-035), so no profile overrides.
+# its href tpl()s global.{baseDomain,tsSuffix} (ADR-035), so no profile overrides.
 names=$(yq -r '.[] | select(has("homepage")) | .name' "$root/argocd/config/features.yaml")
 test "$names" = $'app-atuin'
 yq -e '.[] | select(.name == "app-onetimesecret") | has("homepage") | not' "$root/argocd/config/features.yaml" >/dev/null
 ots="$root/argocd/apps/onetimesecret"
 # shellcheck disable=SC2016 # literal Helm tpl expressions, not shell
 {
-  test "$(yq -r '.ingress.main.annotations["gethomepage.dev/href"]' "$ots/values.yaml")" = 'https://onetimesecret{{ .Values.global.tsSuffix }}.{{ .Values.global.tailnet }}.ts.net'
+  test "$(yq -r '.ingress.main.annotations["gethomepage.dev/href"]' "$ots/values.yaml")" = 'https://onetimesecret{{ .Values.global.tsSuffix }}.{{ .Values.global.baseDomain }}'
   test "$(yq -r '.ingress.main.hosts[0].host' "$ots/values.yaml")" = 'onetimesecret{{ .Values.global.tsSuffix }}'
   test "$(yq -r '.ingress.main.tls[0].hosts[0]' "$ots/values.yaml")" = 'onetimesecret{{ .Values.global.tsSuffix }}'
   test "$(yq -r '.ingress.main.hosts[0].host' "$root/argocd/apps/atuin/values.yaml")" = 'atuin{{ .Values.global.tsSuffix }}'
@@ -201,13 +201,13 @@ yq -e '.[] | select(.name == "app-atuin" and .homepage.host != null and .homepag
 yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/enabled"] == "true"' "$tmpdir/atuin.yaml" >/dev/null
 yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/pod-selector"] == "app.kubernetes.io/instance=app-atuin"' "$tmpdir/atuin.yaml" >/dev/null
 rendered_href=$(yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/href"]' "$tmpdir/atuin.yaml")
-test "$rendered_href" = "https://atuin-w1.tailexample.ts.net"
+test "$rendered_href" = "https://atuin-w1.example.test"
 
 yq -e '.[] | select(.name == "platform-pocket-id")' "$root/argocd/config/features.yaml" > "$tmpdir/pocket.item.yaml"
 gen_values >> "$tmpdir/pocket.item.yaml"
 (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/pocket.item.yaml") > "$tmpdir/pocket.yaml"
 # app-template without a homepage block: cluster parameters only (ADR-035).
-yq -e '.spec.sources[0].helm.valuesObject.global.tailnet == "tailexample"' "$tmpdir/pocket.yaml" >/dev/null
+yq -e '.spec.sources[0].helm.valuesObject.global.baseDomain == "example.test"' "$tmpdir/pocket.yaml" >/dev/null
 yq -e '.spec.sources[0].helm.valuesObject | has("ingress") | not' "$tmpdir/pocket.yaml" >/dev/null
 
 yq -e '.[] | select(.name == "self-hosted-github-runners")' "$root/argocd/config/features.yaml" > "$tmpdir/gha-scaleset.item.yaml"
@@ -255,27 +255,29 @@ yq -e '.reloader.namespaces[1] == "platform-apps"' "$root/argocd/platform/reload
 # ADR-035: Git ships empty cluster parameters; Terraform patches them in.
 appset="$root/argocd/bootstrap/applicationset.yaml"
 roster="$root/argocd/bootstrap/hermes-roster-applicationset.yaml"
-yq -e '.spec.generators[0].merge.generators[0].git.values | ((.tailnet == "") and (.tsSuffix == ""))' "$appset" >/dev/null
-yq -e '.spec.generators[0].matrix.generators[1].list.elements[0] | ((.tailnet == "") and (.tsSuffix == ""))' "$roster" >/dev/null
+yq -e '.spec.generators[0].merge.generators[0].git.values | ((.baseDomain == "") and (.tsSuffix == ""))' "$appset" >/dev/null
+yq -e '.spec.generators[0].matrix.generators[1].list.elements[0] | ((.baseDomain == "") and (.tsSuffix == ""))' "$roster" >/dev/null
 
 # hermes-roster: chart does not tpl() hosts, so the templatePatch builds them.
 {
   cat "$root/argocd/apps/hermes-agent/roster/leader.yaml"
-  printf 'profileValues: values-k3d.yaml\ntailnet: tailexample\ntsSuffix: -w1\n'
+  printf 'profileValues: values-k3d.yaml\nbaseDomain: example.test\ntsSuffix: -w1\n'
 } > "$tmpdir/hermes.item.yaml"
 yq -r '.spec.templatePatch' "$roster" > "$tmpdir/hermes.tmpl"
 (cd "$render_pkg" && go run . "$tmpdir/hermes.tmpl" "$tmpdir/hermes.item.yaml") > "$tmpdir/hermes.yaml"
 hv='.spec.sources[0].helm.valuesObject'
-yq -e "$hv.dashboard.publicUrl == \"https://hermes-w1.tailexample.ts.net\"" "$tmpdir/hermes.yaml" >/dev/null
-yq -e "$hv.ingress.annotations[\"gethomepage.dev/href\"] == \"https://hermes-w1.tailexample.ts.net\"" "$tmpdir/hermes.yaml" >/dev/null
+yq -e "$hv.dashboard.publicUrl == \"https://hermes-w1.example.test\"" "$tmpdir/hermes.yaml" >/dev/null
+yq -e "$hv.ingress.annotations[\"gethomepage.dev/href\"] == \"https://hermes-w1.example.test\"" "$tmpdir/hermes.yaml" >/dev/null
 yq -e "($hv.ingress.hosts[0].host == \"hermes-w1\") and ($hv.ingress.tls[0].hosts[0] == \"hermes-w1\")" "$tmpdir/hermes.yaml" >/dev/null
 yq -e "$hv.extraResources[0].spec.rules[0].host == \"hermes-api-w1\"" "$tmpdir/hermes.yaml" >/dev/null
 yq -e "$hv.extraResources[0].spec.tls[0].hosts[0] == \"hermes-api-w1\"" "$tmpdir/hermes.yaml" >/dev/null
 yq -e "$hv.extraResources[0].metadata.name == \"hermes-leader-api\"" "$tmpdir/hermes.yaml" >/dev/null
 
-# No tailnet or worker literal in Argo config/values (comments excluded).
-if grep -rnE '\btail[0-9a-f]{6,}\b|homelab-sandbox-[0-9]+' "$root/argocd" | grep -vE ':[0-9]+:[[:space:]]*#'; then
-  echo "argocd/ must not hard-code a tailnet or worker name (ADR-035)" >&2
+# No tailnet, worker or base-domain literal in Argo config/values (comments
+# excluded). Hosts end in {{ baseDomain }}, so any literal .ts.net is a
+# hard-coded base domain.
+if grep -rnE '\btail[0-9a-f]{6,}\b|homelab-sandbox-[0-9]+|\.ts\.net\b' "$root/argocd" | grep -vE ':[0-9]+:[[:space:]]*#'; then
+  echo "argocd/ must not hard-code a tailnet, base domain or worker name (ADR-035)" >&2
   exit 1
 fi
 

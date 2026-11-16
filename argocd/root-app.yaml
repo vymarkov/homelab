@@ -7,9 +7,9 @@
 # (or patch spec.source.path to argocd/profiles/k3d) instead.
 #
 # Cluster parameters (ADR-035): Terraform adds spec.source.kustomize.patches
-# with tailnet_network_name + ts_suffix for the ApplicationSets. A plain
+# with base_domain + ts_suffix for the ApplicationSets. A plain
 # kubectl apply of this file drops them: apps still sync, but derived
-# hostnames lose the suffix and URLs read https://<app>..ts.net until the
+# hostnames lose the suffix and URLs read https://<app>. until the
 # next terraform apply.
 #
 # No resources-finalizer: cascade finalizer hangs TF destroy after Helm

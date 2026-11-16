@@ -53,7 +53,7 @@ service:
 # that same Ingress (values-ingress-listeners.yaml), but Tailscale MagicDNS
 # is one hostname per Ingress object, so the API is a second Ingress via
 # chart extraResources. No OIDC/forward-auth on the API: Bearer
-# API_SERVER_KEY only. Peer URL is https://hermes-api${ts_suffix}.<tailnet>.ts.net
+# API_SERVER_KEY only. Peer URL is https://hermes-api${ts_suffix}.<base_domain>
 # (not the dashboard host).
 # hosts, tls, gethomepage.dev/href, dashboard.publicUrl and the API Ingress
 # (extraResources) come from ApplicationSet hermes-roster (ADR-035): the chart

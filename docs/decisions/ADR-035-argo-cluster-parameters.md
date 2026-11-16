@@ -1,4 +1,4 @@
-# ADR-035: Cluster parameters (tailnet, ts_suffix) for Argo CD values
+# ADR-035: Cluster parameters (base_domain, ts_suffix) for Argo CD values
 
 - Status: Accepted (2026-11-15)
 - Date: 2026-11-15
@@ -50,25 +50,26 @@ the worker suffix as one private file per worker.
 
 ## Decision
 
-**Option 2.** Terraform is the single source of `tailnet` and `tsSuffix`;
+**Option 2.** Terraform is the single source of `baseDomain` and `tsSuffix`;
 Argo CD receives them and builds hostnames the same way Terraform does.
 
 1. **Git defaults are empty.** `argocd/bootstrap/applicationset.yaml` sets
-   `values: {tailnet: "", tsSuffix: ""}` on the base git generator
+   `values: {baseDomain: "", tsSuffix: ""}` on the base git generator
    (`features.yaml`); the merge generator keeps them on every item.
    `hermes-roster` carries the same keys on its one list element.
 2. **Terraform fills them in.** `kubernetes_manifest.argocd_root` adds
    `spec.source.kustomize.patches` (JSON6902 `replace`) for both
-   ApplicationSets, from `var.tailnet_network_name` and `local.ts_suffix`,
+   ApplicationSets, from `local.base_domain` and `local.ts_suffix`,
    on every profile. `replace` fails the kustomize build if a generator path
-   moves, rather than silently adding a new key.
+   moves; a missing leaf key, though, is added silently, so
+   `check-homepage-appset.sh` asserts both keys exist in Git.
 3. **app-template apps** (`chart: app-template`) get
-   `helm.valuesObject.global.{tailnet,tsSuffix}`. app-template `tpl()`s
+   `helm.valuesObject.global.{baseDomain,tsSuffix}`. app-template `tpl()`s
    ingress hosts and annotations, so values files write
    `host: "onetimesecret{{ .Values.global.tsSuffix }}"` and
-   `href: "https://onetimesecret{{ .Values.global.tsSuffix }}.{{ .Values.global.tailnet }}.ts.net"`.
+   `href: "https://onetimesecret{{ .Values.global.tsSuffix }}.{{ .Values.global.baseDomain }}"`.
    A features `homepage` block now takes `host` (short name), not `href`; the
-   template builds `https://<host><tsSuffix>.<tailnet>.ts.net`.
+   template builds `https://<host><tsSuffix>.<baseDomain>`.
 4. **hermes-agent** (jyje chart 1.23.0) does not `tpl()` ingress hosts,
    annotations or `dashboard.publicUrl`, and its values schema rejects a
    `global` key. `hermes-roster` therefore builds `publicUrl`, the Homepage
@@ -81,8 +82,17 @@ Argo CD receives them and builds hostnames the same way Terraform does.
    its `examples/*` passthroughs (which pinned the prod URL even on k3d) are
    gone.
 6. **Guard.** `scripts/check-homepage-appset.sh` asserts the derived values
-   and fails if `argocd/` contains a tailnet-shaped (`tail` + hex) or
-   `homelab-sandbox-<n>` literal outside comments.
+   and fails if `argocd/` contains a tailnet-shaped (`tail` + hex),
+   `homelab-sandbox-<n>` or `.ts.net` literal outside comments.
+7. **Base domain.** Hosts are built from a generic `base_domain`
+   (Terraform `var.base_domain`, `local.base_domain`; Argo `baseDomain`),
+   not from `<tailnet>.ts.net` directly. Unset, it defaults to
+   `<tailnet_network_name>.ts.net`, so rendered hostnames do not change at
+   runtime. The Tailscale-only parts stay Tailscale: ingress class
+   `tailscale`, short `tls.hosts`, the operator FQDN for Backstage remotes,
+   ACLs and the CoreDNS `ts.net` forward. The owner decision (2026-11-16) is
+   to stay Tailscale-only; the rename only means a later provider switch
+   changes one input instead of every hostname formula.
 
 Worker names stay per machine (`env` / `HOSTNAME` in the k3d wrapper) and
 never get a public default.
@@ -91,9 +101,12 @@ never get a public default.
 
 - **One formula, two engines.** Terraform-owned Ingresses and Argo-owned
   ones resolve to the same names on every cluster; a new worker or tailnet
-  needs only `env` + `tailnet_network_name`.
+  needs only `env` + `tailnet_network_name` (`base_domain` follows).
+- **`base_domain` override is not a provider switch.** Tailscale Ingresses
+  only answer on `<tailnet>.ts.net`; setting another domain without a
+  matching exposure provider breaks every URL. `ts_suffix` keeps its name.
 - **Break-glass loses the parameters.** `kubectl apply -f argocd/root-app.yaml`
-  has no patches: apps sync with prod-style short hosts and `https://<app>..ts.net`
+  has no patches: apps sync with prod-style short hosts and `https://<app>.`
   URLs until the next `terraform apply`. Documented in `root-app.yaml`.
 - **New app-template apps** should write hosts as
   `<app>{{ .Values.global.tsSuffix }}`. Charts that do not `tpl()` values

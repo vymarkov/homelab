@@ -10,10 +10,11 @@
 # Conditional fields use templatePatch only (not inline go-template in template.spec).
 #
 # Cluster parameters (ADR-035): the base git generator's values carry
-# tailnet + tsSuffix. Git keeps empty defaults; Terraform sets the real ones
+# baseDomain + tsSuffix. Git keeps empty defaults; Terraform sets the real ones
 # through Application/root spec.source.kustomize.patches (terraform/argocd.tf,
-# same tailnet_network_name + ts_suffix it uses for its own hostnames).
-# app-template apps receive them as helm valuesObject global.{tailnet,tsSuffix};
+# same local.base_domain + ts_suffix it uses for its own hostnames; base_domain
+# defaults to <tailnet>.ts.net).
+# app-template apps receive them as helm valuesObject global.{baseDomain,tsSuffix};
 # the chart tpl()s ingress hosts/annotations, so values files write
 # "<app>{{ .Values.global.tsSuffix }}". homepage.host builds the tile href.
 apiVersion: argoproj.io/v1alpha1
@@ -38,7 +39,7 @@ spec:
               files:
                 - path: argocd/config/features.yaml
               values:
-                tailnet: ""
+                baseDomain: ""
                 tsSuffix: ""
           - git:
               repoURL: https://github.com/vymarkov/k8s-homelab.git
@@ -90,7 +91,7 @@ spec:
             {{- if eq .chart "app-template" }}
             valuesObject:
               global:
-                tailnet: {{ .values.tailnet | toJson }}
+                baseDomain: {{ .values.baseDomain | toJson }}
                 tsSuffix: {{ .values.tsSuffix | toJson }}
               {{- if hasKey . "homepage" }}
               ingress:
@@ -101,7 +102,7 @@ spec:
                     gethomepage.dev/group: {{ .homepage.group | toJson }}
                     gethomepage.dev/icon: {{ .homepage.icon | toJson }}
                     gethomepage.dev/description: {{ .homepage.description | toJson }}
-                    gethomepage.dev/href: {{ printf "https://%s%s.%s.ts.net" .homepage.host .values.tsSuffix .values.tailnet | toJson }}
+                    gethomepage.dev/href: {{ printf "https://%s%s.%s" .homepage.host .values.tsSuffix .values.baseDomain | toJson }}
                     gethomepage.dev/pod-selector: {{ .homepage.podSelector | toJson }}
               {{- end }}
             {{- end }}

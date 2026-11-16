@@ -432,7 +432,7 @@ echo "$prod_build" | yq -r '.spec.templatePatch' >"$vf_tmp/patch.yaml"
 NAME=app-atuin yq -r '.[] | select(.name == strenv(NAME))' "$features" >"$vf_tmp/item.yaml"
 yq -i '.valueFiles = ["values.yaml"]' "$vf_tmp/item.yaml"
 # Base git generator values (ADR-035), as the controller merges them in.
-yq -i '.values = {"tailnet": "tailexample", "tsSuffix": "-w1"}' "$vf_tmp/item.yaml"
+yq -i '.values = {"baseDomain": "example.test", "tsSuffix": "-w1"}' "$vf_tmp/item.yaml"
 (cd "$render_pkg" && go run . "$vf_tmp/patch.yaml" "$vf_tmp/item.yaml") >"$vf_tmp/out.yaml"
 vf_paths=$(yq -r '.spec.sources[0].helm.valueFiles[]' "$vf_tmp/out.yaml" | grep -c '^\$values/argocd/apps/atuin/' || true)
 if [[ "$vf_paths" -ne 2 ]]; then
@@ -606,7 +606,7 @@ fi
 # templatePatch renderer vs origin/master, independently: master prod
 # effective set + master templatePatch vs current prod items + current
 # templatePatch. This is not Argo templatePatch apply (no {{ }} in
-# .spec.template). Live Application equality is k3d rows 16-17 / Vitaly 44-45.
+# .spec.template). Live Application equality is k3d rows 16-17 / owner 44-45.
 yq -r '.spec.templatePatch' "$tmpdir/master-appset.yaml" >"$tmpdir/before.patch"
 echo "$prod_build" | yq -r '.spec.templatePatch' >"$tmpdir/after.patch"
 
@@ -623,7 +623,7 @@ render_patches() {
   i=0
   while [[ $i -lt $len ]]; do
     # Base git generator values (ADR-035); empty as in Git.
-    echo "$items_json" | yq -P ".[$i] | .values = (.values // {\"tailnet\": \"\", \"tsSuffix\": \"\"})" >"$tmpdir/item.yaml"
+    echo "$items_json" | yq -P ".[$i] | .values = (.values // {\"baseDomain\": \"\", \"tsSuffix\": \"\"})" >"$tmpdir/item.yaml"
     name=$(yq -r '.name' "$tmpdir/item.yaml")
     (cd "$render_pkg" && go run . "$patch" "$tmpdir/item.yaml") >"$tmpdir/patch.out.yaml"
     NAME="$name" PATCH="$tmpdir/patch.out.yaml" yq -n -o=json '

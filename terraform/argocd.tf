@@ -3,7 +3,7 @@
 # UI accessible via Tailscale private network
 
 locals {
-  argocd_url = "https://argocd${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+  argocd_url = "https://argocd${local.ts_suffix}.${local.base_domain}"
 
   # Direct Pocket ID OIDC (ADR-012). Empty unless Layer 3 is on.
   argocd_oidc_config = var.pocketid_oidc_enabled && var.argocd_enabled ? trimspace(<<-EOT
@@ -30,17 +30,18 @@ locals {
     "g, argocd-admins, role:admin",
   ])
 
-  # Cluster parameters for the ApplicationSets (ADR-035): the same tailnet +
-  # ts_suffix Terraform uses for its own MagicDNS names. Git keeps empty
+  # Cluster parameters for the ApplicationSets (ADR-035): the same base_domain +
+  # ts_suffix Terraform uses for its own hostnames. Git keeps empty
   # defaults in argocd/bootstrap/*.yaml; these JSON6902 patches replace them.
-  # replace (not add) fails the kustomize build if a generator path moves.
+  # replace fails the kustomize build if a generator path moves; a missing
+  # leaf key is added silently, so check-homepage-appset.sh asserts the Git keys.
   argocd_root_kustomize_patches = [
     {
       target = { group = "argoproj.io", kind = "ApplicationSet", name = "homelab" }
       patch = yamlencode([{
         op    = "replace"
         path  = "/spec/generators/0/merge/generators/0/git/values"
-        value = { tailnet = var.tailnet_network_name, tsSuffix = local.ts_suffix }
+        value = { baseDomain = local.base_domain, tsSuffix = local.ts_suffix }
       }])
     },
     {
@@ -48,8 +49,8 @@ locals {
       patch = yamlencode([
         {
           op    = "replace"
-          path  = "/spec/generators/0/matrix/generators/1/list/elements/0/tailnet"
-          value = var.tailnet_network_name
+          path  = "/spec/generators/0/matrix/generators/1/list/elements/0/baseDomain"
+          value = local.base_domain
         },
         {
           op    = "replace"
@@ -241,7 +242,7 @@ resource "kubernetes_secret_v1" "argocd_repo_homelab" {
 # Root Application → ApplicationSet (argocd/bootstrap). YAML source of truth:
 # argocd/root-app.yaml. kubernetes_manifest needs Application CRDs at plan time —
 # on greenfield, apply Helm first (-target or argocd_root_app_enabled=false), then full apply.
-# Terraform adds spec.source.kustomize.patches (tailnet + ts_suffix, ADR-035)
+# Terraform adds spec.source.kustomize.patches (base_domain + ts_suffix, ADR-035)
 # on every profile; non-prod also changes spec.source.path.
 resource "kubernetes_manifest" "argocd_root" {
   count = var.argocd_enabled && var.argocd_root_app_enabled ? 1 : 0

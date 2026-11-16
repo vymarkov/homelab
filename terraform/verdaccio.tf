@@ -5,7 +5,7 @@
 
 locals {
   verdaccio_ts_host = "verdaccio${local.ts_suffix}"
-  verdaccio_url     = "https://${local.verdaccio_ts_host}.${var.tailnet_network_name}.ts.net"
+  verdaccio_url     = "https://${local.verdaccio_ts_host}.${local.base_domain}"
 
   verdaccio_s3_endpoint = var.object_storage_enabled ? local.object_storage_endpoint : var.verdaccio_s3_endpoint
   verdaccio_s3_region   = var.object_storage_enabled ? local.object_storage_region : var.verdaccio_s3_region

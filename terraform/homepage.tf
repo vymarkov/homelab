@@ -6,7 +6,7 @@
 locals {
   homepage_namespace = "homepage"
   homepage_ts_host   = "homepage${local.ts_suffix}"
-  homepage_url       = "https://${local.homepage_ts_host}.${var.tailnet_network_name}.ts.net"
+  homepage_url       = "https://${local.homepage_ts_host}.${local.base_domain}"
   homepage_service   = "homepage"
   homepage_port      = 3000
 }
@@ -42,7 +42,7 @@ resource "kubernetes_config_map_v1" "homepage_public" {
 
   data = {
     HOMEPAGE_EXTERNAL_URL = local.homepage_url
-    HOMEPAGE_ALLOWED_HOST = "${local.homepage_ts_host}.${var.tailnet_network_name}.ts.net"
+    HOMEPAGE_ALLOWED_HOST = "${local.homepage_ts_host}.${local.base_domain}"
     HOMEPAGE_OIDC_ISSUER  = local.pocket_id_app_url
   }
 }

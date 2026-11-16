@@ -6,11 +6,11 @@
 locals {
   coder_namespace  = "coder"
   coder_ts_host    = "coder${local.ts_suffix}"
-  coder_access_url = "https://${local.coder_ts_host}.${var.tailnet_network_name}.ts.net"
+  coder_access_url = "https://${local.coder_ts_host}.${local.base_domain}"
   coder_service    = "coder"
   coder_port       = 80
   # Issuer is Pocket ID APP_URL (same formula as terraform/pocket-id.tf).
-  coder_oidc_issuer_url      = "https://pocket-id${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+  coder_oidc_issuer_url      = "https://pocket-id${local.ts_suffix}.${local.base_domain}"
   coder_external_auth_active = var.coder_enabled && var.coder_external_auth_enabled
 }
 

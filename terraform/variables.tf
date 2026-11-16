@@ -10,6 +10,12 @@ variable "tailnet_network_name" {
   default     = ""
 }
 
+variable "base_domain" {
+  description = "Domain for app hostnames (<app><ts_suffix>.<base_domain>, ADR-035). Null or empty: <tailnet_network_name>.ts.net. Tailscale Ingresses only serve that domain, so override it only together with a different exposure provider."
+  type        = string
+  default     = null
+}
+
 variable "tailscale_oauth_client_id" {
   description = "Tailscale OAuth client ID for Terraform provider authentication"
   type        = string
