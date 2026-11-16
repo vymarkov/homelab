@@ -1,4 +1,3 @@
-# Shared provision recipe for examples/* (complete, onepassword).
 # Paths are recipe arguments: an imported file cannot see the importer's
 # variables, and source_directory() here is examples/ (the repo root is one up).
 
@@ -9,7 +8,6 @@ k3d := require("k3d")
 kubectl := require("kubectl")
 
 # Provision one example's Terraform root against the local k3d cluster.
-# Same phased flow for every example.
 # tf_dir        terraform root, relative to the repo root
 # secrets_file  age-encrypted secrets to require; "" selects the 1Password path
 # env           override the module `env` var; "" uses the example's own default
@@ -32,8 +30,6 @@ provision tf_dir secrets_file="" env="":
     terraform -chdir={{tf_dir}} init -input=false
     # state list rejects -var, which TF_CLI_ARGS would otherwise inject.
     state="$(TF_CLI_ARGS= terraform -chdir={{tf_dir}} state list 2>/dev/null || true)"
-    # Only inject -var=env when the caller passed one; "" keeps the example's
-    # own `env` default (its variables.tf / tfvars).
     # This overwrites TF_CLI_ARGS: extra -var flags on the just command are
     # not forwarded. For ADR-021 Phase 2 on k3d use
     # TF_VAR_backstage_remote_reader_enabled=true (default remains false).

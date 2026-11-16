@@ -1,7 +1,3 @@
-# Minimal example: consume terraform/ against local k3d with 1Password for
-# required inputs. Feature flags that need extra secrets stay at module
-# defaults (off). Sensitive values still land in Terraform state.
-
 data "onepassword_vault" "homelab" {
   name = var.onepassword_vault
 }
@@ -12,7 +8,6 @@ data "onepassword_item" "homelab" {
 }
 
 locals {
-  # Custom mapping: flatten native section[].field[] into label => value.
   # Field values are sensitive in the provider schema; wrap only the secret
   # keys when passing into the module. Non-secret labels use nonsensitive().
   op_fields = {
@@ -36,8 +31,6 @@ module "k8s" {
   # so keep this off for the first applies (same as examples/complete).
   tailscale_dnsconfig_enabled = false
 
-  # Same as examples/complete: the SOPS Secrets Operator materializes the
-  # SopsSecret CRs (Pocket ID DB + encryption, Postgres role) from Git.
   sops_secrets_operator_enabled = true
   sops_age_private_key          = local.op_fields["sops_age_private_key"]
 
