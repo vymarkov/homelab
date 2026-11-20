@@ -125,7 +125,7 @@ module "k8s" {
   cursor_self_hosted_agents_github_username = local.secrets.cursor.github_username
 }
 
-# k3s CoreDNS ts.net stub (ADR-021). Talos owns its Corefile in terraform-talos/.
+# k3s CoreDNS ts.net stub (ADR-021).
 resource "kubernetes_config_map_v1" "coredns_custom" {
   count = var.tailscale_dnsconfig_enabled ? 1 : 0
 

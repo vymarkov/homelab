@@ -10,12 +10,11 @@ Secrets are encrypted with SOPS + age.
 
 | Topic | File |
 | --- | --- |
-| Toolchain, Docker engine per environment, Proxmox `pmx`, Talos, Cursor CLI | [docs/agents/environment.md](docs/agents/environment.md) |
+| Toolchain, Docker engine per environment, Proxmox `pmx`, Cursor CLI | [docs/agents/environment.md](docs/agents/environment.md) |
 | Argo CD apps, `root` field-manager conflict recovery, SSO, MCP | [docs/agents/argocd.md](docs/agents/argocd.md) |
 | Shared `platform-apps` / `platform-system` review checklist (ADR-019) | [docs/agents/shared-namespaces.md](docs/agents/shared-namespaces.md) |
 | Day-2 secret exceptions (Backstage, Verdaccio, ARC runners, Hermes) | [docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md) |
 | Cluster prerequisites (HPA/metrics-server, known cases table) | [docs/agents/cluster-prereqs.md](docs/agents/cluster-prereqs.md) |
-| TrueNAS `midclt` gotchas, catalog vs. native config | [docs/agents/truenas.md](docs/agents/truenas.md) |
 | Writing or updating an ADR | [docs/agents/adr-guidelines.md](docs/agents/adr-guidelines.md) |
 
 ## Toolchain
@@ -296,7 +295,7 @@ metrics-server, etc.): [docs/agents/cluster-prereqs.md](docs/agents/cluster-prer
 
 ## Cluster provisioning
 
-The homelab cluster is created with `hetzner-k3s` using `hetzner/hetzner-cluster.yaml`.
+The homelab cluster is created with `hetzner-k3s` (cluster config moved to private infra repo).
 Worker nodes join via Tailscale (see [docs/k3s-node-setup.md](docs/k3s-node-setup.md#adding-a-k3s-worker-node-ubuntu-2404)
 for the full join procedure).
 
@@ -335,6 +334,5 @@ Beyond the hard rules above:
 - Do not run `terraform` outside `devbox shell` — tool versions will differ.
 - Do not add Mullvad exit node IPs to `tailscale_acl` without verifying they
   are still active nodes in the tailnet.
-- Do not authenticate to TrueNAS with `ws://` when using user-linked API keys.
 - Do not use kind for a local cluster. Use **k3d**
   (`just k3d-up`) for kubectl and `examples/complete/`.

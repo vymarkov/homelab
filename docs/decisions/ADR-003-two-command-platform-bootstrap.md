@@ -38,8 +38,8 @@ terraform apply                                 # creates root Application
 **Prerequisites** (not counted as bootstrap commands; one-time / per machine):
 
 - Kubernetes cluster + kubeconfig reachable by Terraform providers
-  (`hetzner-k3s`, Talos/`terraform-talos`, or equivalent — **outside** the
-  main `terraform/` apply unless that root also provisions nodes)
+   (`hetzner-k3s`, or equivalent — **outside** the
+   main `terraform/` apply unless that root also provisions nodes)
 - `.env` with `PG_CONN_STR` (pg backend) and related credentials
 - Decrypted tfvars via `./scripts/decrypt_secrets.sh`
 - Tools via `devbox` (pinned terraform/kubectl/helm/sops)

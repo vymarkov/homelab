@@ -1077,44 +1077,6 @@
         }
       }
     },
-    "talosctl@1.14.0": {
-      "last_modified": "2026-09-10T03:47:09Z",
-      "resolved": "github:NixOS/nixpkgs/d5dfd8e6716dde34398bc14bc87c10dece9c8c68#talosctl",
-      "source": "devbox-search",
-      "version": "1.14.0",
-      "systems": {
-        "aarch64-darwin": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/kdnn4bhqnigfvx143qhwjwv2j19hwv30-talosctl-1.14.0",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/kdnn4bhqnigfvx143qhwjwv2j19hwv30-talosctl-1.14.0"
-        },
-        "aarch64-linux": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/kb8gxbpzmcvfm5cpzn5fdj088699vjl1-talosctl-1.14.0",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/kb8gxbpzmcvfm5cpzn5fdj088699vjl1-talosctl-1.14.0"
-        },
-        "x86_64-linux": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/c2c1pmw4fg9pgha69vc295p93jqajack-talosctl-1.14.0",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/c2c1pmw4fg9pgha69vc295p93jqajack-talosctl-1.14.0"
-        }
-      }
-    },
     "terraform@1.15.0": {
       "last_modified": "2026-04-30T11:26:30Z",
       "resolved": "github:NixOS/nixpkgs/7aaa00e7cc9be6c316cb5f6617bd740dd435c59d#terraform",

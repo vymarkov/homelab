@@ -42,7 +42,7 @@ terraform/                  # unchanged module (source = "../../terraform")
 ### Just recipes
 
 - **Own:** `examples/complete/justfile` — all `[group('k3d')]` recipes that create/tear down the local cluster and apply/destroy this Terraform root: `k3d-up`, `k3d-down`, `k3d-status`, `k3d-env`, `provision`, `destroy`.
-- **Import (not `mod`):** root `justfile` uses Just’s `import 'examples/complete/justfile'` so recipe names stay flat at the repo root (`just provision`, not `just complete provision`). Root keeps non-k3d recipes (`decrypt-dotenv-file`, `check-gh-version`, etc.).
+- **Import (not `mod`):** root `justfile` uses Just’s `import 'examples/complete/justfile'` so recipe names stay flat at the repo root (`just provision`, not `just complete provision`). Root keeps non-k3d recipes (`check-gh-version`, etc.).
 - **Paths:** Terraform `chdir` is this example directory. Kubeconfig may stay at the **repo root** (current `kubeconfig` / `K3D_KUBECONFIG` habit); the example justfile must resolve the repo root explicitly when `justfile_directory()` is the example dir (e.g. parent of `examples/complete`), or accept path vars defined in the root justfile and visible after `import`.
 - **Gates:** `provision` / `destroy` require decryptable `secrets.enc.yaml` + age key (not `terraform.tfvars`).
 

@@ -43,7 +43,7 @@ High-level architecture (big picture)
 - Networking & access:
   - Tailscale used for private networking between nodes and to set node IPs for k3s
   - Persistent volumes use the cluster StorageClass (local-path on k3s)
-- Secrets: SOPS + age encrypt terraform.tfvars files (terraform/terraform.enc.tfvars); examples/complete uses secrets.enc.yaml via the SOPS Terraform provider
+- Secrets: SOPS + age encrypt terraform.tfvars files (terraform/terraform.enc.tfvars); examples/complete uses secrets.enc.yaml via the SOPS Terraform provider; helper scripts ./scripts/decrypt_secrets.sh and ./scripts/encrypt_secrets.sh
 - GitOps: argocd/ contains ArgoCD application manifests and scheduled backup manifests
 - Dev environment: devbox.json and .devcontainer describe reproducible developer environments and the devcontainer image build
 

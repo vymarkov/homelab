@@ -23,7 +23,7 @@
 - `kubernetes.yaml` is `mode: cluster` and `ingress: true`. Do not set `traefik` or `gateway`. v2.4.0 defaults ingress discovery on; set `ingress: true` anyway so the file matches ADR §3.
 - ClusterRole verbs are `get` and `list` on core `namespaces`, `pods`, `nodes`; `extensions` and `networking.k8s.io` `ingresses`; `metrics.k8s.io` `nodes` and `pods`. No `traefik.io` rules. No `gateway.networking.k8s.io` rules. No static `kubernetes.io/service-account-token` Secret. The upstream k8s sample still has that Secret; this cluster is Kubernetes 1.33, and `automountServiceAccountToken: true` is the token Homepage reads. Drop the sample's `ServiceAccount.secrets` list as well.
 - ApplicationSet directory sources do not set `directory.recurse`. A file under `argocd/apps/homepage/secrets/` is not synced. The SopsSecret is `argocd/apps/homepage/sopssecret-homepage-auth.enc.yaml`, next to the Deployment. `.sops.yaml` already matches `argocd/.+\.enc\.yaml$`.
-- `services.yaml`, `bookmarks.yaml`, and `widgets.yaml` are `[]`. Discovered tiles come from Ingress annotations. Do not invent a TrueNAS or router href. `terraform-truenas-immich/terraform.tfvars.example` uses `https://truenas.example.com`, and `.env` has no `TRUENAS_API_URL`. A real static link is a later one-line edit to `bookmarks.yaml`.
+- `services.yaml`, `bookmarks.yaml`, and `widgets.yaml` are `[]`. Discovered tiles come from Ingress annotations. Do not invent a TrueNAS or router href. A real static link is a later one-line edit to `bookmarks.yaml`.
 - No widget is configured. `widgets.yaml` is `[]`. The SopsSecret `stringData` key is `HOMEPAGE_AUTH_SECRET` only. Do not set `HOMEPAGE_OIDC_SCOPE` (v2.4.0 defaults to `openid email profile`). Do not set `HOMEPAGE_AUTH_PASSWORD`.
 - OIDC callback is `{homepage_url}/api/auth/callback/homepage-oidc`. Group `homepage-users`. Client id `homepage`. `pkce_enabled = true` and `is_public = false`, same as `pocketid_client.coder`. Homepage v2.4.0's NextAuth provider sends PKCE (`checks` include `pkce`) and token auth `client_secret_basic`. Homepage does no claim filtering; `allowed_user_groups` is the only access check.
 - `HOMEPAGE_ALLOWED_HOSTS` is a Deployment env `value`, not a ConfigMap value. Kubelet expands `$(MY_POD_IP)` only in container env. Set it to `$(HOMEPAGE_ALLOWED_HOST),$(MY_POD_IP):3000` with both source env vars declared earlier in the same container.
@@ -614,7 +614,7 @@ widgets=$(yq -r '.data["widgets.yaml"]' "$dir/configmap.yaml")
 printf '%s\n' "$widgets" | grep -qx '[]'
 bookmarks=$(yq -r '.data["bookmarks.yaml"]' "$dir/configmap.yaml")
 printf '%s\n' "$bookmarks" | grep -qx '[]'
-if printf '%s\n' "$bookmarks" | grep -qi 'router\|truenas.example.com\|href:'; then
+if printf '%s\n' "$bookmarks" | grep -qi 'router\|href:'; then
   echo "bookmarks invented a static URL" >&2
   exit 1
 fi
