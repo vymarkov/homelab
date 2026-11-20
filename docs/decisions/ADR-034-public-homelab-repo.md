@@ -1,8 +1,8 @@
 # ADR-034: Public reusable `homelab` repo; private deployments consume it (Terraform module by tag + Argo CD multi-source)
 
 - Status: Proposed
-- Date: 2026-11-15
-- Deciders: repository owner (owner decisions 2026-11-15)
+- Date: 2026-11-15 (updated 2026-11-20)
+- Deciders: repository owner (owner decisions 2026-11-15 and 2026-11-20)
 - Related:
   - [ADR-002](ADR-002-argocd-gitops-minimal-terraform.md) (Argo CD GitOps,
     minimal Terraform; split unchanged)
@@ -23,6 +23,8 @@
     and worker suffix in Argo values; see ADR-035)
   - [PR #79](https://github.com/vymarkov/k8s-homelab/pull/79) (merged;
     `examples/onepassword` stays an optional example, public default is SOPS)
+  - [issue #124](https://github.com/vymarkov/k8s-homelab/issues/124) (closed;
+    owner-only roots moved to `homelab-infra`; terraform module groundwork)
 
 ## Context
 
@@ -31,11 +33,11 @@ Argo CD manifests of this repo with their own secrets and values.
 
 Today that is not possible, and simply making `k8s-homelab` public is unsafe:
 
-1. **One age key for everything.** All 7 `.sops.yaml` rules use the same single
+1. **One age key for everything.** All 3 `.sops.yaml` rules use the same single
    recipient. It decrypts the 14 `SopsSecret` CRs in `argocd/` **and** the prod
-   `terraform/terraform.enc.tfvars`. Another user cannot decrypt any of them, so
-   CNPG, Pocket ID, Coder, Backstage, Atuin, Homepage and OneTimeSecret do not
-   start.
+   `<deployment-root>/terraform.enc.tfvars` now kept in private `homelab-infra`.
+   Another user cannot decrypt any of them, so CNPG, Pocket ID, Coder,
+   Backstage, Atuin, Homepage and OneTimeSecret do not start.
 2. **History is permanent.** 681 commits contain every encrypted blob ever
    committed. Public history stays readable forever if that key ever leaks;
    publishing cannot be undone. History also exposes author emails.
@@ -52,10 +54,19 @@ Today that is not possible, and simply making `k8s-homelab` public is unsafe:
      annotation keys `k8s-homelab.vymarkov/*`;
    - `argocd_features_profile` is a closed enum, and kustomize `test` ops are
      tied to the prod overlay path.
-5. **Terraform root, not module.** `terraform/` declares `backend "pg" {}` and
-   provider blocks in `providers.tf`.
+5. **Terraform was a root, not a module.** Resolved as Phase 5 (#121)
+   groundwork (from `2acfeb93` through `3bab1d75`, #124): `terraform/` is now a backend-free
+   reusable module (`backend "pg"` removed). Prod `terraform.enc.tfvars` and
+   `scripts/encrypt_secrets.sh` / `decrypt_secrets.sh` moved to private
+   `homelab-infra`. Docs point at `<deployment-root>/terraform.enc.tfvars`.
+   Examples dropped their local backend stubs. CI workflow "Terraform module
+   guard" blocks backend blocks in `terraform/`. Provider blocks remain in
+   `providers.tf` (see Decision §2).
 6. **Owner-only roots** (`terraform-talos`, `terraform-truenas-immich`,
-   `hetzner/`, `nixos-config`, `Vagrantfile`) sit next to the reusable code.
+   `hetzner/`, `nixos-config`, `Vagrantfile`, plus `.env.enc`) were moved to
+   private `homelab-infra` in `5b637565` ([#124](https://github.com/vymarkov/k8s-homelab/issues/124),
+   closed as done). The same commit removed the TrueNAS docs from this repo
+   (`docs/truenas-troubleshooting.md` is in `homelab-infra`).
 
 ## Decision
 
@@ -74,9 +85,12 @@ module "homelab" {
   source = "git::https://github.com/vymarkov/homelab.git//terraform?ref=vX.Y.Z"
   # owner values as inputs; no defaults that point at the owner
 }
+
 ```
 
-- The consumer root owns `backend` (drop `backend "pg"` from the module).
+- The consumer root owns `backend`. The module is already backend-free
+  (Context §5, #124). Remaining Phase 5 work is the consume-by-tag cutover
+  (`moved {}`, 0 destroy).
 - Providers configured only from variables (`tailscale`, `aws`, `helm`) move to
   the consumer root. Providers configured from module internals (`argocd` uses
   `random_password.argocd_admin`; `pocketid`, `coderd` use module locals) stay in
@@ -119,6 +133,12 @@ it for `sourceKind: helm` (`ref: values`); this extends the pattern:
   (sops-secrets-operator, `sops/sops-age-key-file`); only the recipient differs.
 - The public repo contains **only** unencrypted `*.example.yaml` `SopsSecret`
   templates with placeholders. Never `*.enc.yaml`.
+- **Examples in this repo stay as they are.** `examples/complete/secrets.enc.yaml`
+  and `examples/disaster-recovery/secrets.enc.yaml` remain in `k8s-homelab`
+  unchanged (owner decision). Phase 1's "no `*.enc.*` files" criterion applies
+  to the new public repo copy: those two files are excluded from that copy and
+  replaced there, in Phase 3, by `*.example.yaml` templates generated through
+  `just secrets-init` (#119).
 - **Contract:** each chart documents the Secret name and keys it expects (e.g.
   `pocket-id-db` / `DB_CONNECTION_STRING`). How the Secret appears is the
   consumer's business.
@@ -165,12 +185,26 @@ semantic-release per ADR-032 in the new repo, seeded at `v0.1.0` (existing
 | Phase | Work | Done when | Issue |
 | --- | --- | --- | --- |
 | 0 | LICENSE, README for strangers, SECURITY.md | Files reviewed | [#117](https://github.com/vymarkov/k8s-homelab/issues/117) |
-| 1 | Create `vymarkov/homelab`; copy reusable parts with fresh history; `gitleaks` on the copied tree | Clean scan, no `*.enc.*` files | [#122](https://github.com/vymarkov/k8s-homelab/issues/122) |
+| 1 | Create `vymarkov/homelab`; copy reusable parts with fresh history; `gitleaks` on the copied tree | Clean scan, no `*.enc.*` files in the public copy (examples' `secrets.enc.yaml` stay in `k8s-homelab`; templates arrive in Phase 3 / #119) | [#122](https://github.com/vymarkov/k8s-homelab/issues/122) |
 | 2 | Parameterize repo URLs/revisions and owner values (Context §4); strip owner names and emails | `rg` finds owner identifiers only in repo self-references | [#123](https://github.com/vymarkov/k8s-homelab/issues/123) |
 | 3 | `*.example.yaml` templates + `just secrets-init`; per-app Secret contract in README | Recipe produces decryptable files with a fresh key | [#119](https://github.com/vymarkov/k8s-homelab/issues/119) |
 | 4 | `examples/minimal` on k3d with no owner secrets; public CI on GitHub-hosted runners | CI green from a fork | [#120](https://github.com/vymarkov/k8s-homelab/issues/120) |
-| 5 | `homelab-infra` consumes `vymarkov/homelab` by tag (module + multi-source), next to `terraform-k8s/`; existing state + `moved {}` | `terraform plan` shows 0 destroy; owner cluster synced from tag | [#121](https://github.com/vymarkov/k8s-homelab/issues/121) |
+| 5 | `homelab-infra` consumes `vymarkov/homelab` by tag (module + multi-source), next to `terraform-k8s/`; existing state + `moved {}`. Groundwork already done (#124): backend-free `terraform/` module, prod tfvars and secret scripts in `homelab-infra`, examples' backend stubs dropped, CI "Terraform module guard" | `terraform plan` shows 0 destroy; owner cluster synced from tag | [#121](https://github.com/vymarkov/k8s-homelab/issues/121) |
 | 6 | Retire `k8s-homelab` | Separate decision | — |
+
+**Phase 1 gate.** A green `master` CI is a precondition for the Phase 1 copy.
+[#126](https://github.com/vymarkov/k8s-homelab/issues/126) (Homepage checks
+failing on `master` after the ADR-036 Cloudflare apps) is a current blocker;
+#126 is not otherwise in scope for this ADR.
+
+**Ordering (owner decides).** Suggested alternative: do Phase 2
+([#123](https://github.com/vymarkov/k8s-homelab/issues/123) together with
+[#112](https://github.com/vymarkov/k8s-homelab/issues/112): parameterize owner
+values and strip owner identifiers) inside `k8s-homelab` *before* the Phase 1
+copy, so prod verifies the changes and the copy starts clean. Tradeoff: the
+public repo is delayed and `k8s-homelab` absorbs the churn first; the table
+order ships a skeleton earlier but would copy owner-specific values and need a
+second cleanup pass. The table stays 1 then 2 until the owner chooses.
 
 ## Alternatives considered
 
@@ -223,7 +257,9 @@ semantic-release per ADR-032 in the new repo, seeded at `v0.1.0` (existing
 
 1. License: MIT or Apache-2.0?
 2. Owner-only roots (`terraform-talos`, `terraform-truenas-immich`, `hetzner/`,
-   `nixos-config`, `Vagrantfile`): stay in private repo(s)? Which one?
+   `nixos-config`, `Vagrantfile`): **answered** (2026-11-20). They live in
+   private `homelab-infra` ([#124](https://github.com/vymarkov/k8s-homelab/issues/124),
+   closed as done).
 3. Scope of `v0.1.0`: all default-on apps, or a subset first?
 4. Rotate the current age key (and the secrets it protects) after migration?
 5. Does `k8s-homelab` itself ever go public? Default: no; it stays private
