@@ -14,6 +14,15 @@ variable "base_domain" {
   description = "Domain for app hostnames (<app><ts_suffix>.<base_domain>, ADR-035). Null or empty: <tailnet_network_name>.ts.net. Tailscale Ingresses only serve that domain, so override it only together with a different exposure provider."
   type        = string
   default     = null
+
+  validation {
+    condition = (
+      !var.tailscale_operator_enabled ||
+      (var.base_domain != null && var.base_domain != "") ||
+      var.tailnet_network_name != ""
+    )
+    error_message = "With tailscale_operator_enabled, set base_domain or tailnet_network_name; otherwise hostnames become https://<app>..ts.net."
+  }
 }
 
 # ADR-036: public Atuin through adyanth/cloudflare-operator. The operator

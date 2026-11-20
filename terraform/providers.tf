@@ -1,4 +1,7 @@
 terraform {
+  # 1.9+: cross-variable validation (var.base_domain checks other variables).
+  required_version = ">= 1.9.0"
+
   required_providers {
     helm = {
       source  = "hashicorp/helm"
