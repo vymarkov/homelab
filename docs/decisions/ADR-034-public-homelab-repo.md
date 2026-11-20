@@ -85,7 +85,6 @@ module "homelab" {
   source = "git::https://github.com/vymarkov/homelab.git//terraform?ref=vX.Y.Z"
   # owner values as inputs; no defaults that point at the owner
 }
-
 ```
 
 - The consumer root owns `backend`. The module is already backend-free
