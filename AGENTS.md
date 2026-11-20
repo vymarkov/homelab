@@ -155,6 +155,11 @@ Exceptions (document clearly when they apply):
   (shared name; opt-in). Enable on **one** cluster with
   `TF_VAR_github_actions_runners_enabled=true` plus both ARC entries in
   that profile overlay. Never Helm values.
+- **Cloudflare API token** (ADR-036): TF `Secret/cloudflare-secrets` in
+  `cloudflare-operator-system` (key `CLOUDFLARE_API_TOKEN`) from
+  `cloudflare_api_token`, only when that var is set. Terraform also uses it
+  (zone lookup, Atuin WAF rule), so it cannot be a SopsSecret. Unset in
+  `examples/*`. Never Helm values.
 - **Hermes Agent keys** (ADR-029): TF `Secret/hermes-leader` in
   `platform-apps` (`OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN`,
   `API_SERVER_KEY`) from `hermes_openrouter_api_key` /
@@ -659,7 +664,8 @@ When writing or updating an ADR for an app that needs authentication:
   (`helm_release.garage` sets `create_namespace = false`); and TF-owned
   `arc-systems` / `arc-runners` (ADR-027, `github_actions_runners_enabled`;
   Argo `createNamespace: "false"`; `arc_runners` `depends_on` `arc_systems`
-  so runners destroy first).
+  so runners destroy first); `cloudflare-operator-system` (ADR-036, always
+  created in `terraform/cloudflare.tf`; Argo `createNamespace: "false"`).
 - Do not put `conn_str` in `backend.tf`.
 - Do not run `terraform` outside `devbox shell` — tool versions will differ.
 - Do not add Mullvad exit node IPs to `tailscale_acl` without verifying they

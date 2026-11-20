@@ -33,6 +33,10 @@ terraform {
       source  = "argoproj-labs/argocd"
       version = "~> 7.11"
     }
+    cloudflare = {
+      source  = "cloudflare/cloudflare"
+      version = "~> 5.29"
+    }
   }
 }
 
@@ -94,3 +98,8 @@ provider "argocd" {
   insecure                    = true
 }
 
+
+# ADR-036: always configured (a provider cannot be counted); the 40-char placeholder only passes token-shape validation, resources and data are gated on the real token.
+provider "cloudflare" {
+  api_token = local.cloudflare_public_enabled ? var.cloudflare_api_token : "not_configured_0000000000000000000000000"
+}

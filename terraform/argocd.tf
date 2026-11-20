@@ -31,7 +31,8 @@ locals {
   ])
 
   # Cluster parameters for the ApplicationSets (ADR-035): the same base_domain +
-  # ts_suffix Terraform uses for its own hostnames. Git keeps empty
+  # ts_suffix Terraform uses for its own hostnames, plus the ADR-036 public-edge
+  # keys (terraform/cloudflare.tf; "false" / "" without a Cloudflare token). Git keeps empty
   # defaults in argocd/bootstrap/*.yaml; these JSON6902 patches replace them.
   # replace fails the kustomize build if a generator path moves; a missing
   # leaf key is added silently, so check-homepage-appset.sh asserts the Git keys.
@@ -39,9 +40,12 @@ locals {
     {
       target = { group = "argoproj.io", kind = "ApplicationSet", name = "homelab" }
       patch = yamlencode([{
-        op    = "replace"
-        path  = "/spec/generators/0/merge/generators/0/git/values"
-        value = { baseDomain = local.base_domain, tsSuffix = local.ts_suffix }
+        op   = "replace"
+        path = "/spec/generators/0/merge/generators/0/git/values"
+        value = merge(
+          { baseDomain = local.base_domain, tsSuffix = local.ts_suffix },
+          local.cloudflare_public_values,
+        )
       }])
     },
     {

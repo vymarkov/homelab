@@ -256,6 +256,20 @@ yq -e '.reloader.namespaces[1] == "platform-apps"' "$root/argocd/platform/reload
 appset="$root/argocd/bootstrap/applicationset.yaml"
 roster="$root/argocd/bootstrap/hermes-roster-applicationset.yaml"
 yq -e '.spec.generators[0].merge.generators[0].git.values | ((.baseDomain == "") and (.tsSuffix == ""))' "$appset" >/dev/null
+# ADR-036: public-edge keys default off/empty in Git (a missing key would make
+# Terraform's replace add it silently and break missingkey=error renders).
+yq -e '.spec.generators[0].merge.generators[0].git.values | ((.cloudflarePublicEnabled == "false") and (.publicDomain == "") and (.atuinPublicSubdomain == "") and (.cloudflareAccountId == ""))' "$appset" >/dev/null
+
+# ADR-036: clusterParams directory app (local chart) gets every value as
+# helm valuesObject.global; other directory apps get no helm block.
+yq -e '.[] | select(.name == "platform-cloudflare-public-edge")' "$root/argocd/config/features.yaml" > "$tmpdir/edge.item.yaml"
+printf 'values:\n  baseDomain: example.test\n  tsSuffix: -w1\n  cloudflarePublicEnabled: "true"\n  publicDomain: example.org\n  atuinPublicSubdomain: atuin\n  cloudflareAccountId: acc\n' >> "$tmpdir/edge.item.yaml"
+(cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/edge.item.yaml") > "$tmpdir/edge.yaml"
+eg='.spec.source.helm.valuesObject.global'
+yq -e ".spec.source.path == \"helm/charts/cloudflare-public-edge\"" "$tmpdir/edge.yaml" >/dev/null
+yq -e "($eg.cloudflarePublicEnabled == \"true\") and ($eg.publicDomain == \"example.org\") and ($eg.atuinPublicSubdomain == \"atuin\") and ($eg.cloudflareAccountId == \"acc\") and ($eg.baseDomain == \"example.test\")" "$tmpdir/edge.yaml" >/dev/null
+yq -e '.syncPolicy.syncOptions[] | select(. == "CreateNamespace=false")' <(yq '.spec' "$tmpdir/edge.yaml") >/dev/null
+yq -e '.[] | select(.name == "platform-cloudflare-operator") | ((.enabled == "true") and (.createNamespace == "false") and ((has("clusterParams")) | not))' "$root/argocd/config/features.yaml" >/dev/null
 yq -e '.spec.generators[0].matrix.generators[1].list.elements[0] | ((.baseDomain == "") and (.tsSuffix == ""))' "$roster" >/dev/null
 
 # hermes-roster: chart does not tpl() hosts, so the templatePatch builds them.

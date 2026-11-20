@@ -16,6 +16,34 @@ variable "base_domain" {
   default     = null
 }
 
+# ADR-036: public Atuin through adyanth/cloudflare-operator. The operator
+# always runs (Argo); everything below acts only when the token is set.
+variable "cloudflare_api_token" {
+  description = "Cloudflare API token for the public edge (ADR-036). Null or empty: no Secret, WAF rule or tunnel. Scopes: Account > Cloudflare Tunnel > Edit, Account > Account Settings > Read, Zone > DNS > Edit, Zone > Zone WAF > Edit (custom rules), on the one account and zone. Unsetting it after an apply destroys the public edge."
+  type        = string
+  sensitive   = true
+  default     = null
+  nullable    = true
+}
+
+variable "cloudflare_account_id" {
+  description = "Cloudflare account ID for the ClusterTunnel (ADR-036). Required when cloudflare_api_token is set."
+  type        = string
+  default     = ""
+}
+
+variable "public_domain" {
+  description = "Public Cloudflare zone, e.g. example.com (ADR-036). Required when cloudflare_api_token is set; the zone is looked up by this name."
+  type        = string
+  default     = ""
+}
+
+variable "atuin_public_subdomain" {
+  description = "Public Atuin host is <atuin_public_subdomain>.<public_domain> (ADR-036)."
+  type        = string
+  default     = "atuin"
+}
+
 variable "tailscale_oauth_client_id" {
   description = "Tailscale OAuth client ID for Terraform provider authentication"
   type        = string
