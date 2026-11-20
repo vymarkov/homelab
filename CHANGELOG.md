@@ -1,3 +1,9 @@
+## [0.4.1](https://github.com/vymarkov/k8s-homelab/compare/v0.4.0...v0.4.1) (2026-11-20)
+
+### Bug Fixes
+
+* **check-features-overlays:** merge k3d overlay before comparing vs master ([0b0d2a5](https://github.com/vymarkov/k8s-homelab/commit/0b0d2a56db47ad93371a569c7e4a9790d83444d8))
+
 ## [0.4.0](https://github.com/vymarkov/k8s-homelab/compare/v0.3.0...v0.4.0) (2026-11-20)
 
 ### Features
