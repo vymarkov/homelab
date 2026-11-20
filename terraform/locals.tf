@@ -2,6 +2,10 @@ locals {
   # MagicDNS: "argocd" (prod) or "argocd-sandbox" (sandbox)
   ts_suffix = var.env == "prod" ? "" : "-${var.env}"
 
+  # App hostnames are <app><ts_suffix>.<base_domain> (ADR-035). Unset means
+  # the Tailscale MagicDNS domain, so nothing changes at runtime.
+  base_domain = coalesce(var.base_domain, "${var.tailnet_network_name}.ts.net")
+
   # Hairpin: pods resolve Ingress MagicDNS to the in-cluster proxy pod IP
   # (requires DNSConfig + CoreDNS ts.net stub). See docs/coder-platform.md.
   tailscale_ingress_annotations = {
@@ -17,7 +21,7 @@ locals {
       "gethomepage.dev/group"        = "Identity"
       "gethomepage.dev/icon"         = "pocket-id.png"
       "gethomepage.dev/description"  = "Lab identity provider"
-      "gethomepage.dev/href"         = "https://pocket-id${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+      "gethomepage.dev/href"         = "https://pocket-id${local.ts_suffix}.${local.base_domain}"
       "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=platform-pocket-id"
     }
     coder = {
@@ -26,7 +30,7 @@ locals {
       "gethomepage.dev/group"        = "Development"
       "gethomepage.dev/icon"         = "coder.png"
       "gethomepage.dev/description"  = "Dev environments"
-      "gethomepage.dev/href"         = "https://coder${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+      "gethomepage.dev/href"         = "https://coder${local.ts_suffix}.${local.base_domain}"
       "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=platform-coder"
     }
     backstage = {
@@ -35,7 +39,7 @@ locals {
       "gethomepage.dev/group"        = "Platform"
       "gethomepage.dev/icon"         = "backstage.png"
       "gethomepage.dev/description"  = "Developer portal"
-      "gethomepage.dev/href"         = "https://backstage${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+      "gethomepage.dev/href"         = "https://backstage${local.ts_suffix}.${local.base_domain}"
       "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=app-backstage"
     }
     argocd = {
@@ -44,7 +48,7 @@ locals {
       "gethomepage.dev/group"        = "Platform"
       "gethomepage.dev/icon"         = "argo-cd.png"
       "gethomepage.dev/description"  = "GitOps continuous delivery"
-      "gethomepage.dev/href"         = "https://argocd${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+      "gethomepage.dev/href"         = "https://argocd${local.ts_suffix}.${local.base_domain}"
       "gethomepage.dev/pod-selector" = "app.kubernetes.io/name=argocd-server"
     }
     verdaccio = {
@@ -53,7 +57,7 @@ locals {
       "gethomepage.dev/group"        = "Development"
       "gethomepage.dev/icon"         = "npm.png"
       "gethomepage.dev/description"  = "Private npm registry"
-      "gethomepage.dev/href"         = "https://verdaccio${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+      "gethomepage.dev/href"         = "https://verdaccio${local.ts_suffix}.${local.base_domain}"
       "gethomepage.dev/pod-selector" = "app.kubernetes.io/name=verdaccio"
     }
   }

@@ -55,7 +55,10 @@ Constraints:
    3. `tailscale_oauth_client` (Tailscale API → operator credentials)
    4. **First** Argo CD Helm install (chicken-egg)
    5. **Root Application** — one-shot kubectl (or thin TF); syncs ApplicationSet only
-   6. Cloudflare Tunnel + DNS (Cloudflare API)
+   6. Cloudflare Tunnel + DNS (Cloudflare API). Since ADR-036: Terraform
+      only bootstraps the token Secret, the Atuin WAF rule and the Argo values
+      flag; the tunnel, `cloudflared` and DNS belong to the Argo-managed
+      cloudflare-operator.
    7. Bootstrap Kubernetes Secrets **until** in-cluster SOPS replaces them
       (S3 backup creds, DB passwords, tunnel token)
    8. Platform Helm: Tailscale Operator,

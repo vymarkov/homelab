@@ -10,6 +10,8 @@
 # optional homepage on chart app-template: name, group, icon, description, href, podSelector
 #   -> ingress.main.annotations (ADR-013). Ignored on other charts and on directory apps.
 # optional createNamespace: "false" when Terraform owns the namespace (default: create)
+# optional clusterParams: "true" on a directory app whose sourcePath is a local
+#   Helm chart -> helm valuesObject.global = ApplicationSet values (ADR-035/036)
 #
 # Keep helm apps enabled: "false" until values.yaml exists and operators
 # have validated argocd app diff (no prune of live TF releases).
@@ -128,8 +130,35 @@
     group: Tools
     icon: atuin.png
     description: Shell history sync
-    href: https://atuin.tailc64409.ts.net
+    # Short Tailscale name; ApplicationSet builds https://<host><tsSuffix>.<baseDomain> (ADR-035).
+    host: atuin
     podSelector: app.kubernetes.io/instance=app-atuin
+
+# Cloudflare Tunnel operator (ADR-036): always on, idle without CRs.
+# Custom Kustomize overlay (no conversion webhook / cert-manager); see its
+# README before an upgrade. Terraform owns cloudflare-operator-system.
+- name: platform-cloudflare-operator
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/platform/cloudflare-operator
+  namespace: cloudflare-operator-system
+  createNamespace: "false"
+  wave: "0"
+
+# Public edge (ADR-036): ClusterTunnel + Atuin TunnelBinding. Renders nothing
+# until Terraform sets cloudflare_api_token (cloudflarePublicEnabled in the
+# ApplicationSet values). Unsetting the token tears down the Cloudflare tunnel
+# and DNS via the operator finalizer.
+- name: platform-cloudflare-public-edge
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: helm/charts/cloudflare-public-edge
+  clusterParams: "true"
+  namespace: cloudflare-operator-system
+  createNamespace: "false"
+  wave: "10"
 
 # Pocket ID secrets (ADR-006). Enable with/after database; before IdP workload.
 - name: platform-pocket-id-secrets
@@ -244,7 +273,7 @@
   wave: "10"
 
 # ARC (ADR-027). Off in the base; k3d overlay turns both on. Prod/DR stay off
-# until Vitaly flips the overlay and github_actions_runners_enabled (Terraform first).
+# until the owner flips the overlay and github_actions_runners_enabled (Terraform first).
 # chartRepo has no oci:// prefix (Argo OCI probe). createNamespace false:
 # Terraform owns arc-systems / arc-runners + Secret/gha-runner-github.
 # wave is a convention only: ApplicationSet children autoSync independently
@@ -301,9 +330,8 @@
   createNamespace: "false"
   wave: "5"
 
-# Homepage tile annotations live in values.yaml + values-{k3d,prod}.yaml
-# (gethomepage.dev/href must follow onetimesecret${ts_suffix}; ApplicationSet
-# valuesObject cannot differ per profile).
+# Homepage tile annotations live in values.yaml (href tpl()s
+# global.{baseDomain,tsSuffix}, ADR-035), not in a features homepage block.
 - name: app-onetimesecret
   enabled: "false"
   autoSync: "true"

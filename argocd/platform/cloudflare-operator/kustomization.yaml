@@ -1,0 +1,53 @@
+# adyanth/cloudflare-operator v0.14.0 (commit 82772f50), ADR-036.
+# CUSTOM overlay: re-check every item in README.md on each operator upgrade.
+# Upstream config/default turns on the conversion webhook + cert-manager and
+# config/crd patches the clustertunnels CRD with conversion: Webhook, so this
+# file composes the pieces itself instead of using either as a base.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: cloudflare-operator-system
+namePrefix: cloudflare-operator-
+
+resources:
+  # CRDs as-is (no conversion stanza, no cert-manager CA injection).
+  - https://raw.githubusercontent.com/adyanth/cloudflare-operator/v0.14.0/config/crd/bases/networking.cfargotunnel.com_tunnels.yaml
+  - https://raw.githubusercontent.com/adyanth/cloudflare-operator/v0.14.0/config/crd/bases/networking.cfargotunnel.com_clustertunnels.yaml
+  - https://raw.githubusercontent.com/adyanth/cloudflare-operator/v0.14.0/config/crd/bases/networking.cfargotunnel.com_tunnelbindings.yaml
+  - https://raw.githubusercontent.com/adyanth/cloudflare-operator/v0.14.0/config/crd/bases/networking.cfargotunnel.com_accesstunnels.yaml
+  - https://github.com/adyanth/cloudflare-operator.git//config/rbac?ref=v0.14.0
+  - https://github.com/adyanth/cloudflare-operator.git//config/manager?ref=v0.14.0
+  - https://raw.githubusercontent.com/adyanth/cloudflare-operator/v0.14.0/config/default/metrics_service.yaml
+
+images:
+  # Upstream placeholder is controller:latest. Docker Hub stops at 0.13.1.
+  - name: controller
+    newName: ghcr.io/adyanth/cloudflare-operator
+    newTag: "0.14.0"
+
+patches:
+  # Terraform owns the namespace (terraform/cloudflare.tf) so it can write
+  # Secret/cloudflare-secrets before Argo syncs; drop upstream's Namespace.
+  - target:
+      kind: Namespace
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: system
+  # Same metrics endpoint as upstream config/default (manager_metrics_patch).
+  # No webhook patch: manager_webhook_patch.yaml mounts webhook-server-cert,
+  # which only cert-manager creates (crash-loop without it).
+  - target:
+      kind: Deployment
+      name: controller-manager
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/args/0
+        value: --metrics-bind-address=:8443
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value:
+          - name: ENABLE_WEBHOOKS
+            value: "false"

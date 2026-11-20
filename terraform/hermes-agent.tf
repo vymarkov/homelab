@@ -11,8 +11,8 @@
 locals {
   hermes_dashboard_ts_host = "hermes${local.ts_suffix}"
   hermes_api_ts_host       = "hermes-api${local.ts_suffix}"
-  hermes_dashboard_host    = "${local.hermes_dashboard_ts_host}.${var.tailnet_network_name}.ts.net"
-  hermes_api_host          = "${local.hermes_api_ts_host}.${var.tailnet_network_name}.ts.net"
+  hermes_dashboard_host    = "${local.hermes_dashboard_ts_host}.${local.base_domain}"
+  hermes_api_host          = "${local.hermes_api_ts_host}.${local.base_domain}"
   hermes_dashboard_url     = "https://${local.hermes_dashboard_host}"
   hermes_api_url           = "https://${local.hermes_api_host}"
   hermes_dashboard_port    = 9119

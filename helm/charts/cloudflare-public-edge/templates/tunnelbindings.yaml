@@ -1,0 +1,25 @@
+{{- if eq (include "edge.enabled" .) "true" }}
+{{- range .Values.bindings }}
+{{- $sub := index $.Values.global .subdomainKey | default "" }}
+{{- if not $sub }}
+{{- fail (printf "global.%s is required for binding %s" .subdomainKey .name) }}
+{{- end }}
+---
+# TunnelBinding has no v1alpha2 at operator v0.14.0; v1alpha1 is storage.
+apiVersion: networking.cfargotunnel.com/v1alpha1
+kind: TunnelBinding
+metadata:
+  name: {{ .name }}
+  namespace: {{ .namespace }}
+  labels:
+    app.kubernetes.io/managed-by: {{ $.Release.Service }}
+    app.kubernetes.io/instance: {{ $.Release.Name }}
+subjects:
+  - name: {{ .service }}
+    spec:
+      fqdn: {{ printf "%s.%s" $sub $.Values.global.publicDomain | quote }}
+tunnelRef:
+  kind: ClusterTunnel
+  name: {{ $.Values.clusterTunnel.name }}
+{{- end }}
+{{- end }}

@@ -1,7 +1,3 @@
-# examples/onepassword — 1Password-backed minimal example.
-# The shared provision recipe lives in ../justfile.common; extra args are
-# forwarded (e.g. `just provision myenv` overrides env).
-
 common_jf := source_directory() / "../justfile.common"
 
 [group('k3d')]

@@ -8,6 +8,21 @@
 #   helm — multi-source: upstream chart + valueFiles from this repo ({{.valuesPath}})
 #
 # Conditional fields use templatePatch only (not inline go-template in template.spec).
+#
+# Cluster parameters (ADR-035): the base git generator's values carry
+# baseDomain + tsSuffix. Git keeps empty defaults; Terraform sets the real ones
+# through Application/root spec.source.kustomize.patches (terraform/argocd.tf,
+# same local.base_domain + ts_suffix it uses for its own hostnames; base_domain
+# defaults to <tailnet>.ts.net).
+# app-template apps receive them as helm valuesObject global.{baseDomain,tsSuffix};
+# the chart tpl()s ingress hosts/annotations, so values files write
+# "<app>{{ .Values.global.tsSuffix }}". homepage.host builds the tile href.
+#
+# Public edge (ADR-036): the same values carry cloudflarePublicEnabled plus
+# publicDomain / atuinPublicSubdomain / cloudflareAccountId. Git keeps "false"
+# and ""; Terraform fills them only when cloudflare_api_token is set.
+# A directory app whose sourcePath is a local Helm chart opts in with
+# clusterParams: "true" and gets every key as helm valuesObject.global.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -29,6 +44,13 @@ spec:
               revision: HEAD
               files:
                 - path: argocd/config/features.yaml
+              values:
+                baseDomain: ""
+                tsSuffix: ""
+                cloudflarePublicEnabled: "false"
+                publicDomain: ""
+                atuinPublicSubdomain: ""
+                cloudflareAccountId: ""
           - git:
               repoURL: https://github.com/vymarkov/k8s-homelab.git
               revision: HEAD
@@ -76,8 +98,12 @@ spec:
               - $values/{{ $.valuesPath }}/{{ . }}
               {{- end }}
               {{- end }}
-            {{- if and (eq .chart "app-template") (hasKey . "homepage") }}
+            {{- if eq .chart "app-template" }}
             valuesObject:
+              global:
+                baseDomain: {{ .values.baseDomain | toJson }}
+                tsSuffix: {{ .values.tsSuffix | toJson }}
+              {{- if hasKey . "homepage" }}
               ingress:
                 main:
                   annotations:
@@ -86,8 +112,9 @@ spec:
                     gethomepage.dev/group: {{ .homepage.group | toJson }}
                     gethomepage.dev/icon: {{ .homepage.icon | toJson }}
                     gethomepage.dev/description: {{ .homepage.description | toJson }}
-                    gethomepage.dev/href: {{ .homepage.href | toJson }}
+                    gethomepage.dev/href: {{ printf "https://%s%s.%s" .homepage.host .values.tsSuffix .values.baseDomain | toJson }}
                     gethomepage.dev/pod-selector: {{ .homepage.podSelector | toJson }}
+              {{- end }}
             {{- end }}
         - repoURL: https://github.com/vymarkov/k8s-homelab.git
           targetRevision: HEAD
@@ -97,6 +124,17 @@ spec:
         repoURL: https://github.com/vymarkov/k8s-homelab.git
         targetRevision: HEAD
         path: {{ .sourcePath | toJson }}
+        {{- if and (hasKey . "clusterParams") (eq .clusterParams "true") }}
+        helm:
+          valuesObject:
+            global:
+              baseDomain: {{ .values.baseDomain | toJson }}
+              tsSuffix: {{ .values.tsSuffix | toJson }}
+              cloudflarePublicEnabled: {{ .values.cloudflarePublicEnabled | toJson }}
+              publicDomain: {{ .values.publicDomain | toJson }}
+              atuinPublicSubdomain: {{ .values.atuinPublicSubdomain | toJson }}
+              cloudflareAccountId: {{ .values.cloudflareAccountId | toJson }}
+        {{- end }}
       {{- end }}
       {{- if eq .autoSync "true" }}
       syncPolicy:

@@ -29,6 +29,11 @@ Exceptions (document clearly when they apply):
   (shared name; opt-in). Enable on **one** cluster with
   `TF_VAR_github_actions_runners_enabled=true` plus both ARC entries in
   that profile overlay. Never Helm values.
+- **Cloudflare API token** (ADR-036): TF `Secret/cloudflare-secrets` in
+  `cloudflare-operator-system` (key `CLOUDFLARE_API_TOKEN`) from
+  `cloudflare_api_token`, only when that var is set. Terraform also uses it
+  (zone lookup, Atuin WAF rule), so it cannot be a SopsSecret. Unset in
+  `examples/*`. Never Helm values.
 - **Hermes Agent keys** (ADR-029): TF `Secret/hermes-leader` in
   `platform-apps` (`OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN`,
   `API_SERVER_KEY`) from `hermes_openrouter_api_key` /

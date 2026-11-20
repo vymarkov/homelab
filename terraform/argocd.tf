@@ -3,7 +3,7 @@
 # UI accessible via Tailscale private network
 
 locals {
-  argocd_url = "https://argocd${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+  argocd_url = "https://argocd${local.ts_suffix}.${local.base_domain}"
 
   # Direct Pocket ID OIDC (ADR-012). Empty unless Layer 3 is on.
   argocd_oidc_config = var.pocketid_oidc_enabled && var.argocd_enabled ? trimspace(<<-EOT
@@ -30,12 +30,49 @@ locals {
     "g, argocd-admins, role:admin",
   ])
 
-  # prod: yamldecode of root-app.yaml (byte-identical). Non-prod: path only.
-  argocd_root_app = yamldecode(file("${path.module}/../argocd/root-app.yaml"))
-  argocd_root_app_profile = merge(local.argocd_root_app, {
-    spec = merge(local.argocd_root_app.spec, {
-      source = merge(local.argocd_root_app.spec.source, {
-        path = "argocd/profiles/${var.argocd_features_profile}"
+  # Cluster parameters for the ApplicationSets (ADR-035): the same base_domain +
+  # ts_suffix Terraform uses for its own hostnames, plus the ADR-036 public-edge
+  # keys (terraform/cloudflare.tf; "false" / "" without a Cloudflare token). Git keeps empty
+  # defaults in argocd/bootstrap/*.yaml; these JSON6902 patches replace them.
+  # replace fails the kustomize build if a generator path moves; a missing
+  # leaf key is added silently, so check-homepage-appset.sh asserts the Git keys.
+  argocd_root_kustomize_patches = [
+    {
+      target = { group = "argoproj.io", kind = "ApplicationSet", name = "homelab" }
+      patch = yamlencode([{
+        op   = "replace"
+        path = "/spec/generators/0/merge/generators/0/git/values"
+        value = merge(
+          { baseDomain = local.base_domain, tsSuffix = local.ts_suffix },
+          local.cloudflare_public_values,
+        )
+      }])
+    },
+    {
+      target = { group = "argoproj.io", kind = "ApplicationSet", name = "hermes-roster" }
+      patch = yamlencode([
+        {
+          op    = "replace"
+          path  = "/spec/generators/0/matrix/generators/1/list/elements/0/baseDomain"
+          value = local.base_domain
+        },
+        {
+          op    = "replace"
+          path  = "/spec/generators/0/matrix/generators/1/list/elements/0/tsSuffix"
+          value = local.ts_suffix
+        },
+      ])
+    },
+  ]
+
+  # root-app.yaml is the source; Terraform adds the cluster-parameter patches
+  # (every profile) and, off prod, swaps spec.source.path to the profile dir.
+  argocd_root_app_file = yamldecode(file("${path.module}/../argocd/root-app.yaml"))
+  argocd_root_app = merge(local.argocd_root_app_file, {
+    spec = merge(local.argocd_root_app_file.spec, {
+      source = merge(local.argocd_root_app_file.spec.source, {
+        path      = var.argocd_features_profile == "prod" ? local.argocd_root_app_file.spec.source.path : "argocd/profiles/${var.argocd_features_profile}"
+        kustomize = { patches = local.argocd_root_kustomize_patches }
       })
     })
   })
@@ -209,11 +246,12 @@ resource "kubernetes_secret_v1" "argocd_repo_homelab" {
 # Root Application → ApplicationSet (argocd/bootstrap). YAML source of truth:
 # argocd/root-app.yaml. kubernetes_manifest needs Application CRDs at plan time —
 # on greenfield, apply Helm first (-target or argocd_root_app_enabled=false), then full apply.
-# prod uses the file as-is (no Terraform diff). Non-prod only changes spec.source.path.
+# Terraform adds spec.source.kustomize.patches (base_domain + ts_suffix, ADR-035)
+# on every profile; non-prod also changes spec.source.path.
 resource "kubernetes_manifest" "argocd_root" {
   count = var.argocd_enabled && var.argocd_root_app_enabled ? 1 : 0
 
-  manifest = var.argocd_features_profile == "prod" ? local.argocd_root_app : local.argocd_root_app_profile
+  manifest = local.argocd_root_app
 
   depends_on = [
     helm_release.argocd,

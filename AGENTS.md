@@ -106,8 +106,9 @@ SOPS Secrets Operator** (`isindir/sops-secrets-operator`):
 Documented exceptions only: age private key bootstrap (TF/one-shot, never
 Git); temporary TF seeding until the operator is Healthy (Phase B/C); offline
 `terraform.enc.tfvars`; and the TF-seeded Secrets for Backstage (ADR-018),
-Verdaccio (ADR-026), ARC runners (ADR-027) and Hermes (ADR-029). Details and
-where each value comes from: [docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md).
+Verdaccio (ADR-026), ARC runners (ADR-027), Cloudflare (ADR-036) and Hermes
+(ADR-029). Details and where each value comes from:
+[docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md).
 Do not add another exception without asking.
 
 ### Reloader (hard rule — ADR-015)
@@ -329,7 +330,8 @@ Beyond the hard rules above:
   (`helm_release.garage` sets `create_namespace = false`); and TF-owned
   `arc-systems` / `arc-runners` (ADR-027, `github_actions_runners_enabled`;
   Argo `createNamespace: "false"`; `arc_runners` `depends_on` `arc_systems`
-  so runners destroy first).
+  so runners destroy first); `cloudflare-operator-system` (ADR-036, always
+  created in `terraform/cloudflare.tf`; Argo `createNamespace: "false"`).
 - Do not run `terraform` outside `devbox shell` — tool versions will differ.
 - Do not add Mullvad exit node IPs to `tailscale_acl` without verifying they
   are still active nodes in the tailnet.

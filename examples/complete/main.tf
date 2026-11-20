@@ -88,9 +88,15 @@ module "k8s" {
     "http://192.168.8.231:30041/auth/login",
     "app.immich:///oauth-callback",
   ]
-  pocketid_coder_callback_urls = [
-    "https://coder.tailc64409.ts.net/api/v2/users/oidc/callback",
-  ]
+
+  # Public Atuin edge (ADR-036) is opt-in: off unless a `cloudflare` block
+  # (api_token, account_id, public_domain) exists in secrets.enc.yaml.
+  cloudflare_api_token  = try(local.secrets.cloudflare.api_token, null)
+  cloudflare_account_id = try(local.secrets.cloudflare.account_id, "")
+  public_domain         = try(local.secrets.cloudflare.public_domain, "")
+  # atuin-<env>: one label, so Universal SSL (*.<zone>) covers it; a two-level
+  # atuin.sandbox.<zone> would need Advanced Certificate Manager.
+  atuin_public_subdomain = "atuin-${var.env}"
 
   atuin_enabled           = false
   atuin_open_registration = true

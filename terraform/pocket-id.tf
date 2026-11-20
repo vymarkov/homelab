@@ -5,7 +5,7 @@
 locals {
   pocket_id_namespace = "pocket-id"
   pocket_id_ts_host   = "pocket-id${local.ts_suffix}"
-  pocket_id_app_url   = "https://${local.pocket_id_ts_host}.${var.tailnet_network_name}.ts.net"
+  pocket_id_app_url   = "https://${local.pocket_id_ts_host}.${local.base_domain}"
   pocket_id_service   = "platform-pocket-id"
   pocket_id_port      = 1411
 }
