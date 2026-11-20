@@ -470,9 +470,10 @@ trap 'rm -rf "$tmpdir"' EXIT
 
 git show "${against}:argocd/config/features.yaml" >"$tmpdir/master-features.yaml"
 git show "${against}:argocd/config/features.prod.yaml" >"$tmpdir/master-prod-overlay.yaml"
+git show "${against}:argocd/config/features.k3d.yaml" >"$tmpdir/master-k3d-overlay.yaml"
 git show "${against}:argocd/bootstrap/applicationset.yaml" >"$tmpdir/master-appset.yaml"
 
-before=$(enabled_from_file "$tmpdir/master-features.yaml")
+before=$(merge_enabled "$tmpdir/master-features.yaml" "$tmpdir/master-k3d-overlay.yaml")
 master_prod=$(merge_enabled "$tmpdir/master-features.yaml" "$tmpdir/master-prod-overlay.yaml")
 after_from_build() {
   local built="$1"
