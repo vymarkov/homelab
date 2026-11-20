@@ -1,2 +1,2 @@
-- Terraform state uses the pg backend (Neon). Set `PG_CONN_STR` in `.env`; for Neon, include `options=endpoint%3D<endpoint-id>` in the URL (see .env.example). See https://neon.tech/sni if you see "Endpoint ID is not specified".
+- `terraform/` declares no backend (it is a reusable module). The consuming root module configures state; for a Neon `pg` backend set `PG_CONN_STR` and include `options=endpoint%3D<endpoint-id>` in the URL (see .env.example). See https://neon.tech/sni if you see "Endpoint ID is not specified".
 - as of Feb 1, 2026 the CNPG operator does not support a separate CRD for creating new users; users must be defined in the Cluster CRD

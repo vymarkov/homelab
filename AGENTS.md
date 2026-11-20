@@ -65,17 +65,17 @@ Rules for agents:
 ## Environment setup
 
 1. Copy `.env.example` → `.env` and fill in values (never commit `.env`).
-2. `PG_CONN_STR` must be set before any `terraform` command — it points to the
-   Neon PostgreSQL backend. For Neon, include
-   `?sslmode=require&options=endpoint%3D<endpoint-id>` in the URL.
+2. `terraform/` is a reusable module and declares **no backend** (issue #124).
+   State/backend config (e.g. Neon `pg`, with `PG_CONN_STR`) lives in the root
+   module of each deployment, not here.
 3. Decrypt tfvars before planning/applying:
    ```bash
    ./scripts/decrypt_secrets.sh   # produces terraform/terraform.tfvars (gitignored)
    ```
-4. Run Terraform from the `terraform/` directory:
-   ```bash
-   cd terraform && terraform init && terraform plan
-   ```
+4. Run `init`/`plan`/`apply` from a root module that consumes `terraform/`
+   (e.g. `examples/complete/`, or the private deployment repo), not from
+   `terraform/` itself. `terraform -chdir=terraform validate` needs
+   `init -backend=false`.
 
 ## Secrets
 
@@ -83,8 +83,8 @@ Rules for agents:
 - Decrypted `terraform.tfvars` is gitignored — never commit it.
 - age keys live in `~/.config/sops/age/keys.txt` locally; in CI use the
   `SOPS_AGE_KEY` GitHub Actions secret.
-- Do not put `conn_str` in `backend.tf` — the pg backend reads `PG_CONN_STR`
-  from the environment.
+- Do not add a `backend` block to `terraform/` — it is a module; backends belong
+  in the consuming root module.
 - Exception: `examples/disaster-recovery/.env` is **committed on purpose** with
   fixed, non-production DR test keys (Garage/S3 plus its AWS aliases). It is
   the single source for Compose `env_file`, Just `dotenv-load`, and the DR
