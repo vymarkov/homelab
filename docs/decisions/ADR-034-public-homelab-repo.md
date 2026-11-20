@@ -20,7 +20,12 @@
   - [PR #44](https://github.com/vymarkov/k8s-homelab/pull/44) (pre-public
     checklist, item "separate consumer repo")
   - [issue #112](https://github.com/vymarkov/k8s-homelab/issues/112) (tailnet
-    and worker suffix in Argo values; see ADR-035)
+    and worker suffix in Argo values; covered by ADR-035 / #113, merged;
+    re-scope or close)
+  - [ADR-035](ADR-035-argo-cluster-parameters.md) (Accepted; `base_domain`,
+    `ts_suffix`)
+  - ADR-036 ([PR #115](https://github.com/vymarkov/k8s-homelab/pull/115),
+    unmerged; adds the `cloudflare` provider)
   - [PR #79](https://github.com/vymarkov/k8s-homelab/pull/79) (merged;
     `examples/onepassword` stays an optional example, public default is SOPS)
   - [issue #124](https://github.com/vymarkov/k8s-homelab/issues/124) (closed;
@@ -38,7 +43,7 @@ Today that is not possible, and simply making `k8s-homelab` public is unsafe:
    `<deployment-root>/terraform.enc.tfvars` now kept in private `homelab-infra`.
    Another user cannot decrypt any of them, so CNPG, Pocket ID, Coder,
    Backstage, Atuin, Homepage and OneTimeSecret do not start.
-2. **History is permanent.** 681 commits contain every encrypted blob ever
+2. **History is permanent.** 721 commits contain every encrypted blob ever
    committed. Public history stays readable forever if that key ever leaks;
    publishing cannot be undone. History also exposes author emails.
 3. **Self-hosted runners.** `dr-test` runs on `k3d-runner` with
@@ -47,11 +52,15 @@ Today that is not possible, and simply making `k8s-homelab` public is unsafe:
 4. **Owner values are hard-coded,** mostly in Argo values (Terraform is largely
    parameterized already):
    - repo URL 7× in `argocd/root-app.yaml`, `argocd/bootstrap/applicationset.yaml`
-     and `hermes-roster-applicationset.yaml`, all `targetRevision: HEAD`;
-   - tailnet `tailc64409` (13 non-doc files), `ghcr.io/vymarkov/*` images,
-     dotfiles repo, `192.168.8.231` callbacks, `lazyorange.xyz` `FROM_EMAIL`,
-     worker names in k3d values, gha `githubConfigUrl`, Backstage catalog URL,
-     annotation keys `k8s-homelab.vymarkov/*`;
+     and `hermes-roster-applicationset.yaml`: 4 Application sources
+     (`targetRevision: HEAD`) and 3 git-generator `repoURL`s (`revision: HEAD`);
+   - tailnet and worker suffix: **already parameterized** by ADR-035 (#113,
+     merged); `tailc64409` remains in only 2 non-doc files
+     (`catalog-info.yaml`, `.github/workflows/runner-probe.yaml`);
+   - still hard-coded: `ghcr.io/vymarkov/*` images (~22 files), dotfiles repo,
+     `192.168.8.231` callbacks (3 files), `lazyorange.xyz` `FROM_EMAIL`
+     (3 files), worker names in k3d values, gha `githubConfigUrl`, Backstage
+     catalog URL, annotation keys `k8s-homelab.vymarkov/*` (2 files);
    - `argocd_features_profile` is a closed enum, and kustomize `test` ops are
      tied to the prod overlay path.
 5. **Terraform was a root, not a module.** Resolved as Phase 5 (#121)
@@ -92,7 +101,9 @@ module "homelab" {
   (`moved {}`, 0 destroy).
 - Providers configured only from variables (`tailscale`, `aws`, `helm`) move to
   the consumer root. Providers configured from module internals (`argocd` uses
-  `random_password.argocd_admin`; `pocketid`, `coderd` use module locals) stay in
+  `random_password.argocd_admin`; `pocketid`, `coderd` use module locals;
+  `cloudflare` (ADR-036, [#115](https://github.com/vymarkov/k8s-homelab/pull/115),
+  not yet merged) is gated on `local.cloudflare_public_enabled`) stay in
   the module for now. Cost: the module cannot use `count`/`for_each`/
   `depends_on`; accepted, revisit later.
 - `required_providers` stays in the module (version constraints).
@@ -176,7 +187,7 @@ it for `sourceKind: helm` (`ref: values`); this extends the pattern:
 ### 6. Releases
 
 semantic-release per ADR-032 in the new repo, seeded at `v0.1.0` (existing
-`k8s-homelab` tags `v0.1.0`–`v0.2.0` do not carry over). Consumers pin tags
+`k8s-homelab` tags `v0.1.0`–`v0.4.1` do not carry over). Consumers pin tags
 (`?ref=`, `targetRevision`).
 
 ## Migration phases (outline)
@@ -196,18 +207,20 @@ semantic-release per ADR-032 in the new repo, seeded at `v0.1.0` (existing
 failing on `master` after the ADR-036 Cloudflare apps) is a current blocker;
 #126 is not otherwise in scope for this ADR.
 
-**Ordering (owner decides).** Suggested alternative: do Phase 2
-([#123](https://github.com/vymarkov/k8s-homelab/issues/123) together with
-[#112](https://github.com/vymarkov/k8s-homelab/issues/112): parameterize owner
-values and strip owner identifiers) inside `k8s-homelab` *before* the Phase 1
-copy, so prod verifies the changes and the copy starts clean. Tradeoff: the
-public repo is delayed and `k8s-homelab` absorbs the churn first; the table
-order ships a skeleton earlier but would copy owner-specific values and need a
-second cleanup pass. The table stays 1 then 2 until the owner chooses.
+**Ordering (owner decision 2026-11-20).** Phase 2
+([#123](https://github.com/vymarkov/k8s-homelab/issues/123) with the remaining
+[#112](https://github.com/vymarkov/k8s-homelab/issues/112) scope: parameterize
+repo URLs/revisions and owner values, strip owner identifiers) runs inside
+`k8s-homelab` **before** the Phase 1 copy, so prod verifies the changes and the
+copy starts clean. Tradeoff accepted: the public repo ships later and
+`k8s-homelab` absorbs the churn first. Execution order is 0, 2, 1, 3, 4, 5;
+phase numbers match the issues and are unchanged. Argo re-pointing (repo URL
+and revision as parameters) is the risky part of Phase 2 and is proven on the
+live cluster first.
 
 ## Alternatives considered
 
-- **Make `k8s-homelab` public after cleanup.** Rejected: publishes 681 commits of
+- **Make `k8s-homelab` public after cleanup.** Rejected: publishes 721 commits of
   encrypted blobs and author emails irreversibly; needs key and secret rotation
   first.
 - **Make `k8s-homelab` public, keep owner secrets encrypted in it.** Rejected:
