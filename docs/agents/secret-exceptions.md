@@ -1,0 +1,44 @@
+# Agent notes: Day-2 secret exceptions (ADR-005)
+
+Moved verbatim from `AGENTS.md` (loaded lazily; `AGENTS.md` links here).
+
+Exceptions (document clearly when they apply):
+
+- **Age private key** for the operator itself = permanent TF / documented
+  one-shot bootstrap (**never in Git**; bootstrap forever / DR re-seed).
+- **Until the operator is Healthy** (ADR-005 Phase B/C), temporary TF secret
+  seeding remains allowed for **migration only**.
+- **Offline SOPS + age** for `terraform/terraform.enc.tfvars` stays as today
+  (not an in-cluster path).
+- **Backstage GitHub token**: TF `Secret/backstage-github` (`platform-apps`,
+  key `GITHUB_TOKEN`) reuses `argocd_github_token` (read-only repo token),
+  same kind as `coder-github-external-auth`; no `GITHUB_TOKEN` in the
+  Backstage SopsSecret ([ADR-018](docs/decisions/ADR-018-backstage.md) §5/§6).
+- **Verdaccio S3 + htpasswd** (ADR-026): TF `Secret/verdaccio-s3` and
+  `Secret/verdaccio-htpasswd` in `platform-apps`. Garage/Hetzner values are
+  per-cluster so they cannot live in one git SopsSecret. Shared Garage
+  bootstrap key in v1; no rotation. `verdaccio_htpasswd` is pre-built bcrypt
+  (Terraform does not hash).
+- **GitHub Actions runner PAT** (ADR-027): TF `Secret/gha-runner-github` in
+  `arc-runners` (key `github_token`) from `gha_runner_github_token`. k3d:
+  YAML `gha_runners.github_token` in the **committed** SOPS file
+  `examples/complete/secrets.enc.yaml` (`examples/complete/main.tf` maps it).
+  Prod: `gha_runner_github_token` in that cluster’s `terraform.enc.tfvars`.
+  Fixed scale-set name `gha-runners` in Git values. `examples/complete`
+  defaults the TF flag **false** and `features.k3d.yaml` omits ARC apps
+  (shared name; opt-in). Enable on **one** cluster with
+  `TF_VAR_github_actions_runners_enabled=true` plus both ARC entries in
+  that profile overlay. Never Helm values.
+- **Cloudflare API token** (ADR-036): TF `Secret/cloudflare-secrets` in
+  `cloudflare-operator-system` (key `CLOUDFLARE_API_TOKEN`) from
+  `cloudflare_api_token`, only when that var is set. Terraform also uses it
+  (zone lookup, Atuin WAF rule), so it cannot be a SopsSecret. Unset in
+  `examples/*`. Never Helm values.
+- **Hermes Agent keys** (ADR-029): TF `Secret/hermes-leader` in
+  `platform-apps` (`OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN`,
+  `API_SERVER_KEY`) from `hermes_openrouter_api_key` /
+  `hermes_telegram_bot_token` / `hermes_api_server_key`. k3d: YAML
+  `hermes.*` in committed `examples/complete/secrets.enc.yaml`. Prod:
+  those vars in that cluster’s `terraform.enc.tfvars`. Workload is Argo
+  `hermes-roster`; never Helm values.
+
