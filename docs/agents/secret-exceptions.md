@@ -8,8 +8,8 @@ Exceptions (document clearly when they apply):
   one-shot bootstrap (**never in Git**; bootstrap forever / DR re-seed).
 - **Until the operator is Healthy** (ADR-005 Phase B/C), temporary TF secret
   seeding remains allowed for **migration only**.
-- **Offline SOPS + age** for `terraform/terraform.enc.tfvars` stays as today
-  (not an in-cluster path).
+- **Offline SOPS + age** encrypted tfvars live in the private `homelab-infra`
+  deployment repo (not an in-cluster path).
 - **Backstage GitHub token**: TF `Secret/backstage-github` (`platform-apps`,
   key `GITHUB_TOKEN`) reuses `argocd_github_token` (read-only repo token),
   same kind as `coder-github-external-auth`; no `GITHUB_TOKEN` in the
@@ -23,7 +23,7 @@ Exceptions (document clearly when they apply):
   `arc-runners` (key `github_token`) from `gha_runner_github_token`. k3d:
   YAML `gha_runners.github_token` in the **committed** SOPS file
   `examples/complete/secrets.enc.yaml` (`examples/complete/main.tf` maps it).
-  Prod: `gha_runner_github_token` in that cluster’s `terraform.enc.tfvars`.
+  Prod: `gha_runner_github_token` in that cluster’s tfvars (private repo).
   Fixed scale-set name `gha-runners` in Git values. `examples/complete`
   defaults the TF flag **false** and `features.k3d.yaml` omits ARC apps
   (shared name; opt-in). Enable on **one** cluster with
@@ -39,6 +39,6 @@ Exceptions (document clearly when they apply):
   `API_SERVER_KEY`) from `hermes_openrouter_api_key` /
   `hermes_telegram_bot_token` / `hermes_api_server_key`. k3d: YAML
   `hermes.*` in committed `examples/complete/secrets.enc.yaml`. Prod:
-  those vars in that cluster’s `terraform.enc.tfvars`. Workload is Argo
+  those vars in that cluster’s tfvars (private repo). Workload is Argo
   `hermes-roster`; never Helm values.
 

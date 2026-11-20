@@ -230,21 +230,21 @@ variable "hermes_agent_enabled" {
 }
 
 variable "hermes_openrouter_api_key" {
-  description = "OpenRouter API key for Hermes (ADR-029). k3d: hermes.openrouter_api_key in examples/complete/secrets.enc.yaml. Prod: hermes_openrouter_api_key in terraform.enc.tfvars. Never Helm values."
+  description = "OpenRouter API key for Hermes (ADR-029). k3d: hermes.openrouter_api_key in examples/complete/secrets.enc.yaml. Prod: hermes_openrouter_api_key in the deployment tfvars (private homelab-infra repo). Never Helm values."
   type        = string
   sensitive   = true
   default     = ""
 }
 
 variable "hermes_telegram_bot_token" {
-  description = "Telegram bot token for Hermes (ADR-029). k3d: hermes.telegram_bot_token in examples/complete/secrets.enc.yaml. Prod: hermes_telegram_bot_token in terraform.enc.tfvars. Never Helm values."
+  description = "Telegram bot token for Hermes (ADR-029). k3d: hermes.telegram_bot_token in examples/complete/secrets.enc.yaml. Prod: hermes_telegram_bot_token in the deployment tfvars (private homelab-infra repo). Never Helm values."
   type        = string
   sensitive   = true
   default     = ""
 }
 
 variable "hermes_api_server_key" {
-  description = "Bearer key for Hermes OpenAI-compatible API :8642 (ADR-029). k3d: hermes.api_server_key in examples/complete/secrets.enc.yaml. Prod: hermes_api_server_key in terraform.enc.tfvars. Never Helm values."
+  description = "Bearer key for Hermes OpenAI-compatible API :8642 (ADR-029). k3d: hermes.api_server_key in examples/complete/secrets.enc.yaml. Prod: hermes_api_server_key in the deployment tfvars (private homelab-infra repo). Never Helm values."
   type        = string
   sensitive   = true
   default     = ""

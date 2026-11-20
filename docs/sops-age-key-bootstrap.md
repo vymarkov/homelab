@@ -17,7 +17,7 @@ when Terraform is unavailable or the Secret was deleted.
 
 ## Preferred: Terraform
 
-1. Set in encrypted tfvars (then `./scripts/decrypt_secrets.sh`):
+1. Set in the deployment root's encrypted tfvars (private `homelab-infra` repo):
 
    ```hcl
    sops_secrets_operator_enabled = true
@@ -26,8 +26,8 @@ when Terraform is unavailable or the Secret was deleted.
    EOT
    ```
 
-   Edit safely with `sops terraform/terraform.enc.tfvars` (and DR/dev enc files
-   if those roots enable the operator).
+   Edit safely with `sops <deployment-root>/terraform.enc.tfvars` (and DR/dev enc
+   files if those roots enable the operator).
 
 2. Or override without putting the key in tfvars:
 
@@ -88,8 +88,8 @@ With decrypted tfvars (or `TF_VAR_sops_age_private_key`) and
 `sops_secrets_operator_enabled = true`:
 
 ```bash
-devbox run -- terraform -chdir=terraform plan -out=tfplan-sops
-# review plan, then: terraform -chdir=terraform apply tfplan-sops
+devbox run -- terraform -chdir=<deployment-root> plan -out=tfplan-sops
+# review plan, then: terraform -chdir=<deployment-root> apply tfplan-sops
 ```
 
 Disable by setting `sops_secrets_operator_enabled = false` and reviewing the

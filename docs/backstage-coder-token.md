@@ -246,23 +246,22 @@ widen to Owner.
 Do **not** run `sops -d` / `sops decrypt` to the terminal. Edit in place
 (`sops` opens `$EDITOR` on a temp file).
 
-**Prod** (`terraform/terraform.enc.tfvars`):
+**Prod** (the deployment root's `terraform.enc.tfvars`, in the private `homelab-infra` repo):
 
 ```hcl
 backstage_coder_token = "…"   # paste from $TOKEN_FILE inside the sops editor
 ```
 
 ```bash
-sops terraform/terraform.enc.tfvars
-./scripts/decrypt_secrets.sh   # writes gitignored terraform/terraform.tfvars
-devbox run -- terraform -chdir=terraform apply
+sops <deployment-root>/terraform.enc.tfvars
+devbox run -- terraform -chdir=<deployment-root> apply
 ```
 
 **DR** (only if that cluster ever runs Coder + Backstage):
 
 ```bash
-sops examples/disaster-recovery/terraform.enc.tfvars
-# same HCL key: backstage_coder_token
+# DR has no encrypted tfvars (local state, fixed test keys); set
+# backstage_coder_token in that cluster's deployment root instead.
 ```
 
 **k3d** (`examples/complete/secrets.enc.yaml` → `try(local.secrets.backstage.coder_token, "")`):

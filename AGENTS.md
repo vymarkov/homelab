@@ -68,10 +68,7 @@ Rules for agents:
 2. `terraform/` is a reusable module and declares **no backend** (issue #124).
    State/backend config (e.g. Neon `pg`, with `PG_CONN_STR`) lives in the root
    module of each deployment, not here.
-3. Decrypt tfvars before planning/applying:
-   ```bash
-   ./scripts/decrypt_secrets.sh   # produces terraform/terraform.tfvars (gitignored)
-   ```
+3. Prod tfvars and secrets live in the private `homelab-infra` repo, not here.
 4. Run `init`/`plan`/`apply` from a root module that consumes `terraform/`
    (e.g. `examples/complete/`, or the private deployment repo), not from
    `terraform/` itself. `terraform -chdir=terraform validate` needs
@@ -79,8 +76,8 @@ Rules for agents:
 
 ## Secrets
 
-- Sensitive tfvars live in `terraform/terraform.enc.tfvars` (SOPS-encrypted, safe to commit).
-- Decrypted `terraform.tfvars` is gitignored — never commit it.
+- Prod tfvars (SOPS-encrypted) live in the private `homelab-infra` repo. A
+  decrypted `terraform.tfvars` is gitignored — never commit it.
 - age keys live in `~/.config/sops/age/keys.txt` locally; in CI use the
   `SOPS_AGE_KEY` GitHub Actions secret.
 - Do not add a `backend` block to `terraform/` — it is a module; backends belong
@@ -104,7 +101,7 @@ SOPS Secrets Operator** (`isindir/sops-secrets-operator`):
 
 Documented exceptions only: age private key bootstrap (TF/one-shot, never
 Git); temporary TF seeding until the operator is Healthy (Phase B/C); offline
-`terraform.enc.tfvars`; and the TF-seeded Secrets for Backstage (ADR-018),
+encrypted tfvars in the private deployment repo; and the TF-seeded Secrets for Backstage (ADR-018),
 Verdaccio (ADR-026), ARC runners (ADR-027), Cloudflare (ADR-036) and Hermes
 (ADR-029). Details and where each value comes from:
 [docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md).
@@ -143,11 +140,6 @@ Examples: Homepage (`homepage-oidc`), Backstage, Verdaccio, One-Time Secret,
 Hermes (`hermes-leader` / `hermes-config`).
 
 ## Terraform conventions
-
-`terraform -chdir=terraform fmt` also parses `terraform.enc.tfvars` (SOPS
-ciphertext) and fails with `Argument or block definition required`. That is
-pre-existing, not a features-overlay change. Format listed `.tf` files
-(`terraform fmt terraform/argocd.tf`) or decrypt first.
 
 These rules are documented in full in `docs/best-practices/terraform-k8s.md`:
 
@@ -305,8 +297,8 @@ point `terraform/` (production `pg` backend) at that cluster.
 
 **Order matters:** Docker up → `just k3d-up` must finish → `eval "$(just k3d-env)"`
 → `kubectl get nodes` shows `Ready` → only then
-`terraform -chdir=examples/complete init/plan/apply`. Never run `terraform/`
-(production Neon `pg` backend) against this cluster. See
+`terraform -chdir=examples/complete init/plan/apply`. `terraform/` is a
+backend-free module; never run it directly against this cluster. See
 [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md).
 
 ## GitHub Actions

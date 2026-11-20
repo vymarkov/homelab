@@ -220,7 +220,7 @@ resource "helm_release" "argocd" {
 }
 
 # Private GitHub clone credentials for Application/ApplicationSet sources.
-# Set argocd_github_token via sops terraform/terraform.enc.tfvars (classic repo
+# Set argocd_github_token via sops in the deployment tfvars (private homelab-infra repo) (classic repo
 # scope or fine-grained Contents: Read on the repo). Empty token skips this Secret.
 resource "kubernetes_secret_v1" "argocd_repo_homelab" {
   count = var.argocd_enabled && length(var.argocd_github_token) > 0 ? 1 : 0
