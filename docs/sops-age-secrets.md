@@ -25,10 +25,7 @@ This project uses [SOPS](https://github.com/getsops/sops) with [age](https://git
 
 3. **Decrypt secrets for local development:**
    ```bash
-   # Using the helper script
-   ./scripts/decrypt_secrets.sh
-
-   # Or manually
+   # Decrypt with sops directly (the helper script was removed in #124)
    sops -d terraform.tfvars.enc > terraform.tfvars
    ```
 
@@ -76,10 +73,10 @@ To use SOPS in GitHub Actions workflows:
              devbox run -- sops -d terraform/terraform.tfvars.enc > terraform/terraform.tfvars
 
          - name: Terraform Init
-           run: devbox run -- terraform -chdir=terraform init
+           run: devbox run -- terraform -chdir=<deployment-root> init
 
          - name: Terraform Plan
-           run: devbox run -- terraform -chdir=terraform plan
+           run: devbox run -- terraform -chdir=<deployment-root> plan
    ```
 
 3. **Alternative: Use the SOPS GitHub Action:**

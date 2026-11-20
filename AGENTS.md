@@ -10,12 +10,11 @@ Secrets are encrypted with SOPS + age.
 
 | Topic | File |
 | --- | --- |
-| Toolchain, Docker engine per environment, Proxmox `pmx`, Talos, Cursor CLI | [docs/agents/environment.md](docs/agents/environment.md) |
+| Toolchain, Docker engine per environment, Proxmox `pmx`, Cursor CLI | [docs/agents/environment.md](docs/agents/environment.md) |
 | Argo CD apps, `root` field-manager conflict recovery, SSO, MCP | [docs/agents/argocd.md](docs/agents/argocd.md) |
 | Shared `platform-apps` / `platform-system` review checklist (ADR-019) | [docs/agents/shared-namespaces.md](docs/agents/shared-namespaces.md) |
 | Day-2 secret exceptions (Backstage, Verdaccio, ARC runners, Hermes) | [docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md) |
 | Cluster prerequisites (HPA/metrics-server, known cases table) | [docs/agents/cluster-prereqs.md](docs/agents/cluster-prereqs.md) |
-| TrueNAS `midclt` gotchas, catalog vs. native config | [docs/agents/truenas.md](docs/agents/truenas.md) |
 | Writing or updating an ADR | [docs/agents/adr-guidelines.md](docs/agents/adr-guidelines.md) |
 
 ## Toolchain
@@ -66,26 +65,23 @@ Rules for agents:
 ## Environment setup
 
 1. Copy `.env.example` → `.env` and fill in values (never commit `.env`).
-2. `PG_CONN_STR` must be set before any `terraform` command — it points to the
-   Neon PostgreSQL backend. For Neon, include
-   `?sslmode=require&options=endpoint%3D<endpoint-id>` in the URL.
-3. Decrypt tfvars before planning/applying:
-   ```bash
-   ./scripts/decrypt_secrets.sh   # produces terraform/terraform.tfvars (gitignored)
-   ```
-4. Run Terraform from the `terraform/` directory:
-   ```bash
-   cd terraform && terraform init && terraform plan
-   ```
+2. `terraform/` is a reusable module and declares **no backend** (issue #124).
+   State/backend config (e.g. Neon `pg`, with `PG_CONN_STR`) lives in the root
+   module of each deployment, not here.
+3. Prod tfvars and secrets live in the private `homelab-infra` repo, not here.
+4. Run `init`/`plan`/`apply` from a root module that consumes `terraform/`
+   (e.g. `examples/complete/`, or the private deployment repo), not from
+   `terraform/` itself. `terraform -chdir=terraform validate` needs
+   `init -backend=false`.
 
 ## Secrets
 
-- Sensitive tfvars live in `terraform/terraform.enc.tfvars` (SOPS-encrypted, safe to commit).
-- Decrypted `terraform.tfvars` is gitignored — never commit it.
+- Prod tfvars (SOPS-encrypted) live in the private `homelab-infra` repo. A
+  decrypted `terraform.tfvars` is gitignored — never commit it.
 - age keys live in `~/.config/sops/age/keys.txt` locally; in CI use the
   `SOPS_AGE_KEY` GitHub Actions secret.
-- Do not put `conn_str` in `backend.tf` — the pg backend reads `PG_CONN_STR`
-  from the environment.
+- Do not add a `backend` block to `terraform/` — it is a module; backends belong
+  in the consuming root module.
 - Exception: `examples/disaster-recovery/.env` is **committed on purpose** with
   fixed, non-production DR test keys (Garage/S3 plus its AWS aliases). It is
   the single source for Compose `env_file`, Just `dotenv-load`, and the DR
@@ -105,9 +101,10 @@ SOPS Secrets Operator** (`isindir/sops-secrets-operator`):
 
 Documented exceptions only: age private key bootstrap (TF/one-shot, never
 Git); temporary TF seeding until the operator is Healthy (Phase B/C); offline
-`terraform.enc.tfvars`; and the TF-seeded Secrets for Backstage (ADR-018),
-Verdaccio (ADR-026), ARC runners (ADR-027) and Hermes (ADR-029). Details and
-where each value comes from: [docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md).
+encrypted tfvars in the private deployment repo; and the TF-seeded Secrets for Backstage (ADR-018),
+Verdaccio (ADR-026), ARC runners (ADR-027), Cloudflare (ADR-036) and Hermes
+(ADR-029). Details and where each value comes from:
+[docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md).
 Do not add another exception without asking.
 
 ### Reloader (hard rule — ADR-015)
@@ -143,11 +140,6 @@ Examples: Homepage (`homepage-oidc`), Backstage, Verdaccio, One-Time Secret,
 Hermes (`hermes-leader` / `hermes-config`).
 
 ## Terraform conventions
-
-`terraform -chdir=terraform fmt` also parses `terraform.enc.tfvars` (SOPS
-ciphertext) and fails with `Argument or block definition required`. That is
-pre-existing, not a features-overlay change. Format listed `.tf` files
-(`terraform fmt terraform/argocd.tf`) or decrypt first.
 
 These rules are documented in full in `docs/best-practices/terraform-k8s.md`:
 
@@ -295,7 +287,7 @@ metrics-server, etc.): [docs/agents/cluster-prereqs.md](docs/agents/cluster-prer
 
 ## Cluster provisioning
 
-The homelab cluster is created with `hetzner-k3s` using `hetzner/hetzner-cluster.yaml`.
+The homelab cluster is created with `hetzner-k3s` (cluster config moved to private infra repo).
 Worker nodes join via Tailscale (see [docs/k3s-node-setup.md](docs/k3s-node-setup.md#adding-a-k3s-worker-node-ubuntu-2404)
 for the full join procedure).
 
@@ -305,8 +297,8 @@ point `terraform/` (production `pg` backend) at that cluster.
 
 **Order matters:** Docker up → `just k3d-up` must finish → `eval "$(just k3d-env)"`
 → `kubectl get nodes` shows `Ready` → only then
-`terraform -chdir=examples/complete init/plan/apply`. Never run `terraform/`
-(production Neon `pg` backend) against this cluster. See
+`terraform -chdir=examples/complete init/plan/apply`. `terraform/` is a
+backend-free module; never run it directly against this cluster. See
 [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md).
 
 ## GitHub Actions
@@ -329,10 +321,10 @@ Beyond the hard rules above:
   (`helm_release.garage` sets `create_namespace = false`); and TF-owned
   `arc-systems` / `arc-runners` (ADR-027, `github_actions_runners_enabled`;
   Argo `createNamespace: "false"`; `arc_runners` `depends_on` `arc_systems`
-  so runners destroy first).
+  so runners destroy first); `cloudflare-operator-system` (ADR-036, always
+  created in `terraform/cloudflare.tf`; Argo `createNamespace: "false"`).
 - Do not run `terraform` outside `devbox shell` — tool versions will differ.
 - Do not add Mullvad exit node IPs to `tailscale_acl` without verifying they
   are still active nodes in the tailnet.
-- Do not authenticate to TrueNAS with `ws://` when using user-linked API keys.
 - Do not use kind for a local cluster. Use **k3d**
   (`just k3d-up`) for kubectl and `examples/complete/`.

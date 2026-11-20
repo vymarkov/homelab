@@ -14,7 +14,7 @@ if ! command -v go >/dev/null 2>&1; then
   exit 1
 fi
 
-for field in name group icon description href podSelector; do
+for field in name group icon description host podSelector; do
   if ! grep -q ".homepage.${field}" <<<"$patch"; then
     echo "templatePatch does not reference .homepage.${field}" >&2
     exit 1
@@ -31,6 +31,14 @@ if ! grep -q 'hasKey . "homepage"' <<<"$patch"; then
   exit 1
 fi
 
+# ADR-035: cluster parameters come from generator values, not literals.
+for field in baseDomain tsSuffix; do
+  if ! grep -q ".values.${field}" <<<"$patch"; then
+    echo "templatePatch does not reference .values.${field}" >&2
+    exit 1
+  fi
+done
+
 if ! grep -q 'toJson' <<<"$patch"; then
   echo "templatePatch does not pipe homepage values through toJson" >&2
   exit 1
@@ -39,6 +47,10 @@ fi
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 printf '%s\n' "$patch" > "$tmpdir/patch.tmpl"
+
+# Base git generator values (ADR-035) as the controller merges them into each
+# features.yaml item; sample cluster parameters, not a real domain.
+gen_values() { printf 'values:\n  baseDomain: example.test\n  tsSuffix: -w1\n'; }
 
 render() {
   local name="$1"
@@ -68,12 +80,15 @@ chart: app-template
 chartVersion: "4.6.2"
 valuesPath: argocd/apps/home
 valueFile: values.yaml
+values:
+  baseDomain: example.test
+  tsSuffix: -w1
 homepage:
   name: Home
   group: Tools
   icon: home.png
   description: Demo
-  href: https://home.example.ts.net
+  host: home
   podSelector: app.kubernetes.io/instance=app-home
 EOF
 )"
@@ -87,6 +102,9 @@ chart: app-template
 chartVersion: "4.6.2"
 valuesPath: argocd/apps/home
 valueFile: values.yaml
+values:
+  baseDomain: example.test
+  tsSuffix: -w1
 EOF
 )"
 
@@ -104,7 +122,7 @@ homepage:
   group: Tools
   icon: linkding.png
   description: Should not render
-  href: https://linkding.example.ts.net
+  host: linkding
   podSelector: app.kubernetes.io/instance=app-linkding
 EOF
 )"
@@ -119,7 +137,7 @@ homepage:
   group: Tools
   icon: dir.png
   description: Should not render
-  href: https://dir.example.ts.net
+  host: dir
   podSelector: app.kubernetes.io/instance=app-dir
 EOF
 )"
@@ -128,14 +146,17 @@ yq -e '.spec.sources[0].helm.valueFiles[0] == "$values/argocd/apps/demo/values.y
 yq -e '.spec.sources[0].helm | has("valuesObject") | not' "$tmpdir/plain.yaml" >/dev/null
 
 cp "$tmpdir/home.yaml" "$tmpdir/home-without.yaml"
-yq -i 'del(.spec.sources[0].helm.valuesObject)' "$tmpdir/home-without.yaml"
+yq -i 'del(.spec.sources[0].helm.valuesObject.ingress)' "$tmpdir/home-without.yaml"
 diff -u "$tmpdir/home-no-block.yaml" "$tmpdir/home-without.yaml"
+# Every app-template app gets the cluster parameters, homepage block or not.
+yq -e '.spec.sources[0].helm.valuesObject.global.baseDomain == "example.test"' "$tmpdir/home-no-block.yaml" >/dev/null
+yq -e '.spec.sources[0].helm.valuesObject.global.tsSuffix == "-w1"' "$tmpdir/home-no-block.yaml" >/dev/null
 
 href=$(yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/href"]' "$tmpdir/home.yaml")
 selector=$(yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/pod-selector"]' "$tmpdir/home.yaml")
 enabled=$(yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/enabled"]' "$tmpdir/home.yaml")
 name=$(yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/name"]' "$tmpdir/home.yaml")
-test "$href" = "https://home.example.ts.net"
+test "$href" = "https://home-w1.example.test"
 test "$selector" = "app.kubernetes.io/instance=app-home"
 test "$enabled" = "true"
 test "$name" = "Home"
@@ -151,35 +172,46 @@ fi
 yq -e '.spec.source.path == "argocd/apps/dir"' "$tmpdir/directory.yaml" >/dev/null
 
 # Local features.yaml: Atuin carries the ApplicationSet homepage block.
-# OneTimeSecret (ADR-028) sets gethomepage annotations in Helm values instead
-# so href can follow onetimesecret${ts_suffix} via valueFiles.
+# OneTimeSecret (ADR-028) sets gethomepage annotations in Helm values instead;
+# its href tpl()s global.{baseDomain,tsSuffix} (ADR-035), so no profile overrides.
 names=$(yq -r '.[] | select(has("homepage")) | .name' "$root/argocd/config/features.yaml")
 test "$names" = $'app-atuin'
 yq -e '.[] | select(.name == "app-onetimesecret") | has("homepage") | not' "$root/argocd/config/features.yaml" >/dev/null
-k3d_href=$(yq -r '.ingress.main.annotations["gethomepage.dev/href"]' "$root/argocd/apps/onetimesecret/values-k3d.yaml")
-prod_href=$(yq -r '.ingress.main.annotations["gethomepage.dev/href"]' "$root/argocd/apps/onetimesecret/values-prod.yaml")
-base_href=$(yq -r '.ingress.main.annotations["gethomepage.dev/href"]' "$root/argocd/apps/onetimesecret/values.yaml")
-test "$k3d_href" = "https://onetimesecret-homelab-sandbox-101.tailc64409.ts.net"
-test "$prod_href" = "https://onetimesecret.tailc64409.ts.net"
-test "$base_href" = "$prod_href"
+ots="$root/argocd/apps/onetimesecret"
+# shellcheck disable=SC2016 # literal Helm tpl expressions, not shell
+{
+  test "$(yq -r '.ingress.main.annotations["gethomepage.dev/href"]' "$ots/values.yaml")" = 'https://onetimesecret{{ .Values.global.tsSuffix }}.{{ .Values.global.baseDomain }}'
+  test "$(yq -r '.ingress.main.hosts[0].host' "$ots/values.yaml")" = 'onetimesecret{{ .Values.global.tsSuffix }}'
+  test "$(yq -r '.ingress.main.tls[0].hosts[0]' "$ots/values.yaml")" = 'onetimesecret{{ .Values.global.tsSuffix }}'
+  test "$(yq -r '.ingress.main.hosts[0].host' "$root/argocd/apps/atuin/values.yaml")" = 'atuin{{ .Values.global.tsSuffix }}'
+}
+for f in "$ots/values-k3d.yaml" "$ots/values-prod.yaml"; do
+  yq -e 'has("ingress") | not' "$f" >/dev/null
+done
 yq -e '.[] | select(.name == "app-atuin") | .homepage.podSelector == "app.kubernetes.io/instance=app-atuin"' "$root/argocd/config/features.yaml" >/dev/null
-atuin_href=$(yq -r '.[] | select(.name == "app-atuin") | .homepage.href' "$root/argocd/config/features.yaml")
-[[ "$atuin_href" == https://* ]]
-[[ "$atuin_href" == *.ts.net ]]
-yq -e '.[] | select(.name == "app-atuin" and .homepage.href != null and .homepage.podSelector != null and .homepage.name != null)' "$root/argocd/config/features.yaml" >/dev/null
+yq -e '.[] | select(.name == "app-atuin") | .homepage.host == "atuin"' "$root/argocd/config/features.yaml" >/dev/null
+yq -e '.[] | select(.name == "app-atuin" and .homepage.host != null and .homepage.podSelector != null and .homepage.name != null)' "$root/argocd/config/features.yaml" >/dev/null
 
-yq -e '.[] | select(.name == "app-atuin")' "$root/argocd/config/features.yaml" > "$tmpdir/atuin.item.yaml"
+# Generator output: features.yaml entry + base git generator values.
+{
+  yq -e '.[] | select(.name == "app-atuin")' "$root/argocd/config/features.yaml"
+  gen_values
+} > "$tmpdir/atuin.item.yaml"
 (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/atuin.item.yaml") > "$tmpdir/atuin.yaml"
 yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/enabled"] == "true"' "$tmpdir/atuin.yaml" >/dev/null
 yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/pod-selector"] == "app.kubernetes.io/instance=app-atuin"' "$tmpdir/atuin.yaml" >/dev/null
 rendered_href=$(yq -e '.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/href"]' "$tmpdir/atuin.yaml")
-test "$rendered_href" = "$atuin_href"
+test "$rendered_href" = "https://atuin-w1.example.test"
 
 yq -e '.[] | select(.name == "platform-pocket-id")' "$root/argocd/config/features.yaml" > "$tmpdir/pocket.item.yaml"
+gen_values >> "$tmpdir/pocket.item.yaml"
 (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/pocket.item.yaml") > "$tmpdir/pocket.yaml"
-yq -e '.spec.sources[0].helm | has("valuesObject") | not' "$tmpdir/pocket.yaml" >/dev/null
+# app-template without a homepage block: cluster parameters only (ADR-035).
+yq -e '.spec.sources[0].helm.valuesObject.global.baseDomain == "example.test"' "$tmpdir/pocket.yaml" >/dev/null
+yq -e '.spec.sources[0].helm.valuesObject | has("ingress") | not' "$tmpdir/pocket.yaml" >/dev/null
 
 yq -e '.[] | select(.name == "self-hosted-github-runners")' "$root/argocd/config/features.yaml" > "$tmpdir/gha-scaleset.item.yaml"
+gen_values >> "$tmpdir/gha-scaleset.item.yaml"
 (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/gha-scaleset.item.yaml") > "$tmpdir/gha-scaleset.yaml"
 yq -e '.spec.syncPolicy.syncOptions[] | select(. == "ServerSideApply=true")' "$tmpdir/gha-scaleset.yaml" >/dev/null
 if yq -e '.spec.syncPolicy.syncOptions[] | select(. == "PruneLast=true")' "$tmpdir/gha-scaleset.yaml" >/dev/null 2>&1; then
@@ -202,6 +234,7 @@ for kind in Deployment StatefulSet DaemonSet; do
   yq -e ".spec.ignoreDifferences[] | select(.group == \"apps\" and .kind == \"$kind\") | .jsonPointers[0] == \"$reloader_ptr\"" "$tmpdir/atuin.yaml" >/dev/null
 done
 yq -e '.[] | select(.name == "platform-cnpg-cluster-helm")' "$root/argocd/config/features.yaml" > "$tmpdir/cnpg.item.yaml"
+gen_values >> "$tmpdir/cnpg.item.yaml"
 (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/cnpg.item.yaml") > "$tmpdir/cnpg.yaml"
 yq -e ".spec.ignoreDifferences[] | select(.kind == \"Deployment\") | .jsonPointers[0] == \"$reloader_ptr\"" "$tmpdir/cnpg.yaml" >/dev/null
 yq -e '.spec.ignoreDifferences[] | select(.kind == "Cluster") | .jqPathExpressions[] | select(. == ".spec.affinity")' "$tmpdir/cnpg.yaml" >/dev/null
@@ -218,5 +251,48 @@ yq -e '.reloader.watchGlobally == false' "$root/argocd/platform/reloader/values.
 yq -e '.reloader.ignoreConfigMaps == false' "$root/argocd/platform/reloader/values.yaml" >/dev/null
 yq -e '.reloader.namespaces[0] == "homepage"' "$root/argocd/platform/reloader/values.yaml" >/dev/null
 yq -e '.reloader.namespaces[1] == "platform-apps"' "$root/argocd/platform/reloader/values.yaml" >/dev/null
+
+# ADR-035: Git ships empty cluster parameters; Terraform patches them in.
+appset="$root/argocd/bootstrap/applicationset.yaml"
+roster="$root/argocd/bootstrap/hermes-roster-applicationset.yaml"
+yq -e '.spec.generators[0].merge.generators[0].git.values | ((.baseDomain == "") and (.tsSuffix == ""))' "$appset" >/dev/null
+# ADR-036: public-edge keys default off/empty in Git (a missing key would make
+# Terraform's replace add it silently and break missingkey=error renders).
+yq -e '.spec.generators[0].merge.generators[0].git.values | ((.cloudflarePublicEnabled == "false") and (.publicDomain == "") and (.atuinPublicSubdomain == "") and (.cloudflareAccountId == ""))' "$appset" >/dev/null
+
+# ADR-036: clusterParams directory app (local chart) gets every value as
+# helm valuesObject.global; other directory apps get no helm block.
+yq -e '.[] | select(.name == "platform-cloudflare-public-edge")' "$root/argocd/config/features.yaml" > "$tmpdir/edge.item.yaml"
+printf 'values:\n  baseDomain: example.test\n  tsSuffix: -w1\n  cloudflarePublicEnabled: "true"\n  publicDomain: example.org\n  atuinPublicSubdomain: atuin\n  cloudflareAccountId: acc\n' >> "$tmpdir/edge.item.yaml"
+(cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/edge.item.yaml") > "$tmpdir/edge.yaml"
+eg='.spec.source.helm.valuesObject.global'
+yq -e ".spec.source.path == \"helm/charts/cloudflare-public-edge\"" "$tmpdir/edge.yaml" >/dev/null
+yq -e "($eg.cloudflarePublicEnabled == \"true\") and ($eg.publicDomain == \"example.org\") and ($eg.atuinPublicSubdomain == \"atuin\") and ($eg.cloudflareAccountId == \"acc\") and ($eg.baseDomain == \"example.test\")" "$tmpdir/edge.yaml" >/dev/null
+yq -e '.syncPolicy.syncOptions[] | select(. == "CreateNamespace=false")' <(yq '.spec' "$tmpdir/edge.yaml") >/dev/null
+yq -e '.[] | select(.name == "platform-cloudflare-operator") | ((.enabled == "true") and (.createNamespace == "false") and ((has("clusterParams")) | not))' "$root/argocd/config/features.yaml" >/dev/null
+yq -e '.spec.generators[0].matrix.generators[1].list.elements[0] | ((.baseDomain == "") and (.tsSuffix == ""))' "$roster" >/dev/null
+
+# hermes-roster: chart does not tpl() hosts, so the templatePatch builds them.
+{
+  cat "$root/argocd/apps/hermes-agent/roster/leader.yaml"
+  printf 'profileValues: values-k3d.yaml\nbaseDomain: example.test\ntsSuffix: -w1\n'
+} > "$tmpdir/hermes.item.yaml"
+yq -r '.spec.templatePatch' "$roster" > "$tmpdir/hermes.tmpl"
+(cd "$render_pkg" && go run . "$tmpdir/hermes.tmpl" "$tmpdir/hermes.item.yaml") > "$tmpdir/hermes.yaml"
+hv='.spec.sources[0].helm.valuesObject'
+yq -e "$hv.dashboard.publicUrl == \"https://hermes-w1.example.test\"" "$tmpdir/hermes.yaml" >/dev/null
+yq -e "$hv.ingress.annotations[\"gethomepage.dev/href\"] == \"https://hermes-w1.example.test\"" "$tmpdir/hermes.yaml" >/dev/null
+yq -e "($hv.ingress.hosts[0].host == \"hermes-w1\") and ($hv.ingress.tls[0].hosts[0] == \"hermes-w1\")" "$tmpdir/hermes.yaml" >/dev/null
+yq -e "$hv.extraResources[0].spec.rules[0].host == \"hermes-api-w1\"" "$tmpdir/hermes.yaml" >/dev/null
+yq -e "$hv.extraResources[0].spec.tls[0].hosts[0] == \"hermes-api-w1\"" "$tmpdir/hermes.yaml" >/dev/null
+yq -e "$hv.extraResources[0].metadata.name == \"hermes-leader-api\"" "$tmpdir/hermes.yaml" >/dev/null
+
+# No tailnet, worker or base-domain literal in Argo config/values (comments
+# excluded). Hosts end in {{ baseDomain }}, so any literal .ts.net is a
+# hard-coded base domain.
+if grep -rnE '\btail[0-9a-f]{6,}\b|homelab-sandbox-[0-9]+|\.ts\.net\b' "$root/argocd" | grep -vE ':[0-9]+:[[:space:]]*#'; then
+  echo "argocd/ must not hard-code a tailnet, base domain or worker name (ADR-035)" >&2
+  exit 1
+fi
 
 echo "ok"

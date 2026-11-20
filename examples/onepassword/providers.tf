@@ -17,5 +17,4 @@ terraform {
 # Docs: https://developer.1password.com/docs/terraform/
 provider "onepassword" {}
 
-# Same implicit kubeconfig as terraform/ (KUBECONFIG / KUBE_CONFIG_PATH).
 provider "kubernetes" {}

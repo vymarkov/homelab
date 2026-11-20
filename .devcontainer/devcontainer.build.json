@@ -23,9 +23,6 @@
     "ghcr.io/duduribeiro/devcontainer-features/tmux:1": {
       "version": "3.5"
     },
-    "ghcr.io/vymarkov/devcontainer-features/truenas-cli:1": {
-      "version": "TS-26.0.0-BETA.3"
-    },
     "ghcr.io/devcontainer-community/devcontainer-features/zyedidia-eget:1": {
       "version": "latest"
     },

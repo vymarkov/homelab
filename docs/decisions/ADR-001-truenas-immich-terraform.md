@@ -1,8 +1,11 @@
 # ADR-001: Deploy Immich on TrueNAS via Terraform with NVMe-backed Postgres
 
+> **Moved:** `terraform-truenas-immich/` was moved to the private `homelab-infra` repo.
+> This ADR is retained for historical reference only.
+
 ## Status
 
-Accepted
+Superseded (moved)
 
 ## Date
 

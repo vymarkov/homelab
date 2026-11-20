@@ -1,3 +1,19 @@
+## [0.4.1](https://github.com/vymarkov/k8s-homelab/compare/v0.4.0...v0.4.1) (2026-11-20)
+
+### Bug Fixes
+
+* **check-features-overlays:** merge k3d overlay before comparing vs master ([0b0d2a5](https://github.com/vymarkov/k8s-homelab/commit/0b0d2a56db47ad93371a569c7e4a9790d83444d8))
+
+## [0.4.0](https://github.com/vymarkov/k8s-homelab/compare/v0.3.0...v0.4.0) (2026-11-20)
+
+### Features
+
+* **cloudflare:** ADR-036 cloudflare-operator + token-gated public Atuin ([384a70c](https://github.com/vymarkov/k8s-homelab/commit/384a70ca09fcbe0272de55d1c76be75eabdc0f86))
+
+### Bug Fixes
+
+* **terraform:** validate base_domain and require Terraform 1.9 ([7291974](https://github.com/vymarkov/k8s-homelab/commit/729197425c5014bd46fee4888849a0e6b99237f3))
+
 ## [0.3.0](https://github.com/vymarkov/k8s-homelab/compare/v0.2.0...v0.3.0) (2026-11-15)
 
 ### Features

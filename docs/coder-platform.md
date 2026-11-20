@@ -59,7 +59,7 @@ Tailscale Ingress:
 | --- | --- |
 | Ingress annotation `tailscale.com/experimental-forward-cluster-traffic-via-ingress` | All TF Tailscale Ingresses (`local.tailscale_ingress_annotations`) |
 | `DNSConfig/ts-dns` nameserver at ClusterIP **`10.96.0.20`** | `terraform/tailscale-dns.tf` |
-| CoreDNS `ts.net` forward → that IP | `terraform-talos/coredns.tf` (Talos owns CoreDNS; stock Talos CoreDNS disabled) |
+| CoreDNS `ts.net` forward → that IP | Cluster CoreDNS config (managed externally) |
 | Namespace PSA `privileged` on `tailscale-system` | `kubernetes_labels_v1.tailscale_system_psa` — hairpin proxies need privileged/sysctler |
 
 Hairpin Ingress proxies run non-userspace Tailscale and **fail to schedule** if
@@ -68,10 +68,9 @@ Hairpin Ingress proxies run non-userspace Tailscale and **fail to schedule** if
 
 **Apply order (brownfield):**
 
-1. `terraform -chdir=terraform apply` — DNSConfig + Ingress annotations.
+1. `terraform -chdir=<deployment-root> apply` — DNSConfig + Ingress annotations.
 2. Confirm: `kubectl get dnsconfig ts-dns -o jsonpath='{.status.nameserver.ip}'` → `10.96.0.20`.
-3. `terraform -chdir=terraform-talos apply` — CoreDNS cutover (short DNS blip).
-4. Verify from `coder` namespace, then restart Coder if needed:
+3. Verify from `coder` namespace, then restart Coder if needed:
 
 ```bash
 kubectl -n coder run -it --rm dns-test --image=busybox --restart=Never -- \
@@ -125,7 +124,7 @@ coder_github_app_client_secret = "...."
 coder_github_app_install_url   = "https://github.com/apps/<slug>/installations/new"
 ```
 
-Encrypt with `sops terraform/terraform.enc.tfvars`, decrypt, apply. TF seeds
+Encrypt with `sops <deployment-root>/terraform.enc.tfvars` (private `homelab-infra` repo), then apply. TF seeds
 `Secret/coder-github-external-auth` and adds `CODER_EXTERNAL_AUTH_0_ID` /
 `TYPE` / `APP_INSTALL_URL` to ConfigMap `coder-public`. Helm reads client
 id/secret via `secretKeyRef` (`optional: true` until the Secret exists).

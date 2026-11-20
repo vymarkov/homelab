@@ -9,7 +9,7 @@ CNPG backup/restore. Local Terraform backend only (single state). Do not
 
 | Path | What it is |
 | --- | --- |
-| `backend.tf` + `main.tf` + `variables.tf` + `providers.tf` | Wrapper around `terraform/` (local backend, two modules) |
+| `main.tf` + `variables.tf` + `providers.tf` | Wrapper around `terraform/` (local state, two modules) |
 | `secrets.enc.yaml` | Symlink to `examples/complete/secrets.enc.yaml` |
 | `compose.yml` + committed `.env` | Host Garage S3 (test-only fixed credentials) |
 | `manifests/` + this `justfile` | k3d + provision + marker/backup/restore Jobs/CRs + thin recipes |

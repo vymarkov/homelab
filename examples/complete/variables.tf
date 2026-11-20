@@ -128,7 +128,7 @@ variable "github_actions_runners_enabled" {
 }
 
 variable "mailpit_enabled" {
-  description = "Mailpit is the k3d-only SMTP catcher so Pocket ID OTP login emails can be read during UI checks (ADR-023). Set false to skip it. Never add this to terraform/ or terraform-talos/."
+  description = "Mailpit is the k3d-only SMTP catcher so Pocket ID OTP login emails can be read during UI checks (ADR-023). Set false to skip it. Never add this to terraform/."
   type        = bool
   default     = true
 }

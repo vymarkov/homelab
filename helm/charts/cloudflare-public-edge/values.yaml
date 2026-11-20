@@ -1,0 +1,28 @@
+# Cluster parameters (ADR-035 / ADR-036). Empty / "false" here; the homelab
+# ApplicationSet passes them as helm valuesObject.global, and Terraform fills
+# them only when cloudflare_api_token is set. Nothing renders until then.
+global:
+  cloudflarePublicEnabled: "false"
+  publicDomain: ""
+  atuinPublicSubdomain: ""
+  cloudflareAccountId: ""
+
+clusterTunnel:
+  name: homelab-public
+  # Tunnel name on Cloudflare. Stable; no personal names.
+  tunnelName: k8s-homelab-public
+  # Secret in the operator's cluster-resource namespace
+  # (cloudflare-operator-system), written by Terraform.
+  secret: cloudflare-secrets
+  apiTokenKey: CLOUDFLARE_API_TOKEN
+
+# One TunnelBinding per public app, all on the one ClusterTunnel.
+# subdomainKey names the global.* key that holds the app's subdomain.
+bindings:
+  - name: atuin-public
+    namespace: atuin
+    subdomainKey: atuinPublicSubdomain
+    # The operator (v0.14.0) ignores spec.target: it looks up a Service with
+    # this name in the binding namespace and derives http://<svc>.<ns>.svc:<port>.
+    # app-template names it after the Argo app (app-atuin).
+    service: app-atuin

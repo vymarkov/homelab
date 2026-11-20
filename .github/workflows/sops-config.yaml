@@ -1,0 +1,46 @@
+# Guard the SOPS creation rules: every rule must still have an age recipient.
+# Encryption needs only the public recipient, so no secrets are used here.
+# sops version matches devbox.json.
+name: SOPS config
+
+on:
+  push:
+    paths:
+      - .sops.yaml
+      - .github/workflows/sops-config.yaml
+  pull_request:
+    paths:
+      - .sops.yaml
+      - .github/workflows/sops-config.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  encrypt-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.24"
+
+      - name: Install sops
+        run: go install github.com/getsops/sops/v3/cmd/sops@v3.11.0
+
+      - name: Every creation rule can encrypt
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          mkdir -p "$tmp/argocd" "$tmp/examples/complete"
+          printf 'data:\n  a: b\n' > "$tmp/examples/complete/secrets.enc.yaml"
+          printf 'data:\n  a: b\n' > "$tmp/argocd/test.enc.yaml"
+          printf 'FOO=bar\n' > "$tmp/test.env"
+          cd "$tmp"
+          for f in examples/complete/secrets.enc.yaml argocd/test.enc.yaml test.env; do
+            sops --config "$GITHUB_WORKSPACE/.sops.yaml" --encrypt "$f" > /dev/null
+            echo "ok: $f"
+          done

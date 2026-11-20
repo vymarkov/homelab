@@ -11,21 +11,16 @@ Build, test, and lint commands
     the environment.
 
 - Terraform (project infra):
-  - Initialize: terraform -chdir=terraform init
-  - Plan: terraform -chdir=terraform plan
-  - Apply: terraform -chdir=terraform apply
+  - terraform/ is a backend-free module; run init/plan/apply from a root that consumes it (examples/complete locally, the private homelab-infra repo for prod)
   - For the DR/test infra: use examples/disaster-recovery directory: terraform -chdir=examples/disaster-recovery init|plan|apply
   - Local Kubernetes (k3d, k3s in Docker): just k3d-up, then eval "$(just k3d-env)" (see docs/k3d-dev-cluster.md)
   - Terraform against that cluster: terraform -chdir=examples/complete init|plan|apply (local backend; same k3d kubeconfig)
   - Format & validate: terraform -chdir=terraform fmt && terraform -chdir=terraform validate
-    (`fmt` without a file list also parses SOPS `terraform.enc.tfvars` and fails;
-    that is pre-existing. Use `terraform fmt path/to/file.tf` or decrypt first.)
-  - Run a single-target plan/apply: terraform -chdir=terraform plan -target=<resource_or_module>
+  - Run a single-target plan/apply from the consuming root: terraform -chdir=<root> plan -target=<resource_or_module>
 
 - Secrets (SOPS + age):
-  - examples/disaster-recovery uses a local Terraform backend (no encrypted tfvars in CI).
-  - Helper scripts: ./scripts/decrypt_secrets.sh and ./scripts/encrypt_secrets.sh
-  - Do NOT commit decrypted terraform.tfvars; terraform/terraform.tfvars is gitignored.
+  - examples/disaster-recovery uses local Terraform state (no encrypted tfvars in CI).
+  - Do NOT commit decrypted terraform.tfvars; *.tfvars is gitignored. Prod tfvars live in the private homelab-infra repo.
 
 - CI/Integration test workflow:
   - A GitHub Actions workflow (.github/workflows/dr-test.yaml) runs a two-cluster k3d CNPG backup/restore on self-hosted gha-runners (no SOPS, no Hetzner).
@@ -43,7 +38,7 @@ High-level architecture (big picture)
 - Networking & access:
   - Tailscale used for private networking between nodes and to set node IPs for k3s
   - Persistent volumes use the cluster StorageClass (local-path on k3s)
-- Secrets: SOPS + age encrypt terraform.tfvars files (terraform/terraform.enc.tfvars); examples/complete uses secrets.enc.yaml via the SOPS Terraform provider
+- Secrets: SOPS + age; examples/complete uses secrets.enc.yaml via the SOPS Terraform provider; prod tfvars live in the private homelab-infra repo
 - GitOps: argocd/ contains ArgoCD application manifests and scheduled backup manifests
 - Dev environment: devbox.json and .devcontainer describe reproducible developer environments and the devcontainer image build
 
@@ -61,7 +56,7 @@ Key conventions and repository-specific notes
 - Sensitive local files:
   - A .kube/config file exists in the repo root in this workspace snapshot; treat kubeconfigs and any private keys as secrets and avoid committing or leaking them.
 - Running the DR Test locally:
-  - Install hetzner-k3s (used by CI) or run the workflow via GitHub Actions. The workflow requires HETZNER_TOKEN, SOPS_AGE_KEY, and TF_DR_PG_CONN_STR secrets.
+  - Install hetzner-k3s (used by CI) or run the workflow via GitHub Actions. The workflow uses the SOPS_AGE_KEY secret (no Hetzner or Neon secrets).
 
 AI assistant integration notes
 

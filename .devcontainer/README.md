@@ -66,16 +66,14 @@ devcontainer build \
 
 3. **Configure your environment**
    - Update `.env` file with your credentials:
-     - `PG_CONN_STR` - Neon PostgreSQL connection string for Terraform backend
      - `GH_TOKEN` - GitHub token
-     - `SOPS_AGE_KEY` - (optional) Age secret key for decrypting tfvars
+     - `SOPS_AGE_KEY` - (optional) Age secret key for decrypting SOPS files
 
 4. **Initialize Terraform**
 
    ```bash
-   cd terraform
-   terraform init
-   terraform plan
+   terraform -chdir=examples/complete init
+   terraform -chdir=examples/complete plan
    ```
 
 ## What's Included
@@ -97,7 +95,6 @@ And these tools via **Devbox** (from `devbox.json`):
 - **Argo CD CLI** - GitOps continuous delivery
 - **yq** - YAML processor
 - **k3d** - Local Kubernetes cluster (`just k3d-up`)
-- **talosctl** - Proxmox Talos cluster (`terraform-talos/`)
 - **docker-client** - Docker CLI (talks to the DinD daemon below)
 - **PostgreSQL client** - For Terraform pg backend
 
@@ -127,19 +124,9 @@ Installed via the thin `devcontainer.json` customizations:
 
 ## Secrets Management
 
-If `SOPS_AGE_KEY` is set in your environment, the `post-create.sh` script will automatically decrypt `terraform/terraform.enc.tfvars` and `examples/disaster-recovery/terraform.enc.tfvars`.
-
-To decrypt manually:
-
-```bash
-scripts/decrypt_secrets.sh
-```
-
-To encrypt after changes:
-
-```bash
-scripts/encrypt_secrets.sh
-```
+Prod tfvars live in the private `homelab-infra` repo. In this repo, SOPS files are
+`examples/complete/secrets.enc.yaml`, `argocd/**/*.enc.yaml` and `.env`; edit them
+with `sops <file>` when `SOPS_AGE_KEY` (or an age key file) is available.
 
 ## Cursor Cloud Agents
 
@@ -207,8 +194,8 @@ nix --version
 
 ### Terraform init fails
 
-- Ensure `PG_CONN_STR` is set in `.env` with a valid Neon connection string
-- Check the connection string includes `?sslmode=require&options=endpoint%3D<endpoint-id>`
+- `terraform/` is a module with no backend; run `init` from a root that consumes it (for example `examples/complete/`)
+- After upgrading from before #124, run `terraform init -migrate-state` once in `examples/complete/`
 
 ## Alternative to Devcontainers
 
@@ -216,4 +203,3 @@ If you prefer not to use devcontainers, you can use:
 
 - [Devbox](https://www.jetify.com/devbox) on the host with `devbox shell`, plus
   a running engine (Docker Desktop, or `bash .cursor/start-docker.sh` on Linux)
-- Vagrant with NixOS (see `Vagrantfile`)

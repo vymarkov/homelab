@@ -1,0 +1,24 @@
+# terraform/ is a reusable module (#124): no backend, and no docs or scripts
+# that run init/plan/apply in it. Plain grep, no secrets.
+name: Terraform module guard
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Guard fixtures
+        run: bash scripts/test-check-terraform-module.sh
+
+      - name: terraform/ stays a module
+        run: bash scripts/check-terraform-module.sh

@@ -86,11 +86,10 @@ filesystem mirror / `TF_CLI_CONFIG_FILE` required.
    `pocketid_group.immich_users` (`depends_on` on other groups). DR wrappers
    keep `pocketid_oidc_enabled = false`, so the offline harness never reaches
    the IdP API.
-3. Decrypt + plan/apply:
+3. Plan/apply from the deployment root (private `homelab-infra` repo):
 
    ```bash
-   ./scripts/decrypt_secrets.sh
-   devbox run -- terraform -chdir=terraform plan
+   devbox run -- terraform -chdir=<deployment-root> plan
    # review, then apply
    ```
 

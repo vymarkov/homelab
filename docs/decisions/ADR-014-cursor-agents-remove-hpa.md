@@ -40,8 +40,8 @@ run, it would do harm:
 - The pod has no `preStop` hook that unregisters the worker, so an ordinal
   removed by scale-in stays a stale registered machine
   (`homelab-cursor-agent-<env>-<n>`) until Cursor expires it.
-- The HPA needs metrics-server, which `terraform-talos/` does not install
-  ([AGENTS.md](../../AGENTS.md) "Known cases").
+- The HPA needs metrics-server, which the target cluster may not install
+   ([AGENTS.md](../../AGENTS.md) "Known cases").
 
 The repo is about to go public. A pre-public checklist that includes this
 change is proposed for `TODO.md` in open PR #44.

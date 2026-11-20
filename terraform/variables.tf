@@ -10,6 +10,49 @@ variable "tailnet_network_name" {
   default     = ""
 }
 
+variable "base_domain" {
+  description = "Domain for app hostnames (<app><ts_suffix>.<base_domain>, ADR-035). Null or empty: <tailnet_network_name>.ts.net. Tailscale Ingresses only serve that domain, so override it only together with a different exposure provider."
+  type        = string
+  default     = null
+
+  validation {
+    condition = (
+      !var.tailscale_operator_enabled ||
+      (var.base_domain != null && var.base_domain != "") ||
+      var.tailnet_network_name != ""
+    )
+    error_message = "With tailscale_operator_enabled, set base_domain or tailnet_network_name; otherwise hostnames become https://<app>..ts.net."
+  }
+}
+
+# ADR-036: public Atuin through adyanth/cloudflare-operator. The operator
+# always runs (Argo); everything below acts only when the token is set.
+variable "cloudflare_api_token" {
+  description = "Cloudflare API token for the public edge (ADR-036). Null or empty: no Secret, WAF rule or tunnel. Scopes: Account > Cloudflare Tunnel > Edit, Account > Account Settings > Read, Zone > DNS > Edit, Zone > Zone WAF > Edit (custom rules), on the one account and zone. Unsetting it after an apply destroys the public edge."
+  type        = string
+  sensitive   = true
+  default     = null
+  nullable    = true
+}
+
+variable "cloudflare_account_id" {
+  description = "Cloudflare account ID for the ClusterTunnel (ADR-036). Required when cloudflare_api_token is set."
+  type        = string
+  default     = ""
+}
+
+variable "public_domain" {
+  description = "Public Cloudflare zone, e.g. example.com (ADR-036). Required when cloudflare_api_token is set; the zone is looked up by this name."
+  type        = string
+  default     = ""
+}
+
+variable "atuin_public_subdomain" {
+  description = "Public Atuin host is <atuin_public_subdomain>.<public_domain> (ADR-036)."
+  type        = string
+  default     = "atuin"
+}
+
 variable "tailscale_oauth_client_id" {
   description = "Tailscale OAuth client ID for Terraform provider authentication"
   type        = string
@@ -41,7 +84,7 @@ variable "tailscale_dnsconfig_enabled" {
 }
 
 variable "tailscale_nameserver_cluster_ip" {
-  description = "Static ClusterIP for DNSConfig nameserver Service. Must match CoreDNS ts.net forward target (terraform-talos Corefile). Reserved away from kube-dns 10.96.0.10."
+  description = "Static ClusterIP for DNSConfig nameserver Service. Reserved away from kube-dns 10.96.0.10."
   type        = string
   default     = "10.96.0.20"
 }
@@ -187,21 +230,21 @@ variable "hermes_agent_enabled" {
 }
 
 variable "hermes_openrouter_api_key" {
-  description = "OpenRouter API key for Hermes (ADR-029). k3d: hermes.openrouter_api_key in examples/complete/secrets.enc.yaml. Prod: hermes_openrouter_api_key in terraform.enc.tfvars. Never Helm values."
+  description = "OpenRouter API key for Hermes (ADR-029). k3d: hermes.openrouter_api_key in examples/complete/secrets.enc.yaml. Prod: hermes_openrouter_api_key in the deployment tfvars (private homelab-infra repo). Never Helm values."
   type        = string
   sensitive   = true
   default     = ""
 }
 
 variable "hermes_telegram_bot_token" {
-  description = "Telegram bot token for Hermes (ADR-029). k3d: hermes.telegram_bot_token in examples/complete/secrets.enc.yaml. Prod: hermes_telegram_bot_token in terraform.enc.tfvars. Never Helm values."
+  description = "Telegram bot token for Hermes (ADR-029). k3d: hermes.telegram_bot_token in examples/complete/secrets.enc.yaml. Prod: hermes_telegram_bot_token in the deployment tfvars (private homelab-infra repo). Never Helm values."
   type        = string
   sensitive   = true
   default     = ""
 }
 
 variable "hermes_api_server_key" {
-  description = "Bearer key for Hermes OpenAI-compatible API :8642 (ADR-029). k3d: hermes.api_server_key in examples/complete/secrets.enc.yaml. Prod: hermes_api_server_key in terraform.enc.tfvars. Never Helm values."
+  description = "Bearer key for Hermes OpenAI-compatible API :8642 (ADR-029). k3d: hermes.api_server_key in examples/complete/secrets.enc.yaml. Prod: hermes_api_server_key in the deployment tfvars (private homelab-infra repo). Never Helm values."
   type        = string
   sensitive   = true
   default     = ""
@@ -223,7 +266,7 @@ variable "backstage_coder_token" {
 variable "backstage_remote_clusters" {
   description = "Other clusters this Backstage lists (ADR-021). Key = cluster name shown in the tab."
   type = map(object({
-    fqdn  = string # e.g. tailscale-operator-sbx-b.tailc64409.ts.net
+    fqdn  = string # e.g. tailscale-operator-sbx-b.<tailnet>.ts.net
     token = string # that cluster's backstage-remote-reader token (SOPS tfvars)
     title = optional(string)
   }))
@@ -387,14 +430,6 @@ variable "pocketid_immich_callback_urls" {
     "http://192.168.8.231:30041/user-settings",
     "app.immich:///oauth-callback",
     "http://192.168.8.231:30041/api/oauth/mobile-redirect",
-  ]
-}
-
-variable "pocketid_coder_callback_urls" {
-  description = "OIDC redirect URIs for the Coder Pocket ID client (must match CODER_ACCESS_URL + /api/v2/users/oidc/callback)"
-  type        = list(string)
-  default = [
-    "https://coder.tailc64409.ts.net/api/v2/users/oidc/callback",
   ]
 }
 

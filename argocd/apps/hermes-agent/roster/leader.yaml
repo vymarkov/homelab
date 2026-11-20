@@ -1,6 +1,11 @@
 # Hermes roster entry (ADR-029). One file per agent; v1 = leader only.
 # Read by ApplicationSet hermes-roster (git files generator).
+# host / apiHost are short Tailscale names; the ApplicationSet appends
+# ts_suffix (and base_domain for URLs) per cluster (ADR-035). They must match
+# Terraform hermes_dashboard_ts_host / hermes_api_ts_host without the suffix.
 name: leader
 role: leader
 releaseName: hermes-leader
 enabled: "true"
+host: hermes
+apiHost: hermes-api

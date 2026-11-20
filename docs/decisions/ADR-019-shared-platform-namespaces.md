@@ -16,7 +16,7 @@ Terraform writes the OIDC Secret, the `*-public` ConfigMap and the Tailscale
 Ingress into the app namespace before Argo's first sync. So the namespace must
 exist at apply time. When Argo owned it, we hit the bootstrap race fixed in PR #42.
 
-The prod cluster (`admin@homelab-talos`) runs only flannel, which does not
+The prod cluster runs only flannel, which does not
 enforce NetworkPolicy (confirmed by Vitaly). Versions observed 2026-10-24 via
 `kubectl get nodes -o wide` / `kubectl get ds -n kube-system -o wide`
 (read-only): Talos v1.14.0, k8s v1.36.0, `ghcr.io/siderolabs/flannel:0.28.9`.

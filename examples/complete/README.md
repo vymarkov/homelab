@@ -10,7 +10,9 @@ the SOPS Terraform provider decrypts **Terraform inputs** at plan/apply; the
 in-cluster sops-secrets-operator materializes day-2 Kubernetes Secrets from
 encrypted `SopsSecret` CRs.
 
-Use this root only. `terraform/` uses the Neon `pg` backend. `examples/disaster-recovery/` is a local-backend k3d example.
+Use this root only. `terraform/` is a backend-free module; this root keeps local state (`terraform.tfstate`). `examples/disaster-recovery/` is a local-state k3d example.
+
+Existing checkouts that ran `init` before #124 (when this root had an explicit `backend "local"`) need one `terraform init -migrate-state` to unset it. The state file is unchanged.
 
 ## Prerequisites
 

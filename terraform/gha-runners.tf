@@ -34,7 +34,7 @@ variable "github_actions_runners_enabled" {
 }
 
 variable "gha_runner_github_token" {
-  description = "Fine-grained GitHub PAT (repository Administration: Read and write on vymarkov/k8s-homelab) for ARC scale-set registration. k3d: YAML gha_runners.github_token in the committed examples/complete/secrets.enc.yaml (mapped in examples/complete/main.tf). Prod: gha_runner_github_token in that cluster's terraform.enc.tfvars. Never Helm values."
+  description = "Fine-grained GitHub PAT (repository Administration: Read and write on vymarkov/k8s-homelab) for ARC scale-set registration. k3d: YAML gha_runners.github_token in the committed examples/complete/secrets.enc.yaml (mapped in examples/complete/main.tf). Prod: gha_runner_github_token in that cluster's tfvars (private homelab-infra repo). Never Helm values."
   type        = string
   sensitive   = true
   default     = ""
@@ -82,7 +82,7 @@ resource "kubernetes_namespace_v1" "arc_runners" {
 # ADR-005 exception: PAT is cluster-bootstrap material (Vitaly chose TF Secret,
 # not a git SopsSecret CR). k3d: committed examples/complete/secrets.enc.yaml
 # key gha_runners.github_token mapped to this variable. Prod:
-# terraform.enc.tfvars gha_runner_github_token. Key name github_token is chart
+# the deployment tfvars gha_runner_github_token. Key name github_token is chart
 # variation C. Reloader is not watching arc-runners; rotate by updating the
 # Secret then bouncing the listener / scale set.
 resource "kubernetes_secret_v1" "gha_runner_github" {
@@ -100,7 +100,7 @@ resource "kubernetes_secret_v1" "gha_runner_github" {
   lifecycle {
     precondition {
       condition     = length(var.gha_runner_github_token) > 0
-      error_message = "github_actions_runners_enabled is true but gha_runner_github_token is empty. k3d: set gha_runners.github_token in the committed examples/complete/secrets.enc.yaml (maps to this variable). Prod: set gha_runner_github_token in that cluster's terraform.enc.tfvars. Workaround: TF_VAR_github_actions_runners_enabled=false (Argo overlay apps stay Degraded without namespaces)."
+      error_message = "github_actions_runners_enabled is true but gha_runner_github_token is empty. k3d: set gha_runners.github_token in the committed examples/complete/secrets.enc.yaml (maps to this variable). Prod: set gha_runner_github_token in that cluster's tfvars (private homelab-infra repo). Workaround: TF_VAR_github_actions_runners_enabled=false (Argo overlay apps stay Degraded without namespaces)."
     }
   }
 }

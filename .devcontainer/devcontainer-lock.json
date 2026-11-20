@@ -55,11 +55,6 @@
       "version": "1.0.0",
       "resolved": "ghcr.io/vymarkov/devcontainer-features/pmx-cli@sha256:c9d3d12497e7b4f9a3c546eb69beed415a49959501d91e6fd193aef78bcf1f32",
       "integrity": "sha256:c9d3d12497e7b4f9a3c546eb69beed415a49959501d91e6fd193aef78bcf1f32"
-    },
-    "ghcr.io/vymarkov/devcontainer-features/truenas-cli:1": {
-      "version": "1.0.0",
-      "resolved": "ghcr.io/vymarkov/devcontainer-features/truenas-cli@sha256:076e80a1aa962e9a05d2a670b4a01ed4f8722912f84a54adf1355da61cddd4fc",
-      "integrity": "sha256:076e80a1aa962e9a05d2a670b4a01ed4f8722912f84a54adf1355da61cddd4fc"
     }
   }
 }
