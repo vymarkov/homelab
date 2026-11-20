@@ -17,6 +17,12 @@
 # app-template apps receive them as helm valuesObject global.{baseDomain,tsSuffix};
 # the chart tpl()s ingress hosts/annotations, so values files write
 # "<app>{{ .Values.global.tsSuffix }}". homepage.host builds the tile href.
+#
+# Public edge (ADR-036): the same values carry cloudflarePublicEnabled plus
+# publicDomain / atuinPublicSubdomain / cloudflareAccountId. Git keeps "false"
+# and ""; Terraform fills them only when cloudflare_api_token is set.
+# A directory app whose sourcePath is a local Helm chart opts in with
+# clusterParams: "true" and gets every key as helm valuesObject.global.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -41,6 +47,10 @@ spec:
               values:
                 baseDomain: ""
                 tsSuffix: ""
+                cloudflarePublicEnabled: "false"
+                publicDomain: ""
+                atuinPublicSubdomain: ""
+                cloudflareAccountId: ""
           - git:
               repoURL: https://github.com/vymarkov/k8s-homelab.git
               revision: HEAD
@@ -114,6 +124,17 @@ spec:
         repoURL: https://github.com/vymarkov/k8s-homelab.git
         targetRevision: HEAD
         path: {{ .sourcePath | toJson }}
+        {{- if and (hasKey . "clusterParams") (eq .clusterParams "true") }}
+        helm:
+          valuesObject:
+            global:
+              baseDomain: {{ .values.baseDomain | toJson }}
+              tsSuffix: {{ .values.tsSuffix | toJson }}
+              cloudflarePublicEnabled: {{ .values.cloudflarePublicEnabled | toJson }}
+              publicDomain: {{ .values.publicDomain | toJson }}
+              atuinPublicSubdomain: {{ .values.atuinPublicSubdomain | toJson }}
+              cloudflareAccountId: {{ .values.cloudflareAccountId | toJson }}
+        {{- end }}
       {{- end }}
       {{- if eq .autoSync "true" }}
       syncPolicy:

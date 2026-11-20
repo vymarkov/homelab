@@ -1,0 +1,18 @@
+{{- if eq (include "edge.enabled" .) "true" }}
+# v1alpha2 only: the conversion webhook is off (ADR-036 Decision 1).
+apiVersion: networking.cfargotunnel.com/v1alpha2
+kind: ClusterTunnel
+metadata:
+  name: {{ .Values.clusterTunnel.name }}
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  newTunnel:
+    name: {{ .Values.clusterTunnel.tunnelName }}
+  cloudflare:
+    domain: {{ .Values.global.publicDomain | quote }}
+    accountId: {{ .Values.global.cloudflareAccountId | quote }}
+    secret: {{ .Values.clusterTunnel.secret }}
+    apiTokenKey: {{ .Values.clusterTunnel.apiTokenKey }}
+{{- end }}

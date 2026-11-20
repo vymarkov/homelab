@@ -432,7 +432,7 @@ echo "$prod_build" | yq -r '.spec.templatePatch' >"$vf_tmp/patch.yaml"
 NAME=app-atuin yq -r '.[] | select(.name == strenv(NAME))' "$features" >"$vf_tmp/item.yaml"
 yq -i '.valueFiles = ["values.yaml"]' "$vf_tmp/item.yaml"
 # Base git generator values (ADR-035), as the controller merges them in.
-yq -i '.values = {"baseDomain": "example.test", "tsSuffix": "-w1"}' "$vf_tmp/item.yaml"
+yq -i '.values = {"baseDomain": "example.test", "tsSuffix": "-w1", "cloudflarePublicEnabled": "false", "publicDomain": "", "atuinPublicSubdomain": "", "cloudflareAccountId": ""}' "$vf_tmp/item.yaml"
 (cd "$render_pkg" && go run . "$vf_tmp/patch.yaml" "$vf_tmp/item.yaml") >"$vf_tmp/out.yaml"
 vf_paths=$(yq -r '.spec.sources[0].helm.valueFiles[]' "$vf_tmp/out.yaml" | grep -c '^\$values/argocd/apps/atuin/' || true)
 if [[ "$vf_paths" -ne 2 ]]; then
@@ -494,7 +494,7 @@ adr035_items='map(with(select(.homepage.href != null); .homepage |= with_entries
 echo "$master_prod" | yq -o=json "$adr035_items" >"$tmpdir/master-prod.json"
 echo "$prod_items" >"$tmpdir/prod.json"
 cat >"$tmpdir/prod-allowed.json" <<'EOF'
-["app-onetimesecret-database", "app-onetimesecret-secrets", "app-onetimesecret", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners"]
+["app-onetimesecret-database", "app-onetimesecret-secrets", "app-onetimesecret", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners", "platform-cloudflare-operator", "platform-cloudflare-public-edge"]
 EOF
 yq -n -o=json '
   (load("'"$tmpdir/prod.json"'") | map(.name)) - (load("'"$tmpdir/master-prod.json"'") | map(.name))
@@ -511,8 +511,8 @@ if [[ "$(echo "$prod_missing" | yq 'length')" -ne 0 ]]; then
   exit 1
 fi
 if ! diff -u \
-  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/master-prod.json") \
-  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/prod.json"); then
+  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/master-prod.json") \
+  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/prod.json"); then
   echo "prod changed existing app fields vs ${against}" >&2
   exit 1
 fi
@@ -521,7 +521,7 @@ fi
 echo "$before" | yq -o=json "$adr035_items" >"$tmpdir/before.json"
 echo "$k3d_items" >"$tmpdir/k3d.json"
 cat >"$tmpdir/allowed.json" <<'EOF'
-["app-verdaccio", "app-onetimesecret-database", "app-onetimesecret-secrets", "app-onetimesecret", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners"]
+["app-verdaccio", "app-onetimesecret-database", "app-onetimesecret-secrets", "app-onetimesecret", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners", "platform-cloudflare-operator", "platform-cloudflare-public-edge"]
 EOF
 yq -n -o=json '
   (load("'"$tmpdir/k3d.json"'") | map(.name)) - (load("'"$tmpdir/before.json"'") | map(.name))
@@ -542,7 +542,7 @@ fi
 # that extra key as a field change vs ${against}.
 if ! diff -u \
   <(yq -P 'sort_by(.name) | map(del(.valueFiles) | sort_keys(.))' "$tmpdir/before.json") \
-  <(yq -P 'map(select(.name != "app-verdaccio" and .name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(del(.valueFiles) | sort_keys(.))' "$tmpdir/k3d.json"); then
+  <(yq -P 'map(select(.name != "app-verdaccio" and .name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge")) | sort_by(.name) | map(del(.valueFiles) | sort_keys(.))' "$tmpdir/k3d.json"); then
   echo "k3d changed existing app fields vs ${against}" >&2
   exit 1
 fi
@@ -590,6 +590,16 @@ tp = re.sub(
     count=1,
     flags=re.S,
 )
+# ADR-036: the directory-source clusterParams block (local-chart apps get the
+# ApplicationSet values as helm valuesObject.global) is checked by
+# check-homepage-appset.sh; strip it from both sides.
+tp = re.sub(
+    r"\n[ \t]*\{\{- if and \(hasKey \. \"clusterParams\"\) \(eq \.clusterParams \"true\"\) \}\}\n.*?\n[ \t]*\{\{- end \}\}",
+    "",
+    tp,
+    count=1,
+    flags=re.S,
+)
 if "spec" in doc:
     doc["spec"]["templatePatch"] = tp
 json.dump(doc, sys.stdout)
@@ -623,7 +633,7 @@ render_patches() {
   i=0
   while [[ $i -lt $len ]]; do
     # Base git generator values (ADR-035); empty as in Git.
-    echo "$items_json" | yq -P ".[$i] | .values = (.values // {\"baseDomain\": \"\", \"tsSuffix\": \"\"})" >"$tmpdir/item.yaml"
+    echo "$items_json" | yq -P ".[$i] | .values = (.values // {\"baseDomain\": \"\", \"tsSuffix\": \"\", \"cloudflarePublicEnabled\": \"false\", \"publicDomain\": \"\", \"atuinPublicSubdomain\": \"\", \"cloudflareAccountId\": \"\"})" >"$tmpdir/item.yaml"
     name=$(yq -r '.name' "$tmpdir/item.yaml")
     (cd "$render_pkg" && go run . "$patch" "$tmpdir/item.yaml") >"$tmpdir/patch.out.yaml"
     NAME="$name" PATCH="$tmpdir/patch.out.yaml" yq -n -o=json '
@@ -645,8 +655,8 @@ render_patches "$master_prod" "$tmpdir/before.patch" "$tmpdir/apps.before.yaml"
 render_patches "$prod_items" "$tmpdir/after.patch" "$tmpdir/apps.after.yaml"
 # Prod may add ARC apps vs ${against}; shared apps must still render identically.
 if ! diff -u \
-  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(..))' "$tmpdir/apps.before.yaml") \
-  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(..))' "$tmpdir/apps.after.yaml"); then
+  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge")) | sort_by(.name) | map(sort_keys(..))' "$tmpdir/apps.before.yaml") \
+  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge")) | sort_by(.name) | map(sort_keys(..))' "$tmpdir/apps.after.yaml"); then
   echo "templatePatch renderer output for shared apps differs vs ${against}" >&2
   exit 1
 fi

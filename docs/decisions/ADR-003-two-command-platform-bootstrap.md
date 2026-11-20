@@ -82,7 +82,9 @@ ADR-002.
      material, key name `key`)
    - Bootstrap Secrets that apps still need on day 0 until migrated to
      `SopsSecret` (S3 backup creds, tunnel token, DB passwords, etc.)
-   - Cloudflare Tunnel / DNS and other cloud API resources
+   - Cloudflare Tunnel / DNS and other cloud API resources (since ADR-036:
+     public Atuin WAF rule + operator token Secret in Terraform; tunnel and
+     DNS via the Argo-managed cloudflare-operator)
 
 3. **Apps = Argo CD only**  
    ApplicationSet + `argocd/config/features.yaml` (global unless a profile
