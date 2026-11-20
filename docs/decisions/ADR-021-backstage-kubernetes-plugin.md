@@ -28,7 +28,7 @@ Requirements (Vitaly, 2026-10-25):
 
 | Env | Root | Lifetime | In scope |
 |---|---|---|---|
-| prod | Talos, `admin@homelab-talos` (ADR-019; flannel) | permanent | yes |
+| prod | Talos (ADR-019; flannel) | permanent | yes |
 | k3d | `examples/complete/` (local state), one cluster per checkout | while the worker is up | yes (test bed, several clusters) |
 | DR | `examples/disaster-recovery/` | ephemeral: `k8s-dr-test-<run_id>`, ≤30 min, then destroyed | **no** (see F9) |
 
@@ -153,14 +153,9 @@ name; not checked on a live cluster):
 - `terraform/tailscale-dns.tf`: `DNSConfig ts-dns` with a static ClusterIP
   `var.tailscale_nameserver_cluster_ip` (default `10.96.0.20`), gated by
   `tailscale_dnsconfig_enabled` (root default `true`).
-  - **prod:** the CoreDNS `ts.net` stub is in `terraform-talos/coredns.tf` (docs/coder-platform.md).
   - Existing variables in `terraform/variables.tf`: `tailscale_dnsconfig_enabled` (bool, default
     `true`, "in-cluster MagicDNS nameserver") and `tailscale_nameserver_cluster_ip` (default
-    `10.96.0.20`, "Must match CoreDNS ts.net forward target (terraform-talos Corefile)").
-  - **prod (Talos):** `terraform-talos/coredns.tf` disables stock CoreDNS and ships its own via
-    `cluster.inlineManifests` (`coredns-ts-net`); the Corefile has
-    `ts.net:53 { errors; cache 30; forward . ${var.tailscale_nameserver_cluster_ip} }`, with its
-    own copy of the variable ("Must match terraform/ var.tailscale_nameserver_cluster_ip").
+    `10.96.0.20`, "Reserved away from kube-dns").
   - **k3d:** `examples/complete/main.tf` passes `tailscale_dnsconfig_enabled = var.tailscale_dnsconfig_enabled`
     (example default `false`, "Apply Tailscale DNSConfig after the operator Helm release exists")
     and a literal `tailscale_nameserver_cluster_ip = "10.96.0.20"`. `just k3d-up` runs
@@ -442,7 +437,7 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
      switches GitOps from **`sha-de44643` to `sha-7fabee6`** and rolls the
      Reloader annotations / `platform-apps` Reloader watch change.
      Order after Vitaly says apply:
-     1. Plan from **this PR checkout** against prod (`admin@homelab-talos`). The plan
+     1. Plan from **this PR checkout** against prod. The plan
         must show **only Backstage additions** (ConfigMap `backstage-kubernetes`,
         ClusterRole/Binding `backstage-read-only`, related Backstage TF). It must
         show **no** change to `helm_release.tailscale_operator` (`backstage_remote_reader_enabled`
@@ -543,7 +538,7 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
        `kube-system/coredns-custom` with
        `ts.server = "ts.net:53 {\n  errors\n  cache 30\n  forward . 10.43.0.20\n}"` (the same block
        as the Talos Corefile), `count = var.tailscale_dnsconfig_enabled ? 1 : 0`. It lives in
-       **`examples/complete/`** (the k3d root), like `terraform-talos/` owns the Talos Corefile.
+        **`examples/complete/`** (the k3d root).
        Both the module argument and the ConfigMap use one `local` IP, so they cannot drift.
        Putting it in `terraform/` would also create a useless `coredns-custom` on Talos, where
        CoreDNS doesn't read it. Telling k3s from Talos there would need a new flag, so it doesn't
@@ -763,7 +758,7 @@ when he chooses to recreate a cluster). No secret values printed; no `kubectl ge
 - letsencrypt.org/docs/rate-limits (updated Aug 5, 2026); publicsuffix.org list (`ts.net`)
 - k3s `manifests/coredns.yaml` (`coredns-custom`, `*.server`); docs.k3s.io (`10.43.0.0/16`)
 - Repo (master): `terraform/{tailscale,tailscale-dns,locals,backstage,variables}.tf`,
-  `terraform-talos/coredns.tf`, `argocd/config/features.yaml`, `argocd/bootstrap/applicationset.yaml`,
+  `argocd/config/features.yaml`, `argocd/bootstrap/applicationset.yaml`,
   `examples/complete/{main,variables,backend}.tf`, `examples/complete/justfile`, `justfile`,
   `docs/coder-platform.md`, `argocd/apps/backstage/values.yaml`, `catalog-info.yaml`, ADR-018,
   ADR-019; offline `helm template` of `argo-cd` 9.3.7, `app-template` 4.6.2, `coder` 2.37.3,

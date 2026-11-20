@@ -8,7 +8,7 @@ All tools are pinned in `devbox.json`. Always run commands inside `devbox shell`
 or prefix with `devbox run --`.
 
 Key tools: `terraform 1.15.0`, `kubectl 1.33.3`, `helm 3.19.1`, `sops 3.11.0`,
-`age 1.3.1`, `argocd 3.1.9`, `k3d 5.9.0`, `talosctl 1.13.4`, `k9s`, `kubectx`,
+`age 1.3.1`, `argocd 3.1.9`, `k3d 5.9.0`, `k9s`, `kubectx`,
 `yq`, `docker-client 27.4.1`.
 
 `docker-client` is the CLI (talks to `/var/run/docker.sock`). The engine is
@@ -28,8 +28,7 @@ started by the documented environment, not by `devbox` itself:
 
 `k3d` is the local Kubernetes cluster (`just k3d-up`). It runs
 k3s in Docker, same distro as the homelab, and is the target for
-`examples/complete/`. `talosctl` is for the Proxmox Talos cluster
-(`terraform-talos/`).
+`examples/complete/`.
 
 
 ## Proxmox (`pmx`)
@@ -46,18 +45,6 @@ pve --help
 
 Credentials live in `.env` (gitignored): `PMX_TOKEN_ID`, `PMX_TOKEN`. Contexts are
 typically under `~/.config/pmx/config.yml`. Lab TLS often needs `--insecure`.
-
-## Talos on Proxmox (`terraform-talos/`)
-
-Parallel cluster (does **not** replace Hetzner k3s). Terraform root module under
-`terraform-talos/` provisions 1 control plane + 3 worker VMs on Proxmox, bootstraps
-Talos, and writes `kubeconfig-talos` + `talosconfig` (gitignored). State uses the
-pg backend with `schema_name = "talos"`. See [`terraform-talos/README.md`](terraform-talos/README.md).
-
-```bash
-devbox run -- terraform -chdir=terraform-talos init
-devbox run -- terraform -chdir=terraform-talos plan
-```
 
 ## Cursor Agent CLI
 

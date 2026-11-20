@@ -97,7 +97,6 @@ And these tools via **Devbox** (from `devbox.json`):
 - **Argo CD CLI** - GitOps continuous delivery
 - **yq** - YAML processor
 - **k3d** - Local Kubernetes cluster (`just k3d-up`)
-- **talosctl** - Proxmox Talos cluster (`terraform-talos/`)
 - **docker-client** - Docker CLI (talks to the DinD daemon below)
 - **PostgreSQL client** - For Terraform pg backend
 
@@ -216,4 +215,3 @@ If you prefer not to use devcontainers, you can use:
 
 - [Devbox](https://www.jetify.com/devbox) on the host with `devbox shell`, plus
   a running engine (Docker Desktop, or `bash .cursor/start-docker.sh` on Linux)
-- Vagrant with NixOS (see `Vagrantfile`)

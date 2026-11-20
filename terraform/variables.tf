@@ -41,7 +41,7 @@ variable "tailscale_dnsconfig_enabled" {
 }
 
 variable "tailscale_nameserver_cluster_ip" {
-  description = "Static ClusterIP for DNSConfig nameserver Service. Must match CoreDNS ts.net forward target (terraform-talos Corefile). Reserved away from kube-dns 10.96.0.10."
+  description = "Static ClusterIP for DNSConfig nameserver Service. Reserved away from kube-dns 10.96.0.10."
   type        = string
   default     = "10.96.0.20"
 }

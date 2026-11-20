@@ -57,9 +57,6 @@ Platform and apps:
 | Log in to Argo CD with the CLI | [docs/argocd-cli-login.md](docs/argocd-cli-login.md) |
 | Argo CD MCP for Cursor | [docs/argocd-mcp-cursor.md](docs/argocd-mcp-cursor.md) |
 | Coder (self-hosted workspaces) | [docs/coder-platform.md](docs/coder-platform.md) |
-| Troubleshooting TrueNAS apps with `midclt` | [docs/truenas-troubleshooting.md](docs/truenas-troubleshooting.md) |
-| Talos on Proxmox (parallel cluster) | [terraform-talos/README.md](terraform-talos/README.md) |
-| Immich on TrueNAS | [terraform-truenas-immich/README.md](terraform-truenas-immich/README.md) |
 
 Conventions and decisions:
 

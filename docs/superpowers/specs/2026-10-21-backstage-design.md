@@ -507,7 +507,7 @@ Still open (k3d, §6):
    connection string is encrypted, so its `sslmode` is unknown). If not, add
    `ssl: { rejectUnauthorized: false }` or the CNPG CA.
 2. k3d `ts.net` DNS: the forward is TF-owned only on Talos
-   (`terraform-talos/coredns.tf`). Check 5 shows whether k3d needs its own
+    (external CoreDNS config). Check 5 shows whether k3d needs its own
    CoreDNS forward.
 3. The live Coder template is named `kubernetes` (pushed by CLI;
    `coderd_template` is commented out in `terraform/coder-workspaces.tf`).

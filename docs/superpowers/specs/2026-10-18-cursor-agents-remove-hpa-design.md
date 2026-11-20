@@ -163,7 +163,7 @@ only by `terraform/cursor-self-hosted-agents.tf`. No caller reads anything HPA-s
    (`homelab-cursor-agent-<env>-<n>`), so machines that appear and go stale on their own are hard
    to follow.
 7. **It depends on metrics-server,** which `AGENTS.md` notes is not installed on
-   `terraform-talos/`. Without it the HPA sits in `FailedGetResourceMetric`, which is noise.
+    the target cluster. Without it the HPA sits in `FailedGetResourceMetric`, which is noise.
 8. **The `null`-replicas branch adds coupling** (`enable_hpa`, a ternary in `spec.replicas`, a
    dead `replica_count` ternary, `machine_names` drifting from reality).
 
