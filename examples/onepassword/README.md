@@ -113,8 +113,7 @@ The manual `export` lines above are only needed for bare `terraform` calls.
 `env` defaults to `1password-example` (this example's `variables.tf`); pass an
 argument to override it (`just --justfile examples/onepassword/justfile provision myenv`).
 
-Use a local k3d cluster. Do not point this root at the production or DR
-`pg` backends.
+Use a local k3d cluster. State stays local; do not add a remote backend here.
 
 A real `plan` / `apply` needs a 1Password account, the vault/item fields above,
 and `OP_SERVICE_ACCOUNT_TOKEN` (or Connect).

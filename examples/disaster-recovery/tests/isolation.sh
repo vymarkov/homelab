@@ -28,10 +28,9 @@ fi
 grep -Fq 'github.event.pull_request.head.repo.full_name == github.repository' "$wf" \
   || fail "dr-test must keep the same-repo fork guard"
 
-if grep -Eq 'backend "pg"' "$dr/backend.tf"; then
-  fail "examples/disaster-recovery must not declare a pg backend"
+if grep -Eq '(^|[{;[:space:]])backend[[:space:]]+"' "$dr"/*.tf; then
+  fail "examples/disaster-recovery must not declare a backend (state is local by default)"
 fi
-grep -Eq 'backend "local"' "$dr/backend.tf" || fail "examples/disaster-recovery backend must be local"
 
 if grep -Eq 'PG_CONN_STR' "$jf"; then
   fail "justfile must not invoke PG_CONN_STR"
