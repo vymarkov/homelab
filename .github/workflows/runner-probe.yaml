@@ -23,7 +23,8 @@ concurrency:
 
 jobs:
   probe:
-    if: github.repository == 'vymarkov/k8s-homelab'
+    # Needs the k3d-runner VM: off unless repository variable ENABLE_RUNNER_PROBE is 'true'.
+    if: vars.ENABLE_RUNNER_PROBE == 'true'
     runs-on: k3d-runner
     timeout-minutes: 20
     env:
