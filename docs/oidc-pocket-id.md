@@ -93,7 +93,7 @@ filesystem mirror / `TF_CLI_CONFIG_FILE` required.
    # review, then apply
    ```
 
-4. **Immich:** read outputs `pocketid_immich_client_id` and
+4. **Immich:** set `pocketid_immich_callback_urls` (empty = no Immich client, outputs are `null`), then read outputs `pocketid_immich_client_id` and
    `pocketid_immich_client_secret` (secret only at **create**; stored in
    state). Paste into Immich Administration → Settings → OAuth. Issuer =
    `pocket_id_app_url`. Add users to group **immich-users**.

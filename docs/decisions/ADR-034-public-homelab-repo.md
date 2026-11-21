@@ -202,6 +202,14 @@ semantic-release per ADR-032 in the new repo, seeded at `v0.1.0` (existing
 | 5 | `homelab-infra` consumes `vymarkov/homelab` by tag (module + multi-source), next to `terraform-k8s/`; existing state + `moved {}`. Groundwork already done (#124): backend-free `terraform/` module, prod tfvars and secret scripts in `homelab-infra`, examples' backend stubs dropped, CI "Terraform module guard" | `terraform plan` shows 0 destroy; owner cluster synced from tag | [#121](https://github.com/vymarkov/k8s-homelab/issues/121) |
 | 6 | Retire `k8s-homelab` | Separate decision | — |
 
+**Phase 2 upgrade notes (owner roots must act before applying).**
+`pocketid_immich_callback_urls` now defaults to `[]` and the Immich Pocket ID
+client is created only when the list is not empty, so set it in `homelab-infra`
+or the client is removed. `cursor_self_hosted_agents_config.dotfiles_repo_url`
+defaults to `""` (dotfiles skipped), and the module now passes `DOTFILES_URL`
+and `WORKER_DIR_URL` to the worker, which changes the pod template: workers
+restart once on the next apply. Set both URLs explicitly before upgrading.
+
 **Phase 1 gate.** A green `master` CI is a precondition for the Phase 1 copy.
 [#126](https://github.com/vymarkov/k8s-homelab/issues/126) (Homepage checks
 failing on `master` after the ADR-036 Cloudflare apps) is a current blocker;

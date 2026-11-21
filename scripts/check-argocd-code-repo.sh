@@ -50,4 +50,44 @@ done
 grep -q 'codeRepoUrl *=' terraform/argocd.tf && grep -q 'codeRevision *=' terraform/argocd.tf \
   || fail "argocd.tf must set codeRepoUrl/codeRevision in the homelab generator values"
 
+# Build for real: take every code-repo patch path from argocd.tf, apply it as a
+# JSON6902 replace on `kustomize build argocd/bootstrap`, then assert that no
+# generator is left on its Git default. A path that moved makes the build fail
+# (replace needs an existing key); a generator without a patch keeps the old URL.
+command -v kustomize >/dev/null || fail "kustomize is required on PATH"
+# kustomize refuses absolute resource paths, so the temp dir lives inside the repo.
+work=$(mktemp -d "$root/scripts/.kcheck.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+test_url=https://example.test/code.git
+test_rev=v9.9.9
+ops() { # $1 = ApplicationSet name, $2 = path prefix
+  grep -oE '"/spec/generators/0/[^"]+"' terraform/argocd.tf | tr -d '"' | sort -u | grep "^$2" |
+    grep -E '/(git/repoURL|git/revision|codeRepoUrl|codeRevision)$' |
+    while read -r path; do
+      case "$path" in
+        */repoURL | */codeRepoUrl) v=$test_url ;;
+        *) v=$test_rev ;;
+      esac
+      printf -- '- op: replace\n  path: %s\n  value: %s\n' "$path" "$v"
+    done
+}
+{
+  printf 'resources:\n  - ../../argocd/bootstrap\npatches:\n'
+  for pair in "homelab:/spec/generators/0/merge" "hermes-roster:/spec/generators/0/matrix"; do
+    name=${pair%%:*}
+    printf '  - target: {group: argoproj.io, kind: ApplicationSet, name: %s}\n    patch: |-\n' "$name"
+    ops "$name" "${pair#*:}" | sed 's/^/      /'
+  done
+} >"$work/kustomization.yaml"
+kustomize build "$work" >"$work/out.yaml" || fail "kustomize build with the argocd.tf patch paths failed"
+for f in homelab hermes-roster; do
+  yq "select(.kind == \"ApplicationSet\" and .metadata.name == \"$f\")" "$work/out.yaml" >"$work/$f.yaml"
+done
+yq -e '[.spec.generators[0].merge.generators[].git | ((.repoURL == "'$test_url'") and (.revision == "'$test_rev'"))] | all' "$work/homelab.yaml" >/dev/null \
+  || fail "a homelab generator is not overridden by the argocd.tf patches"
+yq -e '.spec.generators[0].matrix.generators[0].git | ((.repoURL == "'$test_url'") and (.revision == "'$test_rev'"))' "$work/hermes-roster.yaml" >/dev/null \
+  || fail "the hermes-roster git generator is not overridden by the argocd.tf patches"
+yq -e '.spec.generators[0].matrix.generators[1].list.elements[0] | ((.codeRepoUrl == "'$test_url'") and (.codeRevision == "'$test_rev'"))' "$work/hermes-roster.yaml" >/dev/null \
+  || fail "the hermes-roster list element is not overridden by the argocd.tf patches"
+
 echo "ok"

@@ -211,6 +211,11 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
             value = "/home/node"
           }
 
+          env {
+            name  = "WORKER_DIR_URL"
+            value = var.config.workspace_repo_url
+          }
+
           # Empty skips dotfiles in start.sh (no owner default in the module).
           env {
             name  = "DOTFILES_URL"

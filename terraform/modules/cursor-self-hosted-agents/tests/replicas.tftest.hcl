@@ -125,3 +125,16 @@ run "dotfiles_url_reaches_the_worker" {
     error_message = "config.dotfiles_repo_url must reach start.sh as DOTFILES_URL (it has no owner default any more)."
   }
 }
+
+run "workspace_repo_url_reaches_the_worker" {
+  command = plan
+
+  module {
+    source = "./tests/harness"
+  }
+
+  assert {
+    condition     = contains(output.worker_env_names, "WORKER_DIR_URL")
+    error_message = "config.workspace_repo_url must reach start.sh as WORKER_DIR_URL (it has no owner default any more)."
+  }
+}

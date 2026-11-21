@@ -11,7 +11,7 @@ DOTFILES_DIR="${DOTFILES_DIR:-/dotfiles}"
 HOME_DIR="${HOME:-/home/node}"
 GIT_PAT="${GIT_PAT:?GIT_PAT is required}"
 WORKER_NAME="${WORKER_NAME:-homelab-${HOSTNAME}}"
-WORKER_DIR_URL="${WORKER_DIR_URL:-https://github.com/vymarkov/k8s-homelab.git}"
+WORKER_DIR_URL="${WORKER_DIR_URL:?WORKER_DIR_URL is required (config.workspace_repo_url)}"
 # Empty (default) skips dotfiles: no owner-specific URL in the module.
 DOTFILES_URL="${DOTFILES_URL:-}"
 

@@ -28,5 +28,6 @@ output "replicas" {
 
 output "worker_env_names" {
   description = "Names of the env vars set on the worker container (values omitted: some are secrets)"
+  sensitive   = true
   value       = local.deploy ? [for e in kubernetes_stateful_set_v1.cursor_agent[0].spec[0].template[0].spec[0].container[0].env : e.name] : []
 }
