@@ -459,12 +459,6 @@ variable "pocketid_base_url_override" {
   default     = ""
 }
 
-variable "pocketid_immich_callback_urls" {
-  description = "OIDC redirect URIs for the Immich Pocket ID client (must match how browsers open Immich). Empty = no Immich client."
-  type        = list(string)
-  default     = []
-}
-
 # ============================================================================
 # Cursor My Machines self-hosted agents (ADR-010)
 # ============================================================================

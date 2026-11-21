@@ -84,10 +84,6 @@ module "k8s" {
   postgresql_backup_enabled = var.postgresql_backup_enabled
 
   pocketid_oidc_enabled = var.pocketid_oidc_enabled
-  pocketid_immich_callback_urls = [
-    "https://immich.example.com/auth/login",
-    "app.immich:///oauth-callback",
-  ]
 
   # Public Atuin edge (ADR-036) is opt-in: off unless a `cloudflare` block
   # (api_token, account_id, public_domain) exists in secrets.enc.yaml.
