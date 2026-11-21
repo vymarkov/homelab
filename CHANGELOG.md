@@ -1,3 +1,15 @@
+## [0.5.0](https://github.com/vymarkov/k8s-homelab/compare/v0.4.1...v0.5.0) (2026-11-21)
+
+### Features
+
+* **terraform:** argocd_code_revision and code repo URL for root and ApplicationSets ([dea7ad7](https://github.com/vymarkov/k8s-homelab/commit/dea7ad7ed5c347d1aee996ebe220815ccd185a37))
+
+### Bug Fixes
+
+* **homepage:** restore empty proxmox.yaml stub to stop boot EACCES ([c9a93a8](https://github.com/vymarkov/k8s-homelab/commit/c9a93a8768ce2510b55d1c150f7e46e204265af6))
+* **terraform:** gate Immich client, wire WORKER_DIR_URL, validate Argo inputs, build-check patches ([be6a54b](https://github.com/vymarkov/k8s-homelab/commit/be6a54b9aff6fb419fdd9e07e1896b3063bb69e6))
+* **terraform:** pass dotfiles_repo_url to the cursor worker as DOTFILES_URL ([8416c9a](https://github.com/vymarkov/k8s-homelab/commit/8416c9a064aed39d340d05d5fbc189c92207d82a))
+
 ## [0.4.1](https://github.com/vymarkov/k8s-homelab/compare/v0.4.0...v0.4.1) (2026-11-20)
 
 ### Bug Fixes
