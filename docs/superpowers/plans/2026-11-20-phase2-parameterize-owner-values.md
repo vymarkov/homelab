@@ -16,6 +16,106 @@ JSON6902 patches on the `root` Application and sets `repoURL`/`targetRevision` o
 **Spec:** `docs/superpowers/specs/2026-11-20-public-homelab-repo-design.md` (approved 2026-11-20, approach A). Read it
 and `docs/decisions/ADR-034-public-homelab-repo.md` first.
 
+## What changes and how
+
+### The problem today
+
+The code repo URL `https://github.com/vymarkov/k8s-homelab.git` and revision `HEAD` are hard-coded in six places:
+`root-app.yaml` (`spec.source`), three generator `git:` blocks (two in `homelab`, one in `hermes-roster`) and two
+`templatePatch` sources (the helm `ref: values` source and the directory `source`). A second install (or a fork) cannot
+point Argo CD at its own copy of the repo without editing tracked files. Two Terraform inputs and two annotation keys
+also carry the owner's identity.
+
+### The mechanism (reuses ADR-035, no new moving parts)
+
+ADR-035 already passes `baseDomain`/`tsSuffix` this way: Git holds a working default, Terraform overrides it. Phase 2
+adds two more keys to the same channel.
+
+```text
+                 Git default                         Terraform override
+                 -----------                         ------------------
+root Application spec.source.repoURL = <url>   <-  argocd_root_app (merge over root-app.yaml)
+                 spec.source.targetRevision    <-  local.argocd_code_revision_effective
+                                                      ("" -> "HEAD")
+ApplicationSet   generators[*].git.repoURL     <-  JSON6902 `replace` patch (spec.source.kustomize.patches)
+                 generators[0].git.values      <-  same patch: values map gains codeRepoUrl, codeRevision
+                 list element (hermes)         <-  same patch: elements/0/codeRepoUrl, codeRevision
+templatePatch    reads .values.codeRepoUrl     (no literal URL left in any template)
+```
+
+Flow at runtime: Terraform applies `root` with the patches → Argo CD builds `argocd/bootstrap` (or a profile) with
+kustomize and applies the patches on top → the ApplicationSet controller renders every generated Application with
+`.values.codeRepoUrl` / `.values.codeRevision` → each Application's code-repo source points at the configured repo and
+revision. Chart-version sources (`chartRepo`, `chartVersion`) are not touched.
+
+### Before / after (Task 1, `argocd/bootstrap/applicationset.yaml`)
+
+```yaml
+# generator values: two new keys with the current URL and HEAD as defaults
+values:
+  baseDomain: ""
+  ...
+  codeRepoUrl: https://github.com/vymarkov/k8s-homelab.git   # new
+  codeRevision: HEAD                                         # new
+
+# templatePatch (helm source and directory source)
+- repoURL: https://github.com/vymarkov/k8s-homelab.git      # before
+  targetRevision: HEAD
+- repoURL: {{ .values.codeRepoUrl | toJson }}               # after
+  targetRevision: {{ .values.codeRevision | toJson }}
+```
+
+`toJson` quotes the value, so a URL without `.git` or an `ssh://` / `git@host:x/y` URL passes through verbatim. The
+`hermes-roster` list element gets the same keys, read as `.codeRepoUrl` (a list element has no `.values` prefix).
+
+### Terraform side (Task 2, `terraform/argocd.tf`, `terraform/variables.tf`)
+
+```hcl
+variable "argocd_code_revision" {   # new input
+  type    = string
+  default = "HEAD"
+}
+locals { argocd_code_revision_effective = var.argocd_code_revision == "" ? "HEAD" : var.argocd_code_revision }
+# argocd_root_app: spec.source.repoURL = var.argocd_github_repo_url; targetRevision = local...effective
+# argocd_root_kustomize_patches: existing `homelab` patch map gets merge({ codeRepoUrl, codeRevision }, ...);
+#   new `replace` ops for each generator git/repoURL + git/revision (homelab 0 and 1, hermes-roster 0)
+```
+
+`replace` fails the kustomize build if a generator path moves, so a refactor of the ApplicationSets cannot silently
+disable the override (a missing leaf key is added silently, which is why `check-argocd-code-repo.sh` asserts the Git
+keys exist). Kustomize patches apply after the profile overlay (`argocd/profiles/k3d`, `disaster-recovery-test`), so
+those overlays keep working unchanged.
+
+### Change inventory
+
+| Task | What changes                                                     | Observable effect on the live prod cluster                         |
+| ---- | ---------------------------------------------------------------- | ------------------------------------------------------------------ |
+| 1.0  | `devbox.json`/`devbox.lock`: `go`, `kustomize` (done, `7ca769f`) | None (dev tooling only)                                            |
+| 1    | ApplicationSets read URL/revision from `values`                  | None: Git defaults equal the old literals; zero-diff vs master     |
+| 2    | Terraform sets `root` source + patches; `argocd_code_revision`   | In-place update of `root` only (same URL, `HEAD`); 0 destroy       |
+| 3    | Annotation keys `homelab/gitops-toggle`, `homelab/source-kind`   | Applications get new annotation keys on next sync; no other effect |
+| 4    | `pocketid_immich_callback_urls` / `dotfiles_repo_url` defaults   | None if `homelab-infra` already sets both (owner gate)             |
+| 5    | Spec, ADR-034, `docs/agents/argocd.md`                           | None                                                               |
+| 6    | k3d live verification                                            | None (local cluster)                                               |
+
+### What does not change
+
+- Application names and namespaces (re-point, not recreate): no resource is destroyed or recreated.
+- `values_repo_url`, `values_revision`, the `$code` ref, overlay generator and open profile enum (Phase 5, #121).
+- `examples/*/variables.tf` (AGENTS.md: no new `variable` under `examples/`).
+- Plain `kubectl apply -f argocd/root-app.yaml` still works: the Git defaults satisfy `missingkey=error`; it just drops
+  the Terraform patches (documented in ADR-035 and `docs/agents/argocd.md`).
+
+### Verification layers (cheapest first)
+
+1. Offline: `check-homepage-appset.sh` renders `templatePatch` with sample values (URL, revision, no-`.git`, ssh form);
+   `check-features-overlays.sh` proves zero diff vs `origin/master`; `check-argocd-code-repo.sh` asserts patch paths,
+   Git defaults and Terraform references agree; `terraform validate` and `check-terraform-module.sh`.
+2. Early k3d (Task 2, Step 5): the patches apply in a real Argo CD kustomize build.
+3. Full k3d (Task 6): branch revision flows to every code-repo source, empty revision renders `HEAD`, plain
+   `kubectl apply` of `root-app.yaml` produces no `missingkey` error.
+4. Owner prod checklist (hand-off): `terraform plan` on `homelab-infra` shows only an in-place `root` update.
+
 ## Decisions that deviate from or narrow the spec
 
 - **No Helm chart for `argocd/bootstrap`** (owner choice 2026-11-20): spec Design 3 is replaced by the ADR-035 mechanism
@@ -209,11 +309,24 @@ and `docs/decisions/ADR-034-public-homelab-repo.md` first.
 
 ### Task 6: Live verification (required before done)
 
-No new files. Record commands and outcomes in the PR body (no secrets).
+No new files. This is the AGENTS.md "required live k3d verify": everything runs through `examples/complete/` (local
+state, k3d), never `terraform/` directly. Record commands and outcomes in the PR body (no secrets, OTP or age keys).
 
+- [ ] **Step 0: Preconditions.** (a) Docker daemon up (`docker info`). (b) Age key available (`SOPS_AGE_KEY` or
+      `~/.config/sops/age/keys.txt`) so `secrets.enc.yaml` decrypts. (c) The branch under test is **pushed to origin**
+      (Step 3 points Argo CD at it) and Argo CD can read the repo (`argocd.github_token` in `secrets.enc.yaml`; a
+      private repo may otherwise need a git mirror, AGENTS.md). (d) Both `KUBECONFIG` and `KUBE_CONFIG_PATH` set by
+      `eval "$(just k3d-env)"` (the Argo CD provider reads `KUBECONFIG`). (e) Reuse check: `k3d cluster list` and
+      `examples/complete/terraform.tfstate` may already exist from an earlier run; an existing `homelab-sandbox` cluster
+      is reused, so Step 2 is an incremental apply, not a fresh one. If Docker/k3d is unavailable, **stop and say so**.
 - [ ] **Step 1:** `just k3d-up` → `eval "$(just k3d-env)"` → `kubectl get nodes` shows `Ready`.
-- [ ] **Step 2:** `terraform -chdir=examples/complete init && plan && apply`. Expected: root `Application` created with
-      `spec.source.repoURL` = the URL above and `targetRevision: HEAD`.
+- [ ] **Step 2:** `devbox run -- terraform -chdir=examples/complete init && plan && apply` (or `just provision`). The
+      wrapper already has `argocd_root_app_enabled` (default `true`) and `argocd_features_profile = "k3d"`, so `root` is
+      created with the k3d profile path. Expected: plan shows an in-place update of `root` only (or a create on a fresh
+      cluster), 0 destroy;
+      `kubectl -n argocd get app root -o jsonpath='{.spec.source.repoURL} {.spec.source.targetRevision}'` prints the URL
+      above and `HEAD`; `kubectl -n argocd get app root -o jsonpath='{.spec.source.kustomize.patches}'` contains the
+      `codeRepoUrl` / `codeRevision` patches.
 - [ ] **Step 3: Smoke the new behavior.** Temporarily (uncommitted) set the module input
       `argocd_code_revision = "<this branch>"` as a **literal** in the `module` block of `examples/complete/main.tf` (do
       NOT add a `variable` under `examples/`, AGENTS.md), re-apply, then
@@ -244,6 +357,10 @@ No new files. Record commands and outcomes in the PR body (no secrets).
   the PR body.
 
 - [ ] **Step 6:** `kubectl -n argocd get applications`: relevant apps `Synced`/`Healthy`.
-- [ ] **Step 7: Owner prod checklist (hand-off, not run here).** In `homelab-infra`: `terraform plan` shows only an
+- [ ] **Step 7: Clean up and record.** `git diff --exit-code examples/` must be empty (all temporary `main.tf` edits
+      reverted; if any were applied, run one more `apply` so cluster state matches the reverted file); `root-plain` is
+      gone; leave the k3d cluster running (`just destroy` only if the owner asks). Paste into the PR body: the commands
+      of Steps 2-6 and their outcomes, the Step 3 jsonpath output, and the final `kubectl -n argocd get applications`.
+- [ ] **Step 8: Owner prod checklist (hand-off, not run here).** In `homelab-infra`: `terraform plan` shows only an
       in-place update of `root` (added patches, same URL, `HEAD`), 0 destroy; after apply,
       `kubectl -n argocd get app root -o yaml` matches; all apps stay `Synced`.
