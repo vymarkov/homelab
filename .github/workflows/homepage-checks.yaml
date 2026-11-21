@@ -16,6 +16,7 @@ on:
       - scripts/check-backstage.sh
       - scripts/check-features-overlays.sh
       - scripts/check-gha-runners.sh
+      - scripts/check-argocd-code-repo.sh
       - scripts/testdata/features-overlays/**
       - scripts/homepage-appset-render/**
       - .github/workflows/homepage-checks.yaml
@@ -30,6 +31,7 @@ on:
       - scripts/check-backstage.sh
       - scripts/check-features-overlays.sh
       - scripts/check-gha-runners.sh
+      - scripts/check-argocd-code-repo.sh
       - scripts/testdata/features-overlays/**
       - scripts/homepage-appset-render/**
       - .github/workflows/homepage-checks.yaml
@@ -75,6 +77,7 @@ jobs:
           ./scripts/check-homepage-manifests.sh
           ./scripts/check-features-overlays.sh --against origin/master
           ./scripts/check-gha-runners.sh
+          ./scripts/check-argocd-code-repo.sh
 
       - name: Backstage rollout guards (ADR-018)
         run: ./scripts/check-backstage.sh

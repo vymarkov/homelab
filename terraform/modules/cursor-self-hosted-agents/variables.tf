@@ -27,7 +27,7 @@ variable "config" {
     replicas           = 1
     image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
     workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
-    dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"
+    dotfiles_repo_url  = "" # empty = skip dotfiles
     pvc = {
       size          = "50Gi"
       storage_class = "local-path"

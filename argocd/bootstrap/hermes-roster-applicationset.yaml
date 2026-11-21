@@ -36,6 +36,8 @@ spec:
                 - profileValues: values-prod.yaml
                   baseDomain: ""
                   tsSuffix: ""
+                  codeRepoUrl: https://github.com/vymarkov/k8s-homelab.git
+                  codeRevision: HEAD
       selector:
         matchLabels:
           enabled: "true"
@@ -45,8 +47,8 @@ spec:
       namespace: argocd
       annotations:
         argocd.argoproj.io/sync-wave: "10"
-        k8s-homelab.vymarkov/gitops-toggle: hermes-roster
-        k8s-homelab.vymarkov/source-kind: helm
+        homelab/gitops-toggle: hermes-roster
+        homelab/source-kind: helm
     spec:
       project: default
       destination:
@@ -108,8 +110,8 @@ spec:
                                   name: {{ .releaseName | toJson }}
                                   port:
                                     number: 8642
-        - repoURL: https://github.com/vymarkov/k8s-homelab.git
-          targetRevision: HEAD
+        - repoURL: {{ .codeRepoUrl | toJson }}
+          targetRevision: {{ .codeRevision | toJson }}
           ref: values
       syncPolicy:
         automated:

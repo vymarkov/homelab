@@ -25,7 +25,9 @@
     "bat@0.26.1",
     "util-linux@2.42.2",
     "lazygit@latest",
-    "just@latest"
+    "just@latest",
+    "go@1.24",
+    "kustomize@5.7.0"
   ],
   "shell": {
     "init_hook": ["echo 'Welcome to devbox!' > /dev/null"],

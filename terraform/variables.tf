@@ -327,9 +327,21 @@ variable "argocd_github_token" {
 }
 
 variable "argocd_github_repo_url" {
-  description = "Git repo URL for the Argo CD repository credential Secret"
+  description = "Git repo URL of the code repo: Argo CD credential Secret, root source and ApplicationSet generators"
   type        = string
   default     = "https://github.com/vymarkov/k8s-homelab.git"
+
+  validation {
+    condition     = length(trimspace(var.argocd_github_repo_url)) > 0
+    error_message = "argocd_github_repo_url must not be empty (root and ApplicationSets would get an empty repoURL)."
+  }
+}
+
+variable "argocd_code_revision" {
+  description = "Git revision of the code repo for the root Application and ApplicationSets. Empty renders HEAD."
+  type        = string
+  default     = "HEAD"
+  nullable    = false
 }
 
 # Argo CD backup/recovery (S3) - used by Argo CD Operator ArgoCDExport/import
@@ -423,14 +435,9 @@ variable "pocketid_base_url_override" {
 }
 
 variable "pocketid_immich_callback_urls" {
-  description = "OIDC redirect URIs for the Immich Pocket ID client (must match how browsers open Immich)"
+  description = "OIDC redirect URIs for the Immich Pocket ID client (must match how browsers open Immich). Empty = no Immich client."
   type        = list(string)
-  default = [
-    "http://192.168.8.231:30041/auth/login",
-    "http://192.168.8.231:30041/user-settings",
-    "app.immich:///oauth-callback",
-    "http://192.168.8.231:30041/api/oauth/mobile-redirect",
-  ]
+  default     = []
 }
 
 # ============================================================================
@@ -460,7 +467,7 @@ variable "cursor_self_hosted_agents_config" {
     replicas           = 1
     image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
     workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
-    dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"
+    dotfiles_repo_url  = "" # empty = skip dotfiles
     pvc = {
       size          = "50Gi"
       storage_class = "local-path"

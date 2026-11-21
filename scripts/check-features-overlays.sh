@@ -432,7 +432,7 @@ echo "$prod_build" | yq -r '.spec.templatePatch' >"$vf_tmp/patch.yaml"
 NAME=app-atuin yq -r '.[] | select(.name == strenv(NAME))' "$features" >"$vf_tmp/item.yaml"
 yq -i '.valueFiles = ["values.yaml"]' "$vf_tmp/item.yaml"
 # Base git generator values (ADR-035), as the controller merges them in.
-yq -i '.values = {"baseDomain": "example.test", "tsSuffix": "-w1", "cloudflarePublicEnabled": "false", "publicDomain": "", "atuinPublicSubdomain": "", "cloudflareAccountId": ""}' "$vf_tmp/item.yaml"
+yq -i '.values = {"baseDomain": "example.test", "tsSuffix": "-w1", "cloudflarePublicEnabled": "false", "publicDomain": "", "atuinPublicSubdomain": "", "cloudflareAccountId": "", "codeRepoUrl": "https://github.com/vymarkov/k8s-homelab.git", "codeRevision": "HEAD"}' "$vf_tmp/item.yaml"
 (cd "$render_pkg" && go run . "$vf_tmp/patch.yaml" "$vf_tmp/item.yaml") >"$vf_tmp/out.yaml"
 vf_paths=$(yq -r '.spec.sources[0].helm.valueFiles[]' "$vf_tmp/out.yaml" | grep -c '^\$values/argocd/apps/atuin/' || true)
 if [[ "$vf_paths" -ne 2 ]]; then
@@ -556,6 +556,10 @@ without_generators() {
 import json, re, sys
 doc = json.load(sys.stdin)
 tp = doc.get("spec", {}).get("templatePatch") or ""
+# ADR-034 phase 2: the code repo URL/revision are generator values now; map the
+# expressions back to the master literals so the zero-diff proof still holds.
+tp = tp.replace("{{ .values.codeRepoUrl | toJson }}", "https://github.com/vymarkov/k8s-homelab.git")
+tp = tp.replace("{{ .values.codeRevision | toJson }}", "HEAD")
 # ADR-026 optional overlay valueFiles range (if + range, two ends). Master has
 # only the base valueFile line, so strip the range from both sides.
 tp = re.sub(
@@ -603,7 +607,9 @@ tp = re.sub(
 )
 if "spec" in doc:
     doc["spec"]["templatePatch"] = tp
-json.dump(doc, sys.stdout)
+# ADR-034 phase 2: annotation keys lost the owner prefix; map back to master.
+out = json.dumps(doc).replace("homelab/gitops-toggle", "k8s-homelab.vymarkov/gitops-toggle").replace("homelab/source-kind", "k8s-homelab.vymarkov/source-kind")
+sys.stdout.write(out)
 ' | yq -P 'sort_keys(..)'
 }
 
@@ -634,7 +640,7 @@ render_patches() {
   i=0
   while [[ $i -lt $len ]]; do
     # Base git generator values (ADR-035); empty as in Git.
-    echo "$items_json" | yq -P ".[$i] | .values = (.values // {\"baseDomain\": \"\", \"tsSuffix\": \"\", \"cloudflarePublicEnabled\": \"false\", \"publicDomain\": \"\", \"atuinPublicSubdomain\": \"\", \"cloudflareAccountId\": \"\"})" >"$tmpdir/item.yaml"
+    echo "$items_json" | yq -P ".[$i] | .values = (.values // {\"baseDomain\": \"\", \"tsSuffix\": \"\", \"cloudflarePublicEnabled\": \"false\", \"publicDomain\": \"\", \"atuinPublicSubdomain\": \"\", \"cloudflareAccountId\": \"\", \"codeRepoUrl\": \"https://github.com/vymarkov/k8s-homelab.git\", \"codeRevision\": \"HEAD\"})" >"$tmpdir/item.yaml"
     name=$(yq -r '.name' "$tmpdir/item.yaml")
     (cd "$render_pkg" && go run . "$patch" "$tmpdir/item.yaml") >"$tmpdir/patch.out.yaml"
     NAME="$name" PATCH="$tmpdir/patch.out.yaml" yq -n -o=json '
