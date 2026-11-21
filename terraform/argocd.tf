@@ -3,6 +3,10 @@
 # UI accessible via Tailscale private network
 
 locals {
+  # ADR-034 phase 2: code repo revision for root + ApplicationSets. Empty means
+  # HEAD, never an empty targetRevision.
+  argocd_code_revision_effective = var.argocd_code_revision == "" ? "HEAD" : var.argocd_code_revision
+
   argocd_url = "https://argocd${local.ts_suffix}.${local.base_domain}"
 
   # Direct Pocket ID OIDC (ADR-012). Empty unless Layer 3 is on.
@@ -36,17 +40,47 @@ locals {
   # defaults in argocd/bootstrap/*.yaml; these JSON6902 patches replace them.
   # replace fails the kustomize build if a generator path moves; a missing
   # leaf key is added silently, so check-homepage-appset.sh asserts the Git keys.
+  # Code repo (ADR-034 phase 2): argocd_github_repo_url + argocd_code_revision
+  # replace the Git defaults in every generator and in the list element
+  # (scripts/check-argocd-code-repo.sh asserts the paths).
   argocd_root_kustomize_patches = [
     {
       target = { group = "argoproj.io", kind = "ApplicationSet", name = "homelab" }
-      patch = yamlencode([{
-        op   = "replace"
-        path = "/spec/generators/0/merge/generators/0/git/values"
-        value = merge(
-          { baseDomain = local.base_domain, tsSuffix = local.ts_suffix },
-          local.cloudflare_public_values,
-        )
-      }])
+      patch = yamlencode([
+        {
+          op   = "replace"
+          path = "/spec/generators/0/merge/generators/0/git/values"
+          value = merge(
+            {
+              baseDomain   = local.base_domain
+              tsSuffix     = local.ts_suffix
+              codeRepoUrl  = var.argocd_github_repo_url
+              codeRevision = local.argocd_code_revision_effective
+            },
+            local.cloudflare_public_values,
+          )
+        },
+        {
+          op    = "replace"
+          path  = "/spec/generators/0/merge/generators/0/git/repoURL"
+          value = var.argocd_github_repo_url
+        },
+        {
+          op    = "replace"
+          path  = "/spec/generators/0/merge/generators/0/git/revision"
+          value = local.argocd_code_revision_effective
+        },
+        {
+          op    = "replace"
+          path  = "/spec/generators/0/merge/generators/1/git/repoURL"
+          value = var.argocd_github_repo_url
+        },
+        {
+          op    = "replace"
+          path  = "/spec/generators/0/merge/generators/1/git/revision"
+          value = local.argocd_code_revision_effective
+        },
+      ])
     },
     {
       target = { group = "argoproj.io", kind = "ApplicationSet", name = "hermes-roster" }
@@ -61,6 +95,26 @@ locals {
           path  = "/spec/generators/0/matrix/generators/1/list/elements/0/tsSuffix"
           value = local.ts_suffix
         },
+        {
+          op    = "replace"
+          path  = "/spec/generators/0/matrix/generators/0/git/repoURL"
+          value = var.argocd_github_repo_url
+        },
+        {
+          op    = "replace"
+          path  = "/spec/generators/0/matrix/generators/0/git/revision"
+          value = local.argocd_code_revision_effective
+        },
+        {
+          op    = "replace"
+          path  = "/spec/generators/0/matrix/generators/1/list/elements/0/codeRepoUrl"
+          value = var.argocd_github_repo_url
+        },
+        {
+          op    = "replace"
+          path  = "/spec/generators/0/matrix/generators/1/list/elements/0/codeRevision"
+          value = local.argocd_code_revision_effective
+        },
       ])
     },
   ]
@@ -71,8 +125,10 @@ locals {
   argocd_root_app = merge(local.argocd_root_app_file, {
     spec = merge(local.argocd_root_app_file.spec, {
       source = merge(local.argocd_root_app_file.spec.source, {
-        path      = var.argocd_features_profile == "prod" ? local.argocd_root_app_file.spec.source.path : "argocd/profiles/${var.argocd_features_profile}"
-        kustomize = { patches = local.argocd_root_kustomize_patches }
+        repoURL        = var.argocd_github_repo_url
+        targetRevision = local.argocd_code_revision_effective
+        path           = var.argocd_features_profile == "prod" ? local.argocd_root_app_file.spec.source.path : "argocd/profiles/${var.argocd_features_profile}"
+        kustomize      = { patches = local.argocd_root_kustomize_patches }
       })
     })
   })

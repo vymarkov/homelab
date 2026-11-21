@@ -327,9 +327,15 @@ variable "argocd_github_token" {
 }
 
 variable "argocd_github_repo_url" {
-  description = "Git repo URL for the Argo CD repository credential Secret"
+  description = "Git repo URL of the code repo: Argo CD credential Secret, root source and ApplicationSet generators"
   type        = string
   default     = "https://github.com/vymarkov/k8s-homelab.git"
+}
+
+variable "argocd_code_revision" {
+  description = "Git revision of the code repo for the root Application and ApplicationSets. Empty renders HEAD."
+  type        = string
+  default     = "HEAD"
 }
 
 # Argo CD backup/recovery (S3) - used by Argo CD Operator ArgoCDExport/import
