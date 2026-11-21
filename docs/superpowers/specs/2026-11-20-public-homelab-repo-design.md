@@ -114,10 +114,17 @@ Per ADR §2. Additions from verification:
 ### 3. Argo CD
 
 Per ADR §3, plus:
-- `argocd/bootstrap` becomes a Helm chart with values `code_repo_url`,
-  `code_revision`, `values_repo_url`, `values_revision`, `profile`. All 7 URL
-  sites and all `HEAD` revisions come from these. Go-template braces in the
-  ApplicationSets must be escaped.
+- **Mechanism (owner decision 2026-11-20, replaces the Helm-chart idea).**
+  `argocd/bootstrap` stays kustomize. The ADR-035 channel carries the code
+  repo: Git keeps working defaults (this repo URL, `HEAD`) in the ApplicationSet
+  generator `values` (`codeRepoUrl`, `codeRevision`), `templatePatch` reads
+  them as `.values.*`, and Terraform overrides them with JSON6902 patches on
+  `root` and sets `root` `repoURL`/`targetRevision` (`argocd_github_repo_url`,
+  `argocd_code_revision`, empty = `HEAD`). **Phase 2** does only the code repo.
+  `values_repo_url`, `values_revision`, the `$code` ref, the overlay generator
+  and the open profile enum belong to **Phase 5** (#121): they need the second
+  source, which is not usable before a consumer repo exists. The owner-identifier
+  guard is not part of Phase 2.
 - **Version-skew contract (gap in the ADR).** The consumer repo pins a code
   tag but its values and overlays track their own revision. Each release states
   which Secret names, value keys and feature names it expects (CHANGELOG

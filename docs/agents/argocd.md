@@ -14,11 +14,18 @@ Bootstrap ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
    That file is the prod profile. On k3d it resets `spec.source.path` off
    `argocd/profiles/k3d`; re-run `just provision` instead.
 
-**`root` `targetRevision` (SSA / field managers).** Terraform always applies
-`spec.source.targetRevision` from `argocd/root-app.yaml` (today `HEAD`). There
-is no TF variable to pin a feature branch. Non-prod only rewrites
-`spec.source.path` via `argocd_features_profile` (`k3d` →
-`argocd/profiles/k3d`).
+**Code repo URL and revision (ADR-034 phase 2).** Terraform sets `root`
+`spec.source.repoURL` from `argocd_github_repo_url` and `targetRevision` from
+`argocd_code_revision` (default `HEAD`; empty also renders `HEAD`). The same
+two values reach every ApplicationSet generator, the hermes list element and
+the generator `values` (`codeRepoUrl`, `codeRevision`) through kustomize
+patches (`terraform/argocd.tf`; `scripts/check-argocd-code-repo.sh` keeps the
+paths and Git defaults in sync). Git keeps the working defaults, so a plain
+`kubectl apply -f argocd/root-app.yaml` still renders, but drops the patches
+(as ADR-035 already says). Non-prod also rewrites `spec.source.path` via
+`argocd_features_profile` (`k3d` → `argocd/profiles/k3d`).
+
+**`root` `targetRevision` (SSA / field managers).**
 
 Do **not** change `root` with plain `kubectl patch` / `kubectl edit` — that
 registers field manager `kubectl-patch` on `.spec.source.targetRevision`. The
