@@ -49,5 +49,11 @@ data:
       image: https://cdnb.artstation.com/p/assets/images/images/065/778/947/large/alena-aenami-serenity-1k.jpg
       brightness: 80
   docker.yaml: ""
+  # Skeleton file Homepage copies into /app/config on boot when it is missing.
+  # The container runs as a non-root user and /app/config is not writable, so the
+  # copy fails with EACCES and the pod crash-loops. This empty stub only exists
+  # to satisfy that startup check; we do not use Proxmox widgets. Do not remove
+  # it when cleaning up Proxmox references.
+  proxmox.yaml: ""
   custom.css: ""
   custom.js: ""
