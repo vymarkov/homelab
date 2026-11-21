@@ -1,6 +1,6 @@
 # ADR-026: Verdaccio image (images/verdaccio/, Verdaccio 7.0.2 + S3 plugin).
 # pull_request -> job `build`: build only, never pushes.
-# push to master -> job `publish`: build and push ghcr.io/vymarkov/verdaccio:sha-<7>
+# push to master -> job `publish`: build and push ghcr.io/<owner>/verdaccio:sha-<7>
 #   and :7.0.2-s3; the only job with packages: write.
 # workflow_dispatch -> same publish job from the selected ref.
 # Tags follow the sha-* rule of backstage-image.yml; never `latest`.
@@ -27,9 +27,15 @@ permissions:
 jobs:
   build:
     if: github.event_name == 'pull_request'
-    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository) && 'gha-runners' || 'ubuntu-24.04' }}
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository) && (vars.RUNNER_LABEL || 'ubuntu-24.04') || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
+      - name: Lowercase image owner and repo
+        id: lc
+        run: |
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          echo "repo=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
         uses: actions/checkout@v7
 
@@ -42,18 +48,24 @@ jobs:
           context: images/verdaccio
           platforms: linux/amd64
           push: false
-          tags: ghcr.io/vymarkov/verdaccio:pr-${{ github.event.pull_request.number }}
+          tags: ghcr.io/${{ steps.lc.outputs.owner }}/verdaccio:pr-${{ github.event.pull_request.number }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
   publish:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    runs-on: gha-runners
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 45
     permissions:
       contents: read
       packages: write
     steps:
+      - name: Lowercase image owner and repo
+        id: lc
+        run: |
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          echo "repo=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
         uses: actions/checkout@v7
 
@@ -78,7 +90,7 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: |
-            ghcr.io/vymarkov/verdaccio:${{ steps.meta.outputs.tag }}
-            ghcr.io/vymarkov/verdaccio:7.0.2-s3
+            ghcr.io/${{ steps.lc.outputs.owner }}/verdaccio:${{ steps.meta.outputs.tag }}
+            ghcr.io/${{ steps.lc.outputs.owner }}/verdaccio:7.0.2-s3
           cache-from: type=gha
           cache-to: type=gha,mode=max
