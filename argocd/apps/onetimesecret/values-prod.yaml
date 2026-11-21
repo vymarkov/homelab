@@ -14,5 +14,6 @@ controllers:
               secretKeyRef:
                 name: onetimesecret
                 key: SMTP_PASSWORD
-          FROM_EMAIL: secrets@lazyorange.xyz
+          # Placeholder; override in a consumer values overlay.
+          FROM_EMAIL: secrets@example.com
           FROM_NAME: OneTimeSecret

@@ -85,7 +85,7 @@ module "k8s" {
 
   pocketid_oidc_enabled = var.pocketid_oidc_enabled
   pocketid_immich_callback_urls = [
-    "http://192.168.8.231:30041/auth/login",
+    "https://immich.example.com/auth/login",
     "app.immich:///oauth-callback",
   ]
 

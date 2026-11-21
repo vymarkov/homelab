@@ -466,7 +466,7 @@ variable "cursor_self_hosted_agents_config" {
     mode               = "my_machines"
     replicas           = 1
     image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
-    workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
+    workspace_repo_url = "" # required when enabled; no default
     dotfiles_repo_url  = "" # empty = skip dotfiles
     pvc = {
       size          = "50Gi"
@@ -478,6 +478,11 @@ variable "cursor_self_hosted_agents_config" {
   validation {
     condition     = var.cursor_self_hosted_agents_config.mode == "my_machines"
     error_message = "v1 only supports mode = \"my_machines\"."
+  }
+
+  validation {
+    condition     = !var.cursor_self_hosted_agents_config.enabled || length(trimspace(var.cursor_self_hosted_agents_config.workspace_repo_url)) > 0
+    error_message = "workspace_repo_url is required when cursor_self_hosted_agents_config.enabled is true."
   }
 }
 

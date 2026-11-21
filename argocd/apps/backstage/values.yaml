@@ -12,7 +12,7 @@
 # never change; rotation relies on Reloader, not a manual rollout.
 # Production: apply TF from this PR checkout first (plan = helm_release.argocd
 # in-place + token + Secret + ConfigMap). No master-apply before merge.
-# Merge commit (not squash) after Vitaly's «go» = autoSync of sha-f4db6cc.
+# Merge commit (not squash) after the go-ahead = autoSync of sha-f4db6cc.
 # Image pin is sha-f4db6cc (ADR-024).
 # Argo's release name is the Application name (app-backstage); pin the
 # Service name so the TF Ingress (local.backstage_service) matches.

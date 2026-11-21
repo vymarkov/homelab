@@ -106,7 +106,7 @@ module "k8s_source" {
   pocketid_oidc_enabled      = false
   pocketid_base_url_override = ""
   pocketid_immich_callback_urls = [
-    "http://192.168.8.231:30041/auth/login",
+    "https://immich.example.com/auth/login",
     "app.immich:///oauth-callback",
   ]
 
@@ -233,7 +233,7 @@ module "k8s_recovery" {
   pocketid_oidc_enabled      = false
   pocketid_base_url_override = ""
   pocketid_immich_callback_urls = [
-    "http://192.168.8.231:30041/auth/login",
+    "https://immich.example.com/auth/login",
     "app.immich:///oauth-callback",
   ]
 

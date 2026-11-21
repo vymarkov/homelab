@@ -43,9 +43,9 @@ const component = {
   apiVersion: 'backstage.io/v1alpha1',
   kind: 'Component',
   metadata: {
-    name: 'k8s-homelab',
+    name: 'homelab',
     annotations: {
-      'coder.com/git-repo': 'https://github.com/vymarkov/k8s-homelab.git',
+      'coder.com/git-repo': 'https://github.com/example/homelab.git',
     },
   },
   spec: {},
@@ -54,8 +54,8 @@ const component = {
 const user = {
   apiVersion: 'backstage.io/v1alpha1',
   kind: 'User',
-  metadata: { name: 'vymarkov' },
-  spec: { profile: { email: 'vitaly@lazyorange.xyz' } },
+  metadata: { name: 'alice' },
+  spec: { profile: { email: 'alice@example.com' } },
 };
 
 describe('CoderWorkspacesService', () => {
@@ -71,8 +71,8 @@ describe('CoderWorkspacesService', () => {
     expect(svc.enabled).toBe(false);
     expect(
       await svc.listForRequest({
-        entityRef: 'component:default/k8s-homelab',
-        userEntityRef: 'user:default/vymarkov',
+        entityRef: 'component:default/homelab',
+        userEntityRef: 'user:default/alice',
         credentials,
       }),
     ).toEqual({ state: 'disabled' });
@@ -81,14 +81,14 @@ describe('CoderWorkspacesService', () => {
   it('maps user by exact email query and filters running workspaces', async () => {
     const fetch = jest.fn(async (url: string, _init?: unknown) => {
       if (url.includes('/api/v2/users')) {
-        return jsonResponse(200, { users: [{ username: 'vitaly' }] });
+        return jsonResponse(200, { users: [{ username: 'alice' }] });
       }
       return jsonResponse(200, {
         workspaces: [
           {
             id: '1',
             name: 'lab',
-            owner_name: 'vitaly',
+            owner_name: 'alice',
             template_display_name: 'kubernetes',
             outdated: true,
             last_used_at: '2026-10-28T00:00:00Z',
@@ -104,8 +104,8 @@ describe('CoderWorkspacesService', () => {
     };
     const svc = makeService({ fetch, catalog });
     const res = await svc.listForRequest({
-      entityRef: 'component:default/k8s-homelab',
-      userEntityRef: 'user:default/vymarkov',
+      entityRef: 'component:default/homelab',
+      userEntityRef: 'user:default/alice',
       credentials,
     });
     expect(res).toEqual({
@@ -113,11 +113,11 @@ describe('CoderWorkspacesService', () => {
       workspaces: [
         {
           name: 'lab',
-          owner: 'vitaly',
+          owner: 'alice',
           templateDisplayName: 'kubernetes',
           outdated: true,
           lastUsedAt: '2026-10-28T00:00:00Z',
-          url: 'https://coder.example.ts.net/@vitaly/lab',
+          url: 'https://coder.example.ts.net/@alice/lab',
         },
       ],
     });
@@ -132,23 +132,23 @@ describe('CoderWorkspacesService', () => {
     const userUrl = String(fetch.mock.calls[0][0]);
     const wsUrl = String(fetch.mock.calls[1][0]);
     expect(userUrl).toContain(
-      encodeURIComponent('email:"vitaly@lazyorange.xyz"'),
+      encodeURIComponent('email:"alice@example.com"'),
     );
     const q = decodeURIComponent(wsUrl.split('q=')[1] ?? '');
-    expect(q).toContain('owner:vitaly');
+    expect(q).toContain('owner:alice');
     expect(q).toContain('status:running');
     expect(q).toContain(
-      'param:"git_repo=https://github.com/vymarkov/k8s-homelab"',
+      'param:"git_repo=https://github.com/example/homelab"',
     );
     expect(q).toContain(
-      'param:"git_repo=https://github.com/vymarkov/k8s-homelab.git"',
+      'param:"git_repo=https://github.com/example/homelab.git"',
     );
   });
 
   it('does not send the token in the response body', async () => {
     const fetch = jest.fn(async (url: string) => {
       if (url.includes('/users')) {
-        return jsonResponse(200, { users: [{ username: 'vitaly' }] });
+        return jsonResponse(200, { users: [{ username: 'alice' }] });
       }
       return jsonResponse(200, { workspaces: [] });
     });
@@ -158,8 +158,8 @@ describe('CoderWorkspacesService', () => {
       ),
     };
     const res = await makeService({ fetch, catalog }).listForRequest({
-      entityRef: 'component:default/k8s-homelab',
-      userEntityRef: 'user:default/vymarkov',
+      entityRef: 'component:default/homelab',
+      userEntityRef: 'user:default/alice',
       credentials,
     });
     expect(JSON.stringify(res)).not.toContain('test-token');
@@ -174,11 +174,11 @@ describe('CoderWorkspacesService', () => {
     };
     expect(
       await makeService({ fetch, catalog }).listForRequest({
-        entityRef: 'component:default/k8s-homelab',
-        userEntityRef: 'user:default/vymarkov',
+        entityRef: 'component:default/homelab',
+        userEntityRef: 'user:default/alice',
         credentials,
       }),
-    ).toEqual({ state: 'no-coder-user', email: 'vitaly@lazyorange.xyz' });
+    ).toEqual({ state: 'no-coder-user', email: 'alice@example.com' });
   });
 
   it('returns no-email when the user entity has none', async () => {
@@ -191,8 +191,8 @@ describe('CoderWorkspacesService', () => {
     };
     expect(
       await makeService({ fetch: jest.fn(), catalog }).listForRequest({
-        entityRef: 'component:default/k8s-homelab',
-        userEntityRef: 'user:default/vymarkov',
+        entityRef: 'component:default/homelab',
+        userEntityRef: 'user:default/alice',
         credentials,
       }),
     ).toEqual({ state: 'no-email' });
@@ -210,8 +210,8 @@ describe('CoderWorkspacesService', () => {
     });
     expect(
       await unauth.listForRequest({
-        entityRef: 'component:default/k8s-homelab',
-        userEntityRef: 'user:default/vymarkov',
+        entityRef: 'component:default/homelab',
+        userEntityRef: 'user:default/alice',
         credentials,
       }),
     ).toEqual({ state: 'unauthorized' });
@@ -222,8 +222,8 @@ describe('CoderWorkspacesService', () => {
     });
     expect(
       await forbidden.listForRequest({
-        entityRef: 'component:default/k8s-homelab',
-        userEntityRef: 'user:default/vymarkov',
+        entityRef: 'component:default/homelab',
+        userEntityRef: 'user:default/alice',
         credentials,
       }),
     ).toEqual({ state: 'forbidden' });
@@ -243,8 +243,8 @@ describe('CoderWorkspacesService', () => {
     });
     expect(
       await svc.listForRequest({
-        entityRef: 'component:default/k8s-homelab',
-        userEntityRef: 'user:default/vymarkov',
+        entityRef: 'component:default/homelab',
+        userEntityRef: 'user:default/alice',
         credentials,
       }),
     ).toEqual({ state: 'unavailable' });
@@ -256,7 +256,7 @@ describe('CoderWorkspacesService', () => {
     const fetch = jest.fn(async (url: string) => {
       if (url.includes('/users')) {
         userCalls += 1;
-        return jsonResponse(200, { users: [{ username: 'vitaly' }] });
+        return jsonResponse(200, { users: [{ username: 'alice' }] });
       }
       wsCalls += 1;
       return jsonResponse(200, { workspaces: [] });
@@ -268,8 +268,8 @@ describe('CoderWorkspacesService', () => {
     };
     const svc = makeService({ fetch, catalog });
     const req = {
-      entityRef: 'component:default/k8s-homelab',
-      userEntityRef: 'user:default/vymarkov',
+      entityRef: 'component:default/homelab',
+      userEntityRef: 'user:default/alice',
       credentials,
     };
     await svc.listForRequest(req);
@@ -287,20 +287,20 @@ describe('CoderWorkspacesService', () => {
   it('counts stopped when statuses include stopped', async () => {
     const fetch = jest.fn(async (url: string) => {
       if (url.includes('/users')) {
-        return jsonResponse(200, { users: [{ username: 'vitaly' }] });
+        return jsonResponse(200, { users: [{ username: 'alice' }] });
       }
       return jsonResponse(200, {
         workspaces: [
           {
             id: '1',
             name: 'on',
-            owner_name: 'vitaly',
+            owner_name: 'alice',
             latest_build: { status: 'running' },
           },
           {
             id: '2',
             name: 'off',
-            owner_name: 'vitaly',
+            owner_name: 'alice',
             latest_build: { status: 'stopped' },
           },
         ],
@@ -316,8 +316,8 @@ describe('CoderWorkspacesService', () => {
       catalog,
       extraConfig: { statuses: ['running', 'stopped'] },
     }).listForRequest({
-      entityRef: 'component:default/k8s-homelab',
-      userEntityRef: 'user:default/vymarkov',
+      entityRef: 'component:default/homelab',
+      userEntityRef: 'user:default/alice',
       credentials,
     });
     expect(res).toMatchObject({
@@ -342,12 +342,12 @@ describe('CoderWorkspacesService', () => {
     });
     expect(
       svc.buildWorkspaceQuery(
-        'vitaly',
-        'https://github.com/vymarkov/k8s-homelab',
+        'alice',
+        'https://github.com/example/homelab',
         true,
       ),
     ).toBe(
-      'owner:vitaly status:running param:"git_repo=https://github.com/vymarkov/k8s-homelab" param:"git_repo=https://github.com/vymarkov/k8s-homelab.git"',
+      'owner:alice status:running param:"git_repo=https://github.com/example/homelab" param:"git_repo=https://github.com/example/homelab.git"',
     );
   });
 });

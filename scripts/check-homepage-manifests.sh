@@ -52,9 +52,11 @@ fi
 services=$(yq -r '.data["services.yaml"]' "$dir/configmap.yaml")
 printf '%s\n' "$services" | grep -qxF '[]'
 widgets=$(yq -r '.data["widgets.yaml"]' "$dir/configmap.yaml")
-printf '%s\n' "$widgets" | grep -q 'openmeteo:'
-printf '%s\n' "$widgets" | grep -q 'label: Viseu'
-printf '%s\n' "$widgets" | grep -q 'Europe/Lisbon'
+# Weather/location belongs in a consumer overlay, not this repo.
+if printf '%s\n' "$widgets" | grep -Eq 'openmeteo:|latitude:|longitude:'; then
+  echo "widgets.yaml must not ship a location weather widget" >&2
+  exit 1
+fi
 # Kubernetes info widget — cluster + per-node CPU/RAM (design 2026-10-25).
 printf '%s\n' "$widgets" | grep -q 'kubernetes:'
 printf '%s\n' "$widgets" | grep -q 'label: "cluster"'

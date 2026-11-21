@@ -14,16 +14,8 @@ data:
   bookmarks.yaml: |
     []
   widgets.yaml: |
-    # Open-Meteo — no API key (https://gethomepage.dev/widgets/info/openmeteo/).
-    - openmeteo:
-        label: Viseu
-        latitude: 40.6566
-        longitude: -7.9122
-        timezone: Europe/Lisbon
-        units: metric
-        cache: 10
-        format:
-          maximumFractionDigits: 1
+    # A location weather widget (openmeteo) is a consumer overlay, not a
+    # public default (https://gethomepage.dev/widgets/info/openmeteo/).
     # Cluster + per-node CPU/RAM (https://gethomepage.dev/widgets/info/kubernetes/).
     - kubernetes:
         cluster:

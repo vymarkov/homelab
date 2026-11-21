@@ -4,36 +4,36 @@ describe('normalizeGitRepo', () => {
   it('strips url: prefix, tree suffix, trailing slash and .git', () => {
     expect(
       normalizeGitRepo(
-        'url:https://github.com/vymarkov/k8s-homelab/tree/master/',
+        'url:https://github.com/example/homelab/tree/master/',
       ),
-    ).toBe('https://github.com/vymarkov/k8s-homelab');
+    ).toBe('https://github.com/example/homelab');
   });
 
   it('converts ssh and http, lower-cases', () => {
-    expect(normalizeGitRepo('git@github.com:Vymarkov/K8s-Homelab.git')).toBe(
-      'https://github.com/vymarkov/k8s-homelab',
+    expect(normalizeGitRepo('git@github.com:Example/Homelab.git')).toBe(
+      'https://github.com/example/homelab',
     );
-    expect(normalizeGitRepo('http://github.com/vymarkov/k8s-homelab.git')).toBe(
-      'https://github.com/vymarkov/k8s-homelab',
+    expect(normalizeGitRepo('http://github.com/example/homelab.git')).toBe(
+      'https://github.com/example/homelab',
     );
   });
 
   it('strips blob suffix', () => {
     expect(
       normalizeGitRepo(
-        'https://github.com/vymarkov/k8s-homelab/blob/master/catalog-info.yaml',
+        'https://github.com/example/homelab/blob/master/catalog-info.yaml',
       ),
-    ).toBe('https://github.com/vymarkov/k8s-homelab');
+    ).toBe('https://github.com/example/homelab');
   });
 });
 
 describe('gitRepoQueryValues', () => {
   it('returns both forms', () => {
     expect(
-      gitRepoQueryValues('https://github.com/vymarkov/k8s-homelab'),
+      gitRepoQueryValues('https://github.com/example/homelab'),
     ).toEqual([
-      'https://github.com/vymarkov/k8s-homelab',
-      'https://github.com/vymarkov/k8s-homelab.git',
+      'https://github.com/example/homelab',
+      'https://github.com/example/homelab.git',
     ]);
   });
 });
@@ -86,13 +86,13 @@ describe('repoFromEntity', () => {
         name: 'atuin',
         annotations: {
           'backstage.io/source-location':
-            'url:https://github.com/vymarkov/k8s-homelab/tree/master/',
+            'url:https://github.com/example/homelab/tree/master/',
         },
       },
     };
     expect(repoFromEntity(entity, false)).toBeUndefined();
     expect(repoFromEntity(entity, true)).toBe(
-      'https://github.com/vymarkov/k8s-homelab',
+      'https://github.com/example/homelab',
     );
   });
 });
