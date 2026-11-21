@@ -88,3 +88,27 @@ run "zero_replicas_pauses_workers" {
     error_message = "replicas = 0 must keep the namespace/StatefulSet (and PVCs) but run no pods."
   }
 }
+
+run "empty_dotfiles_repo_url_plans" {
+  command = plan
+
+  module {
+    source = "./tests/harness"
+  }
+
+  variables {
+    config = {
+      enabled            = true
+      mode               = "my_machines"
+      replicas           = 1
+      image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
+      workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
+      dotfiles_repo_url  = ""
+    }
+  }
+
+  assert {
+    condition     = output.deploy && output.replicas == 1
+    error_message = "An empty dotfiles_repo_url (skip dotfiles) must still deploy."
+  }
+}

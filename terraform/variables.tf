@@ -431,12 +431,7 @@ variable "pocketid_base_url_override" {
 variable "pocketid_immich_callback_urls" {
   description = "OIDC redirect URIs for the Immich Pocket ID client (must match how browsers open Immich)"
   type        = list(string)
-  default = [
-    "http://192.168.8.231:30041/auth/login",
-    "http://192.168.8.231:30041/user-settings",
-    "app.immich:///oauth-callback",
-    "http://192.168.8.231:30041/api/oauth/mobile-redirect",
-  ]
+  default     = []
 }
 
 # ============================================================================
@@ -466,7 +461,7 @@ variable "cursor_self_hosted_agents_config" {
     replicas           = 1
     image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
     workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
-    dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"
+    dotfiles_repo_url  = "" # empty = skip dotfiles
     pvc = {
       size          = "50Gi"
       storage_class = "local-path"

@@ -21,7 +21,7 @@ Terraform module for Cursor My Machines self-hosted workers with Docker-in-Docke
 | `replicas` | Fixed number of worker pods (one My Machines registration and one PVC each). No autoscaling. | `1` |
 | `image` | Worker container image | `ghcr.io/vymarkov/k8s-homelab/devcontainer:master` |
 | `workspace_repo_url` | k8s-homelab repo clone URL | `https://github.com/vymarkov/k8s-homelab.git` |
-| `dotfiles_repo_url` | Dotfiles repo clone URL | `https://github.com/vymarkov/dotfiles.git` |
+| `dotfiles_repo_url` | Dotfiles repo clone URL; empty skips dotfiles | `""` |
 | `pvc.size` | PVC size | `"50Gi"` |
 | `pvc.storage_class` | PVC storage class | `"local-path"` |
 | `namespace` | Worker namespace | `"cursor-agents"` |
