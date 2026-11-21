@@ -541,8 +541,11 @@ fi
 # Shared names: k3d minus allowed extras equals master items.
 # Overlay valueFiles on an existing app (ADR-026) is allowed; do not treat
 # that extra key as a field change vs ${against}.
+# Drop the allowed extras on BOTH sides: once an extra exists on ${against}
+# (as onetimesecret, verdaccio, the runners and cloudflare now do), filtering
+# only k3d reports a false diff. Same reasoning as the prod comparison above.
 if ! diff -u \
-  <(yq -P 'sort_by(.name) | map(del(.valueFiles) | sort_keys(.))' "$tmpdir/before.json") \
+  <(yq -P 'map(select(.name != "app-verdaccio" and .name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge")) | sort_by(.name) | map(del(.valueFiles) | sort_keys(.))' "$tmpdir/before.json") \
   <(yq -P 'map(select(.name != "app-verdaccio" and .name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge")) | sort_by(.name) | map(del(.valueFiles) | sort_keys(.))' "$tmpdir/k3d.json"); then
   echo "k3d changed existing app fields vs ${against}" >&2
   exit 1
