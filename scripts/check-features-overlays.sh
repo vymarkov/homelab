@@ -432,7 +432,7 @@ echo "$prod_build" | yq -r '.spec.templatePatch' >"$vf_tmp/patch.yaml"
 NAME=app-atuin yq -r '.[] | select(.name == strenv(NAME))' "$features" >"$vf_tmp/item.yaml"
 yq -i '.valueFiles = ["values.yaml"]' "$vf_tmp/item.yaml"
 # Base git generator values (ADR-035), as the controller merges them in.
-yq -i '.values = {"baseDomain": "example.test", "tsSuffix": "-w1", "cloudflarePublicEnabled": "false", "publicDomain": "", "atuinPublicSubdomain": "", "cloudflareAccountId": "", "codeRepoUrl": "https://github.com/vymarkov/k8s-homelab.git", "codeRevision": "HEAD"}' "$vf_tmp/item.yaml"
+yq -i '.values = {"baseDomain": "example.test", "tsSuffix": "-w1", "cloudflarePublicEnabled": "false", "publicDomain": "", "atuinPublicSubdomain": "", "cloudflareAccountId": "", "codeRepoUrl": "https://example.invalid/code.git", "codeRevision": "HEAD"}' "$vf_tmp/item.yaml"
 (cd "$render_pkg" && go run . "$vf_tmp/patch.yaml" "$vf_tmp/item.yaml") >"$vf_tmp/out.yaml"
 vf_paths=$(yq -r '.spec.sources[0].helm.valueFiles[]' "$vf_tmp/out.yaml" | grep -c '^\$values/argocd/apps/atuin/' || true)
 if [[ "$vf_paths" -ne 2 ]]; then
@@ -561,7 +561,7 @@ doc = json.load(sys.stdin)
 tp = doc.get("spec", {}).get("templatePatch") or ""
 # ADR-034 phase 2: the code repo URL/revision are generator values now; map the
 # expressions back to the master literals so the zero-diff proof still holds.
-tp = tp.replace("{{ .values.codeRepoUrl | toJson }}", "https://github.com/vymarkov/k8s-homelab.git")
+tp = tp.replace("{{ .values.codeRepoUrl | toJson }}", "https://example.invalid/code.git")
 tp = tp.replace("{{ .values.codeRevision | toJson }}", "HEAD")
 # ADR-034 consumer hooks: per-app sourceRepoUrl/sourceRevision overrides
 # (argocd_app_source_overrides) pick the directory source; drop the override
@@ -573,7 +573,7 @@ tp = re.sub(
     count=1,
     flags=re.S,
 )
-tp = tp.replace("{{ $srcRepo | toJson }}", "https://github.com/vymarkov/k8s-homelab.git")
+tp = tp.replace("{{ $srcRepo | toJson }}", "https://example.invalid/code.git")
 tp = tp.replace("{{ $srcRev | toJson }}", "HEAD")
 # ADR-026 optional overlay valueFiles range (if + range, two ends). Master has
 # only the base valueFile line, so strip the range from both sides.
@@ -604,7 +604,7 @@ tp = re.sub(
 # check-homepage-appset.sh; strip it from both sides.
 tp = re.sub(
     r"\n[ \t]*\{\{- if (?:and \(eq \.chart \"app-template\"\) \(hasKey \. \"homepage\"\)|eq \.chart \"app-template\") \}\}\n"
-    r".*?(?=\n[ \t]*- repoURL: https://github\.com/vymarkov/k8s-homelab\.git\n[ \t]*targetRevision: HEAD\n[ \t]*ref: values)",
+    r".*?(?=\n[ \t]*- repoURL: https://[^\n]+\.git\n[ \t]*targetRevision: HEAD\n[ \t]*ref: values)",
     "",
     tp,
     count=1,
@@ -623,7 +623,7 @@ tp = re.sub(
 if "spec" in doc:
     doc["spec"]["templatePatch"] = tp
 # ADR-034 phase 2: annotation keys lost the owner prefix; map back to master.
-out = json.dumps(doc).replace("homelab/gitops-toggle", "k8s-homelab.vymarkov/gitops-toggle").replace("homelab/source-kind", "k8s-homelab.vymarkov/source-kind")
+out = json.dumps(doc).replace("homelab/gitops-toggle", "example.invalid/gitops-toggle").replace("homelab/source-kind", "example.invalid/source-kind")
 sys.stdout.write(out)
 ' | yq -P 'sort_keys(..)'
 }
@@ -655,7 +655,7 @@ render_patches() {
   i=0
   while [[ $i -lt $len ]]; do
     # Base git generator values (ADR-035); empty as in Git.
-    echo "$items_json" | yq -P ".[$i] | .values = (.values // {\"baseDomain\": \"\", \"tsSuffix\": \"\", \"cloudflarePublicEnabled\": \"false\", \"publicDomain\": \"\", \"atuinPublicSubdomain\": \"\", \"cloudflareAccountId\": \"\", \"codeRepoUrl\": \"https://github.com/vymarkov/k8s-homelab.git\", \"codeRevision\": \"HEAD\"})" >"$tmpdir/item.yaml"
+    echo "$items_json" | yq -P ".[$i] | .values = (.values // {\"baseDomain\": \"\", \"tsSuffix\": \"\", \"cloudflarePublicEnabled\": \"false\", \"publicDomain\": \"\", \"atuinPublicSubdomain\": \"\", \"cloudflareAccountId\": \"\", \"codeRepoUrl\": \"https://example.invalid/code.git\", \"codeRevision\": \"HEAD\"})" >"$tmpdir/item.yaml"
     name=$(yq -r '.name' "$tmpdir/item.yaml")
     (cd "$render_pkg" && go run . "$patch" "$tmpdir/item.yaml") >"$tmpdir/patch.out.yaml"
     NAME="$name" PATCH="$tmpdir/patch.out.yaml" yq -n -o=json '
