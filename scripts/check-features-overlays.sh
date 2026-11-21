@@ -607,7 +607,9 @@ tp = re.sub(
 )
 if "spec" in doc:
     doc["spec"]["templatePatch"] = tp
-json.dump(doc, sys.stdout)
+# ADR-034 phase 2: annotation keys lost the owner prefix; map back to master.
+out = json.dumps(doc).replace("homelab/gitops-toggle", "k8s-homelab.vymarkov/gitops-toggle").replace("homelab/source-kind", "k8s-homelab.vymarkov/source-kind")
+sys.stdout.write(out)
 ' | yq -P 'sort_keys(..)'
 }
 

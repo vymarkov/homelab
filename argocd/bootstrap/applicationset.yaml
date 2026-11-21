@@ -73,8 +73,8 @@ spec:
       namespace: argocd
       annotations:
         argocd.argoproj.io/sync-wave: "{{.wave}}"
-        k8s-homelab.vymarkov/gitops-toggle: features.yaml
-        k8s-homelab.vymarkov/source-kind: "{{.sourceKind}}"
+        homelab/gitops-toggle: features.yaml
+        homelab/source-kind: "{{.sourceKind}}"
     spec:
       project: default
       destination:
