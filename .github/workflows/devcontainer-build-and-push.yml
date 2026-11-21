@@ -74,15 +74,26 @@ jobs:
         with:
           cosign-release: "v2.2.4"
 
+      # Hosted runners only (no ARC DinD storage tuning); the Nix/devbox bake
+      # needs the disk. Same step as devcontainer-prebuild.yml.
+      - name: Free disk space
+        if: ${{ !startsWith(runner.name, 'gha-runners') }}
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          docker-images: true
+          large-packages: true
+          swap-storage: true
+
       - name: Set up Docker Buildx (ARC nested DinD)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: startsWith(runner.name, 'gha-runners')
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           # Nested DinD: TLS from docker0 to GitHub stalls (curl 28/35).
           driver-opts: network=host
 
       - name: Set up Docker Buildx
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        if: ${{ !startsWith(runner.name, 'gha-runners') }}
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # Native GITHUB_TOKEN (job permissions packages: write). If the package
@@ -108,7 +119,9 @@ jobs:
       - name: Install DevPod when missing
         run: |
           if ! command -v devpod >/dev/null; then
-            curl -fsSL -o devpod https://github.com/loft-sh/devpod/releases/latest/download/devpod-linux-amd64
+            # Keep in sync with ARG DEVPOD_VERSION in images/gha-runner/Dockerfile.
+            curl -fsSL -o devpod https://github.com/loft-sh/devpod/releases/download/v0.6.15/devpod-linux-amd64
+            echo "cc50bce09229d5a6d448ac1d4494327f4b8f7a20321e5fcee3bfec1aef0d20c5  devpod" | sha256sum -c -
             sudo install -m 0755 devpod /usr/local/bin/devpod
           fi
 

@@ -34,5 +34,10 @@ run_case k3d_with_enable_flag 0 "$(job $'    if: vars.ENABLE_DR_TEST == \'true\'
 run_case k3d_with_other_if 1 "$(job $'    if: github.event_name == \'push\'\n    runs-on: k3d-runner')"
 run_case owner_literal_in_comment 1 "# image ghcr.io/vymarkov/x
 $(job '    runs-on: ubuntu-24.04')"
+run_case map_form_runs_on 1 "$(job $'    runs-on:\n      group: g\n      labels: [k3d-runner]')"
+run_case multiline_if_with_flag 0 "$(job $'    if: |\n      vars.ENABLE_DR_TEST == \'true\' &&\n      github.event_name == \'push\'\n    runs-on: k3d-runner')"
+run_case matrix_carries_gha_runners 1 "$(job $'    strategy:\n      matrix:\n        runner: [gha-runners]\n    runs-on: ${{ matrix.runner }}')"
+run_case inverted_flag 1 "$(job $'    if: vars.ENABLE_X != \'true\'\n    runs-on: k3d-runner')"
+run_case malformed_yaml 1 'jobs: [unclosed'
 
 exit "$failed"

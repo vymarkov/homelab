@@ -37,6 +37,7 @@ Verdaccio, Backstage) are overridden per deployment through `valueFiles`.
 
 - `helm-charts` and `homepage-checks` run `git fetch origin master`; keep the
   default branch named `master`.
+- `devcontainer-prebuild` builds its arm64 leg on `ubuntu-24.04-arm`, which GitHub provides for public repositories only. A private fork has to change that matrix entry.
 - `release` only runs after you seed a `v*` tag (ADR-032).
 - Pushing changes under `.github/workflows/` needs a token with the `workflow`
   scope.
