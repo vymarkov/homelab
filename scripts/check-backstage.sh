@@ -118,7 +118,9 @@ yq -e '.backstage.extraVolumes[] | select(.name == "backstage-clusters") | .secr
 # Users come only from the consumer-owned Secret (no personal data in git).
 yq -e '.backstage.extraVolumes[] | select(.name == "backstage-private-catalog") | .secret.optional == true' "$values" >/dev/null
 yq -e '.backstage.appConfig.catalog.locations[] | select(.type == "file" and .target == "/var/run/secrets/backstage-private-catalog/users.yaml") | (.rules[0].allow | join(",")) == "User"' "$values" >/dev/null
-yq -e '.backstage.appConfig.catalog.locations[] | select(.type == "url") | (.rules[0].allow | join(",")) == "Component"' "$values" >/dev/null
+# User stays allowed on the url location (a disallowed kind fails the whole
+# location while master still has a User); this file is guarded below instead.
+yq -e '.backstage.appConfig.catalog.locations[] | select(.type == "url") | (.rules[0].allow | join(",")) == "Component,User"' "$values" >/dev/null
 # Stale copies of moved entities must not win the location-key conflict.
 yq -e '.backstage.appConfig.catalog.orphanStrategy == "delete"' "$values" >/dev/null
 if yq -e 'select(.kind == "User")' catalog-info.yaml >/dev/null 2>&1; then

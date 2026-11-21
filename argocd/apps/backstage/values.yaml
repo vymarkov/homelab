@@ -130,10 +130,17 @@ backstage:
       # location-key conflict to the stale copy forever).
       orphanStrategy: delete
       locations:
+        # User stays allowed here on purpose. The url location is read from
+        # master, not from the Argo CD pin, and a single disallowed entity
+        # fails the whole location (NotAllowedError: no Component updates).
+        # Until the release with this change is on master, its
+        # catalog-info.yaml still holds the User; scripts/check-backstage.sh
+        # keeps Users out of this repo's file. Narrow to [Component] once
+        # master has no User.
         - type: url
           target: https://github.com/vymarkov/k8s-homelab/blob/master/catalog-info.yaml
           rules:
-            - allow: [Component]
+            - allow: [Component, User]
         # Users come only from the consumer Secret above (no personal data in
         # this repo). Missing file = a location processing error in the
         # catalog log, not a crash.
