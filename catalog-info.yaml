@@ -10,8 +10,9 @@ metadata:
     # auto source-location shared by every Component in this file.
     coder.com/git-repo: https://github.com/vymarkov/k8s-homelab.git
   links:
-    # A Coder deep link is cluster-specific (host + git_repo). Add it from a
-    # private catalog overlay; this file stays host-agnostic.
+    # A Coder deep link is cluster-specific (host + git_repo). The consumer
+    # puts it on its private User entity (see the file location in
+    # argocd/apps/backstage/values.yaml); this file stays host-agnostic.
     - title: Open in Codespaces
       icon: github
       url: https://codespaces.new/vymarkov/k8s-homelab
@@ -92,15 +93,3 @@ spec:
   type: service
   lifecycle: production
   owner: user:default/vymarkov
----
-apiVersion: backstage.io/v1alpha1
-kind: User
-metadata:
-  name: vymarkov
-spec:
-  # profile.displayName / profile.email belong in a private catalog overlay
-  # so the sign-in resolver (emailMatchingUserEntityProfileEmail) can match
-  # the IdP user. Leaving them unset here keeps this file free of personal
-  # identifiers.
-  profile: {}
-  memberOf: []

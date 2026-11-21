@@ -118,6 +118,11 @@ yq -e '.backstage.extraVolumes[] | select(.name == "backstage-clusters") | .secr
 # Users come only from the consumer-owned Secret (no personal data in git).
 yq -e '.backstage.extraVolumes[] | select(.name == "backstage-private-catalog") | .secret.optional == true' "$values" >/dev/null
 yq -e '.backstage.appConfig.catalog.locations[] | select(.type == "file" and .target == "/var/run/secrets/backstage-private-catalog/users.yaml") | (.rules[0].allow | join(",")) == "User"' "$values" >/dev/null
+yq -e '.backstage.appConfig.catalog.locations[] | select(.type == "url") | (.rules[0].allow | join(",")) == "Component"' "$values" >/dev/null
+if yq -e 'select(.kind == "User")' catalog-info.yaml >/dev/null 2>&1; then
+  echo "catalog-info.yaml must not define User entities (consumer Secret owns them)" >&2
+  exit 1
+fi
 grep -Fq '"accounts.backstage"' terraform/argocd.tf \
   || { echo "terraform/argocd.tf missing accounts.backstage" >&2; exit 1; }
 grep -Fq 'p, role:backstage, applications, get, */*, allow' terraform/argocd.tf \

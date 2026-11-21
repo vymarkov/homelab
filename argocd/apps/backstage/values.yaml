@@ -126,10 +126,10 @@ backstage:
         - type: url
           target: https://github.com/vymarkov/k8s-homelab/blob/master/catalog-info.yaml
           rules:
-            - allow: [Component, User]
-        # Users from the consumer Secret above (no personal data in this
-        # repo). Missing file = a location processing error in the catalog
-        # log, not a crash.
+            - allow: [Component]
+        # Users come only from the consumer Secret above (no personal data in
+        # this repo). Missing file = a location processing error in the
+        # catalog log, not a crash.
         - type: file
           target: /var/run/secrets/backstage-private-catalog/users.yaml
           rules:
