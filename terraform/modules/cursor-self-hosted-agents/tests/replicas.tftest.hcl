@@ -112,3 +112,16 @@ run "empty_dotfiles_repo_url_plans" {
     error_message = "An empty dotfiles_repo_url (skip dotfiles) must still deploy."
   }
 }
+
+run "dotfiles_url_reaches_the_worker" {
+  command = plan
+
+  module {
+    source = "./tests/harness"
+  }
+
+  assert {
+    condition     = contains(output.worker_env_names, "DOTFILES_URL")
+    error_message = "config.dotfiles_repo_url must reach start.sh as DOTFILES_URL (it has no owner default any more)."
+  }
+}
