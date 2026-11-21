@@ -1,3 +1,9 @@
+## [0.5.1](https://github.com/vymarkov/k8s-homelab/compare/v0.5.0...v0.5.1) (2026-11-21)
+
+### Bug Fixes
+
+* **ci:** drop allowed extras on both sides of the k3d overlay diff ([a277915](https://github.com/vymarkov/k8s-homelab/commit/a277915b103312f2874d3b9b312d33e1aeb0bb14))
+
 ## [0.5.0](https://github.com/vymarkov/k8s-homelab/compare/v0.4.1...v0.5.0) (2026-11-21)
 
 ### Features
