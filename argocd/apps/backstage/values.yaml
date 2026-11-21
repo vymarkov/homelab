@@ -122,6 +122,13 @@ backstage:
   # The k3d throwaway branch changes `master` here to its own name.
   appConfig:
     catalog:
+      # Explicit, although it is the default since Backstage 1.41 (this image
+      # is 1.56): an entity that no location emits any more is deleted within
+      # ~30 s. When master's catalog-info.yaml drops its User, the old copy
+      # (still bound to the url location) is removed and the User from the
+      # consumer Secret below can take the entity ref (otherwise it loses the
+      # location-key conflict to the stale copy forever).
+      orphanStrategy: delete
       locations:
         - type: url
           target: https://github.com/vymarkov/k8s-homelab/blob/master/catalog-info.yaml
