@@ -21,6 +21,12 @@
 # Public edge (ADR-036): the same values carry cloudflarePublicEnabled plus
 # publicDomain / atuinPublicSubdomain / cloudflareAccountId. Git keeps "false"
 # and ""; Terraform fills them only when cloudflare_api_token is set.
+#
+# Code repo (ADR-034 phase 2): the same values carry codeRepoUrl + codeRevision
+# (Git defaults: this repo, HEAD). templatePatch reads them for the helm
+# `ref: values` source and the directory source; Terraform overrides them
+# together with the generator repoURL/revision (argocd_github_repo_url,
+# argocd_code_revision).
 # A directory app whose sourcePath is a local Helm chart opts in with
 # clusterParams: "true" and gets every key as helm valuesObject.global.
 apiVersion: argoproj.io/v1alpha1
@@ -51,6 +57,8 @@ spec:
                 publicDomain: ""
                 atuinPublicSubdomain: ""
                 cloudflareAccountId: ""
+                codeRepoUrl: https://github.com/vymarkov/k8s-homelab.git
+                codeRevision: HEAD
           - git:
               repoURL: https://github.com/vymarkov/k8s-homelab.git
               revision: HEAD
@@ -116,13 +124,13 @@ spec:
                     gethomepage.dev/pod-selector: {{ .homepage.podSelector | toJson }}
               {{- end }}
             {{- end }}
-        - repoURL: https://github.com/vymarkov/k8s-homelab.git
-          targetRevision: HEAD
+        - repoURL: {{ .values.codeRepoUrl | toJson }}
+          targetRevision: {{ .values.codeRevision | toJson }}
           ref: values
       {{- else }}
       source:
-        repoURL: https://github.com/vymarkov/k8s-homelab.git
-        targetRevision: HEAD
+        repoURL: {{ .values.codeRepoUrl | toJson }}
+        targetRevision: {{ .values.codeRevision | toJson }}
         path: {{ .sourcePath | toJson }}
         {{- if and (hasKey . "clusterParams") (eq .clusterParams "true") }}
         helm:

@@ -36,6 +36,8 @@ spec:
                 - profileValues: values-prod.yaml
                   baseDomain: ""
                   tsSuffix: ""
+                  codeRepoUrl: https://github.com/vymarkov/k8s-homelab.git
+                  codeRevision: HEAD
       selector:
         matchLabels:
           enabled: "true"
@@ -108,8 +110,8 @@ spec:
                                   name: {{ .releaseName | toJson }}
                                   port:
                                     number: 8642
-        - repoURL: https://github.com/vymarkov/k8s-homelab.git
-          targetRevision: HEAD
+        - repoURL: {{ .codeRepoUrl | toJson }}
+          targetRevision: {{ .codeRevision | toJson }}
           ref: values
       syncPolicy:
         automated:
