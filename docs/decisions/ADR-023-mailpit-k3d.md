@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-10-25
-- Deciders: Vitaly Markov
+- Deciders: owner
 - Related: ADR-006 (Pocket ID), ADR-013 (Homepage OIDC), ADR-019 (shared namespaces)
 
 ## Context

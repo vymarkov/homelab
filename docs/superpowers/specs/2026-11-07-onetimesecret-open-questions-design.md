@@ -39,7 +39,7 @@ spec records owner answers and the amendments needed before planning code.
 
 | ID | Topic | Decision |
 | --- | --- | --- |
-| Q6 | SMTP | **C:** Mailpit on k3d; **Resend SMTP** on prod. `FROM_EMAIL=secrets@lazyorange.xyz`. Domain **verified** in Resend (eu-west-1, sending on) as of 2026-11-07. Free tier 100/day, 3000/mo is enough for lab use. |
+| Q6 | SMTP | **C:** Mailpit on k3d; **Resend SMTP** on prod. `FROM_EMAIL=secrets@example.com`. Domain **verified** in Resend (eu-west-1, sending on) as of 2026-11-07. Free tier 100/day, 3000/mo is enough for lab use. |
 | Q7 | Overlays | Enable **k3d and prod** in the implement PR (amends ADR “prod stays off”). DR follows prod overlay file sharing unless called out otherwise. |
 | Q8 | Homepage | Group **`Tools`**. |
 | Q9 | Trusted proxy | **`TRUSTED_PROXY_ENABLED=true`**, `MODE=depth`, `DEPTH=1`. |
@@ -138,7 +138,7 @@ any other thin deltas) so MagicDNS names do not collide across clusters.
   `TRUSTED_PROXY_DEPTH=1`.
 - **k3d SMTP:** Mailpit (ADR-023) — `EMAILER_MODE=smtp` to Mailpit service.
 - **prod SMTP:** Resend — `SMTP_HOST=smtp.resend.com`, username `resend`,
-  password = API key in Secret, `FROM_EMAIL=secrets@lazyorange.xyz`,
+  password = API key in Secret, `FROM_EMAIL=secrets@example.com`,
   TLS/port per Resend SMTP docs (prefer 587 STARTTLS or 465 SMTPS as
   proven in implement).
 - `AUTH_AUTOVERIFY=true` in v1 while password email-auth stays off.
@@ -177,7 +177,7 @@ any other thin deltas) so MagicDNS names do not collide across clusters.
 - ConfigMap `HOST`/`OIDC_ISSUER` match Ingress and discovery issuer.
 - Reloader: change ConfigMap or Secret → pod restart (or document manual
   check).
-- Prod: Resend send path with `secrets@lazyorange.xyz` (operator).
+- Prod: Resend send path with `secrets@example.com` (operator).
 - ADR-026: overlay with `valueFiles` merges; CI script rejects illegal
   overlay keys; offline ApplicationSet render includes both value files.
 

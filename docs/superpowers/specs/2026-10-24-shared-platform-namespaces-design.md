@@ -33,7 +33,7 @@ New apps go into one of two shared namespaces that Terraform owns:
 | `terraform/pocketid-oidc.tf` | `backstage_oidc` namespace becomes `platform_apps` |
 | `argocd/config/features.yaml` | `app-backstage-secrets`, `app-backstage`: `namespace: platform-apps` |
 | `argocd/apps/backstage/values.yaml` | ServiceAccount block; `kubectl -n backstage` in comments becomes `-n platform-apps` |
-| `argocd/apps/backstage/secrets/sopssecret-backstage.enc.yaml` | `metadata.namespace: platform-apps`, set by Vitaly with `sops set` (the MAC covers the whole file) |
+| `argocd/apps/backstage/secrets/sopssecret-backstage.enc.yaml` | `metadata.namespace: platform-apps`, set by the owner with `sops set` (the MAC covers the whole file) |
 | `AGENTS.md` | shared-namespace rules, the review checklist (§4.3) and the Don'ts exception |
 | `docs/decisions/ADR-018-backstage.md`, its spec, `docs/oidc-pocket-id.md` | Backstage namespace is `platform-apps` |
 
@@ -121,7 +121,7 @@ namespaces and for Homepage `siteMonitor` probes to in-cluster URLs.
    apply creates the two empty namespaces and changes nothing else.
 2. #47 merges `master`, then moves Backstage: drops
    `kubernetes_namespace_v1.backstage` and the `backstage_namespace` local,
-   adds the ServiceAccount and the allow policy, Vitaly sets the SopsSecret
+   adds the ServiceAccount and the allow policy, the owner sets the SopsSecret
    namespace with `sops set`, and ADR-018, its spec and `docs/oidc-pocket-id.md`
    say `platform-apps`. Then k3d checks 1, 7, 8, 3, 4, 6 run.
 3. A later app follows the rule. It adds no namespace code.

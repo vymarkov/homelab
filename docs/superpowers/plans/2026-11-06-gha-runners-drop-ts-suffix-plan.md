@@ -119,7 +119,7 @@ Specific spots (line numbers drift; search the strings):
 
 - Decision summary item 7
 - Options table “Scale set / ephemeral pods” cell
-- Decision §2 “Scale-set name” paragraph (keep Vitaly date; drop “`local.ts_suffix` is already…”)
+- Decision §2 “Scale-set name” paragraph (keep owner date; drop “`local.ts_suffix` is already…”)
 - “empty `ts_suffix`” → “`env=prod`”
 - Consequences / tickets / risks that say `gha-runners${ts_suffix}` → `gha-runners` / `gha-runners-<env>`
 - Risk “same `env` (same `ts_suffix`)” → “same `env`”

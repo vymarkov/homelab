@@ -74,12 +74,12 @@ Hairpin Ingress proxies run non-userspace Tailscale and **fail to schedule** if
 
 ```bash
 kubectl -n coder run -it --rm dns-test --image=busybox --restart=Never -- \
-  nslookup pocket-id.tailc64409.ts.net
+  nslookup pocket-id.<tailnet>.ts.net
 # expect Ingress proxy Pod IP, not 100.x
 
 kubectl -n coder run -it --rm curl-test --image=curlimages/curl --restart=Never -- \
   curl -sS -o /dev/null -w '%{http_code}\n' \
-  https://pocket-id.tailc64409.ts.net/.well-known/openid-configuration
+  https://pocket-id.<tailnet>.ts.net/.well-known/openid-configuration
 ```
 
 Both roots share `var.tailscale_nameserver_cluster_ip` (default `10.96.0.20`).
@@ -222,7 +222,7 @@ locally / Coder `devcontainer_config` =
 The repo secret **`GHCR_TOKEN` is unused** by these workflows and is **not**
 deleted.
 
-**One-time (Vitaly):** those GHCR packages were first created outside Actions
+**One-time (owner):** those GHCR packages were first created outside Actions
 (user PAT). Until each package grants this repository **Write** under
 Package settings → **Manage Actions access**, `GITHUB_TOKEN` pushes stay
 `denied: denied`. Packages:

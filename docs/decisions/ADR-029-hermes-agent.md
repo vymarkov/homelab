@@ -5,7 +5,7 @@
   stays Proposed until the implement PR merges. Postgres/CNPG =
   [ADR-030](ADR-030-hermes-postgres-state-follow-up.md) (Deferred).
 - Date: 2026-11-07
-- Deciders: Vitaly Markov
+- Deciders: owner
 - Related:
   - [issue #72](https://github.com/vymarkov/k8s-homelab/issues/72)
   - Chart docs: [Hermes Agent chart](https://jyje.github.io/hermes-agent-helm/chart/),
@@ -27,7 +27,7 @@
   - [ADR-028](ADR-028-onetimesecret.md) (day-2 chart Ingress + layered
     `valueFiles`; OIDC consumer pattern)
 - Trigger: open TODO.md item and issue #72 — record the decision **before**
-  implementation. Vitaly chose the chart after comparing community options for
+  implementation. The owner chose the chart after comparing community options for
   a **team** of agents (2026-11-07). Open questions closed in brainstorming
   the same day. This pass is docs + TODO only. It does not install the app.
 
@@ -71,7 +71,7 @@
 
 Issue #72 asks to record how to deploy
 [Hermes Agent](https://hermes-agent.nousresearch.com/) (Nous Research) before
-implementation. Vitaly wants a **team** of agents, not a single gateway, and
+implementation. The owner wants a **team** of agents, not a single gateway, and
 locked packaging on **`jyje/hermes-agent-helm`** (2026-11-07) because it is
 the only well-defined chart with first-class team values, templates, and
 ArgoCD roster examples.
@@ -101,7 +101,7 @@ installed on k3d in this docs pass)
   (★152, single-tenant / optional CRDs, no team protocol),
   `duyet/hermes-agent` (0.1.6, simple single agent),
   `stubbi/hermes-operator` (fleet operator, different product). None are
-  backed by Nous. **Vitaly locked jyje.**
+  backed by Nous. **the owner locked jyje.**
 - **F2. Locked chart pin + team primitives.** `hermes-agent` **1.23.0**
   published **2026-11-02**, `appVersion: v0.22.5`, HTTP tgz digest above.
   Single replica per release (`replicaCount: 1`). ConfigMap for partial
@@ -118,7 +118,7 @@ installed on k3d in this docs pass)
   **2026-11-05** (`nousresearch/hermes-agent:v0.23.0`, index digest
   `sha256:adb78909…`). Chart still defaults to **v0.22.5** (index
   `sha256:9c556157…`). Override the image in values; do not wait on the chart
-  `appVersion` for the first implement PR unless Vitaly prefers chart-default
+  `appVersion` for the first implement PR unless the owner prefers chart-default
   only (open question Q3).
 - **F4. State model.** Official Docker docs: all mutable state under one
   host path mounted at `/opt/data` (`HERMES_HOME`) — config, API keys on
@@ -149,7 +149,7 @@ installed on k3d in this docs pass)
   v1.
 - **F8. Surfaces for v1.** Dashboard port **9119** is the chart’s first-class
   Ingress target (expose at least the **leader**). Gateway API **8642**
-  (`apiServer`) stays off unless Vitaly wants it (Q7). **Team bus:** Discord
+  (`apiServer`) stays off unless the owner wants it (Q7). **Team bus:** Discord
   is live-proven for multi-bot; each agent needs its own bot token + user ID
   and the four loop-brake env vars (`DISCORD_ALLOW_BOTS=mentions`,
   `DISCORD_THREAD_REQUIRE_MENTION=true`, `DISCORD_REPLY_TO_MODE=off`,
@@ -187,7 +187,7 @@ installed on k3d in this docs pass)
 ### Delivery / chart
 
 1. **Community chart `jyje/hermes-agent` 1.23.0 on Argo CD.** **Chosen
-   (locked by Vitaly, 2026-11-07).** Only packaging with first-class team
+   (locked by the owner, 2026-11-07).** Only packaging with first-class team
    protocol, `extraEnvFrom`, OIDC example, and Argo roster examples.
 2. **Terraform `helm_release` of the same chart.** **Rejected.** Day-2 apps
    are Argo (ADR-002/003); secrets in TF state are worse than SopsSecret.
@@ -302,7 +302,7 @@ installed on k3d in this docs pass)
 - Dashboard and API are on Tailscale; dashboard needs Pocket ID
   `hermes-users`. API uses `API_SERVER_KEY` only. Remote peers must use
   `https://hermes-api${ts_suffix}.<tailnet>.ts.net` (prod:
-  `https://hermes-api.tailc64409.ts.net`):
+  `https://hermes-api.<tailnet>.ts.net`):
   `hermes peer add <name> --url <that URL> --key <API_SERVER_KEY>`.
   The dashboard host (`hermes${ts_suffix}`, port 9119, OIDC) is the
   wrong origin for `/v1/runs`. The API Ingress is chart
@@ -318,7 +318,7 @@ installed on k3d in this docs pass)
 - Postgres/CNPG for conversation state is explicitly **not** forgotten —
   tracked in ADR-030.
 
-## Open questions for Vitaly
+## Open questions for the owner
 
 **Closed 2026-11-07** — see
 [2026-11-07-hermes-agent-team-design.md](../superpowers/specs/2026-11-07-hermes-agent-team-design.md).

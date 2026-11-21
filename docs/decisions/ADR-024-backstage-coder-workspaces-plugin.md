@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-10-28
-- Deciders: Vitaly Markov
+- Deciders: owner
 - Related: [ADR-005](ADR-005-sops-in-cluster.md) (SOPS / TF-seeded Secrets), [ADR-007](ADR-007-coder-platform-k8s.md) / [ADR-008](ADR-008-coder-templates-k8s.md) / [ADR-009](ADR-009-coder-github-external-auth.md) (Coder), [ADR-018](ADR-018-backstage.md) / [ADR-019](ADR-019-shared-platform-namespaces.md) / [ADR-021](ADR-021-backstage-kubernetes-plugin.md) (Backstage), [ADR-022](ADR-022-backstage-argocd-plugin.md) (Argo CD plugin, token-as-Secret pattern), [ADR-015](ADR-015-stakater-reloader.md) (Reloader), [ADR-023](ADR-023-mailpit-k3d.md) (k3d sandbox)
 
 > **Numbering:** the brief asked for "ADR-023", but `docs/decisions/ADR-023-mailpit-k3d.md` is already on `master` (`eb41518`). No open PR claims 024, so this record is **ADR-024**. Link targets above match files on `master`.
@@ -11,7 +11,7 @@
 
 The `k8s-homelab` Component page already has an "Open in Coder" link (`catalog-info.yaml`) that starts a new workspace from the `kubernetes` template with `param.git_repo=https://github.com/vymarkov/k8s-homelab.git`. Nothing in Backstage shows which workspaces **already exist** for a repository, so you open Coder, search, and often create a duplicate.
 
-Vitaly's requirement (2026-10-28):
+The owner's requirement (2026-10-28):
 
 > «За обома разом щоб показував тільки workspaces для того користувача який відкрив карту сервісу»
 
@@ -29,7 +29,7 @@ Constraints (from the brief and earlier ADRs):
 
 Sources: `master` @ `eb41518` (read via the GitHub API), Coder **v2.37.3** source (the version pinned for `platform-coder` in `argocd/features.yaml`), and `coder/terraform-provider-coderd` v0.0.30.
 
-- **F1 Identity on the Backstage side.** The sign-in resolver is `emailMatchingUserEntityProfileEmail`, so a signed-in user is `user:default/<name>` and its User entity carries `spec.profile.email`. For example, `user:default/vymarkov` has `vitaly@lazyorange.xyz`. Permissions are disabled (`permission.enabled: false`). A backend plugin gets the caller's `userEntityRef` from `httpAuth.credentials(req, { allow: ['user'] })`.
+- **F1 Identity on the Backstage side.** The sign-in resolver is `emailMatchingUserEntityProfileEmail`, so a signed-in user is `user:default/<name>` and its User entity carries `spec.profile.email`. For example, `user:default/vymarkov` has `owner@example.com`. Permissions are disabled (`permission.enabled: false`). A backend plugin gets the caller's `userEntityRef` from `httpAuth.credentials(req, { allow: ['user'] })`.
 - **F2 Identity on the Coder side.** Coder logs in through the same Pocket ID issuer (`CODER_OIDC_ISSUER_URL`, scopes `openid,profile,email,offline_access`). `CODER_OIDC_USERNAME_FIELD` is **not set**, so it defaults to `preferred_username`. If that value is missing or invalid, Coder derives the username from the email (`codersdk.UsernameFrom`, normalised). The Coder username is therefore *usually* the Pocket ID username, but it is not guaranteed to match the Backstage entity name. **The email is the only stable join key.**
 - **F3 Users by email.** In v2.37.3, `GET /api/v2/users?q=email:<email>` is an **exact** match (`ExactEmail` in `searchquery.Users`). `username:` is also exact.
 - **F4 Workspace filter.** `GET /api/v2/workspaces?q=…` supports these filters:
@@ -44,13 +44,13 @@ Sources: `master` @ `eb41518` (read via the GitHub API), Coder **v2.37.3** sourc
 - **F8 Token lifetime.** `CODER_MAX_TOKEN_LIFETIME` and the admin maximum are both `8760h`, so a token lasts **at most one year** and needs yearly rotation.
 - **F9 Terraform cannot mint a Coder token today.** `coderd` provider v0.0.30 has `coderd_user`, `coderd_group`, `coderd_template`, `coderd_organization`, `coderd_license`, `coderd_provisioner_key`, … but **no API-token resource**. The `coderd` provider also needs a healthy Coder API at plan time. That is the same ordering problem that keeps `coderd_template` commented out (ADR-008). `var.coderd_api_token` is already a hand-minted SOPS tfvar.
 - **F10 Repo identity of catalog entities.** Every entity comes from one location, `blob/master/catalog-info.yaml`. None sets `github.com/project-slug` or an explicit `backstage.io/source-location`. As a result **every Component** (`argocd`, `atuin`, `coder`, `pocket-id`, `backstage`, …) gets the auto source-location `url:https://github.com/vymarkov/k8s-homelab/tree/master/`. A card keyed on source-location alone would show k8s-homelab workspaces on all of them.
-- **F11 Per-cluster topology.** On prod, Coder's Service is `coder.coder.svc` port 80 (`terraform/coder.tf`), and the browser URL is `https://coder.tailc64409.ts.net` (`local.coder_access_url`). The k3d sandbox has `coder_enabled = true` by default (`examples/complete/variables.tf`), so a sandbox Coder probably exists at `coder-<suffix>`. **Unverified live.** Its Pocket ID callback list points only at the prod URL, so OIDC login to the sandbox Coder probably fails, but password login is not disabled. DR passes `var.coder_enabled` through, and DR runs no workspaces.
+- **F11 Per-cluster topology.** On prod, Coder's Service is `coder.coder.svc` port 80 (`terraform/coder.tf`), and the browser URL is `https://coder.<tailnet>.ts.net` (`local.coder_access_url`). The k3d sandbox has `coder_enabled = true` by default (`examples/complete/variables.tf`), so a sandbox Coder probably exists at `coder-<suffix>`. **Unverified live.** Its Pocket ID callback list points only at the prod URL, so OIDC login to the sandbox Coder probably fails, but password login is not disabled. DR passes `var.coder_enabled` through, and DR runs no workspaces.
 - **F12 Backstage source layout.** The root `package.json` workspaces are `packages/*` and `plugins/*`, and `backstage/plugins/README.md` says to use `yarn new`. **However, `backstage/Dockerfile` stage 1 copies only `packages`**, so a plugin under `plugins/` would be missing from the install skeleton. This PR adds `COPY plugins plugins` and the matching `find … -exec rm` line.
 - **F13 Wiring precedent.** ADR-022 delivers a ConfigMap (`app-config.argocd.yaml` via `extraAppConfig`) and a Secret (env through an `optional: true` `secretKeyRef`). Stakater Reloader annotations list both. The ConfigMap `depends_on` the Secret to avoid the reloadOnCreate race. Image builds use `workflow_dispatch` on `.github/workflows/backstage-image.yml`.
 
 ## Decisions
 
-Vitaly, 2026-10-28:
+The owner, 2026-10-28:
 
 1. **Number this ADR-024** (ADR-023 is Mailpit).
 2. **Token is hand-minted once** and stored in SOPS. Terraform only creates the Secret/ConfigMap from `backstage_coder_token`. Yearly rotation is a runbook, not a Terraform resource.
@@ -113,7 +113,7 @@ Vitaly, 2026-10-28:
    ```yaml
    coder:
      baseUrl: http://coder.coder.svc.cluster.local      # backend → Coder, in-cluster
-     externalUrl: https://coder.tailc64409.ts.net        # links shown to the browser
+     externalUrl: https://coder.<tailnet>.ts.net        # links shown to the browser
      workspaces: { statuses: [running], cacheTtlSeconds: 30 }
    ```
 
@@ -143,7 +143,7 @@ Vitaly, 2026-10-28:
     - Add `backstage-coder` to both Reloader annotation lists.
     - Add an `optional: true` `secretKeyRef` for `CODER_SESSION_TOKEN`.
     - Add an `extraAppConfig` entry for `app-config.coder.yaml`.
-    - Image tag/digest stay on the current pin until Vitaly dispatches `.github/workflows/backstage-image.yml` (out of scope for this PR).
+    - Image tag/digest stay on the current pin until the owner dispatches `.github/workflows/backstage-image.yml` (out of scope for this PR).
 
 11. **Caching** (in-memory, per pod; Backstage runs one replica with `Recreate`):
     - email → username: 10 min.
@@ -210,16 +210,16 @@ Vitaly, 2026-10-28:
 - One more SOPS tfvar and one more Secret/ConfigMap pair in `platform-apps`, the same shape as ADR-022.
 - The Backstage image gains two workspace packages and a Dockerfile change (F12). Every Backstage upgrade now also has to type-check our plugin.
 - A workspace whose `git_repo` was edited to another repo moves cards automatically, because matching is on the latest build (F5).
-- Image publish is a later step. Until Vitaly dispatches the image workflow and pins the new `sha-*` / digest, prod still runs the previous image (no card).
+- Image publish is a later step. Until the owner dispatches the image workflow and pins the new `sha-*` / digest, prod still runs the previous image (no card).
 
 ## Rollout and rollback
 
-Agents apply only to k3d. Vitaly applies prod. DR stays disabled until Coder exists there. This PR is ADR + plugin + Terraform/Helm/catalog; it does **not** dispatch the image build, run k3d, or apply prod/DR.
+Agents apply only to k3d. The owner applies prod. DR stays disabled until Coder exists there. This PR is ADR + plugin + Terraform/Helm/catalog; it does **not** dispatch the image build, run k3d, or apply prod/DR.
 
 1. **This PR:** ADR-024, `backstage/plugins/*`, app wiring, Dockerfile, unit tests, Terraform Secret/ConfigMap/variable, Argo values, `coder.com/git-repo` on `k8s-homelab`. Merge does not change the running image until a later pin.
-2. **Image (Vitaly, later):** `workflow_dispatch` on `.github/workflows/backstage-image.yml`, then bump `argocd/apps/backstage/values.yaml` tag/digest.
+2. **Image (owner, later):** `workflow_dispatch` on `.github/workflows/backstage-image.yml`, then bump `argocd/apps/backstage/values.yaml` tag/digest.
 3. **k3d sandbox:** `just provision homelab-sandbox-101` with the sandbox token in `examples/complete/secrets.enc.yaml` (`backstage.coder_token`). Test Coder with **password users** (OIDC callbacks list only prod). Run the test plan.
-4. **Prod (Vitaly):** follow [backstage-coder-token.md](../backstage-coder-token.md) (create Template Admin user `backstage`, mint the scoped token, SOPS, `terraform apply`). Reloader restarts Backstage; sync `app-backstage` if the image pin also moved.
+4. **Prod (owner):** follow [backstage-coder-token.md](../backstage-coder-token.md) (create Template Admin user `backstage`, mint the scoped token, SOPS, `terraform apply`). Reloader restarts Backstage; sync `app-backstage` if the image pin also moved.
 
 **Rollback:**
 - Set `backstage_coder_token = ""` and apply. The Secret is removed, the ConfigMap becomes `coder: {}`, Reloader restarts the pod, and the card hides itself.
