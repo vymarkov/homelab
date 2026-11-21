@@ -108,13 +108,16 @@ grep -Fq 'COPY plugins plugins' backstage/Dockerfile \
 # Reloader opt-in on Deployment metadata (ADR-015 / ADR-021 / ADR-022). Chart
 # key is backstage.annotations, not podAnnotations.
 yq -e '.backstage.annotations["configmap.reloader.stakater.com/reload"] == "backstage-kubernetes,backstage-argocd,backstage-coder"' "$values" >/dev/null
-yq -e '.backstage.annotations["secret.reloader.stakater.com/reload"] == "backstage-env,backstage-clusters,backstage-github,backstage-oidc,backstage-argocd,backstage-coder"' "$values" >/dev/null
+yq -e '.backstage.annotations["secret.reloader.stakater.com/reload"] == "backstage-env,backstage-clusters,backstage-github,backstage-oidc,backstage-argocd,backstage-coder,backstage-private-catalog"' "$values" >/dev/null
 yq -e '.backstage.extraAppConfig[] | select(.configMapRef == "backstage-kubernetes")' "$values" >/dev/null
 yq -e '.backstage.extraAppConfig[] | select(.configMapRef == "backstage-argocd")' "$values" >/dev/null
 yq -e '.backstage.extraAppConfig[] | select(.configMapRef == "backstage-coder")' "$values" >/dev/null
 yq -e '.backstage.extraEnvVars[] | select(.name == "ARGOCD_AUTH_TOKEN") | .valueFrom.secretKeyRef.optional == true' "$values" >/dev/null
 yq -e '.backstage.extraEnvVars[] | select(.name == "CODER_SESSION_TOKEN") | .valueFrom.secretKeyRef.optional == true' "$values" >/dev/null
 yq -e '.backstage.extraVolumes[] | select(.name == "backstage-clusters") | .secret.optional == true' "$values" >/dev/null
+# Users come only from the consumer-owned Secret (no personal data in git).
+yq -e '.backstage.extraVolumes[] | select(.name == "backstage-private-catalog") | .secret.optional == true' "$values" >/dev/null
+yq -e '.backstage.appConfig.catalog.locations[] | select(.type == "file" and .target == "/var/run/secrets/backstage-private-catalog/users.yaml") | (.rules[0].allow | join(",")) == "User"' "$values" >/dev/null
 grep -Fq '"accounts.backstage"' terraform/argocd.tf \
   || { echo "terraform/argocd.tf missing accounts.backstage" >&2; exit 1; }
 grep -Fq 'p, role:backstage, applications, get, */*, allow' terraform/argocd.tf \
