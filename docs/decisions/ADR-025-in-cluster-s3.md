@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-10-30
-- Deciders: Vitaly Markov
+- Deciders: owner
 - Related: [ADR-005](ADR-005-sops-in-cluster.md) (secrets / SOPS),
   [ADR-015](ADR-015-stakater-reloader.md) (Reloader does not watch `garage`),
   [ADR-019](ADR-019-shared-platform-namespaces.md) (shared namespaces),
@@ -10,7 +10,7 @@
   `docs/hetzner-object-storage.md`, `terraform/s3.tf`.
   Follow-up: **ADR-026** (Verdaccio): `verdaccio-s3`, Reloader annotation,
   Hetzner values, secret-change restart test. Those are **out of scope**
-  here (Vitaly option B, 2026-10-30).
+  here (owner option B, 2026-10-30).
 
 ## Context
 
@@ -21,7 +21,7 @@ for backups (`argocd_backup_s3_*`, `postgresql_backup_s3_*`,
 has no S3 at all. `argocd_backup_enabled = false` there, so any S3 consumer
 fails on dev, or each dev needs real Hetzner keys.
 
-Requirement (Vitaly): deploy our own S3 store inside the k8s cluster. It is
+Requirement (owner): deploy our own S3 store inside the k8s cluster. It is
 **on by default for dev** (`examples/complete` / k3d) and **off by default
 for prod**.
 
@@ -74,7 +74,7 @@ for prod**.
     discovery from toml.
   - RPC Secret uses Helm `lookup` and Secret key `rpcSecret`, not
     `GARAGE_RPC_SECRET`.
-  - **Rejected** as the install path (Vitaly 2026-10-30): we keep **our
+  - **Rejected** as the install path (owner 2026-10-30): we keep **our
     own** chart in this repo (Decision 3). The **binary we run** stays
     AGPL-3.0 unmodified.
 - **F6. ADR-019** says shared namespaces have no runtime Secret isolation, so
@@ -102,7 +102,7 @@ for prod**.
   default `false` in `terraform/variables.tf`, `true` in
   `examples/complete`. Garage needs the same module on prod (flag off) and
   k3d (flag on), so it follows **Backstage**, not Mailpit placement.
-  **Install type (Vitaly 2026-10-30):** Terraform `helm_release` of **our**
+  **Install type (owner 2026-10-30):** Terraform `helm_release` of **our**
   chart (local path), not Mailpit-style `kubernetes_*` and not Argo.
   **Chart path (decided 2026-10-30):** `helm/charts/garage` at the repo
   root (not `terraform/charts/garage`). That directory **does not exist
@@ -181,7 +181,7 @@ change adds a CLI Job (`garage bucket create` / `key import` /
 ### Delivery
 
 A. **Garage workload (StatefulSet/Service/ConfigMap) as `kubernetes_*` HCL.**
-   Rejected (Vitaly 2026-10-30). Placement in `terraform/object-storage.tf`
+   Rejected (owner 2026-10-30). Placement in `terraform/object-storage.tf`
    (namespace, Secrets, NetworkPolicy) was right; writing the
    StatefulSet/Service/ConfigMap as HCL was not.
 
@@ -195,11 +195,11 @@ C. Third-party Artifact Hub / community OCI chart. Rejected: unofficial,
 
 D. Argo CD Application (git or helm source). **Rejected.** `features.yaml`
    is global (F2); ApplicationSet helm mode needs `chartRepo`; secrets
-   must stay outside Argo; k3d may not have Argo. Vitaly: Terraform
+   must stay outside Argo; k3d may not have Argo. The owner: Terraform
    `helm_release`, not Argo.
 
 E. **Our own Helm chart in this repo + Terraform `helm_release` (local
-   path).** **Chosen** (Vitaly 2026-10-30). Templates: Decision 3. Chart
+   path).** **Chosen** (owner 2026-10-30). Templates: Decision 3. Chart
    path **`helm/charts/garage`**. `helm_release`
    `chart = "${path.module}/../helm/charts/garage"` (F9).
    `count = var.object_storage_enabled ? 1 : 0`. Flag in
@@ -617,7 +617,7 @@ E. **Our own Helm chart in this repo + Terraform `helm_release` (local
     ADR-026 Decision 32.1.3: only the plural list satisfies the
     Verdaccio precondition.
 
-All Decisions above were confirmed by Vitaly on 2026-10-30. Status remains
+All Decisions above were confirmed by the owner on 2026-10-30. Status remains
 **Proposed** (not Accepted).
 
 ## Open questions
@@ -684,10 +684,10 @@ enforced). Redacted command output for rows 6, 7, 9, 14, 17, 18 is in
 1. Implement on a branch. Run the test plan only on the approved k3d
    worker **`homelab-sandbox-101`** (`just` inside devbox). Cluster name is
    **`homelab-sandbox`**. Never run k3d on a Cursor cloud box.
-2. **Prod plan (`terraform/`) and DR plan (`examples/disaster-recovery/`): Vitaly only.**
+2. **Prod plan (`terraform/`) and DR plan (`examples/disaster-recovery/`): owner only.**
    Agents never `plan`/`apply` prod or DR, and never point those backends
    at k3d.
-3. Merge only after Vitaly approves (merge commit). Agents never apply prod
+3. Merge only after the owner approves (merge commit). Agents never apply prod
    or DR.
 
 ## Rollback
@@ -727,7 +727,7 @@ merged `--no-ff` with `origin/cursor/adr-025-in-cluster-s3-4311` @
 (`rancher/k3s:v1.32.5-k3s1`), flannel. Rows 4–17, 19, 21 **passed**.
 Row 18 allow-path **passed**, deny **failed twice** (see that row).
 Rows 1, 2, 3, 20: **Not run** (scope of this run; 2–3 prod/DR are
-Vitaly only). Row 22: describe only (do not run). Row 23: CI job
+owner only). Row 22: describe only (do not run). Row 23: CI job
 exists, green on PR #62 head `92fb03b` (`check-helm-charts` SUCCESS).
 Rows 4–5 Application-CRD plan failure was **not reproduced** (CRDs
 already present). Redacted outputs for rows 6, 7, 9, 14, 17, 18:
@@ -800,10 +800,10 @@ and gives false failures (rows 10, 14, 15, 17, 18).
   Ready with bucket `default`. Otherwise the next `just provision`
   regenerates keys (same Reloader / second-key failure as above).
 
-**Prod / DR plans:** Vitaly only, on his machine, against the real
+**Prod / DR plans:** owner only, on his machine, against the real
 `terraform/` and `examples/disaster-recovery/` backends. Agents never apply prod or DR.
 
-**`just destroy`:** agents must not run it without Vitaly's permission.
+**`just destroy`:** agents must not run it without the owner's permission.
 Row 22 describes the expected behaviour only (do not run).
 
 **k3d order:** rows 4–5 are plans (stage-1 flags; see invoke above).
@@ -829,8 +829,8 @@ PR once the chart exists. This docs-only change does not add chart files.
 | # | Check | Expected | Status |
 |---|-------|----------|--------|
 | 1 | `terraform fmt -check` + `validate` (terraform/, examples/disaster-recovery/, examples/complete/) | clean | Not run (scope of this run) |
-| 2 | Prod plan (`terraform/`). **Vitaly only** | No `helm_release.garage` (or equivalent), no Garage Kubernetes resources, **no** `platform-apps` Secret from this ADR, **no `random_*` resources**. Outputs may appear as **new null** on the first merge plan; after that, flag-off plans must not materialize non-null `object_storage_*` values | Not run (Vitaly only) |
-| 3 | DR plan (`examples/disaster-recovery/`). **Vitaly only** | Same: nothing outside (or inside) `garage`; **no `helm_release`**, **no `random_*`**. Same null-output note as row 2 | Not run (Vitaly only) |
+| 2 | Prod plan (`terraform/`). **owner only** | No `helm_release.garage` (or equivalent), no Garage Kubernetes resources, **no** `platform-apps` Secret from this ADR, **no `random_*` resources**. Outputs may appear as **new null** on the first merge plan; after that, flag-off plans must not materialize non-null `object_storage_*` values | Not run (owner only) |
+| 3 | DR plan (`examples/disaster-recovery/`). **owner only** | Same: nothing outside (or inside) `garage`; **no `helm_release`**, **no `random_*`**. Same null-output note as row 2 | Not run (owner only) |
 | 4 | After `just k3d-up` + `eval "$(just k3d-env)"`, export `TF_VAR_env` / `TF_VAR_argocd_root_app_enabled` / `TF_VAR_pocketid_oidc_enabled` / `TF_VAR_coder_enabled` (see invoke). **Plan only.** Flag default `true`; no bucket/key overrides. Never prod `terraform/` | `helm_release` count 1, `chart = "${path.module}/../helm/charts/garage"`; Garage workload only in `garage`; S3-key `random_id` **`count = 1`**; RPC `random_id` **`count = 1`**; bucket **`default`**; Secret `object-storage-credentials` in `garage`. **No** `verdaccio-s3`, **no** objects in `platform-apps` from this ADR. Application-CRD plan failure **not reproduced** (CRDs already present) | Passed 2026-10-30 |
 | 5 | Same exports as row 4 plus temporary `object_storage_enabled = false` in `examples/complete/main.tf`. Plan only. Never prod `terraform/` | **creates nothing** (no `helm_release`, no namespace/STS/Service, no generic credentials Secret, **no `random_*`**; `object_storage_*` outputs null / no secret materialization). Application-CRD plan failure **not reproduced** (CRDs already present) | Passed 2026-10-30 (via `TF_VAR_`; re-check with `main.tf` flip) |
 | 6 | First `unset TF_VAR_argocd_root_app_enabled TF_VAR_pocketid_oidc_enabled TF_VAR_coder_enabled` (`TF_VAR_env` stays); restore `object_storage_enabled = true` in `main.tf` if flipped. Then `just provision homelab-sandbox-101` (**first apply**). Then `helm -n garage status garage`. See above | apply OK, `garage-0` Ready, Helm release **deployed** | Passed 2026-10-30 |
@@ -849,5 +849,5 @@ PR once the chart exists. This docs-only change does not add chart files.
 | 19 | Invalid key format or one-of-two key vars: **`examples/complete` plan** on `homelab-sandbox-101` (after-row-6 invoke, or stage-1 flags if before provision). Never `terraform/` | `terraform plan` **fails** (`validation` or `precondition`, not a `check` warning) | Passed 2026-10-30 |
 | 20 | Offline: `helm lint helm/charts/garage`. No cluster | lint clean | Not run (scope of this run) |
 | 21 | Offline: `helm template garage helm/charts/garage` with v1 values (digest image, `--default-bucket`, Secret names). No cluster | renders StatefulSet + ConfigMap + Service; args include `server --single-node --default-bucket`; toml has no `[kubernetes_discovery]`; **no** ClusterRole/RoleBinding/CRD; Service **ports only 3900** (no 3902, no admin Service); pod spec **`automountServiceAccountToken: false`** | Passed 2026-10-30 |
-| 22 | Full `just destroy` (describe only; **do not run** without Vitaly's permission) | must not hang; cluster and TF state for the sandbox tear down | Describe only (do not run) |
+| 22 | Full `just destroy` (describe only; **do not run** without the owner's permission) | must not hang; cluster and TF state for the sandbox tear down | Describe only (do not run) |
 | 23 | Implement-PR CI job on `helm/charts/**`: `helm lint`, `helm template`, and a version check that loops over every changed `helm/charts/*/` directory (`Chart.yaml` on `master` missing ⇒ pass; else `version:` must differ from `master`). Job checkout uses `fetch-depth: 0` (or fetches `master` first). No k3d | job exists; **green** on PR #62 head `92fb03b` (`check-helm-charts` SUCCESS, GitHub 2026-10-31) | Green on #62 `92fb03b` |

@@ -29,7 +29,7 @@
 - `HOMEPAGE_ALLOWED_HOSTS` is a Deployment env `value`, not a ConfigMap value. Kubelet expands `$(MY_POD_IP)` only in container env. Set it to `$(HOMEPAGE_ALLOWED_HOST),$(MY_POD_IP):3000` with both source env vars declared earlier in the same container.
 - Do not set `PUID` or `PGID`. The v2.4.0 image's files are owned by `1000:1000` and the entrypoint defaults `PUID=0`, then `su-exec`s only when the process started as root. `securityContext.runAsUser: 1000` and `runAsNonRoot: true` start node as that user and skip the chown.
 - ApplicationSet `revision: HEAD` is the repo default branch. This feature branch does not sync. Pre-merge acceptance is `kubectl apply -f argocd/apps/homepage/` after Terraform has created the namespace, ConfigMap `homepage-public`, and Secret `homepage-oidc`. Do not merge the `enabled: "true"` commit until that apply has succeeded.
-- Git href for Atuin is the prod MagicDNS name `https://atuin.tailc64409.ts.net` (`env=prod` has an empty `ts_suffix`; the chart host is already `atuin`). `features.yaml` is not per-env. Terraform hrefs use `local.ts_suffix` and `var.tailnet_network_name`, not a hardcoded tailnet.
+- Git href for Atuin is the prod MagicDNS name `https://atuin.<tailnet>.ts.net` (`env=prod` has an empty `ts_suffix`; the chart host is already `atuin`). `features.yaml` is not per-env. Terraform hrefs use `local.ts_suffix` and `var.tailnet_network_name`, not a hardcoded tailnet.
 - Pod selectors are the Helm release names, which are the Application names: `app.kubernetes.io/instance=app-atuin`, `app.kubernetes.io/instance=platform-pocket-id`, `app.kubernetes.io/instance=platform-coder`. Coder chart `coder.selectorLabels` and bjw-s app-template both set `app.kubernetes.io/instance` to `.Release.Name`. Argo CD's Helm release name defaults to the Application name.
 - Day-2 secret: `HOMEPAGE_AUTH_SECRET` is a SopsSecret. The Pocket ID client secret is the ADR-005 / ADR-012 Terraform seed (`kubernetes_secret_v1.homepage_oidc`), not a value in Git.
 - Icons are dashboard-icons filenames (`atuin.png`, `pocket-id.png`, `coder.png`). A missing icon file shows Homepage's fallback and does not drop the tile.
@@ -278,7 +278,7 @@ yq -e '.spec.source.path == "argocd/apps/dir"' "$tmpdir/directory.yaml" >/dev/nu
 names=$(yq -r '.[] | select(has("homepage")) | .name' "$root/argocd/config/features.yaml")
 test "$names" = "app-atuin"
 yq -e '.[] | select(.name == "app-atuin") | .homepage.podSelector == "app.kubernetes.io/instance=app-atuin"' "$root/argocd/config/features.yaml" >/dev/null
-yq -e '.[] | select(.name == "app-atuin") | .homepage.href == "https://atuin.tailc64409.ts.net"' "$root/argocd/config/features.yaml" >/dev/null
+yq -e '.[] | select(.name == "app-atuin") | .homepage.href == "https://atuin.<tailnet>.ts.net"' "$root/argocd/config/features.yaml" >/dev/null
 
 echo "ok"
 ```
@@ -325,7 +325,7 @@ On `app-atuin` in `argocd/config/features.yaml`, add this sibling of `wave`:
     group: Tools
     icon: atuin.png
     description: Shell history sync
-    href: https://atuin.tailc64409.ts.net
+    href: https://atuin.<tailnet>.ts.net
     podSelector: app.kubernetes.io/instance=app-atuin
 ```
 

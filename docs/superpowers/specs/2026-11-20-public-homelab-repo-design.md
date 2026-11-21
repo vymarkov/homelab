@@ -39,8 +39,8 @@ same code with no recreate (`terraform plan` shows 0 destroy).
 | 7 hard-coded repo URLs | True: 4 are Application sources, 3 are git-generator `repoURL`s. Generators use `revision: HEAD`, Applications `targetRevision: HEAD` |
 | 681 commits | **Stale: 721** |
 | Author emails exposed | True: 8 distinct, including two employer-domain addresses |
-| Tailnet `tailc64409` in 13 non-doc files | **Stale: 2** (`catalog-info.yaml`, `runner-probe.yaml`). ADR-035 (#113) merged; ADR-034 still lists it as open |
-| Other owner values | `ghcr.io/vymarkov` ~22 files; `192.168.8.231` 3; `lazyorange.xyz` 3 (+1 test); `k8s-homelab.vymarkov/*` annotation 2; `githubConfigUrl` and Backstage catalog URL confirmed |
+| Tailnet name in 13 non-doc files | **Stale: 2** (`catalog-info.yaml`, `runner-probe.yaml`). ADR-035 (#113) merged; ADR-034 still lists it as open |
+| Other owner values | `ghcr.io/vymarkov` ~22 files; LAN Immich IP 3; personal mail domain 3 (+1 test); `k8s-homelab.vymarkov/*` annotation 2; `githubConfigUrl` and Backstage catalog URL confirmed |
 | `argocd_features_profile` is a closed enum | True (`prod`, `k3d`, `disaster-recovery-test`) |
 | kustomize `test` ops tied to prod overlay | True (`profiles/k3d`, `profiles/disaster-recovery-test`) |
 | `terraform/` backend-free, owner roots and tfvars moved, module guard | True (`terraform-module.yaml`; #124 closed) |

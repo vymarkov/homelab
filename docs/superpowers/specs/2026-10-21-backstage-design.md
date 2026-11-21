@@ -1,7 +1,7 @@
 # Design: Backstage developer portal, stage 1 (ADR-018)
 
 - **Date:** 2026-10-21
-- **Status:** design approved by Vitaly on 2026-10-21; implemented in PR #47
+- **Status:** design approved by the owner on 2026-10-21; implemented in PR #47
   (disabled); enable commit turns GitOps on (`sha-de44643`; role SopsSecret
   follows in a later commit)
 - **Repo / base:** `vymarkov/k8s-homelab`, `master` @ `96d393c` (after #42:
@@ -11,7 +11,7 @@
   image workflow), ADR-013 (Homepage tiles), ADR-015 (Reloader, not used
   here), ADR-016 (reserved: `gitops_revision`), ADR-018 (decision record)
 - **Process:** superpowers `brainstorming` → this spec → implementation in
-  the same PR #47 (Vitaly, 2026-10-21) with `terraform-skill` and
+  the same PR #47 (owner, 2026-10-21) with `terraform-skill` and
   `ponytail-review`; Code Reviewer reviews; enable PR after merge (§3, §5)
 
 ## 1. Goal
@@ -25,7 +25,7 @@ A working Backstage on the homelab cluster that:
 4. stores its state in the shared CNPG cluster;
 5. keeps every secret out of Git plaintext.
 
-Load: one human user (Vitaly), one replica, one catalog file. Nothing in this
+Load: one human user (owner), one replica, one catalog file. Nothing in this
 spec is sized for more.
 
 ## 2. Current state (master @ 96d393c)
@@ -183,7 +183,7 @@ Scope: catalog + OIDC sign-in + app shell. Edits, and nothing else:
 - `GITHUB_TOKEN` is enough because Actions creates the package. PAT-created
   packages (the old ADR-011 `k8s-homelab` images) need repo **Write** on
   Package settings → Manage Actions access; workflows do not use
-  `GHCR_TOKEN`. Package visibility: **public** (Vitaly,
+  `GHCR_TOKEN`. Package visibility: **public** (owner,
   2026-10-21); set it once in the GitHub UI after the first push.
 - **Blocked today:** GitHub Actions does not run jobs on this account. This
   blocks the prod rollout (§5), not the k3d test (§6).
@@ -326,9 +326,9 @@ rotating a secret (including `argocd_github_token` + `terraform apply`):
 
 `Component` `k8s-homelab` (owner `user:default/vymarkov`) with the links
 **Open in Coder**
-(`https://coder.tailc64409.ts.net/templates/kubernetes/workspace?param.git_repo=…&mode=auto`)
+(`https://coder.<tailnet>.ts.net/templates/kubernetes/workspace?param.git_repo=…&mode=auto`)
 and **Open in Codespaces** (`https://codespaces.new/vymarkov/k8s-homelab`),
-plus `User` `vymarkov` with `profile.email: vitaly@lazyorange.xyz` (must
+plus `User` `vymarkov` with `profile.email: owner@example.com` (must
 equal the Pocket ID user email). The Coder link uses the prod host on every
 cluster (ADR-018 Consequences).
 
@@ -346,11 +346,11 @@ three to `"true"`.
 0. **Prerequisite for prod:** GitHub Actions runs jobs on the account again.
 1. **k3d test** (§6) on a throwaway branch = PR branch + the enable commit
    with the locally built tag.
-2. **Merge** PR #47 only with Vitaly's explicit approval in chat. Every entry
+2. **Merge** PR #47 only with the owner's explicit approval in chat. Every entry
    is still `enabled: "false"`; there is no CNPG role; the tag is the
    placeholder; the app SopsSecret has no `GITHUB_TOKEN`.
 3. The master push builds and pushes `sha-<merge commit>`.
-4. **Prod:** Vitaly sets `backstage_enabled = true` in
+4. **Prod:** the owner sets `backstage_enabled = true` in
    `terraform/terraform.enc.tfvars`, runs `terraform plan -out`, reviews it
    (expected: the Backstage resources listed in §6 pre-step 4, nothing else;
    `argocd_github_token` must already be set, the precondition fails
@@ -358,7 +358,7 @@ three to `"true"`.
    `Secret/backstage-github`, Ingress, Pocket ID group + client + Secret;
    `platform-apps` already exists from ADR-019). This
    comes before step 6 (ADR-015 "Terraform apply before merge").
-5. Add Vitaly to `backstage-users` in Pocket ID and mark his email
+5. Add the owner to `backstage-users` in Pocket ID and mark his email
    **verified** (admin UI, user edit; DTO field `emailVerified`).
 6. **Enable PR** (§3 E1–E4): role + role SopsSecret + `app-backstage-db-role`
    + all three entries on + the master tag from step 3. Never a direct push
@@ -366,22 +366,22 @@ three to `"true"`.
    `just backstage-check` (`./scripts/check-backstage.sh`) locally on the PR
    head before merging**; it must print `ok`, and its output goes into the
    PR. After that, the PR's `check-homepage` run is the gate. Merge only with
-   Vitaly's explicit approval. On sync, CNPG may
+   The owner's explicit approval. On sync, CNPG may
    log one missing-Secret reconcile for the role until
    `app-backstage-db-role` syncs (seconds); its reconcile loop retries.
 
-## 6. Verification (k3d, Vitaly's machine only)
+## 6. Verification (k3d, the owner's machine only)
 
 Where: Cursor private worker `homelab-sandbox-101` (environment
 `homelab-sandbox-101`, from DEVPOD env; do not pin `ENV`). k3d cluster
 `homelab-sandbox` only. Never prod or DR.
 
-Pocket ID sign-in on k3d is **open (Vitaly decides)**; both options stand:
+Pocket ID sign-in on k3d is **open (owner decides)**; both options stand:
 
 - **A. Sign-in on k3d:** run pre-step 7 and checks 6–8 on k3d. OIDC
   (hairpin DNS to `pocket-id-sandbox`, `email_verified`, the email
   resolver) is the riskiest part, so it is proved before merge.
-- **B. Defer sign-in to prod:** with Vitaly's explicit OK, skip pre-step 7
+- **B. Defer sign-in to prod:** with the owner's explicit OK, skip pre-step 7
   and checks 6–8 on k3d; they run for the first time on prod after §5
   step 6.
 
@@ -515,7 +515,7 @@ Still open (k3d, §6):
    in the path).
 5. The multi-stage `docker build` (§4.1.6) on the worker (§6 pre-step 1).
 6. Pocket ID sign-in on k3d (§6 option A) or deferred to prod (option B):
-   Vitaly decides.
+   The owner decides.
 7. GitHub Actions on the account runs jobs again (prod prerequisite, §5
    step 0). Until then the enable PR is gated by a local
    `just backstage-check` (§5 step 6).

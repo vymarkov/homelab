@@ -55,10 +55,10 @@ Today that is not possible, and simply making `k8s-homelab` public is unsafe:
      and `hermes-roster-applicationset.yaml`: 4 Application sources
      (`targetRevision: HEAD`) and 3 git-generator `repoURL`s (`revision: HEAD`);
    - tailnet and worker suffix: **already parameterized** by ADR-035 (#113,
-     merged); `tailc64409` remains in only 2 non-doc files
+     merged); the tailnet name remains in only 2 non-doc files
      (`catalog-info.yaml`, `.github/workflows/runner-probe.yaml`);
    - still hard-coded: `ghcr.io/vymarkov/*` images (~22 files), dotfiles repo,
-     `192.168.8.231` callbacks (3 files), `lazyorange.xyz` `FROM_EMAIL`
+     LAN-IP Immich callbacks (3 files), personal-domain `FROM_EMAIL`
      (3 files), worker names in k3d values, gha `githubConfigUrl`, Backstage
      catalog URL, annotation keys `k8s-homelab.vymarkov/*` (2 files);
    - `argocd_features_profile` is a closed enum, and kustomize `test` ops are

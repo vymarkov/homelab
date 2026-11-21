@@ -337,11 +337,11 @@ team:
 
 ```yaml
 dashboard:
-  publicUrl: https://hermes.tailc64409.ts.net   # replace tailnet if different; must match TF
+  publicUrl: https://hermes.<tailnet>.ts.net   # replace tailnet if different; must match TF
   trustedProxies: []  # fill after k3d/prod measure
 ingress:
   hosts:
-    - host: hermes.tailc64409.ts.net
+    - host: hermes.<tailnet>.ts.net
       paths: [{ path: /, pathType: Prefix }]
   # Second host/API: follow chart dual-ingress example
 # Homepage annotations on dashboard Ingress:
@@ -350,7 +350,7 @@ ingress:
 # gethomepage.dev/group: Tools
 # gethomepage.dev/icon: mdi-robot
 # gethomepage.dev/description: Hermes Agent leader
-# gethomepage.dev/href: https://hermes.tailc64409.ts.net
+# gethomepage.dev/href: https://hermes.<tailnet>.ts.net
 # gethomepage.dev/pod-selector: app.kubernetes.io/instance=hermes-leader
 ```
 

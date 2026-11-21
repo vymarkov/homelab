@@ -17,7 +17,7 @@ Never paste a real token or password into Git, chat, or `echo`/`cat`.
 ## 1. Prerequisites
 
 - **Owner** of the prod Coder deployment. Open
-  [https://coder.tailc64409.ts.net](https://coder.tailc64409.ts.net) and confirm
+  [https://coder.<tailnet>.ts.net](https://coder.<tailnet>.ts.net) and confirm
   you can administer users (Pocket ID OIDC).
 - **coder CLI** logged in as that Owner, talking to the same URL.
   `devbox.json` pins `coder@2.34.7`. `--scope` / `--user` / `--lifetime`
@@ -27,7 +27,7 @@ Never paste a real token or password into Git, chat, or `echo`/`cat`.
 
 ```bash
 devbox run -- coder version
-devbox run -- coder login https://coder.tailc64409.ts.net
+devbox run -- coder login https://coder.<tailnet>.ts.net
 devbox run -- coder users show me   # confirm you are Owner
 ```
 
@@ -170,7 +170,7 @@ curl -sS -o "$TOKEN_FILE" -w '%{http_code}\n' \
   -H 'Content-Type: application/json' \
   -H "Coder-Session-Token: $(<"$OWNER_TOKEN_FILE")" \
   --data '{"token_name":"backstage","lifetime":31536000000000000,"scopes":["workspace:read","user:read"]}' \
-  https://coder.tailc64409.ts.net/api/v2/users/backstage/keys/tokens
+  https://coder.<tailnet>.ts.net/api/v2/users/backstage/keys/tokens
 ```
 
 The 201 body is `{"key":"..."}`. Extract with jq **to a file**, not the
@@ -207,7 +207,7 @@ raise this without an explicit decision.
 ```bash
 umask 077
 read -r TOKEN <"$TOKEN_FILE"   # or: TOKEN=$(<"$TOKEN_FILE")
-CODER=https://coder.tailc64409.ts.net
+CODER=https://coder.<tailnet>.ts.net
 # sandbox: CODER=https://coder-<env>.<tailnet>.ts.net
 
 # Must succeed (2xx). Bodies go to files; only the status hits the terminal.
@@ -218,7 +218,7 @@ curl -sS -o /tmp/coder-ws.json -w 'workspaces %{http_code}\n' \
 
 curl -sS -o /tmp/coder-users.json -w 'users %{http_code}\n' \
   -H "Coder-Session-Token: ${TOKEN}" \
-  --get --data-urlencode 'q=email:"vitaly@lazyorange.xyz"' \
+  --get --data-urlencode 'q=email:"owner@example.com"' \
   "$CODER/api/v2/users"
 
 # Write must be denied (403, or 400 without creating a template).
