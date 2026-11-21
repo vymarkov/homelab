@@ -15,30 +15,17 @@ resource "pocketid_group" "immich_users" {
   friendly_name = "Immich users"
 }
 
-# Per-app gate (issue #109): no redirect URIs means Immich is not used here, so
-# no client. Consumers that run Immich set pocketid_immich_callback_urls.
-resource "pocketid_client" "immich" {
-  count = var.pocketid_oidc_enabled && length(var.pocketid_immich_callback_urls) > 0 ? 1 : 0
+# Immich is not part of this module any more (ADR-034, #123). The removed
+# block drops pocketid_client.immich from state without destroying the live
+# client, so an existing Immich login keeps working; the consumer manages it
+# from now on (or deletes it by hand). Group immich-users stays: it is the
+# serialised first create (see above) and keeps its members.
+removed {
+  from = pocketid_client.immich
 
-  name         = "Immich"
-  client_id    = "immich"
-  is_public    = false
-  pkce_enabled = true
-
-  callback_urls = var.pocketid_immich_callback_urls
-
-  allowed_user_groups = [pocketid_group.immich_users[0].id]
-}
-
-output "pocketid_immich_client_id" {
-  description = "Pocket ID OIDC client ID for Immich (stable client_id when enabled)"
-  value       = length(pocketid_client.immich) > 0 ? pocketid_client.immich[0].id : null
-}
-
-output "pocketid_immich_client_secret" {
-  description = "Pocket ID OIDC client secret for Immich (only set at create; sensitive)"
-  value       = length(pocketid_client.immich) > 0 ? pocketid_client.immich[0].client_secret : null
-  sensitive   = true
+  lifecycle {
+    destroy = false
+  }
 }
 
 resource "pocketid_group" "coder_users" {

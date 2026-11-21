@@ -189,6 +189,29 @@ EOF
 )"
 yq -e '(.spec.source.repoURL == "git@example.test:x/y") and (.spec.source.targetRevision == "main")' "$tmpdir/scp.yaml" >/dev/null
 
+# Per-app source override (argocd_app_source_overrides): merged list-generator
+# keys replace the code repo for one directory app; empty keys are ignored.
+render override "$(cat << 'EOF'
+name: app-dir
+autoSync: "false"
+sourceKind: directory
+sourcePath: overlays/dir
+sourceRepoUrl: https://example.test/overlay.git
+sourceRevision: main
+EOF
+)"
+yq -e '(.spec.source.repoURL == "https://example.test/overlay.git") and (.spec.source.targetRevision == "main") and (.spec.source.path == "overlays/dir")' "$tmpdir/override.yaml" >/dev/null
+render override-empty "$(cat << 'EOF'
+name: app-dir
+autoSync: "false"
+sourceKind: directory
+sourcePath: argocd/apps/dir
+sourceRepoUrl: ""
+sourceRevision: ""
+EOF
+)"
+yq -e '(.spec.source.repoURL == "https://example.test/code.git") and (.spec.source.targetRevision == "v9.9.9")' "$tmpdir/override-empty.yaml" >/dev/null
+
 # Local features.yaml: Atuin carries the ApplicationSet homepage block.
 # OneTimeSecret (ADR-028) sets gethomepage annotations in Helm values instead;
 # its href tpl()s global.{baseDomain,tsSuffix} (ADR-035), so no profile overrides.

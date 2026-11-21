@@ -324,7 +324,6 @@ Beyond the hard rules above:
   so runners destroy first); `cloudflare-operator-system` (ADR-036, always
   created in `terraform/cloudflare.tf`; Argo `createNamespace: "false"`).
 - Do not run `terraform` outside `devbox shell` — tool versions will differ.
-- Do not add Mullvad exit node IPs to `tailscale_acl` without verifying they
-  are still active nodes in the tailnet.
+- Do not add Mullvad exit node IPs to reusable Terraform modules.
 - Do not use kind for a local cluster. Use **k3d**
   (`just k3d-up`) for kubectl and `examples/complete/`.

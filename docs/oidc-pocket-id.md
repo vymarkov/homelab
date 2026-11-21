@@ -79,8 +79,8 @@ filesystem mirror / `TF_CLI_CONFIG_FILE` required.
 
 1. Confirm `TF_VAR_pocketid_api_token` is set (UUID) and IdP is Healthy with
    Secret `pocket-id-static-api` mounted.
-2. Set `pocketid_oidc_enabled = true`. Adjust `pocketid_immich_callback_urls`
-   / `pocketid_coder_callback_urls` if hosts differ from defaults.
+2. Set `pocketid_oidc_enabled = true`. Adjust `pocketid_coder_callback_urls`
+   if hosts differ from defaults.
    First successful `STATIC_API_KEY` auth creates a fixed-ID admin user;
    parallel first-time creates race and return HTTP 401. Terraform seeds via
    `pocketid_group.immich_users` (`depends_on` on other groups). DR wrappers
@@ -93,10 +93,10 @@ filesystem mirror / `TF_CLI_CONFIG_FILE` required.
    # review, then apply
    ```
 
-4. **Immich:** set `pocketid_immich_callback_urls` (empty = no Immich client, outputs are `null`), then read outputs `pocketid_immich_client_id` and
-   `pocketid_immich_client_secret` (secret only at **create**; stored in
-   state). Paste into Immich Administration → Settings → OAuth. Issuer =
-   `pocket_id_app_url`. Add users to group **immich-users**.
+4. **Immich:** not managed by this module (ADR-034). A `removed` block with
+   `destroy = false` dropped `pocketid_client.immich` from state and left the
+   live client in Pocket ID; the consumer manages it (or deletes it by hand).
+   Group **immich-users** is still created here.
 5. **Coder:** with `coder_enabled=true`, the same apply creates group
    **coder-users**, client **coder**, and cluster `Secret/coder-oidc`
    (TF-managed — do not commit OIDC secrets to a SopsSecret). Add users to

@@ -8,6 +8,11 @@ on:
     branches:
       - refactor/examples-dr
   workflow_dispatch:
+    inputs:
+      pocket_id_host:
+        description: "MagicDNS host to resolve from a k3d pod (default: repo variable POCKET_ID_HOST)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -22,9 +27,17 @@ jobs:
     runs-on: k3d-runner
     timeout-minutes: 20
     env:
-      POCKET_ID_HOST: pocket-id.tailc64409.ts.net
+      # No tailnet literal in git: dispatch input, else repo variable.
+      POCKET_ID_HOST: ${{ inputs.pocket_id_host || vars.POCKET_ID_HOST }}
 
     steps:
+      - name: Require POCKET_ID_HOST
+        run: |
+          if [[ -z "${POCKET_ID_HOST:-}" ]]; then
+            echo "::error::Set input pocket_id_host or repository variable POCKET_ID_HOST" >&2
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
 
       - name: Toolchain is preinstalled

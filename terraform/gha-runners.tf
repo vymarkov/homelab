@@ -79,7 +79,7 @@ resource "kubernetes_namespace_v1" "arc_runners" {
   depends_on = [kubernetes_namespace_v1.arc_systems]
 }
 
-# ADR-005 exception: PAT is cluster-bootstrap material (Vitaly chose TF Secret,
+# ADR-005 exception: PAT is cluster-bootstrap material (TF Secret,
 # not a git SopsSecret CR). k3d: committed examples/complete/secrets.enc.yaml
 # key gha_runners.github_token mapped to this variable. Prod:
 # the deployment tfvars gha_runner_github_token. Key name github_token is chart

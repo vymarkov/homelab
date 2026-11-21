@@ -10,7 +10,7 @@ controllers:
   ots:
     annotations:
       configmap.reloader.stakater.com/reload: "onetimesecret-config"
-      secret.reloader.stakater.com/reload: "onetimesecret,onetimesecret-oidc"
+      secret.reloader.stakater.com/reload: "onetimesecret,onetimesecret-oidc,onetimesecret-private"
     initContainers:
       wait-valkey:
         image:

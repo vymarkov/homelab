@@ -29,6 +29,12 @@
 # argocd_code_revision).
 # A directory app whose sourcePath is a local Helm chart opts in with
 # clusterParams: "true" and gets every key as helm valuesObject.global.
+#
+# Per-app source override (directory apps only): optional keys
+# sourceRepoUrl / sourceRevision (+ sourcePath) replace the code repo for one
+# app, e.g. a consumer's private kustomize overlay that uses this repo's path
+# as a remote base. Git sets none; Terraform appends a list generator to the
+# merge (argocd_app_source_overrides) whose elements merge by name.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -128,9 +134,17 @@ spec:
           targetRevision: {{ .values.codeRevision | toJson }}
           ref: values
       {{- else }}
+      {{- $srcRepo := .values.codeRepoUrl }}
+      {{- $srcRev := .values.codeRevision }}
+      {{- if and (hasKey . "sourceRepoUrl") .sourceRepoUrl }}
+      {{- $srcRepo = .sourceRepoUrl }}
+      {{- end }}
+      {{- if and (hasKey . "sourceRevision") .sourceRevision }}
+      {{- $srcRev = .sourceRevision }}
+      {{- end }}
       source:
-        repoURL: {{ .values.codeRepoUrl | toJson }}
-        targetRevision: {{ .values.codeRevision | toJson }}
+        repoURL: {{ $srcRepo | toJson }}
+        targetRevision: {{ $srcRev | toJson }}
         path: {{ .sourcePath | toJson }}
         {{- if and (hasKey . "clusterParams") (eq .clusterParams "true") }}
         helm:

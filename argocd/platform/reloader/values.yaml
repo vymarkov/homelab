@@ -4,8 +4,8 @@
 # list/watch Secrets so Backstage can restart on config create/rotate.
 #
 # Chart 2.2.18 has no values knob to shrink the namespaced Role
-# (`reloader-namespaced-rules`). Vitaly 2026-10-26 accepted the rendered
-# Role (ADR-015 Decision 6). ignoreJobs / ignoreCronJobs only affect the
+# (`reloader-namespaced-rules`). The rendered Role was accepted on
+# 2026-10-26 (ADR-015 Decision 6). ignoreJobs / ignoreCronJobs only affect the
 # ClusterRole path; do not set them here.
 reloader:
   autoReloadAll: false          # opt-in only; no reloader.stakater.com/auto everywhere

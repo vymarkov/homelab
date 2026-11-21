@@ -563,6 +563,18 @@ tp = doc.get("spec", {}).get("templatePatch") or ""
 # expressions back to the master literals so the zero-diff proof still holds.
 tp = tp.replace("{{ .values.codeRepoUrl | toJson }}", "https://github.com/vymarkov/k8s-homelab.git")
 tp = tp.replace("{{ .values.codeRevision | toJson }}", "HEAD")
+# ADR-034 consumer hooks: per-app sourceRepoUrl/sourceRevision overrides
+# (argocd_app_source_overrides) pick the directory source; drop the override
+# block and map the chosen values back to the master literals.
+tp = re.sub(
+    r"\n[ \t]*\{\{- \$srcRepo := \.values\.codeRepoUrl \}\}.*?\{\{- \$srcRev = \.sourceRevision \}\}\n[ \t]*\{\{- end \}\}",
+    "",
+    tp,
+    count=1,
+    flags=re.S,
+)
+tp = tp.replace("{{ $srcRepo | toJson }}", "https://github.com/vymarkov/k8s-homelab.git")
+tp = tp.replace("{{ $srcRev | toJson }}", "HEAD")
 # ADR-026 optional overlay valueFiles range (if + range, two ends). Master has
 # only the base valueFile line, so strip the range from both sides.
 tp = re.sub(

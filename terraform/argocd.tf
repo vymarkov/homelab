@@ -43,10 +43,32 @@ locals {
   # Code repo (ADR-034 phase 2): argocd_github_repo_url + argocd_code_revision
   # replace the Git defaults in every generator and in the list element
   # (scripts/check-argocd-code-repo.sh asserts the paths).
+  # Per-app source override (argocd_app_source_overrides): one extra list
+  # generator in the merge; its elements merge by name and replace the
+  # directory source of that app (templatePatch sourceRepoUrl/sourceRevision).
+  argocd_app_source_override_ops = length(var.argocd_app_source_overrides) == 0 ? [] : [
+    {
+      op   = "add"
+      path = "/spec/generators/0/merge/generators/-"
+      value = {
+        list = {
+          elements = [
+            for name, o in var.argocd_app_source_overrides : {
+              name           = name
+              sourceRepoUrl  = o.repo_url
+              sourceRevision = o.revision
+              sourcePath     = o.path
+            }
+          ]
+        }
+      }
+    },
+  ]
+
   argocd_root_kustomize_patches = [
     {
       target = { group = "argoproj.io", kind = "ApplicationSet", name = "homelab" }
-      patch = yamlencode([
+      patch = yamlencode(concat([
         {
           op   = "replace"
           path = "/spec/generators/0/merge/generators/0/git/values"
@@ -80,7 +102,7 @@ locals {
           path  = "/spec/generators/0/merge/generators/1/git/revision"
           value = local.argocd_code_revision_effective
         },
-      ])
+      ], local.argocd_app_source_override_ops))
     },
     {
       target = { group = "argoproj.io", kind = "ApplicationSet", name = "hermes-roster" }

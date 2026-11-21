@@ -344,6 +344,31 @@ variable "argocd_code_revision" {
   nullable    = false
 }
 
+variable "argocd_app_source_overrides" {
+  description = <<-EOT
+    Per-app source override for directory apps of the homelab ApplicationSet,
+    keyed by Application name (features.yaml `name`). Typical use: a private
+    kustomize overlay that uses this repo's argocd/apps/<app> as a remote base.
+    Argo CD needs read access to repo_url (repository Secret owned by the
+    caller). Empty map = no change.
+  EOT
+  type = map(object({
+    repo_url = string
+    revision = optional(string, "HEAD")
+    path     = string
+  }))
+  default  = {}
+  nullable = false
+
+  validation {
+    condition = alltrue([
+      for o in values(var.argocd_app_source_overrides) :
+      length(trimspace(o.repo_url)) > 0 && length(trimspace(o.path)) > 0 && length(trimspace(o.revision)) > 0
+    ])
+    error_message = "argocd_app_source_overrides entries need non-empty repo_url, path and revision."
+  }
+}
+
 # Argo CD backup/recovery (S3) - used by Argo CD Operator ArgoCDExport/import
 variable "argocd_backup_enabled" {
   description = "Enable Argo CD backup/recovery resources (Secret, ArgoCDExport for S3)"
@@ -434,12 +459,6 @@ variable "pocketid_base_url_override" {
   default     = ""
 }
 
-variable "pocketid_immich_callback_urls" {
-  description = "OIDC redirect URIs for the Immich Pocket ID client (must match how browsers open Immich). Empty = no Immich client."
-  type        = list(string)
-  default     = []
-}
-
 # ============================================================================
 # Cursor My Machines self-hosted agents (ADR-010)
 # ============================================================================
@@ -466,7 +485,7 @@ variable "cursor_self_hosted_agents_config" {
     mode               = "my_machines"
     replicas           = 1
     image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
-    workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
+    workspace_repo_url = "" # required when enabled; no default
     dotfiles_repo_url  = "" # empty = skip dotfiles
     pvc = {
       size          = "50Gi"
@@ -478,6 +497,11 @@ variable "cursor_self_hosted_agents_config" {
   validation {
     condition     = var.cursor_self_hosted_agents_config.mode == "my_machines"
     error_message = "v1 only supports mode = \"my_machines\"."
+  }
+
+  validation {
+    condition     = !var.cursor_self_hosted_agents_config.enabled || length(trimspace(var.cursor_self_hosted_agents_config.workspace_repo_url)) > 0
+    error_message = "workspace_repo_url is required when cursor_self_hosted_agents_config.enabled is true."
   }
 }
 
