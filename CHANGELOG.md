@@ -1,3 +1,24 @@
+## [0.6.0](https://github.com/vymarkov/k8s-homelab/compare/v0.5.1...v0.6.0) (2026-11-21)
+
+### ⚠ BREAKING CHANGES
+
+* **adr-034:** callers must stop passing pocketid_immich_callback_urls
+and stop reading the two Immich outputs. The Immich client is no longer
+managed by this module; manage it in the consumer or by hand.
+
+### Features
+
+* **adr-034:** optional consumer hooks for Backstage users, OTS sender and app overlays ([#123](https://github.com/vymarkov/k8s-homelab/issues/123)) ([83130aa](https://github.com/vymarkov/k8s-homelab/commit/83130aa71230985f9e5a6d2dd18aca4c2c08f232))
+
+### Bug Fixes
+
+* **adr-034:** keep User allowed on the GitHub catalog location until master drops it ([#123](https://github.com/vymarkov/k8s-homelab/issues/123)) ([13e3bdc](https://github.com/vymarkov/k8s-homelab/commit/13e3bdcfdf246040cf76292cca26c7fbf20247dc))
+* **adr-034:** set the Backstage catalog orphan strategy to delete explicitly ([#123](https://github.com/vymarkov/k8s-homelab/issues/123)) ([b9b411e](https://github.com/vymarkov/k8s-homelab/commit/b9b411eb505329ca92d45d043c7bc35c2da1614f))
+
+### Code Refactoring
+
+* **adr-034:** drop the Immich Pocket ID client from the module ([#123](https://github.com/vymarkov/k8s-homelab/issues/123)) ([e635dc8](https://github.com/vymarkov/k8s-homelab/commit/e635dc8dd25913d05ade3d3165926f8ce8911c5c))
+
 ## [0.5.1](https://github.com/vymarkov/k8s-homelab/compare/v0.5.0...v0.5.1) (2026-11-21)
 
 ### Bug Fixes
