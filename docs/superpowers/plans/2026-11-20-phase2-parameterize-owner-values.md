@@ -3,14 +3,12 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Inside `k8s-homelab`, make the code repo URL and revision a parameter, remove owner-specific defaults from the
-Terraform module, and add a CI guard so owner identifiers outside a classified allowlist cannot return, all with no
-change to the live prod cluster.
+**Goal:** Inside `k8s-homelab`, make the code repo URL and revision a parameter and remove owner-specific defaults from
+the Terraform module, with no change to the live prod cluster.
 
 **Architecture:** Extend the ADR-035 mechanism. Git keeps working defaults (the current URL, `HEAD`) in the
 ApplicationSet generator `values`; `templatePatch` reads them as `.values.*`; Terraform overrides them with kustomize
-JSON6902 patches on the `root` Application and sets `repoURL`/`targetRevision` on `root` itself. A bash guard classifies
-every remaining owner identifier.
+JSON6902 patches on the `root` Application and sets `repoURL`/`targetRevision` on `root` itself.
 
 **Tech Stack:** bash + `yq` + `kustomize` + Go (`scripts/homepage-appset-render`), Terraform, Argo CD ApplicationSet
 (go-template), GitHub Actions. Run everything inside `devbox shell` / `devbox run --`.
@@ -21,7 +19,7 @@ and `docs/decisions/ADR-034-public-homelab-repo.md` first.
 ## Decisions that deviate from or narrow the spec
 
 - **No Helm chart for `argocd/bootstrap`** (owner choice 2026-11-20): spec Design 3 is replaced by the ADR-035 mechanism
-  above. Update the spec in Task 6.
+  above. Update the spec in Task 5.
 - **Only `code_repo_url` / `code_revision` in Phase 2.** `values_repo_url`, `values_revision`, the `$code` ref and the
   overlay generator need the second source, which belongs to Phase 5 (#121). Adding them now would point `ref: values`
   at a repo that does not yet hold the defaults.
@@ -39,77 +37,32 @@ and `docs/decisions/ADR-034-public-homelab-repo.md` first.
   prod-safe default.
 - Run `terraform fmt` on the listed `.tf` files only (not `terraform.enc.tfvars`).
 - Conventional-commit messages (`conventional-commits.yaml` enforces).
-- Required before "done" (AGENTS.md): live k3d verify, Task 7. If Docker/k3d is unavailable, stop and say so.
+- Required before "done" (AGENTS.md): live k3d verify, Task 6. If Docker/k3d is unavailable, stop and say so.
 - Do not commit secrets or decrypted files.
 
 ## Review Focus
 
-1. `argocd_code_revision` empty or unset must render `HEAD`, never an empty `targetRevision` (test in Task 3).
+1. `argocd_code_revision` empty or unset must render `HEAD`, never an empty `targetRevision` (test in Task 2).
 2. A hermes-roster list element or a generator missing the new keys fails every Application with `missingkey=error`
-   (asserted in Tasks 2 and 3).
-3. A URL without `.git`, or an `ssh://` URL, must pass through verbatim (render test in Task 2).
+   (asserted in Tasks 1 and 2).
+3. A URL without `.git`, or an `ssh://` URL, must pass through verbatim (render test in Task 1).
 4. Removing a Terraform default changes the owner plan unless `homelab-infra` already sets the value: owner gate in
-   Task 5.
+   Task 4.
 5. The zero-diff proofs in `check-features-overlays.sh` compare against `origin/master`; an un-normalized
-   `templatePatch` edit fails CI (Tasks 2 and 4).
+   `templatePatch` edit fails CI (Tasks 1 and 3).
 
 ## File structure
 
-| File                                                                        | Responsibility                                                                           |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `scripts/check-owner-identifiers.sh` (new)                                  | Guard: scan tracked files for owner identifiers against the allowlist                    |
-| `scripts/owner-identifiers.allowlist` (new)                                 | `category<TAB>path` rows; categories `self-ref`, `owner-only`, `deployment-data`, `todo` |
-| `scripts/test-check-owner-identifiers.sh` (new)                             | Fixture tests for the guard                                                              |
-| `.github/workflows/owner-identifiers.yaml` (new)                            | Runs the two scripts (copy of `terraform-module.yaml` shape)                             |
-| `argocd/bootstrap/applicationset.yaml`, `hermes-roster-applicationset.yaml` | New generator `values` keys; `templatePatch` uses them                                   |
-| `terraform/argocd.tf`, `terraform/variables.tf`                             | Root app override, generator patches, `argocd_code_revision`                             |
-| `scripts/check-argocd-code-repo.sh` (new)                                   | Asserts patch paths and Git defaults agree                                               |
-| `scripts/check-homepage-appset.sh`, `scripts/check-features-overlays.sh`    | Extended for the new keys / normalization                                                |
+| File                                                                        | Responsibility                                               |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `argocd/bootstrap/applicationset.yaml`, `hermes-roster-applicationset.yaml` | New generator `values` keys; `templatePatch` uses them       |
+| `terraform/argocd.tf`, `terraform/variables.tf`                             | Root app override, generator patches, `argocd_code_revision` |
+| `scripts/check-argocd-code-repo.sh` (new)                                   | Asserts patch paths and Git defaults agree                   |
+| `scripts/check-homepage-appset.sh`, `scripts/check-features-overlays.sh`    | Extended for the new keys / normalization                    |
 
 ---
 
-### Task 1: Owner-identifier guard with a baseline allowlist
-
-**Files:**
-
-- Create: `scripts/check-owner-identifiers.sh`, `scripts/owner-identifiers.allowlist`,
-  `scripts/test-check-owner-identifiers.sh`, `.github/workflows/owner-identifiers.yaml`
-
-**Interfaces:**
-
-- Produces: `check-owner-identifiers.sh [--final] [ROOT]` (exit 0 ok, 1 on any violation). Patterns:
-  `vymarkov|lazyorange|tailc64409|192\.168\.8\.231`. Scope: `git ls-files` minus `docs/**`, `*.md`, `*.lock`,
-  `*lock.json`, `.worktrees/**`. Violations: (a) a file with a hit and no allowlist row; (b) an allowlist row whose file
-  has no hit or does not exist (stale); (c) with `--final`, any `todo` row.
-
-- [ ] **Step 1: Branch.** After PR #125 merges, `git switch -c feat/adr-034-phase2-parameterize origin/master`.
-- [ ] **Step 2: Write `test-check-owner-identifiers.sh`** (pattern of `scripts/test-check-terraform-module.sh`; each
-      case builds a temp `git init` repo and calls the guard with `ROOT`). Cases and expected exit:
-      `clean repo, empty allowlist` 0; `unlisted hit` 1; `listed hit` 0; `stale row` 1; `todo row without --final` 0;
-      `todo row with --final` 1; `hit only in docs/x.md` 0.
-- [ ] **Step 3: Run it; expected FAIL** (script missing).
-- [ ] **Step 4: Implement `check-owner-identifiers.sh`** with `git grep -lIE` and `comm` against the sorted allowlist
-      paths. Print each violation as `<kind>: <path>` to stderr.
-- [ ] **Step 5: Run the test; expected PASS.**
-- [ ] **Step 6: Generate the baseline.** `scripts/check-owner-identifiers.sh --list` is not needed: build
-      `owner-identifiers.allowlist` once from `git grep -lIE` output and classify by this rule table (the implementer
-      assigns each file):
-
-| Category          | Rule                                                                                      | Files (current)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ----------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `self-ref`        | repo URL, or image/registry path of an artifact built from this repo by its own workflows | `argocd/root-app.yaml`, both ApplicationSets (URL default), `scripts/check-features-overlays.sh`, `scripts/homepage-appset-render/go.mod`, `.github/workflows/{backstage-image,build-gha-runner-image,build-verdaccio-image,devcontainer-build-and-push,devcontainer-prebuild}.yml`, `backstage/{Dockerfile,justfile}`, `argocd/apps/backstage/values.yaml`, `argocd/platform/gha-runner-scale-set/values.yaml`, `scripts/check-gha-runners.sh`, `terraform/{backstage,gha-runners}.tf`, `.devcontainer/{Dockerfile,devcontainer.json,devcontainer.build.json}`, `coder/templates/kubernetes/main.tf`, `terraform/modules/cursor-self-hosted-agents/{variables.tf,start.sh,tests/replicas.tftest.hcl}` (image + workspace URL lines) |
-| `owner-only`      | personal or owner-hardware tooling; excluded from the Phase 1 copy                        | `.cursor/*`, `catalog-info.yaml`, `.github/workflows/runner-probe.yaml`, `devbox.json`, `backstage/app-config.yaml`, `backstage/plugins/**`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `deployment-data` | owner values that move to `homelab-infra` in Phase 5                                      | `argocd/apps/onetimesecret/values-prod.yaml`, `helm/charts/verdaccio/values.yaml` (npm scope), `examples/complete/main.tf`, `examples/disaster-recovery/main.tf`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `todo`            | fixed by a later task, then reclassified or removed                                       | both ApplicationSets (annotation keys, Task 4), `terraform/variables.tf` and the cursor module files (Task 5)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-
-- [ ] **Step 7: Add the workflow** (triggers `push` to master and `pull_request`, `ubuntu-latest`, runs
-      `bash scripts/test-check-owner-identifiers.sh` then `bash scripts/check-owner-identifiers.sh`).
-- [ ] **Step 8: Run the guard on the tree; expected exit 0.** Commit:
-      `ci(guard): classify owner identifiers with an allowlist (ADR-034 phase 2)`.
-
----
-
-### Task 2: ApplicationSets read the code repo URL and revision from values
+### Task 1: ApplicationSets read the code repo URL and revision from values
 
 **Files:**
 
@@ -125,7 +78,7 @@ and `docs/decisions/ADR-034-public-homelab-repo.md` first.
   `codeRevision` (default `HEAD`) on the `homelab` merge generator and on the hermes list element. `templatePatch` uses
   `{{ .values.codeRepoUrl | toJson }}` / `{{ .values.codeRevision | toJson }}` (hermes: `.codeRepoUrl` /
   `.codeRevision`) on the helm `ref: values` source and the directory source.
-- Task 3 consumes these exact key names.
+- Task 2 consumes these exact key names.
 
 - [ ] **Step 0: Toolchain.** `check-homepage-appset.sh` builds `scripts/homepage-appset-render` (Go) and
       `check-features-overlays.sh` calls `kustomize`, so devbox must provide both: `devbox.json` gains `go@1.24` (>=
@@ -138,7 +91,7 @@ and `docs/decisions/ADR-034-public-homelab-repo.md` first.
       with sample URL `git@example.test:x/y` (no `.git`) rendered verbatim.
 - [ ] **Step 2: Run `devbox run -- bash scripts/check-homepage-appset.sh`; expected FAIL.**
 - [ ] **Step 3: Edit the two ApplicationSets** as described under Interfaces. Do not touch the three generator
-      `repoURL:` lines (Terraform patches them, Task 3). Update the header comment of `applicationset.yaml` to list the
+      `repoURL:` lines (Terraform patches them, Task 2). Update the header comment of `applicationset.yaml` to list the
       new keys.
 - [ ] **Step 4: Update `check-features-overlays.sh`:** add
       `"codeRepoUrl": "https://github.com/vymarkov/k8s-homelab.git", "codeRevision": "HEAD"` to the default `.values`
@@ -151,7 +104,7 @@ and `docs/decisions/ADR-034-public-homelab-repo.md` first.
 
 ---
 
-### Task 3: Terraform supplies the code repo URL and revision
+### Task 2: Terraform supplies the code repo URL and revision
 
 **Files:**
 
@@ -160,7 +113,7 @@ and `docs/decisions/ADR-034-public-homelab-repo.md` first.
 
 **Interfaces:**
 
-- Consumes: Task 2 key names.
+- Consumes: Task 1 key names.
 - Produces: `variable "argocd_code_revision"` (string, default `"HEAD"`); local
   `argocd_code_revision_effective = var.argocd_code_revision == "" ? "HEAD" : var.argocd_code_revision`. The `root`
   Application gets `spec.source.repoURL = var.argocd_github_repo_url` and
@@ -184,7 +137,7 @@ and `docs/decisions/ADR-034-public-homelab-repo.md` first.
 - [ ] **Step 4: Run the script, `terraform -chdir=terraform validate` (inside devbox, after
       `terraform init -backend=false` if needed), `bash scripts/check-terraform-module.sh`; expected pass.**
 - [ ] **Step 5: Early k3d smoke (patches apply for real).** A wrong JSON6902 path only fails in Argo CD's kustomize
-      build, so check it now, not in Task 7. `just k3d-up` → `eval "$(just k3d-env)"` →
+      build, so check it now, not in Task 6. `just k3d-up` → `eval "$(just k3d-env)"` →
       `terraform -chdir=examples/complete init && apply` (literals only in `main.tf`, no new `variable`). Expected:
       `kubectl -n argocd get applicationset homelab hermes-roster -o jsonpath='{..codeRepoUrl}'` prints the URL, and
       `kubectl -n argocd get app root -o jsonpath='{.status.conditions}'` has no `ComparisonError`/kustomize error. If
@@ -193,7 +146,7 @@ and `docs/decisions/ADR-034-public-homelab-repo.md` first.
 
 ---
 
-### Task 4: Drop the owner prefix from Application annotation keys
+### Task 3: Drop the owner prefix from Application annotation keys
 
 **Files:**
 
@@ -214,7 +167,7 @@ and `docs/decisions/ADR-034-public-homelab-repo.md` first.
 
 ---
 
-### Task 5: Remove owner defaults from the Terraform module (owner gate)
+### Task 4: Remove owner defaults from the Terraform module (owner gate)
 
 **Files:**
 
@@ -226,7 +179,7 @@ and `docs/decisions/ADR-034-public-homelab-repo.md` first.
 
 - `pocketid_immich_callback_urls` default becomes `[]`. `dotfiles_repo_url` default becomes `""`; an empty value means
   skip dotfiles in `start.sh` (guard with `[ -n "$DOTFILES_URL" ]`; read the script first). `examples/*/main.tf` keep
-  their literals (`deployment-data`).
+  their literals.
 
 - [ ] **Step 1: OWNER GATE.** Do not merge until `homelab-infra` sets both inputs explicitly and its `terraform plan`
       shows no diff for them. Record the confirmation in the PR body.
@@ -238,26 +191,23 @@ and `docs/decisions/ADR-034-public-homelab-repo.md` first.
 
 ---
 
-### Task 6: Close the allowlist and update the docs
+### Task 5: Update the docs
 
 **Files:**
 
-- Modify: `scripts/owner-identifiers.allowlist`, `.github/workflows/owner-identifiers.yaml`,
-  `docs/superpowers/specs/2026-11-20-public-homelab-repo-design.md`, `docs/decisions/ADR-034-public-homelab-repo.md`,
-  `docs/agents/argocd.md`
+- Modify: `docs/superpowers/specs/2026-11-20-public-homelab-repo-design.md`,
+  `docs/decisions/ADR-034-public-homelab-repo.md`, `docs/agents/argocd.md`
 
-- [ ] **Step 1: Reclassify or delete every `todo` row** (after Tasks 4-5 the ApplicationSets stay `self-ref`; the module
-      files leave the list). Run `bash scripts/check-owner-identifiers.sh --final`; expected exit 0.
-- [ ] **Step 2: Make CI call `--final`.**
-- [ ] **Step 3: Docs.** Spec Design 3: replace "becomes a small Helm chart" with the ADR-035 mechanism and the Phase
-      2/Phase 5 split above. ADR-034 Phase 2 row: link the allowlist as the Phase 1 exclusion manifest (`owner-only`,
-      `deployment-data`). `docs/agents/argocd.md`: document `argocd_github_repo_url`, `argocd_code_revision`, and that
+- [ ] **Step 1: Docs.** Spec Design 3: replace "becomes a small Helm chart" with the ADR-035 mechanism and the Phase
+      2/Phase 5 split above; drop the owner-identifier guard from the spec's Phase 2 scope (not implemented here).
+      ADR-034 Phase 2 row: record the outcome (code repo URL/revision parameterized, module defaults removed, annotation
+      prefix dropped). `docs/agents/argocd.md`: document `argocd_github_repo_url`, `argocd_code_revision`, and that
       plain `kubectl apply` of `root-app.yaml` drops the patches (as ADR-035 already says).
-- [ ] **Step 4: Commit** `docs(adr): record phase 2 outcome and owner-identifier allowlist`.
+- [ ] **Step 2: Commit** `docs(adr): record phase 2 outcome`.
 
 ---
 
-### Task 7: Live verification (required before done)
+### Task 6: Live verification (required before done)
 
 No new files. Record commands and outcomes in the PR body (no secrets).
 
