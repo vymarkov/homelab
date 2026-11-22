@@ -107,6 +107,24 @@ Verdaccio (ADR-026), ARC runners (ADR-027), Cloudflare (ADR-036) and Hermes
 [docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md).
 Do not add another exception without asking.
 
+### Database connections (hard rule)
+
+Every app connection to PostgreSQL is passed as **one full URI**
+(`postgresql://user:password@host:port/db[?params]`) held in a single Secret
+key, consumed through `secretKeyRef` / `envFrom` / `existingSecret`. Goal:
+any single app can be pointed at a different database (AWS RDS, Google Cloud
+SQL, another cluster) by changing that one URI and nothing else. So the DB
+host, port, user and database name must appear **nowhere else** in an app's
+chart values, config files or image (no host in `app-config`, no separate
+`DB_HOST`, no init container or probe that assumes the in-cluster CNPG
+service). Do not
+split it into separate host / port / user / password / database settings, or
+a bare password, when the app can take a URI. The password in the URI comes
+from the same generated value as the CNPG role Secret (ADR-005 continuity);
+URL-encode special characters. The CNPG role Secrets (`username` / `password`,
+`kubernetes.io/basic-auth`) are CNPG's own contract and stay as they are. If
+an app genuinely cannot take a URI, ask before adding an exception.
+
 ### Reloader (hard rule — ADR-015)
 
 Stakater Reloader restarts pods when an opted-in Secret or ConfigMap is
