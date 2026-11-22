@@ -29,7 +29,7 @@ yq -e ".spec.generators[0].matrix.generators[1].list.elements[0] | ((.codeRepoUr
 
 # No owner URL literal left inside any templatePatch.
 for f in "$appset" "$roster"; do
-  if yq -r '.spec.templatePatch' "$f" | grep -q 'github.com/vymarkov'; then
+  if yq -r '.spec.templatePatch' "$f" | grep -qF "$url"; then
     fail "$f: templatePatch still holds a literal code repo URL"
   fi
 done

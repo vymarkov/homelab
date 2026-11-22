@@ -307,6 +307,11 @@ CI workflow provisions a test cluster on every push to `main` to validate the
 Terraform configuration end-to-end. The `SOPS_AGE_KEY` secret must be set in
 the repository for secret decryption to work in CI.
 
+Forks run workflows via repository Variables (`RUNNER_LABEL`, `ENABLE_*`); never
+hard-code `gha-runners`, `k3d-runner` or an owner in `.github/workflows/`
+(`scripts/check-fork-safe-workflows.sh` enforces it). See
+[docs/forking.md](docs/forking.md).
+
 ## What NOT to do
 
 Beyond the hard rules above:

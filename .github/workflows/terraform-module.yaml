@@ -1,5 +1,6 @@
 # terraform/ is a reusable module (#124): no backend, and no docs or scripts
-# that run init/plan/apply in it. Plain grep, no secrets.
+# that run init/plan/apply in it. Also guards .github/workflows/ against owner
+# literals and unguarded self-hosted labels (fork safety). Plain grep, no secrets.
 name: Terraform module guard
 
 on:
@@ -22,3 +23,9 @@ jobs:
 
       - name: terraform/ stays a module
         run: bash scripts/check-terraform-module.sh
+
+      - name: Workflow guard fixtures
+        run: bash scripts/test-check-fork-safe-workflows.sh
+
+      - name: Workflows stay fork-safe
+        run: bash scripts/check-fork-safe-workflows.sh

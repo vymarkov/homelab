@@ -21,6 +21,8 @@ permissions:
 
 jobs:
   npm:
+    # Needs tailnet and Verdaccio secrets: off unless repository variable ENABLE_VERDACCIO_NPM is 'true'.
+    if: vars.ENABLE_VERDACCIO_NPM == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

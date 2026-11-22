@@ -39,7 +39,8 @@ concurrency:
 jobs:
   dr-test:
     # Same-repo only (SOPS). The host is the Proxmox VM runner (homelab-infra ADR-013).
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # Off unless repository variable ENABLE_DR_TEST is 'true' (forks have no k3d-runner or age key).
+    if: vars.ENABLE_DR_TEST == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: k3d-runner
     timeout-minutes: 90
     env:
