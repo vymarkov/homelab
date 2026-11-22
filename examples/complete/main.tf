@@ -15,6 +15,8 @@ module "k8s" {
 
   env = var.env
 
+  argocd_code_revision = "master"
+
   argocd_github_token  = local.secrets.argocd.github_token
   sops_age_private_key = local.secrets.sops_operator.age_private_key
   pocketid_api_token   = local.secrets.pocket_id.api_token
