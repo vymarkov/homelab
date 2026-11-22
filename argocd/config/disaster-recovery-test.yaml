@@ -12,13 +12,9 @@
   enabled: "false"
 - name: app-atuin-database
   enabled: "false"
-- name: app-atuin-secrets
-  enabled: "false"
 - name: platform-pocket-id
   enabled: "false"
 - name: platform-pocket-id-database
-  enabled: "false"
-- name: platform-pocket-id-secrets
   enabled: "false"
 - name: app-homepage
   enabled: "false"
@@ -26,17 +22,11 @@
   enabled: "false"
 - name: platform-coder-database
   enabled: "false"
-- name: platform-coder-secrets
-  enabled: "false"
 - name: app-backstage
   enabled: "false"
 - name: app-backstage-db-role
   enabled: "false"
-- name: app-backstage-secrets
-  enabled: "false"
 - name: app-onetimesecret
   enabled: "false"
 - name: app-onetimesecret-database
-  enabled: "false"
-- name: app-onetimesecret-secrets
   enabled: "false"

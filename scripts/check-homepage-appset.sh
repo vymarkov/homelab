@@ -149,6 +149,36 @@ yq -e '.spec.sources[0].helm | has("valuesObject") | not' "$tmpdir/plain.yaml" >
 # Phase 2: code repo URL and revision come from generator values.
 yq -e '(.spec.sources[1].repoURL == "https://example.test/code.git") and (.spec.sources[1].targetRevision == "v9.9.9")' "$tmpdir/plain.yaml" >/dev/null
 
+# Spec 2026-11-22 (#119): a helm row with secretsPath gets a third (directory)
+# source from the code repo; a row without it keeps exactly two sources.
+yq -e '.spec.sources | length == 2' "$tmpdir/plain.yaml" >/dev/null
+render with-secrets "$(cat << 'EOF'
+name: app-with-secrets
+autoSync: "false"
+sourceKind: helm
+chartRepo: https://example.com
+chart: demo
+chartVersion: "1.0.0"
+valuesPath: argocd/apps/demo
+valueFile: values.yaml
+secretsPath: argocd/apps/demo/secrets
+EOF
+)"
+yq -e '.spec.sources | length == 3' "$tmpdir/with-secrets.yaml" >/dev/null
+yq -e '(.spec.sources[2].repoURL == "https://example.test/code.git") and (.spec.sources[2].targetRevision == "v9.9.9") and (.spec.sources[2].path == "argocd/apps/demo/secrets")' "$tmpdir/with-secrets.yaml" >/dev/null
+yq -e '(.spec.sources[2] | has("chart") | not) and (.spec.sources[2] | has("ref") | not)' "$tmpdir/with-secrets.yaml" >/dev/null
+for app in app-atuin:atuin platform-pocket-id:pocket-id platform-coder:coder app-backstage:backstage app-onetimesecret:onetimesecret; do
+  row=${app%%:*}; dir=${app##*:}
+  yq -e ".[] | select(.name == \"$row\")" "$root/argocd/config/features.yaml" > "$tmpdir/$row.item.yaml"
+  gen_values >> "$tmpdir/$row.item.yaml"
+  (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/$row.item.yaml") > "$tmpdir/$row.yaml"
+  yq -e ".spec.sources[2].path == \"argocd/apps/$dir/secrets\"" "$tmpdir/$row.yaml" >/dev/null
+done
+if yq -e '.[] | select(.name | test("-secrets$"))' "$root/argocd/config/features.yaml" >/dev/null 2>&1; then
+  echo "features.yaml still has a separate *-secrets Application (use secretsPath)" >&2
+  exit 1
+fi
+
 cp "$tmpdir/home.yaml" "$tmpdir/home-without.yaml"
 yq -i 'del(.spec.sources[0].helm.valuesObject.ingress)' "$tmpdir/home-without.yaml"
 diff -u "$tmpdir/home-no-block.yaml" "$tmpdir/home-without.yaml"

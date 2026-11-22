@@ -62,7 +62,7 @@ yq -e '.backstage.extraEnvVarsSecrets[] | select(. == "backstage-github")' "$val
 # Enabled app: role present and a real image tag.
 if enabled app-backstage; then
   [[ "$role" == "1" ]] || { echo "app-backstage enabled without CNPG role backstage" >&2; exit 1; }
-  enabled app-backstage-secrets || { echo "app-backstage enabled without app-backstage-secrets" >&2; exit 1; }
+  [[ "$(yq -r '.[] | select(.name == "app-backstage") | .secretsPath' "$features")" == "argocd/apps/backstage/secrets" ]] || { echo "app-backstage enabled without secretsPath argocd/apps/backstage/secrets" >&2; exit 1; }
   tag=$(yq -r '.backstage.image.tag' "$values")
   [[ "$tag" =~ ^sha-[0-9a-f]{7}$ ]] || { echo "app-backstage enabled with image tag '$tag'" >&2; exit 1; }
   digest=$(yq -r '.backstage.image.digest' "$values")
