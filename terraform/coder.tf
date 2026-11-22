@@ -14,8 +14,9 @@ locals {
   coder_external_auth_active = var.coder_enabled && var.coder_external_auth_enabled
 }
 
+# Exists whenever Argo is deployed: Reloader lists `coder` (check-reloader-namespaces.sh).
 resource "kubernetes_namespace_v1" "coder" {
-  count = var.coder_enabled ? 1 : 0
+  count = var.argocd_enabled || var.coder_enabled ? 1 : 0
 
   metadata {
     name = local.coder_namespace

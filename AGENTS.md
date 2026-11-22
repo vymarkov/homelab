@@ -130,10 +130,13 @@ an app genuinely cannot take a URI, ask before adding an exception.
 Stakater Reloader restarts pods when an opted-in Secret or ConfigMap is
 **created or updated**. `autoReloadAll` is **false** — workloads reload only
 when their own Deployment / StatefulSet / DaemonSet names the object.
-Reloader watches only `homepage` and `platform-apps`
-(`argocd/platform/reloader/values.yaml`). Prefer those namespaces for apps
-that need reloads; do **not** add a namespace to Reloader’s list unless it
-always exists (a missing listed ns fails `platform-reloader` sync). Do **not**
+Reloader watches `homepage`, `platform-apps`, `atuin`, `coder` and `pocket-id`
+(`argocd/platform/reloader/values.yaml`). Prefer `homepage` / `platform-apps`
+for apps that need reloads; do **not** add a namespace to Reloader’s list unless
+it always exists (a missing listed ns fails `platform-reloader` sync).
+`scripts/check-reloader-namespaces.sh` enforces this: `atuin` is declared in
+`argocd/bootstrap/namespaces.yaml` (Git, `Prune=false,Delete=false`);
+`coder` / `pocket-id` are Terraform namespaces gated on `argocd_enabled`. Do **not**
 copy Reloader’s Role onto another SA.
 
 **Always** wire Reloader when an app consumes a Secret or ConfigMap
@@ -339,7 +342,9 @@ Beyond the hard rules above:
 - Do not hardcode `count = 0` or `count = 1` — use the enable variable.
 - Do not create `kubernetes_namespace` resources for Helm-managed namespaces.
   Exceptions: namespaces Terraform writes into before Argo syncs (for example
-  `coder`, `homepage`, `pocket-id`); the shared `platform-apps` /
+  `coder`, `homepage`, `pocket-id`; `atuin` is the one Git-owned exception, a
+  `Namespace` in `argocd/bootstrap/namespaces.yaml`, not a Terraform resource);
+  the shared `platform-apps` /
   `platform-system` (ADR-019, `terraform/namespaces.tf` only); `garage`
   (`helm_release.garage` sets `create_namespace = false`); and TF-owned
   `arc-systems` / `arc-runners` (ADR-027, `github_actions_runners_enabled`;

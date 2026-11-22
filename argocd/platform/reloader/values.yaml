@@ -15,7 +15,7 @@ reloader:
   reloadStrategy: annotations   # GitOps-safe; see ADR-015 Decision 5
   ignoreConfigMaps: false       # Backstage watches ConfigMap backstage-kubernetes
   watchGlobally: false
-  namespaces: ["homepage", "platform-apps"]  # Role+RoleBinding per ns, no ClusterRole
+  namespaces: ["homepage", "platform-apps", "atuin", "coder", "pocket-id"]  # Role+RoleBinding per ns, no ClusterRole; every one must always exist (scripts/check-reloader-namespaces.sh)
   readOnlyRootFileSystem: true
   deployment:
     resources:

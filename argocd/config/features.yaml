@@ -119,6 +119,7 @@
   valueFile: values.yaml
   secretsPath: argocd/apps/atuin/secrets
   namespace: atuin
+  createNamespace: "false"
   wave: "10"
   homepage:
     name: Atuin
