@@ -492,8 +492,15 @@ k3d_items=$(after_from_build "$k3d_build")
 # ADR-035: homepage.href (literal tailnet) became homepage.host. Map the
 # ${against} side the same way; a no-op once ${against} carries host.
 adr035_items='map(with(select(.homepage.href != null); .homepage |= with_entries(select(.key == "href") |= {"key": "host", "value": (.value | sub("^https://"; "") | sub("[.].*$"; ""))})))'
+# #119: the five separate *-secrets Applications moved into their app rows (secretsPath),
+# so ${against} still has them and the current tree does not; drop them from the master side.
+# The current side loses secretsPath (asserted in check-homepage-appset.sh) and app-atuin's
+# createNamespace (its Namespace is now declared in argocd/bootstrap/namespaces.yaml).
+secrets_removed='map(select(.name != "app-atuin-secrets" and .name != "platform-pocket-id-secrets" and .name != "platform-coder-secrets" and .name != "app-backstage-secrets" and .name != "app-onetimesecret-secrets"))'
+adr035_items="$adr035_items | $secrets_removed"
+current_norm='map(del(.secretsPath)) | del(.[] | select(.name == "app-atuin") | .createNamespace)'
 echo "$master_prod" | yq -o=json "$adr035_items" >"$tmpdir/master-prod.json"
-echo "$prod_items" >"$tmpdir/prod.json"
+echo "$prod_items" | yq -o=json "$current_norm" >"$tmpdir/prod.json"
 cat >"$tmpdir/prod-allowed.json" <<'EOF'
 ["app-onetimesecret-database", "app-onetimesecret-secrets", "app-onetimesecret", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners", "platform-cloudflare-operator", "platform-cloudflare-public-edge"]
 EOF
@@ -520,7 +527,7 @@ fi
 
 # k3d may add app-verdaccio (ADR-026) and ARC apps (ADR-027) vs master.
 echo "$before" | yq -o=json "$adr035_items" >"$tmpdir/before.json"
-echo "$k3d_items" >"$tmpdir/k3d.json"
+echo "$k3d_items" | yq -o=json "$current_norm" >"$tmpdir/k3d.json"
 cat >"$tmpdir/allowed.json" <<'EOF'
 ["app-verdaccio", "app-onetimesecret-database", "app-onetimesecret-secrets", "app-onetimesecret", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners", "platform-cloudflare-operator", "platform-cloudflare-public-edge"]
 EOF
@@ -620,6 +627,14 @@ tp = re.sub(
     count=1,
     flags=re.S,
 )
+# #119: optional secretsPath third source (checked by check-homepage-appset.sh).
+tp = re.sub(
+    r"\n[ \t]*\{\{- if and \(hasKey \. \"secretsPath\"\) \.secretsPath \}\}.*?\{\{- end \}\}(?=\n)",
+    "",
+    tp,
+    count=1,
+    flags=re.S,
+)
 if "spec" in doc:
     doc["spec"]["templatePatch"] = tp
 # ADR-034 phase 2: annotation keys lost the owner prefix; map back to master.
@@ -667,13 +682,15 @@ render_patches() {
   # asserted in check-homepage-appset.sh; drop them so the rest must match.
   yq ea -o=json '[.]' "$dir"/*.json | yq -P '
     map(
-      del(.patch.spec.sources[0].helm.valuesObject.global)
+      del(.patch.spec.sources[2])
+      | with(select(.name == "app-atuin"); .patch.spec.syncPolicy.syncOptions |= map(select(. == "CreateNamespace=false") = "CreateNamespace=true"))
+      | del(.patch.spec.sources[0].helm.valuesObject.global)
       | del(.patch.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/href"])
       | with(select((.patch.spec.sources[0].helm.valuesObject // {"x": 1} | length) == 0); del(.patch.spec.sources[0].helm.valuesObject))
     ) | sort_by(.name) | map(sort_keys(..))' >"$out"
 }
 
-render_patches "$master_prod" "$tmpdir/before.patch" "$tmpdir/apps.before.yaml"
+render_patches "$(echo "$master_prod" | yq -o=json "$secrets_removed")" "$tmpdir/before.patch" "$tmpdir/apps.before.yaml"
 render_patches "$prod_items" "$tmpdir/after.patch" "$tmpdir/apps.after.yaml"
 # Prod may add ARC apps vs ${against}; shared apps must still render identically.
 if ! diff -u \
