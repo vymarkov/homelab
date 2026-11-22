@@ -78,6 +78,17 @@ if [[ -f "$role_secret" ]] && command -v sops >/dev/null; then
       echo "POSTGRES_PASSWORD in $app_secret != password in $role_secret" >&2
       exit 1
     fi
+    # POSTGRES_URL (the key the app now reads) embeds the same password, URL-encoded.
+    if app_url=$(sops -d --extract '["spec"]["secretTemplates"][0]["stringData"]["POSTGRES_URL"]' "$app_secret" 2>/dev/null); then
+      url_pw=$(printf '%s' "$app_url" | python3 -I -c 'import sys,re,urllib.parse; m=re.match(r"^postgresql://backstage:([^@]*)@", sys.stdin.read()); print(urllib.parse.unquote(m.group(1)) if m else "")')
+      if [[ "$url_pw" != "$role_pw" ]]; then
+        echo "POSTGRES_URL in $app_secret does not embed the password in $role_secret" >&2
+        exit 1
+      fi
+    else
+      echo "POSTGRES_URL missing from $app_secret" >&2
+      exit 1
+    fi
   elif enabled app-backstage; then
     echo "note: could not decrypt to verify POSTGRES_PASSWORD match (age key?)" >&2
   fi
