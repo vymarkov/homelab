@@ -79,16 +79,25 @@ the live database role too.
 
 ### 6. Add your own secret
 
-Copy any template, keep the `SopsSecret` shape, use only these placeholders in
-`stringData` values, then run `just secrets-init`:
+Copy any template and keep the `SopsSecret` shape. Templates are
+[gomplate](https://docs.gomplate.ca/) (Go template) files; put one of these
+helpers in every `stringData` value, then run `just secrets-init`:
 
-| Placeholder | Meaning |
+| Helper | Meaning |
 | --- | --- |
-| `@GEN:password:<id>` | random hex password (24 bytes), shared by every use of `<id>` in one run |
-| `@GEN:secret:<id>` | random base64 token (32 bytes); `@GEN:secret:hex-<name>` is 32 bytes as hex |
-| `@USER:<NAME>` | value of environment variable `NAME`, else empty |
+| `{{ template "password" "<id>" }}` | random hex password (24 bytes), the same for every use of `<id>` in one run |
+| `{{ template "secret" "<id>" }}` | random base64 token (32 bytes) |
+| `{{ template "hexsecret" "<id>" }}` | random token, 32 bytes as hex |
+| `{{ template "user" "<NAME>" }}` | value of environment variable `NAME`, else empty |
 
-`scripts/check-secret-templates.sh` (CI) rejects anything else.
+Quote the value (`'...'`) so the file stays valid YAML. To embed a password in a
+URI, or to let `<APP>_DATABASE_URI` replace the whole URI, see
+`argocd/apps/atuin/secrets/sopssecret-atuin-db.yaml.example`. The helpers live
+in `scripts/secrets-init.lib.tmpl`; every value derives from one random seed per
+run that is never stored.
+
+`scripts/check-secret-templates.sh` (CI) renders each template and rejects
+unknown helpers, invalid YAML and hard-coded values.
 
 ### 7. Safety
 

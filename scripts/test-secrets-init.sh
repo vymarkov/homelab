@@ -43,6 +43,15 @@ bs=$t/argocd/apps/backstage/secrets/sopssecret-backstage.enc.yaml
 bpw=$(val "$bs" '.spec.secretTemplates[0].stringData.POSTGRES_PASSWORD')
 [[ $(val "$bs" '.spec.secretTemplates[0].stringData.POSTGRES_URL') == "postgresql://backstage:${bpw}@postgresql-rw.postgresql.svc.cluster.local:5432" ]] && ok "backstage_both_keys_same_password" || fail "backstage_both_keys_same_password"
 
+# generated value formats: password 48 hex, hexsecret 64 hex, secret base64 of 32 bytes
+[[ $role =~ ^[0-9a-f]{48}$ ]] && ok "password_is_48_hex" || fail "password_is_48_hex"
+ots=$t/argocd/apps/onetimesecret/secrets/sopssecret-onetimesecret.enc.yaml
+[[ $(val "$ots" '.spec.secretTemplates[0].stringData.SECRET') =~ ^[0-9a-f]{64}$ ]] && ok "hexsecret_is_64_hex" || fail "hexsecret_is_64_hex"
+[[ $(val "$bs" '.spec.secretTemplates[0].stringData.AUTH_SESSION_SECRET' | base64 -d | wc -c) -eq 32 ]] && ok "secret_is_32_bytes_base64" || fail "secret_is_32_bytes_base64"
+# same id in two files of one run, different ids differ
+[[ $(val "$ots" '.spec.secretTemplates[0].stringData.AUTH_DATABASE_URL') == *"$(val "$t/argocd/onetimesecret/sopssecret-postgresql-onetimesecret-role.enc.yaml" '.spec.secretTemplates[0].stringData.password')"* ]] && ok "shared_id_across_files" || fail "shared_id_across_files"
+[[ $(val "$ots" '.spec.secretTemplates[0].stringData.SECRET') != $(val "$ots" '.spec.secretTemplates[0].stringData.AUTH_SECRET') ]] && ok "different_ids_differ" || fail "different_ids_differ"
+
 # (h) SMTP_PASSWORD unset -> empty string
 [[ -z $(val "$t/argocd/apps/onetimesecret/secrets/sopssecret-onetimesecret.enc.yaml" '.spec.secretTemplates[0].stringData.SMTP_PASSWORD') ]] && ok "optional_user_value_empty" || fail "optional_user_value_empty"
 

@@ -27,7 +27,8 @@
     "lazygit@latest",
     "just@latest",
     "go@1.24",
-    "kustomize@5.7.0"
+    "kustomize@5.7.0",
+    "gomplate@4.3.3"
   ],
   "shell": {
     "init_hook": ["echo 'Welcome to devbox!' > /dev/null"],

@@ -28,10 +28,11 @@ tpl() { # tpl <stringData lines, already indented 12 spaces>
 }
 path=argocd/x/sopssecret-x.yaml.example
 
-run_case valid_all_kinds 0 "$path" "$(tpl $'        a: "@GEN:password:db"\n        b: "@GEN:secret:tok"\n        c: "@USER:SMTP_PASSWORD"\n        d: "postgresql://u:@GEN:password:db@h:5432/d?sslmode=require"')"
+run_case valid_all_kinds 0 "$path" "$(tpl $'        a: \'{{ template "password" "db" }}\'\n        b: \'{{ template "secret" "tok" }}\'\n        c: \'{{ template "user" "SMTP_PASSWORD" }}\'\n        d: \'{{ template "hexsecret" "k" }}\'\n        e: \'postgresql://u:{{ template "password" "db" }}@h:5432/d?sslmode=require\'')"
 run_case empty_value_allowed 0 "$path" "$(tpl '        a: ""')"
-run_case unknown_placeholder 1 "$path" "$(tpl '        a: "@GEN:foo:x"')"
-run_case user_lowercase_name 1 "$path" "$(tpl '        a: "@USER:smtp"')"
+run_case username_literal_allowed 0 "$path" "$(tpl '        username: app')"
+run_case unknown_helper 1 "$path" "$(tpl $'        a: \'{{ template "foo" "x" }}\'')"
+run_case template_syntax_error 1 "$path" "$(tpl $'        a: \'{{ template "password" \'')"
 run_case literal_changeme 1 "$path" "$(tpl '        a: changeme')"
 run_case literal_plain_value 1 "$path" "$(tpl '        a: hunter2')"
 run_case not_a_sopssecret 1 "$path" $'apiVersion: v1\nkind: Secret\nmetadata:\n  name: x'

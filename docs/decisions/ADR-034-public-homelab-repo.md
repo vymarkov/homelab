@@ -172,8 +172,11 @@ it for `sourceKind: helm` (`ref: values`); this extends the pattern:
 - **Phase 3 implementation (#119).**
   - Templates are `argocd/**/sopssecret-*.yaml.example`: Argo applies every
     `*.yaml` in a synced directory, so `*.example.yaml` would be applied with
-    placeholders. Placeholders: `@GEN:password:<id>`, `@GEN:secret:<id>`,
-    `@USER:<NAME>`; `scripts/check-secret-templates.sh` enforces the grammar.
+    placeholders. Templates are gomplate files using the helpers in
+    `scripts/secrets-init.lib.tmpl` (`password`, `secret`, `hexsecret`, `user`);
+    every value derives from one per-run random seed, so an id is the same in
+    every file. `scripts/check-secret-templates.sh` renders each template and
+    rejects unknown helpers and literal values.
   - `just secrets-init` encrypts with an explicit `--age <recipient>`
     (`AGE_RECIPIENT`, else `~/.config/sops/age/keys.txt`); an existing
     `.sops.yaml` is kept. Guide and per-app contract:
