@@ -65,6 +65,20 @@ locals {
     },
   ]
 
+  # Per-cluster opt-in (argocd_app_enable_overrides, ADR-038): one more list
+  # generator in the merge whose elements set enabled "true" by name.
+  argocd_app_enable_override_ops = length(var.argocd_app_enable_overrides) == 0 ? [] : [
+    {
+      op   = "add"
+      path = "/spec/generators/0/merge/generators/-"
+      value = {
+        list = {
+          elements = [for name in sort(tolist(var.argocd_app_enable_overrides)) : { name = name, enabled = "true" }]
+        }
+      }
+    },
+  ]
+
   argocd_root_kustomize_patches = [
     {
       target = { group = "argoproj.io", kind = "ApplicationSet", name = "homelab" }
@@ -102,7 +116,7 @@ locals {
           path  = "/spec/generators/0/merge/generators/1/git/revision"
           value = local.argocd_code_revision_effective
         },
-      ], local.argocd_app_source_override_ops))
+      ], local.argocd_app_source_override_ops, local.argocd_app_enable_override_ops))
     },
     {
       target = { group = "argoproj.io", kind = "ApplicationSet", name = "hermes-roster" }

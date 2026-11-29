@@ -1,0 +1,149 @@
+# T3 Connect relay (ADR-038), k3d-only opt-in. Chart: app-template 4.6.2.
+# Image: built locally from the pinned fork commit and loaded into k3d with
+# `just t3-relay-image` (no registry; CI never builds it). The tag below is
+# the fork commit; that recipe reads it from this file.
+# Terraform (examples/complete/t3-relay.tf) owns namespace t3-relay,
+# ConfigMap t3-relay-config, Secret t3-relay-mint and the Pocket ID client.
+# CNPG creates Secret t3-relay-db-app (key uri) for the Cluster below.
+defaultPodOptions:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+
+controllers:
+  relay:
+    # Channels and rate limits live in the process: one replica only.
+    replicas: 1
+    strategy: Recreate
+    annotations:
+      # ADR-015. Inert today: Reloader does not watch t3-relay (ADR-038).
+      configmap.reloader.stakater.com/reload: "t3-relay-config"
+      secret.reloader.stakater.com/reload: "t3-relay-mint,t3-relay-db-app"
+    containers:
+      relay:
+        image:
+          repository: t3-relay
+          tag: 9807e81792b15946e5b8c9cf47d3e3f97fde74e4
+          pullPolicy: Never
+        envFrom:
+          - configMapRef:
+              name: t3-relay-config
+        env:
+          DATABASE_URL:
+            valueFrom:
+              secretKeyRef:
+                name: t3-relay-db-app
+                key: uri
+          CLOUD_MINT_PRIVATE_KEY_FILE: /run/secrets/t3-relay/cloud-mint-private.pem
+          CLOUD_MINT_PUBLIC_KEY_FILE: /run/secrets/t3-relay/cloud-mint-public.pem
+          RELAY_MANUAL_ENDPOINTS: private
+          RELAY_CHANNELS: "false"
+          APNS_ENABLED: "false"
+        ports:
+          - name: http
+            containerPort: 8080
+        probes:
+          # /health runs SELECT 1: gate traffic on it, but do not restart on a DB blip.
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              tcpSocket:
+                port: 8080
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /health
+                port: 8080
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /health
+                port: 8080
+              failureThreshold: 30
+              periodSeconds: 10
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+          readOnlyRootFilesystem: true
+
+service:
+  relay:
+    controller: relay
+    type: ClusterIP
+    ports:
+      http:
+        port: 8080
+
+persistence:
+  mint-keys:
+    enabled: true
+    type: custom
+    volumeSpec:
+      secret:
+        secretName: t3-relay-mint
+        defaultMode: 0440
+    globalMounts:
+      - path: /run/secrets/t3-relay
+        readOnly: true
+  tmp:
+    enabled: true
+    type: emptyDir
+    globalMounts:
+      - path: /tmp
+
+# Postgres 16 (what the fork's compose file runs), one instance, local-path.
+# Own Cluster, not the shared one: adding a role there would change prod values.
+rawResources:
+  db:
+    apiVersion: postgresql.cnpg.io/v1
+    kind: Cluster
+    forceRename: t3-relay-db
+    spec:
+      spec:
+        instances: 1
+        imageName: ghcr.io/cloudnative-pg/postgresql:16.15@sha256:34cd4159d07b3410a1b29da35072e2e927a0905e717a61afa3814624a2e8859a
+        storage:
+          size: 1Gi
+          storageClass: local-path
+        bootstrap:
+          initdb:
+            database: relay
+            owner: relay
+
+# Cluster parameters (ADR-035), set by the homelab ApplicationSet.
+global:
+  baseDomain: ""
+  tsSuffix: ""
+
+ingress:
+  main:
+    className: tailscale
+    hosts:
+      - host: "t3-relay{{ .Values.global.tsSuffix }}"
+        paths:
+          - path: /
+            pathType: Prefix
+            service:
+              identifier: relay
+              port: http
+    tls:
+      - hosts:
+          - "t3-relay{{ .Values.global.tsSuffix }}"

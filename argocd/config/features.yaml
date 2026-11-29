@@ -345,5 +345,21 @@
   createNamespace: "false"
   wave: "10"
 
+# T3 Connect relay (ADR-038): k3d-only opt-in. Off here and in every overlay;
+# examples/complete turns it on per cluster via argocd_app_enable_overrides
+# when t3_relay_enabled. Image is built locally (just t3-relay-image).
+- name: app-t3-relay
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://bjw-s-labs.github.io/helm-charts
+  chart: app-template
+  chartVersion: "4.6.2"
+  valuesPath: argocd/apps/t3-relay
+  valueFile: values.yaml
+  namespace: t3-relay
+  createNamespace: "false"
+  wave: "10"
+
 # Hermes Agent (ADR-029): Helm release from hermes-roster ApplicationSet.
 # Secret hermes-leader is Terraform-owned (ADR-005 exception), not a features row.

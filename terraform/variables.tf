@@ -369,6 +369,13 @@ variable "argocd_app_source_overrides" {
   }
 }
 
+variable "argocd_app_enable_overrides" {
+  description = "Application names (features.yaml `name`) that the homelab ApplicationSet turns on for this cluster only, on top of the profile overlay. For opt-in apps a profile must not enable everywhere (ADR-038). Empty = no change."
+  type        = set(string)
+  default     = []
+  nullable    = false
+}
+
 # Argo CD backup/recovery (S3) - used by Argo CD Operator ArgoCDExport/import
 variable "argocd_backup_enabled" {
   description = "Enable Argo CD backup/recovery resources (Secret, ArgoCDExport for S3)"

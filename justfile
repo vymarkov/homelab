@@ -10,6 +10,7 @@ gh_version := shell("gh version | awk 'NR==1 {print $3}'")
 
 import 'examples/complete/justfile'
 import 'backstage/justfile'
+import 'images/t3-relay/justfile'
 
 [private]
 default:

@@ -1,0 +1,100 @@
+# T3 Connect relay recipes (ADR-038), k3d only. Imported by the repo-root
+# justfile; run inside devbox (`devbox run -- just ...`) so k3d is on PATH.
+# The fork commit is the image tag in argocd/apps/t3-relay/values.yaml.
+
+t3_relay_dir := source_directory()
+t3_relay_root := parent_directory(parent_directory(t3_relay_dir))
+t3_relay_values := t3_relay_root / "argocd/apps/t3-relay/values.yaml"
+t3_relay_fork := "https://github.com/TuroYT/t3code.git"
+t3_relay_override := t3_relay_root / "examples/complete/t3_relay_override.tf"
+
+# Build the relay image from the pinned fork commit and load it into k3d.
+[group('t3-relay')]
+t3-relay-image:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    sha=$({{yq}} '.controllers.relay.containers.relay.image.tag' {{quote(t3_relay_values)}})
+    image="t3-relay:${sha}"
+    if ! {{docker}} image inspect "$image" >/dev/null 2>&1; then
+      src=$(just t3-relay-src)
+      {{docker}} build -t "$image" -f "$src/infra/relay/selfhost/Dockerfile" "$src"
+    fi
+    {{k3d}} image import "$image" -c "${K3D_CLUSTER_NAME:-homelab-sandbox}"
+
+# Build the fork's t3 CLI (same commit) as an image, for the smoke's login check.
+[group('t3-relay')]
+t3-relay-cli-image:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    sha=$({{yq}} '.controllers.relay.containers.relay.image.tag' {{quote(t3_relay_values)}})
+    src=$(just t3-relay-src)
+    {{docker}} build -t "t3-cli:${sha}" -f - "$src" <<'DOCKERFILE'
+    FROM node:26-alpine
+    RUN npm install -g pnpm@12.14.0 vite-plus@1.4.0
+    WORKDIR /repo
+    COPY . .
+    RUN pnpm install --frozen-lockfile --ignore-scripts --filter "t3..."
+    RUN cd apps/server && vp pack
+    USER node
+    ENTRYPOINT ["node", "/repo/apps/server/dist/bin.mjs"]
+    DOCKERFILE
+    echo "t3-cli:${sha}"
+
+# Print a checkout of the pinned fork commit (cached under ~/.cache).
+[private]
+t3-relay-src:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    sha=$({{yq}} '.controllers.relay.containers.relay.image.tag' {{quote(t3_relay_values)}})
+    dir="${XDG_CACHE_HOME:-$HOME/.cache}/t3code-${sha}"
+    if [[ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" != "$sha" ]]; then
+      rm -rf "$dir"
+      git init -q "$dir"
+      git -C "$dir" fetch -q --depth 1 {{t3_relay_fork}} "$sha"
+      git -C "$dir" checkout -q FETCH_HEAD
+    fi
+    echo "$dir"
+
+# Writes the gitignored examples/complete/t3_relay_override.tf, provisions, waits
+# for Argo. revision = the git ref Argo reads (the PR branch before merge).
+# Turn t3-relay on for this k3d env (idempotent).
+[group('t3-relay')]
+t3-relay-k3d-enable env revision="HEAD":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd {{quote(t3_relay_root)}}
+    cat >{{quote(t3_relay_override)}} <<'TF'
+    # Local only (*_override.tf is gitignored). Remove: just t3-relay-k3d-disable.
+    variable "t3_relay_enabled" {
+      default = true
+    }
+    module "k8s" {
+      argocd_code_revision = "{{revision}}"
+    }
+    TF
+    just provision {{quote(env)}}
+    eval "$(just k3d-env)"
+    for _ in $(seq 1 90); do
+      s=$({{kubectl}} -n argocd get application app-t3-relay -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null || true)
+      echo "app-t3-relay: ${s:-not created yet}"
+      [[ "$s" == Synced/Healthy ]] && exit 0
+      sleep 10
+    done
+    echo "app-t3-relay not Synced/Healthy after 15 min" >&2
+    exit 1
+
+# Terraform deletes namespace t3-relay (relay, DB, keys) and the Pocket ID
+# client; Argo goes back to HEAD.
+# Turn t3-relay off again; the cluster stays.
+[group('t3-relay')]
+t3-relay-k3d-disable env:
+    rm -f {{quote(t3_relay_override)}}
+    just provision {{quote(env)}}
+
+# Machine-checked smoke (images/t3-relay/smoke.sh); evidence in EVIDENCE_DIR.
+[group('t3-relay')]
+t3-relay-smoke:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    eval "$(just k3d-env)"
+    {{bash}} {{quote(t3_relay_dir / "smoke.sh")}}

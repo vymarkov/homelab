@@ -19,6 +19,9 @@ Exceptions (document clearly when they apply):
   per-cluster so they cannot live in one git SopsSecret. Shared Garage
   bootstrap key in v1; no rotation. `verdaccio_htpasswd` is pre-built bcrypt
   (Terraform does not hash).
+- **T3 relay mint keys** (ADR-038, k3d only, Proposed): TF
+  `Secret/t3-relay-mint` in `t3-relay` from `tls_private_key` in
+  `examples/complete/t3-relay.tf`; key in local k3d state only. Not for prod.
 - **GitHub Actions runner PAT** (ADR-027): TF `Secret/gha-runner-github` in
   `arc-runners` (key `github_token`) from `gha_runner_github_token`. k3d:
   YAML `gha_runners.github_token` in the **committed** SOPS file

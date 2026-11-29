@@ -60,6 +60,8 @@ module "k8s" {
   argocd_root_app_enabled    = var.argocd_root_app_enabled
   argocd_features_profile    = "k3d"
   argocd_github_repo_url     = "https://github.com/vymarkov/k8s-homelab.git"
+  # ADR-038: opt-in per cluster, so no profile overlay turns it on.
+  argocd_app_enable_overrides = var.t3_relay_enabled ? ["app-t3-relay"] : []
 
   argocd_backup_enabled       = false
   argocd_backup_s3_access_key = local.secrets.argocd.backup.s3_access_key
