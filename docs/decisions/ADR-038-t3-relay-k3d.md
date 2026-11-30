@@ -8,6 +8,15 @@
   - [ADR-003](ADR-003-two-command-platform-bootstrap.md) (day-2 apps are Argo), [ADR-005](ADR-005-sops-in-cluster.md) (secrets), [ADR-006](ADR-006-pocket-id-oidc-deploy-order.md) (Pocket ID), [ADR-015](ADR-015-stakater-reloader.md) (Reloader), [ADR-023](ADR-023-mailpit-k3d.md) (k3d-only Terraform in `examples/complete/`), [ADR-026](ADR-026-verdaccio-npm-registry.md) (`features.yaml` overlays), [ADR-033](ADR-033-prefer-git-over-runtime-scripts.md) (Git over scripts), [ADR-035](ADR-035-argo-cluster-parameters.md) (cluster parameters)
   - ADR-037 is reserved by open PR #127 (pocket-id-operator, not merged); this record is **038** and uses the merged Terraform client mechanism.
   - Runbook: [docs/runbooks/t3-relay-k3d.md](../runbooks/t3-relay-k3d.md)
+  - k3d evidence: branch `test/t3-relay-k3d-evidence` (never merged)
+
+## Owner decisions (2026-11-30)
+
+- `t3_relay_enabled` in `examples/complete` (default false): approved.
+- ADR-005 exception: Terraform `tls` mint-key Secret, **k3d only**:
+  approved. Prod must use a SopsSecret.
+- Ingress stays Tailscale. Channels stay off.
+- Test evidence lives on the never-merged branch `test/t3-relay-k3d-evidence`.
 
 ## Context
 
@@ -67,9 +76,15 @@ apps from the fork branch later. Nothing here touches prod or DR.
 3. **Turning it on** is a gitignored Terraform override file
    (`examples/complete/t3_relay_override.tf`, native `*_override.tf` merge)
    written by `just t3-relay-k3d-enable <env> [revision]`, then
-   `just provision <env>`. The same file can set `argocd_code_revision` to the
+   `just provision <env>`. The same file sets `argocd_code_revision` to the
    PR branch so Argo reads unmerged manifests (the "testing an unmerged branch"
-   case in ADR-033; revert = `just t3-relay-k3d-disable <env>`).
+   case in ADR-033). Terraform applies override files in filename order, so an
+   operator pin in `argocd_code_revision_override.tf` loses while t3-relay is
+   on and wins again after `just t3-relay-k3d-disable <env>`. The first enable
+   also saves the applied revision (from Terraform state) to a gitignored
+   file; disable writes it back as that pin only when no pin file exists
+   (the case where the value lived only in state). Enable refuses a pin file
+   that sorts after its own.
 4. **Terraform in `examples/complete/t3-relay.tf` only** (k3d-only, like
    Mailpit in ADR-023; never in `terraform/`), all gated on
    `t3_relay_enabled`:
@@ -113,8 +128,9 @@ apps from the fork branch later. Nothing here touches prod or DR.
 10. **Smoke** (`images/t3-relay/smoke.sh`, `just t3-relay-smoke`): `/health`
     200, `/.well-known/t3-relay` names this issuer and client, Pocket ID
     discovery issuer exact and device flow present, the relay refuses a junk
-    token (`invalid_bearer`), a headless device-flow ID token for the test
-    user, the relay accepts that token (fails only at the junk DPoP proof,
+    token (`invalid_bearer`), a headless device-flow ID token for a dedicated
+    test user `t3-smoke@example.com` (created through the Pocket ID admin API,
+    deleted on exit, also on failure), the relay accepts that token (fails only at the junk DPoP proof,
     `invalid_dpop`), and optionally `t3 connect login --headless` from a
     fork-built CLI image.
 
@@ -133,24 +149,25 @@ apps from the fork branch later. Nothing here touches prod or DR.
 
 - Prod and DR: no change. The module gains one input with an empty default;
   `examples/complete` gains `t3_relay_enabled` (default false).
-- **ADR-005 exception (k3d only):** `t3-relay-mint` is a Terraform-seeded
-  Secret whose private key sits in the local k3d state. Acceptable for a
-  throwaway lab key; prod would need a SopsSecret or another decision.
+- **ADR-005 exception (k3d only, owner decision 2026-11-30):** `t3-relay-mint`
+  is a Terraform-seeded Secret whose private key sits in the local k3d state.
+  Prod must use a SopsSecret.
 - The relay trusts only `RELAY_PUBLIC_ORIGIN` and ignores `X-Forwarded-*`,
   so the Tailscale Ingress needs no header config.
 - OIDC: the pod fetches Pocket ID discovery/JWKS at the MagicDNS issuer
   lazily (first token), the same path OneTimeSecret's oauth2-proxy uses on
   k3d. A wrong issuer string shows up as a token refusal, not a crash.
-- Channels stay off: turning them on needs the pod to reach its own
-  tailnet origin, which has not been checked on k3d.
-- The smoke creates an admin one-time access token through the static API
-  key and sets the members of `t3-relay-users` (dedicated group). k3d only.
+- Channels stay off (owner decision): turning them on needs the pod to reach
+  its own tailnet origin, which has not been checked on k3d.
+- The smoke uses the static API key (k3d only) to create its test user, set
+  the members of `t3-relay-users` (dedicated group) and mint a one-time
+  access token. An existing `T3_TEST_EMAIL` user is used and kept.
 - A different fork commit means a new tag in `values.yaml`, `just
   t3-relay-image`, and a resync.
 - While the override sets `argocd_code_revision` to the PR branch, every
   Argo app on that cluster reads the branch, not only `app-t3-relay`. The
   branch is master plus this change, so the rest should not move; disable
-  (or a merge and `HEAD`) ends it.
+  puts the previous revision back.
 - Smoke evidence replaces the tailnet name with `<tailnet>` before it is
   saved, since it may be committed (ADR-034).
 - Turning it off (`just t3-relay-k3d-disable`) deletes the namespace, the
@@ -160,5 +177,6 @@ apps from the fork branch later. Nothing here touches prod or DR.
 
 Owner-run (or worker-run) on k3d, per the runbook: `just t3-relay-image`,
 `just t3-relay-k3d-enable <env> <branch>`, `just t3-relay-smoke` with every
-required check PASS, then `just t3-relay-k3d-disable <env>`. Evidence in the
-PR without tokens, codes or keys.
+required check PASS, then `just t3-relay-k3d-disable <env>` and the root
+app back on its previous revision. Evidence on `test/t3-relay-k3d-evidence`
+without tokens, codes, keys or the tailnet name.

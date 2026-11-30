@@ -1,46 +1,62 @@
 # T3 Connect relay on k3d (ADR-038)
 
 Opt-in, k3d only. Never run any of this against prod or DR. Run every
-command from the repo root inside devbox (`devbox run -- …` or `devbox
-shell`) on a tailnet machine that has the k3d cluster and the age key that
-`just provision` already uses. `<env>` is the cluster's env name, for example
-`homelab-sandbox-101`. Set `K3D_CLUSTER_NAME` if the cluster is not
+command from the repo root inside devbox on a tailnet machine that has the
+k3d cluster and the age key that `just provision` already uses. `<env>` is
+the cluster's env name, for example `homelab-sandbox-101`.
+
+Environment variables must go through `env` inside devbox:
+`devbox run -- env VAR=value just <recipe>`. A bare `VAR=value devbox run --
+just …` does not reach the recipe. `K3D_CLUSTER_NAME` defaults to
 `homelab-sandbox`.
+
+When you pipe a recipe into `tee`, run `set -o pipefail` first, so a failing
+recipe is not hidden behind `tee`'s exit code 0.
 
 ## Turn it on
 
 ```bash
+set -o pipefail
 git switch feat/adr-038-t3-relay-k3d   # or master once merged
 devbox run -- just k3d-status
 
 # 1. Image: fetch the fork commit pinned in argocd/apps/t3-relay/values.yaml,
-#    docker build, k3d image import. Re-run is cheap (skips the build).
-devbox run -- just t3-relay-image
+#    docker build, k3d image import. A re-run skips the build.
+devbox run -- env K3D_CLUSTER_NAME=homelab-sandbox just t3-relay-image
 
 # 2. Enable: writes the gitignored examples/complete/t3_relay_override.tf,
 #    runs just provision <env>, waits for app-t3-relay Synced/Healthy.
-#    Second argument = git ref Argo reads; use the PR branch before merge,
+#    Second argument = git ref Argo reads: the PR branch before merge,
 #    omit it (HEAD) after merge.
 devbox run -- just t3-relay-k3d-enable <env> feat/adr-038-t3-relay-k3d
 ```
 
-Re-running step 2 is safe (same file, same apply).
+Re-running step 2 is safe (same file, same apply, saved revision kept).
+
+Argo revision while it is on: the override sets `argocd_code_revision` for
+the whole cluster. The first enable prints `saved current
+argocd_code_revision: <value>` (read from Terraform state into the gitignored
+`examples/complete/.t3-relay-prev-revision`). Your own pin in
+`examples/complete/argocd_code_revision_override.tf` stays untouched. It
+sorts before `t3_relay_override.tf`, so the branch wins while t3-relay is on
+and your pin wins again after disable. Enable stops if another file that
+sorts after it pins the revision.
 
 ## Check it
 
 ```bash
-# Optional: fork-built CLI image for the login check (slow first build).
-devbox run -- just t3-relay-cli-image          # prints t3-cli:<commit>
-
-T3_TEST_EMAIL=owner@example.com \
-EVIDENCE_DIR=artifacts/t3-relay \
-T3_CLI_IMAGE=t3-cli:9807e81792b15946e5b8c9cf47d3e3f97fde74e4 \
-  devbox run -- just t3-relay-smoke
+devbox run -- just t3-relay-cli-image    # optional: fork CLI image t3-cli:<commit> (slow first build)
+devbox run -- just t3-relay-smoke        # exit 0 = all required checks pass
+# options: devbox run -- env EVIDENCE_DIR=artifacts/t3-relay T3_TEST_EMAIL=t3-smoke@example.com just t3-relay-smoke
 ```
 
-`T3_TEST_EMAIL` must be an existing Pocket ID user on that cluster. The
-smoke prints one line per check and exits non-zero if any required check
-fails:
+Defaults: the smoke creates the Pocket ID user `t3-smoke@example.com`, adds
+it to `t3-relay-users`, and deletes it on exit, also when a check fails. If
+`T3_TEST_EMAIL` names an existing user, that user is used and kept. The CLI
+check uses `t3-cli:<commit>` when that image exists locally. Otherwise it
+prints `cli-headless-login will SKIP: …`. Set `T3_CLI_IMAGE` to force or
+(empty) to skip. Evidence goes to `artifacts/t3-relay`, with the tailnet
+name replaced by `<tailnet>`.
 
 | Check | Pass means |
 | --- | --- |
@@ -48,10 +64,10 @@ fails:
 | `well-known` | `GET <origin>/.well-known/t3-relay` is JSON naming this Pocket ID issuer and client `t3-code` |
 | `oidc-discovery` | Pocket ID reports the exact issuer and a `device_authorization_endpoint` |
 | `relay-rejects-junk` | token exchange with a junk token is 401 `invalid_bearer` |
-| `pocket-id-session` | the test user is in `t3-relay-users` and has a session (admin one-time access token) |
+| `pocket-id-user` | the test user is in `t3-relay-users` and has a Pocket ID login (admin one-time access token) |
 | `oidc-device-flow` | device flow with PKCE returns an ID token with this `iss` and `aud` |
 | `relay-accepts-id-token` | the same exchange with that ID token is 401 `invalid_dpop`: the token was verified, only the junk proof failed |
-| `cli-headless-login` | optional; `t3 connect login --headless` prints `Signed in` (SKIP without `T3_CLI_IMAGE`) |
+| `cli-headless-login` | `t3 connect login --headless` prints `Signed in` (SKIP without a CLI image) |
 
 Manual equivalents (origin from the ConfigMap):
 
@@ -76,8 +92,8 @@ T3CODE_RELAY_URL="$origin" T3CODE_OIDC_ISSUER="$issuer" T3CODE_OIDC_CLIENT_ID=t3
 #   t3-cli:<commit> connect login --headless
 ```
 
-The Pocket ID user must be in group `t3-relay-users` (the smoke adds the
-test user; add others in the Pocket ID admin UI).
+Your Pocket ID user must be in group `t3-relay-users` (add it in the Pocket
+ID admin UI).
 
 Desktop / mobile apps: Settings → Connections → T3 Connect service →
 Self-hosted relay → `<origin>` (fork builds only).
@@ -88,10 +104,18 @@ Self-hosted relay → `<origin>` (fork builds only).
 devbox run -- just t3-relay-k3d-disable <env>
 ```
 
-Removes the override file and provisions: Terraform deletes namespace
-`t3-relay` (relay, database, keys), the Pocket ID client and group, and Argo
-goes back to `HEAD`. Optional: `docker image rm t3-relay:<commit>
-t3-cli:<commit>`. Never `just destroy` / `just k3d-down` for this.
+Removes `t3_relay_override.tf` and provisions. Terraform deletes namespace
+`t3-relay` (relay, database, keys), the Pocket ID client and group. Argo goes
+back to the revision from before enable:
+
+- a pin in another `*_override.tf` stays and wins (`argocd_code_revision
+  stays as pinned in: …`);
+- otherwise, if the saved value is not `HEAD`, disable writes it to
+  `argocd_code_revision_override.tf` (`restored argocd_code_revision = …`);
+- the saved file is removed after a successful provision.
+
+Optional: `docker image rm t3-relay:<commit> t3-cli:<commit>`. Never
+`just destroy` / `just k3d-down` for this.
 
 ## Troubleshooting
 
@@ -103,3 +127,5 @@ t3-cli:<commit>`. Never `just destroy` / `just k3d-down` for this.
   `kubectl -n t3-relay rollout restart deploy/app-t3-relay`.
 - `/health` times out right after enable: the Tailscale Ingress is still
   getting its certificate; the smoke retries for 5 minutes.
+- Disable failed half-way: `examples/complete/.t3-relay-prev-revision` is
+  kept; fix the cause and re-run disable.

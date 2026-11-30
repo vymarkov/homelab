@@ -1,34 +1,40 @@
 # T3 Connect relay recipes (ADR-038), k3d only. Imported by the repo-root
-# justfile; run inside devbox (`devbox run -- just ...`) so k3d is on PATH.
+# justfile; run inside devbox so k3d and terraform are on PATH. Pass env vars
+# through devbox with env(1), e.g. `devbox run -- env K3D_CLUSTER_NAME=x just
+# t3-relay-image`; `VAR=x devbox run -- just ...` does not reach the recipe.
 # The fork commit is the image tag in argocd/apps/t3-relay/values.yaml.
 
 t3_relay_dir := source_directory()
 t3_relay_root := parent_directory(parent_directory(t3_relay_dir))
 t3_relay_values := t3_relay_root / "argocd/apps/t3-relay/values.yaml"
+t3_relay_sha := shell(yq + " '.controllers.relay.containers.relay.image.tag' \"$1\"", t3_relay_values)
 t3_relay_fork := "https://github.com/TuroYT/t3code.git"
-t3_relay_override := t3_relay_root / "examples/complete/t3_relay_override.tf"
+t3_relay_tf := t3_relay_root / "examples/complete"
+t3_relay_override := t3_relay_tf / "t3_relay_override.tf"
+# Gitignored: argocd_code_revision before the first enable, for disable.
+t3_relay_saved := t3_relay_tf / ".t3-relay-prev-revision"
 
+# Cluster: K3D_CLUSTER_NAME (default homelab-sandbox).
 # Build the relay image from the pinned fork commit and load it into k3d.
 [group('t3-relay')]
 t3-relay-image:
     #!/usr/bin/env bash
     set -euo pipefail
-    sha=$({{yq}} '.controllers.relay.containers.relay.image.tag' {{quote(t3_relay_values)}})
-    image="t3-relay:${sha}"
+    image="t3-relay:{{t3_relay_sha}}"
     if ! {{docker}} image inspect "$image" >/dev/null 2>&1; then
       src=$(just t3-relay-src)
       {{docker}} build -t "$image" -f "$src/infra/relay/selfhost/Dockerfile" "$src"
     fi
     {{k3d}} image import "$image" -c "${K3D_CLUSTER_NAME:-homelab-sandbox}"
 
-# Build the fork's t3 CLI (same commit) as an image, for the smoke's login check.
+# t3-relay-smoke uses this image for its login check when it exists.
+# Build the fork's t3 CLI (same commit) as image t3-cli:<commit>.
 [group('t3-relay')]
 t3-relay-cli-image:
     #!/usr/bin/env bash
     set -euo pipefail
-    sha=$({{yq}} '.controllers.relay.containers.relay.image.tag' {{quote(t3_relay_values)}})
     src=$(just t3-relay-src)
-    {{docker}} build -t "t3-cli:${sha}" -f - "$src" <<'DOCKERFILE'
+    {{docker}} build -t "t3-cli:{{t3_relay_sha}}" -f - "$src" <<'DOCKERFILE'
     FROM node:26-alpine
     RUN npm install -g pnpm@12.14.0 vite-plus@1.4.0
     WORKDIR /repo
@@ -38,31 +44,43 @@ t3-relay-cli-image:
     USER node
     ENTRYPOINT ["node", "/repo/apps/server/dist/bin.mjs"]
     DOCKERFILE
-    echo "t3-cli:${sha}"
+    echo "t3-cli:{{t3_relay_sha}}"
 
 # Print a checkout of the pinned fork commit (cached under ~/.cache).
 [private]
 t3-relay-src:
     #!/usr/bin/env bash
     set -euo pipefail
-    sha=$({{yq}} '.controllers.relay.containers.relay.image.tag' {{quote(t3_relay_values)}})
-    dir="${XDG_CACHE_HOME:-$HOME/.cache}/t3code-${sha}"
-    if [[ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" != "$sha" ]]; then
+    dir="${XDG_CACHE_HOME:-$HOME/.cache}/t3code-{{t3_relay_sha}}"
+    if [[ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" != "{{t3_relay_sha}}" ]]; then
       rm -rf "$dir"
       git init -q "$dir"
-      git -C "$dir" fetch -q --depth 1 {{t3_relay_fork}} "$sha"
+      git -C "$dir" fetch -q --depth 1 {{t3_relay_fork}} "{{t3_relay_sha}}"
       git -C "$dir" checkout -q FETCH_HEAD
     fi
     echo "$dir"
 
-# Writes the gitignored examples/complete/t3_relay_override.tf, provisions, waits
-# for Argo. revision = the git ref Argo reads (the PR branch before merge).
+# Writes the gitignored examples/complete/t3_relay_override.tf (Terraform
+# merges *_override.tf natively, in filename order), provisions, waits for
+# Argo. revision = the git ref Argo reads (the PR branch before merge). The
+# first run saves the current argocd_code_revision for t3-relay-k3d-disable.
 # Turn t3-relay on for this k3d env (idempotent).
 [group('t3-relay')]
 t3-relay-k3d-enable env revision="HEAD":
     #!/usr/bin/env bash
     set -euo pipefail
     cd {{quote(t3_relay_root)}}
+    ours=$(basename {{quote(t3_relay_override)}})
+    # Another pin that sorts after ours would win, and Argo would never read {{revision}}.
+    pins=$(cd {{quote(t3_relay_tf)}} && grep -lE '^([^#]*[^#_[:alnum:]])?argocd_code_revision[[:space:]]*=' -- *override.tf 2>/dev/null || true)
+    last=$(printf '%s\n' $pins "$ours" | LC_ALL=C sort | tail -n1)
+    [[ "$last" == "$ours" ]] || { echo "$last pins argocd_code_revision and sorts after $ours; rename it to argocd_code_revision_override.tf" >&2; exit 1; }
+    if [[ ! -f {{quote(t3_relay_override)}} && ! -f {{quote(t3_relay_saved)}} ]]; then
+      prev=$(terraform -chdir={{quote(t3_relay_tf)}} state show -no-color 'module.k8s.kubernetes_manifest.argocd_root[0]' 2>/dev/null |
+        sed -nE 's/^ *targetRevision *= *"(.*)"$/\1/p' | head -n1 || true)
+      echo "${prev:-HEAD}" >{{quote(t3_relay_saved)}}
+      echo "saved current argocd_code_revision: ${prev:-HEAD}"
+    fi
     cat >{{quote(t3_relay_override)}} <<'TF'
     # Local only (*_override.tf is gitignored). Remove: just t3-relay-k3d-disable.
     variable "t3_relay_enabled" {
@@ -84,17 +102,46 @@ t3-relay-k3d-enable env revision="HEAD":
     exit 1
 
 # Terraform deletes namespace t3-relay (relay, DB, keys) and the Pocket ID
-# client; Argo goes back to HEAD.
+# client. Argo goes back to the revision from before enable: an existing
+# argocd_code_revision pin in another *_override.tf wins; otherwise the saved
+# value is written to argocd_code_revision_override.tf (HEAD needs no pin).
 # Turn t3-relay off again; the cluster stays.
 [group('t3-relay')]
 t3-relay-k3d-disable env:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd {{quote(t3_relay_root)}}
     rm -f {{quote(t3_relay_override)}}
+    if [[ -f {{quote(t3_relay_saved)}} ]]; then
+      prev=$(<{{quote(t3_relay_saved)}})
+      pins=$(cd {{quote(t3_relay_tf)}} && grep -lE '^([^#]*[^#_[:alnum:]])?argocd_code_revision[[:space:]]*=' -- *override.tf 2>/dev/null || true)
+      if [[ -n "$pins" ]]; then
+        echo "argocd_code_revision stays as pinned in: $pins (before enable: $prev)"
+      elif [[ "$prev" != HEAD && -e {{quote(t3_relay_tf / "argocd_code_revision_override.tf")}} ]]; then
+        echo "argocd_code_revision_override.tf exists without a pin; not touching it. Pin $prev there by hand." >&2
+      elif [[ "$prev" != HEAD ]]; then
+        printf '# Local only (gitignored). Written by just t3-relay-k3d-disable.\nmodule "k8s" {\n  argocd_code_revision = "%s"\n}\n' "$prev" >{{quote(t3_relay_tf / "argocd_code_revision_override.tf")}}
+        echo "restored argocd_code_revision = $prev (argocd_code_revision_override.tf)"
+      fi
+    fi
     just provision {{quote(env)}}
+    rm -f {{quote(t3_relay_saved)}}
 
-# Machine-checked smoke (images/t3-relay/smoke.sh); evidence in EVIDENCE_DIR.
+# Env: T3_TEST_EMAIL, EVIDENCE_DIR, T3_CLI_IMAGE (see smoke.sh), e.g.
+# `devbox run -- env EVIDENCE_DIR=artifacts/t3-relay just t3-relay-smoke`.
+# Machine-checked smoke (images/t3-relay/smoke.sh); exit 0 = all checks pass.
 [group('t3-relay')]
 t3-relay-smoke:
     #!/usr/bin/env bash
     set -euo pipefail
     eval "$(just k3d-env)"
+    if [[ -z "${T3_CLI_IMAGE+set}" ]]; then
+      cli="t3-cli:{{t3_relay_sha}}"
+      if {{docker}} image inspect "$cli" >/dev/null 2>&1; then
+        export T3_CLI_IMAGE="$cli"
+        echo "T3_CLI_IMAGE=$cli (local image)"
+      else
+        echo "cli-headless-login will SKIP: no local $cli (build it: just t3-relay-cli-image)"
+      fi
+    fi
     {{bash}} {{quote(t3_relay_dir / "smoke.sh")}}
