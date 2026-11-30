@@ -1,7 +1,7 @@
 # T3 Connect relay (ADR-038), k3d-only opt-in. Chart: app-template 4.6.2.
-# Image: built locally from the pinned fork commit and loaded into k3d with
-# `just t3-relay-image` (no registry; CI never builds it). The tag below is
-# the fork commit; that recipe reads it from this file.
+# Image: built locally from the pinned fork commit and loaded into k3d
+# (docs/runbooks/t3-relay-k3d.md). pullPolicy Never: the cluster does not
+# pull the GHCR package CI publishes. The tag below is the fork commit.
 # Terraform (examples/complete/t3-relay.tf) owns namespace t3-relay,
 # ConfigMap t3-relay-config, Secret t3-relay-mint, the Pocket ID client,
 # Tailscale Ingress (kept across disable), and (when t3_relay_egress_fqdn

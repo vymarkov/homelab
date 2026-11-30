@@ -8,8 +8,7 @@
 # Env: T3_TEST_EMAIL (default t3-smoke@example.com; created for the run and
 #        deleted at exit if it did not exist; an existing user is kept)
 #      EVIDENCE_DIR (default artifacts/t3-relay)
-#      T3_CLI_IMAGE (optional: branch-built CLI image; the just recipe fills it
-#        in when t3-cli:<commit> exists)
+#      T3_CLI_IMAGE (optional: fork CLI image; unset skips cli-headless-login)
 #      T3_E2E (auto|1|0, default auto), T3_E2E_SERVE_PORT (Tailscale Serve
 #        HTTPS port, default 10443), T3_E2E_LOCAL_PORT (default 38773),
 #        TS_SOCKET (default /var/run/tailscale/tailscaled.sock): check 9
@@ -236,7 +235,7 @@ fi
 # 8. Optional: the branch-built CLI signs in headless against this relay.
 cli_env=(-e T3CODE_RELAY_URL="$origin" -e T3CODE_OIDC_ISSUER="$issuer" -e T3CODE_OIDC_CLIENT_ID="$client")
 if [[ -z "${T3_CLI_IMAGE:-}" ]]; then
-  record cli-headless-login SKIP "no CLI image (build: just t3-relay-cli-image)"
+  record cli-headless-login SKIP "no CLI image (set T3_CLI_IMAGE)"
 elif [[ "$session" != yes ]]; then
   record cli-headless-login SKIP "no Pocket ID user session"
 else

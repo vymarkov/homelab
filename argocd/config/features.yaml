@@ -347,7 +347,7 @@
 
 # T3 Connect relay (ADR-038): k3d-only opt-in. Off here and in every overlay;
 # examples/complete turns it on per cluster via argocd_app_enable_overrides
-# when t3_relay_enabled. Image is built locally (just t3-relay-image).
+# when t3_relay_enabled. Image is built locally (docs/runbooks/t3-relay-k3d.md).
 - name: app-t3-relay
   enabled: "false"
   autoSync: "true"

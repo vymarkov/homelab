@@ -23,15 +23,15 @@
   (`DNSConfig` + k3s `coredns-custom` `ts.net` stub). Prod needs the same
   egress path (not implemented in `terraform/` in this change).
 - Owner decision: Tailscale Ingress (operator proxy + Let's Encrypt cert)
-  **survives** `just t3-relay-k3d-disable`. Hostname is
-  `t3_relay_ingress_hostname` / `T3_RELAY_INGRESS_HOSTNAME` (empty =
-  `t3-relay-<env>`). Let's Encrypt rate-limits per exact name; disable
-  must not mint a new cert. `just t3-relay-k3d-purge` is the only recipe
-  that removes the Ingress. Do not run purge from disable. After
-  `tailscale up`, `sudo tailscale set --operator=node`. The worker
-  auth-key line in repo-root `.env` is read-only: never delete or rewrite
-  it (not on disable, purge, or when this k3d work is finished). Optional
-  last step is `tailscale logout` only.
+  **survives** turning the relay off. Hostname is
+  `t3_relay_ingress_hostname` in the gitignored ingress override (empty =
+  `t3-relay-<env>`). Let's Encrypt rate-limits per exact name; turning the
+  relay off must not mint a new cert. Deleting
+  `t3_relay_ingress_override.tf` is the only step that removes the Ingress.
+  Do not delete it as part of turning the relay off. After `tailscale up`,
+  `sudo tailscale set --operator=node`. The worker auth-key line in
+  repo-root `.env` is read-only: never delete or rewrite it. Optional last
+  step is `tailscale logout` only.
 
 ## Context
 
@@ -90,16 +90,15 @@ apps from the fork branch later. Nothing here touches prod or DR.
    allows for an app the ADR marks opt-in.
 3. **Turning it on** is a gitignored Terraform override file
    (`examples/complete/t3_relay_override.tf`, native `*_override.tf` merge)
-   written by `just t3-relay-k3d-enable <env> [revision]`, then
-   `just provision <env>`. The same file sets `argocd_code_revision` to the
-   PR branch so Argo reads unmerged manifests (the "testing an unmerged branch"
-   case in ADR-033). Terraform applies override files in filename order, so an
-   operator pin in `argocd_code_revision_override.tf` loses while t3-relay is
-   on and wins again after `just t3-relay-k3d-disable <env>`. The first enable
-   also saves the applied revision (from Terraform state) to a gitignored
-   file; disable writes it back as that pin only when no pin file exists
-   (the case where the value lived only in state). Enable refuses a pin file
-   that sorts after its own.
+   written by hand (see the runbook), then `just provision <env>`. The same
+   file sets `argocd_code_revision` to the PR branch so Argo reads unmerged
+   manifests (the "testing an unmerged branch" case in ADR-033). Terraform
+   applies override files in filename order, so an operator pin in
+   `argocd_code_revision_override.tf` loses while t3-relay is on and wins
+   again after `t3_relay_override.tf` is removed. Note the applied revision
+   before the first enable; on turn-off, write it back as that pin only when
+   no pin file exists (the case where the value lived only in state). Do not
+   add a pin file that sorts after `t3_relay_override.tf`.
 4. **Terraform in `examples/complete/t3-relay.tf` only** (k3d-only, like
    Mailpit in ADR-023; never in `terraform/`), all gated on
    `t3_relay_enabled`:
@@ -143,23 +142,27 @@ apps from the fork branch later. Nothing here touches prod or DR.
    disable/enable cycle does not replace the Ingress or the operator
    proxy state Secret. Annotation
    `tailscale.com/experimental-forward-cluster-traffic-via-ingress`. No
-   Homepage tile. `just t3-relay-k3d-purge` drops Ingress+proxy+cert;
-   disable does not.
+   Homepage tile. Deleting `t3_relay_ingress_override.tf` drops
+   Ingress+proxy+cert; turning the relay off does not.
 7. **Relay env in Git:** `RELAY_MANUAL_ENDPOINTS=private`,
    `RELAY_CHANNELS=false`, `APNS_ENABLED=false`. Probes: startup and
    readiness `GET /health`, liveness TCP 8080 (a database blip should not
    restart the relay).
-8. **Image:** `t3-relay:<fork commit>` with `pullPolicy: Never`. The tag in
-   `argocd/apps/t3-relay/values.yaml` is the single pin; `just
-   t3-relay-image` fetches that commit, runs `docker build` with the fork's
-   Dockerfile, and `k3d image import`s it. CI never builds or pulls it.
+8. **Image:** `t3-relay:<fork commit>` with `pullPolicy: Never` on k3d.
+   The tag in `argocd/apps/t3-relay/values.yaml` is the single pin. The
+   runbook fetches that commit, runs `docker build` with the fork's
+   Dockerfile, and `k3d image import`s it. CI
+   (`.github/workflows/build-t3-relay-image.yml`) builds the same pin on
+   `vars.RUNNER_LABEL` and, on master, pushes
+   `ghcr.io/<owner>/t3-code-relay:<branch>-<fork sha>`. The cluster does
+   not pull that package.
 9. **Reloader:** annotations name `t3-relay-config`, `t3-relay-mint`,
    `t3-relay-db-app`, but namespace `t3-relay` is not in Reloader's list, so
    they are inert. Out of scope on purpose: none of these values change after
    creation on k3d; a change means `kubectl -n t3-relay rollout restart
    deploy/app-t3-relay` (runbook). Adding the namespace to Reloader would
    break `platform-reloader` sync on clusters without it.
-10. **Smoke** (`images/t3-relay/smoke.sh`, `just t3-relay-smoke`): `/health`
+10. **Smoke** (`images/t3-relay/smoke.sh`; runbook): `/health`
     200, `/.well-known/t3-relay` names this issuer and client, Pocket ID
     discovery issuer exact and device flow present, the relay refuses a junk
     token (`invalid_bearer`), a headless device-flow ID token for a dedicated
@@ -182,11 +185,11 @@ apps from the fork branch later. Nothing here touches prod or DR.
 | Mint keys | `tls_private_key` + `kubernetes_secret_v1` | none |
 | DB + credentials | CNPG `Cluster` + its generated `-app` Secret | none |
 | OIDC client | `trozz/pocketid` (existing provider) | none |
-| Image | `git fetch` + `docker build` + `k3d image import` | just recipe wrapping them |
+| Image | `git fetch` + `docker build` + `k3d image import` | runbook for k3d; GHCR publish on master |
 | Smoke login | Pocket ID device flow + admin one-time access token API | `smoke.sh` (curl + python3) |
 | E2E check | `t3 connect link` / `t3 serve --tailscale-serve`, relay + host HTTP APIs, WebCrypto DPoP | `smoke.sh` check 9 + `e2e-client.mjs` |
 | Relay → tailnet host | operator egress Service (`tailnet-fqdn`) + DNSConfig nameserver | k3s `coredns-custom` `ts.net` stub (k3d only) |
-| Ingress + cert across disable | TF Ingress + operator proxy (state Secret) | gitignored `t3_relay_ingress_override.tf`; `t3-relay-k3d-purge` |
+| Ingress + cert across disable | TF Ingress + operator proxy (state Secret) | gitignored `t3_relay_ingress_override.tf`; delete it to drop the Ingress |
 
 ## Consequences
 
@@ -213,24 +216,26 @@ apps from the fork branch later. Nothing here touches prod or DR.
   Serve port, creates no Tailscale device, and removes only its own Serve
   route. Prod must provide the same egress path to tailnet-hosted
   environments.
-- A different fork commit means a new tag in `values.yaml`, `just
-  t3-relay-image`, and a resync.
+- A different fork commit means a new tag in `values.yaml`, a local
+  image rebuild (runbook) plus the CI image for that pin, and a resync.
 - While the override sets `argocd_code_revision` to the PR branch, every
   Argo app on that cluster reads the branch, not only `app-t3-relay`. The
   branch is master plus this change, so the rest should not move; disable
   puts the previous revision back.
 - Smoke evidence replaces the tailnet name with `<tailnet>` before it is
   saved, since it may be committed (ADR-034).
-- Turning it off (`just t3-relay-k3d-disable`) deletes the workload
-  (database, mint keys, Pocket ID client, egress, DNSConfig stub) but
-  **keeps** namespace `t3-relay`, the Tailscale Ingress, and the operator
-  proxy/cert. `just t3-relay-k3d-purge` removes those; it is never run
-  from disable. The image stays in the k3d nodes.
+- Turning it off (delete `t3_relay_override.tf`, then `just provision`)
+  deletes the workload (database, mint keys, Pocket ID client, egress,
+  DNSConfig stub) but **keeps** namespace `t3-relay`, the Tailscale
+  Ingress, and the operator proxy/cert. Deleting
+  `t3_relay_ingress_override.tf` removes those; do not do that as part of
+  turning the relay off. The image stays in the k3d nodes.
 
 ## Test plan
 
-Owner-run (or worker-run) on k3d, per the runbook: `just t3-relay-image`,
-`just t3-relay-k3d-enable <env> <branch>`, `just t3-relay-smoke` with every
-required check PASS, then `just t3-relay-k3d-disable <env>` (Ingress stays)
-and the root app back on its previous revision. Evidence on
+Owner-run (or worker-run) on k3d, per the runbook: import the image, write
+the gitignored overrides, `just provision <env>`, `bash
+images/t3-relay/smoke.sh` with every required check PASS, then delete
+`t3_relay_override.tf` and provision again (Ingress stays) so the root app
+is back on its previous revision. Evidence on
 `test/t3-relay-k3d-evidence` without tokens, codes, keys or the tailnet name.
