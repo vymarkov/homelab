@@ -86,15 +86,30 @@ t3-relay-k3d-enable env revision="HEAD":
       echo "${prev:-HEAD}" >{{quote(t3_relay_saved)}}
       echo "saved current argocd_code_revision: ${prev:-HEAD}"
     fi
-    cat >{{quote(t3_relay_override)}} <<'TF'
+    fqdn="${T3_RELAY_EGRESS_FQDN:-}"
+    if [[ -n "$fqdn" && ! "$fqdn" =~ ^[A-Za-z0-9._-]+$ ]]; then
+      echo "T3_RELAY_EGRESS_FQDN is not a hostname" >&2
+      exit 1
+    fi
+    {
+      cat <<'TF'
     # Local only (*_override.tf is gitignored). Remove: just t3-relay-k3d-disable.
     variable "t3_relay_enabled" {
       default = true
     }
+    TF
+      if [[ -n "$fqdn" ]]; then
+        printf 'variable "t3_relay_egress_fqdn" {\n  default = "%s"\n}\n' "$fqdn"
+      fi
+      cat <<TF
     module "k8s" {
       argocd_code_revision = "{{revision}}"
     }
     TF
+    } >{{quote(t3_relay_override)}}
+    if [[ -n "$fqdn" ]]; then
+      echo "t3_relay_egress_fqdn set (MagicDNS hostname, not printed)"
+    fi
     just provision {{quote(env)}}
     eval "$(just k3d-env)"
     for _ in $(seq 1 90); do
@@ -106,8 +121,9 @@ t3-relay-k3d-enable env revision="HEAD":
     echo "app-t3-relay not Synced/Healthy after 15 min" >&2
     exit 1
 
-# Terraform deletes namespace t3-relay (relay, DB, keys) and the Pocket ID
-# client. Argo goes back to the revision from before enable: an existing
+# Terraform deletes namespace t3-relay (relay, DB, keys, egress Service) and
+# the Pocket ID client; DNSConfig + coredns-custom go unless still enabled.
+# Argo goes back to the revision from before enable: an existing
 # argocd_code_revision pin in another *_override.tf wins; otherwise the saved
 # value is written to argocd_code_revision_override.tf (HEAD needs no pin).
 # Turn t3-relay off again; the cluster stays.

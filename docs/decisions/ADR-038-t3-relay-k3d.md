@@ -17,6 +17,11 @@
   approved. Prod must use a SopsSecret.
 - Ingress stays Tailscale. Channels stay off.
 - Test evidence lives on the never-merged branch `test/t3-relay-k3d-evidence`.
+- Owner decision (option 1): the relay pod reaches tailnet-hosted
+  environments through **native Tailscale operator egress** (`ExternalName`
+  Service + `tailscale.com/tailnet-fqdn`) and in-cluster MagicDNS
+  (`DNSConfig` + k3s `coredns-custom` `ts.net` stub). Prod needs the same
+  egress path (not implemented in `terraform/` in this change).
 
 ## Context
 
@@ -96,6 +101,19 @@ apps from the fork branch later. Nothing here touches prod or DR.
    - Secret `t3-relay-mint` from `tls_private_key` (ED25519): keys
      `cloud-mint-private.pem` / `cloud-mint-public.pem`, mounted read-only
      at `/run/secrets/t3-relay` (mode 0440, fsGroup 1000);
+   - Operator **egress Service** `t3-relay-egress` (`type: ExternalName`,
+     `externalName: placeholder`, annotation `tailscale.com/tailnet-fqdn`)
+     when `t3_relay_egress_fqdn` is non-empty (Helm `egress.tailnetFqdn`
+     default `""` renders nothing). Ports 443 and 10443 (HTTPS / Serve).
+     Operator chart/image **v1.104.7** documents these fields (standalone
+     egress; no ProxyGroup). Terraform ignores operator updates to
+     `externalName`.
+   - **DNSConfig** `ts-dns` (existing module resource) and k3s
+     `kube-system/coredns-custom` (`ts.server` forward to the nameserver
+     ClusterIP `10.43.0.20`) while `t3_relay_enabled` is true, so `*.ts.net`
+     for that egress target (and Tailscale Ingresses) resolve in-cluster.
+     Disable restores CoreDNS to the prior stub-less ConfigMap. DNSConfig is
+     a singleton; this reuses the module CR rather than a second one.
    - Pocket ID group `t3-relay-users` and **public** client `t3-code`
      (`is_public = true`, `pkce_enabled = true`, no secret), callbacks
      `t3code://app/oidc/callback`, `http://127.0.0.1:34338/callback`,
@@ -151,6 +169,7 @@ apps from the fork branch later. Nothing here touches prod or DR.
 | Image | `git fetch` + `docker build` + `k3d image import` | just recipe wrapping them |
 | Smoke login | Pocket ID device flow + admin one-time access token API | `smoke.sh` (curl + python3) |
 | E2E check | `t3 connect link` / `t3 serve --tailscale-serve`, relay + host HTTP APIs, WebCrypto DPoP | `smoke.sh` check 9 + `e2e-client.mjs` |
+| Relay → tailnet host | operator egress Service (`tailnet-fqdn`) + DNSConfig nameserver | k3s `coredns-custom` `ts.net` stub (k3d only) |
 
 ## Consequences
 
@@ -170,9 +189,13 @@ apps from the fork branch later. Nothing here touches prod or DR.
   the members of `t3-relay-users` (dedicated group) and mint a one-time
   access token. An existing `T3_TEST_EMAIL` user is used and kept.
 - With channels off, the relay calls a publish-only host's own URL on every
-  connect, so the relay pod must reach the host's tailnet URL. The e2e
-  check uses the worker's tailscaled and a non-443 Serve port, creates no
-  Tailscale device, and removes only its own Serve route.
+  connect, so the relay pod must reach the host's tailnet URL. k3d does that
+  with operator egress + DNSConfig (owner decision, option 1); without it,
+  CoreDNS/host DNS yields the CGNAT address and the connect mint gets
+  `ECONNREFUSED`. The e2e check uses the worker's tailscaled and a non-443
+  Serve port, creates no Tailscale device, and removes only its own Serve
+  route. Prod must provide the same egress path to tailnet-hosted
+  environments.
 - A different fork commit means a new tag in `values.yaml`, `just
   t3-relay-image`, and a resync.
 - While the override sets `argocd_code_revision` to the PR branch, every

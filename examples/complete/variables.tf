@@ -138,3 +138,9 @@ variable "t3_relay_enabled" {
   type        = bool
   default     = false
 }
+
+variable "t3_relay_egress_fqdn" {
+  description = "k3d-only Tailscale operator egress target (full MagicDNS name). Empty: no ExternalName Service. Set from a gitignored override (T3_RELAY_EGRESS_FQDN on just t3-relay-k3d-enable) so the hostname is not committed."
+  type        = string
+  default     = ""
+}

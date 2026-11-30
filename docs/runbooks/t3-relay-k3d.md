@@ -28,7 +28,9 @@ devbox run -- env K3D_CLUSTER_NAME=homelab-sandbox just t3-relay-image
 #    runs just provision <env>, waits for app-t3-relay Synced/Healthy.
 #    Second argument = git ref Argo reads: the PR branch before merge,
 #    omit it (HEAD) after merge.
-devbox run -- just t3-relay-k3d-enable <env> feat/adr-038-t3-relay-k3d
+# Optional: operator egress to this machine's MagicDNS name (T3_E2E=1).
+devbox run -- env T3_RELAY_EGRESS_FQDN=<machine>.<tailnet>.ts.net \
+  just t3-relay-k3d-enable <env> feat/adr-038-t3-relay-k3d
 ```
 
 Re-running step 2 is safe (same file, same apply, saved revision kept).
@@ -94,7 +96,11 @@ Needs:
 - a free Serve port (`T3_E2E_SERVE_PORT`, default 10443; your existing
   Serve routes are never touched);
 - the relay pod able to reach `https://<machine>.<tailnet>.ts.net:<port>`.
-  The relay calls the host on connect; see `e2e-relay-reach.txt`.
+  The relay calls the host on connect; see `e2e-relay-reach.txt`. Enable
+  with `T3_RELAY_EGRESS_FQDN` set to that MagicDNS name so Terraform
+  creates the operator egress Service and (while t3-relay is on) DNSConfig
+  + `coredns-custom` forwarding `ts.net` to the nameserver. Disable removes
+  those; CoreDNS is left as before. Do not patch the Corefile.
 
 `T3_E2E=auto` (default) skips when something is missing, `T3_E2E=1` fails
 instead, and `T3_E2E=0` turns the check off. At exit the smoke stops the
@@ -141,8 +147,10 @@ devbox run -- just t3-relay-k3d-disable <env>
 ```
 
 Removes `t3_relay_override.tf` and provisions. Terraform deletes namespace
-`t3-relay` (relay, database, keys), the Pocket ID client and group. Argo goes
-back to the revision from before enable:
+`t3-relay` (relay, database, keys, egress Service), the Pocket ID client and
+group, and the k3d DNSConfig + `coredns-custom` stub unless
+`tailscale_dnsconfig_enabled` stays true. Argo goes back to the revision
+from before enable:
 
 - a pin in another `*_override.tf` stays and wins (`argocd_code_revision
   stays as pinned in: …`);

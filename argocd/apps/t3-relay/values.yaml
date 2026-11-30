@@ -3,8 +3,9 @@
 # `just t3-relay-image` (no registry; CI never builds it). The tag below is
 # the fork commit; that recipe reads it from this file.
 # Terraform (examples/complete/t3-relay.tf) owns namespace t3-relay,
-# ConfigMap t3-relay-config, Secret t3-relay-mint and the Pocket ID client.
-# CNPG creates Secret t3-relay-db-app (key uri) for the Cluster below.
+# ConfigMap t3-relay-config, Secret t3-relay-mint, the Pocket ID client,
+# and (when egress.tailnetFqdn / t3_relay_egress_fqdn is set) the operator
+# ExternalName egress Service. CNPG creates Secret t3-relay-db-app (key uri).
 defaultPodOptions:
   automountServiceAccountToken: false
   securityContext:
@@ -109,6 +110,11 @@ persistence:
     globalMounts:
       - path: /tmp
 
+# Operator egress to a tailnet host. Empty: no Service (k3d sets
+# t3_relay_egress_fqdn in a gitignored override instead of committing this).
+egress:
+  tailnetFqdn: ""
+
 # Postgres 16 (what the fork's compose file runs), one instance, local-path.
 # Own Cluster, not the shared one: adding a role there would change prod values.
 rawResources:
@@ -127,6 +133,27 @@ rawResources:
           initdb:
             database: relay
             owner: relay
+  # Rendered only when egress.tailnetFqdn is set (a values overlay). k3d uses
+  # Terraform kubernetes_service_v1.t3_relay_egress instead so the FQDN stays
+  # out of Git. Operator v1.104.7: tailscale.com/tailnet-fqdn + ExternalName.
+  egress:
+    enabled: false
+    apiVersion: v1
+    kind: Service
+    forceRename: t3-relay-egress
+    annotations:
+      tailscale.com/tailnet-fqdn: "{{ .Values.egress.tailnetFqdn }}"
+    spec:
+      spec:
+        type: ExternalName
+        externalName: placeholder
+        ports:
+          - name: https
+            port: 443
+            protocol: TCP
+          - name: serve
+            port: 10443
+            protocol: TCP
 
 # Cluster parameters (ADR-035), set by the homelab ApplicationSet.
 global:

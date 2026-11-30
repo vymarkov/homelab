@@ -7,9 +7,11 @@
 locals {
   # Same host rule as terraform/locals.tf (ts_suffix "-<env>", base_domain
   # <tailnet>.ts.net) and terraform/pocket-id.tf (pocket_id_app_url).
-  t3_relay_origin    = "https://t3-relay-${var.env}.${local.secrets.tailscale.network_name}.ts.net"
-  t3_relay_client_id = "t3-code"
-  t3_relay_oidc      = var.t3_relay_enabled && var.pocketid_oidc_enabled
+  t3_relay_origin      = "https://t3-relay-${var.env}.${local.secrets.tailscale.network_name}.ts.net"
+  t3_relay_client_id   = "t3-code"
+  t3_relay_oidc        = var.t3_relay_enabled && var.pocketid_oidc_enabled
+  t3_relay_egress_fqdn = trimspace(var.t3_relay_egress_fqdn)
+  t3_relay_egress      = var.t3_relay_enabled && local.t3_relay_egress_fqdn != ""
 }
 
 resource "kubernetes_namespace_v1" "t3_relay" {
@@ -86,4 +88,38 @@ resource "pocketid_client" "t3_relay" {
     "t3code://oidc",
   ]
   allowed_user_groups = [pocketid_group.t3_relay_users[0].id]
+}
+
+# Operator L3 egress (standalone, no ProxyGroup): ExternalName + tailnet-fqdn.
+# DNSConfig (module, when t3_relay_enabled) + coredns-custom ts.net stub map
+# that MagicDNS name to the egress proxy. Operator overwrites externalName.
+resource "kubernetes_service_v1" "t3_relay_egress" {
+  count = local.t3_relay_egress ? 1 : 0
+
+  metadata {
+    name      = "t3-relay-egress"
+    namespace = kubernetes_namespace_v1.t3_relay[0].metadata[0].name
+    annotations = {
+      "tailscale.com/tailnet-fqdn" = local.t3_relay_egress_fqdn
+    }
+  }
+
+  spec {
+    type          = "ExternalName"
+    external_name = "placeholder"
+    port {
+      name     = "https"
+      port     = 443
+      protocol = "TCP"
+    }
+    port {
+      name     = "serve"
+      port     = 10443
+      protocol = "TCP"
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [spec[0].external_name]
+  }
 }
