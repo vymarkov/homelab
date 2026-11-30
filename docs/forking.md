@@ -7,15 +7,21 @@ else's registry. Behaviour is driven by four repository Variables
 
 | Variable | Owner value | When unset (a plain fork) |
 | --- | --- | --- |
-| `RUNNER_LABEL` | `gha-runners` | Image builds (`backstage-image`, `build-verdaccio-image`, `build-t3-relay-image`, `devcontainer-*`) use `ubuntu-24.04` |
+| `RUNNER_LABEL` | `k3d-runner` | Image builds (`backstage-image`, `build-verdaccio-image`, `build-t3-relay-image`, `devcontainer-*`) and the PR checks (`conventional-commits`, `helm-charts`, `homepage-checks`, `terraform-module`, `sops-config`) use `ubuntu-24.04` |
 | `ENABLE_DR_TEST` | `true` | `dr-test` is skipped (needs the `k3d-runner` VM and `SOPS_AGE_KEY`) |
 | `ENABLE_RUNNER_PROBE` | `true` | `runner-probe` is skipped (needs the `k3d-runner` VM and `POCKET_ID_HOST`) |
 | `ENABLE_VERDACCIO_NPM` | `true` | `verdaccio-npm` is skipped (needs tailnet and Verdaccio secrets) |
 
+`RUNNER_LABEL` names whichever self-hosted scale set is online: `gha-runners`
+(ARC in the homelab cluster) or `k3d-runner` (the Proxmox DR VM). It is
+`k3d-runner` while the arc-runners scale set is down or GitHub-hosted minutes
+are blocked by billing — a label with no runner leaves the jobs queued, so it
+must always point at something online.
+
 Set the owner values with:
 
 ```bash
-gh variable set RUNNER_LABEL --body gha-runners
+gh variable set RUNNER_LABEL --body k3d-runner
 gh variable set ENABLE_DR_TEST --body true
 gh variable set ENABLE_RUNNER_PROBE --body true
 gh variable set ENABLE_VERDACCIO_NPM --body true

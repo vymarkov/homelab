@@ -1,6 +1,8 @@
 # Guard the SOPS creation rules: every rule must still have an age recipient.
 # Encryption needs only the public recipient, so no secrets are used here.
 # sops version matches devbox.json.
+# RUNNER_LABEL (repo variable) moves the job off GitHub-hosted minutes;
+# a fork without the variable falls back to ubuntu-24.04.
 name: SOPS config
 
 on:
@@ -18,7 +20,7 @@ permissions:
 
 jobs:
   encrypt-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
