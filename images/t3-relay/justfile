@@ -144,7 +144,8 @@ t3-relay-k3d-enable env revision="HEAD":
     echo "app-t3-relay not Synced/Healthy after 15 min" >&2
     exit 1
 
-# Terraform deletes the workload (relay, DB, keys, egress, Pocket ID) and
+# Never edit repo-root .env (worker auth-key line is read-only).
+# Terraform deletes the workload (relay, mint keys, egress, Pocket ID) and
 # DNSConfig + coredns-custom unless still enabled. Namespace + Tailscale
 # Ingress (operator proxy + cert) stay via t3_relay_ingress_override.tf.
 # Argo goes back to the revision from before enable: an existing
@@ -173,6 +174,7 @@ t3-relay-k3d-disable env:
     rm -f {{quote(t3_relay_saved)}}
 
 # Also drop the kept Ingress / operator proxy / cert. Never called from disable.
+# Does not touch repo-root .env.
 # Full teardown of t3-relay including Ingress; cluster stays.
 [group('t3-relay')]
 t3-relay-k3d-purge env:

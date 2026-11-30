@@ -27,10 +27,11 @@
   `t3_relay_ingress_hostname` / `T3_RELAY_INGRESS_HOSTNAME` (empty =
   `t3-relay-<env>`). Let's Encrypt rate-limits per exact name; disable
   must not mint a new cert. `just t3-relay-k3d-purge` is the only recipe
-  that removes the Ingress. Do not run purge from disable. Worker
-  `tailscale logout` and `.env` key removal wait until this ADR's k3d
-  work is finished (not per run). After `tailscale up`,
-  `sudo tailscale set --operator=node`.
+  that removes the Ingress. Do not run purge from disable. After
+  `tailscale up`, `sudo tailscale set --operator=node`. The worker
+  auth-key line in repo-root `.env` is read-only: never delete or rewrite
+  it (not on disable, purge, or when this k3d work is finished). Optional
+  last step is `tailscale logout` only.
 
 ## Context
 

@@ -3,6 +3,7 @@
 # KUBECONFIG pointing at the k3d cluster (eval "$(just k3d-env)").
 # Never prints tokens, codes, cookies or keys. Exit 0 only if every required
 # check passes. Evidence (public values only) goes to $EVIDENCE_DIR.
+# Never reads or writes repo-root .env (worker auth-key line is read-only).
 #
 # Env: T3_TEST_EMAIL (default t3-smoke@example.com; created for the run and
 #        deleted at exit if it did not exist; an existing user is kept)

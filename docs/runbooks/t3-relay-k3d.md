@@ -108,8 +108,9 @@ Needs:
   those; CoreDNS is left as before. Do not patch the Corefile. After
   `tailscale up`, `sudo tailscale set --operator=node` (`serve status`
   can succeed without it; `tailscale serve --https` cannot). Do not
-  `tailscale logout` or strip the `.env` auth-key line on disable; that is
-  a final step when this k3d experiment is finished.
+  `tailscale logout` on disable. Never delete or rewrite the worker
+  auth-key line in repo-root `.env` (read-only). If this k3d experiment
+  is finished, optional last step is `tailscale logout` only.
 
 `T3_E2E=auto` (default) skips when something is missing, `T3_E2E=1` fails
 instead, and `T3_E2E=0` turns the check off. At exit the smoke stops the
