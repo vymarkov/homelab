@@ -1,6 +1,6 @@
 # ADR-038: T3 Connect relay on k3d (fork build, opt-in)
 
-- Status: Proposed
+- Status: Proposed. Partly superseded by [ADR-039](ADR-039-t3-relay-main-module.md): channels on, no operator egress, Terraform in the main module.
 - Date: 2026-11-29
 - Deciders: owner
 - Related:
