@@ -299,6 +299,10 @@ else
     done
   fi
   json "$work/status.json" "__import__('json').dumps({k: d.get(k) for k in ('desired','authenticated','linked','linkMode','revoked')})" >"$out/e2e-host-status.json" 2>/dev/null || true
+  if docker inspect "$e2e_container" >/dev/null 2>&1; then
+    docker logs "$e2e_container" 2>&1 | grep -iE 'tailscale serve|t3 connect|linked|publish|error|fail|ffi' |
+      grep -viE 'token|pair|secret|code:|#' | sed -E 's#https?://[^ "]*#[url redacted]#g' >"$out/e2e-host.log" || true
+  fi
   if [[ "$published" == yes && -n "$env_id" ]]; then
     record env-published PASS "linked publish-only, served at its tailnet URL"
   else

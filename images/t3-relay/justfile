@@ -39,7 +39,12 @@ t3-relay-cli-image:
     RUN npm install -g pnpm@12.14.0 vite-plus@1.4.0
     WORKDIR /repo
     COPY . .
-    RUN pnpm install --frozen-lockfile --ignore-scripts --filter "t3..."
+    RUN pnpm install --frozen-lockfile --ignore-scripts --filter "t3..." \
+     && mkdir -p node_modules/.pnpm/ffi-rs@1.3.2/node_modules/@yuuang \
+     && npm pack @yuuang/ffi-rs-linux-x64-musl@1.3.2 \
+     && tar -xzf yuuang-ffi-rs-linux-x64-musl-1.3.2.tgz \
+     && mv package node_modules/.pnpm/ffi-rs@1.3.2/node_modules/@yuuang/ffi-rs-linux-x64-musl \
+     && rm -f yuuang-ffi-rs-linux-x64-musl-1.3.2.tgz
     RUN cd apps/server && vp pack
     USER node
     ENTRYPOINT ["node", "/repo/apps/server/dist/bin.mjs"]
