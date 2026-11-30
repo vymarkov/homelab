@@ -127,7 +127,7 @@ t3-relay-k3d-disable env:
     just provision {{quote(env)}}
     rm -f {{quote(t3_relay_saved)}}
 
-# Env: T3_TEST_EMAIL, EVIDENCE_DIR, T3_CLI_IMAGE (see smoke.sh), e.g.
+# Env: T3_TEST_EMAIL, EVIDENCE_DIR, T3_CLI_IMAGE, T3_E2E* (see smoke.sh), e.g.
 # `devbox run -- env EVIDENCE_DIR=artifacts/t3-relay just t3-relay-smoke`.
 # Machine-checked smoke (images/t3-relay/smoke.sh); exit 0 = all checks pass.
 [group('t3-relay')]

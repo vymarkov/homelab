@@ -132,7 +132,13 @@ apps from the fork branch later. Nothing here touches prod or DR.
     test user `t3-smoke@example.com` (created through the Pocket ID admin API,
     deleted on exit, also on failure), the relay accepts that token (fails only at the junk DPoP proof,
     `invalid_dpop`), and optionally `t3 connect login --headless` from a
-    fork-built CLI image.
+    fork-built CLI image. Check 9 (end to end, owner-approved scope): a
+    publish-only host (`t3 connect link --publish-only`, then `t3 serve
+    --tailscale-serve` with `T3CODE_PUBLIC_URL`) on the worker's own
+    tailscaled, and a second sign-in of the same user listing it through
+    the relay, connecting with DPoP and opening a project
+    (`images/t3-relay/e2e-client.mjs`). Relay stays
+    `RELAY_MANUAL_ENDPOINTS=private`, channels off.
 
 ### Native features vs glue
 
@@ -144,6 +150,7 @@ apps from the fork branch later. Nothing here touches prod or DR.
 | OIDC client | `trozz/pocketid` (existing provider) | none |
 | Image | `git fetch` + `docker build` + `k3d image import` | just recipe wrapping them |
 | Smoke login | Pocket ID device flow + admin one-time access token API | `smoke.sh` (curl + python3) |
+| E2E check | `t3 connect link` / `t3 serve --tailscale-serve`, relay + host HTTP APIs, WebCrypto DPoP | `smoke.sh` check 9 + `e2e-client.mjs` |
 
 ## Consequences
 
@@ -162,6 +169,10 @@ apps from the fork branch later. Nothing here touches prod or DR.
 - The smoke uses the static API key (k3d only) to create its test user, set
   the members of `t3-relay-users` (dedicated group) and mint a one-time
   access token. An existing `T3_TEST_EMAIL` user is used and kept.
+- With channels off, the relay calls a publish-only host's own URL on every
+  connect, so the relay pod must reach the host's tailnet URL. The e2e
+  check uses the worker's tailscaled and a non-443 Serve port, creates no
+  Tailscale device, and removes only its own Serve route.
 - A different fork commit means a new tag in `values.yaml`, `just
   t3-relay-image`, and a resync.
 - While the override sets `argocd_code_revision` to the PR branch, every

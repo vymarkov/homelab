@@ -9,6 +9,9 @@
 #      EVIDENCE_DIR (default artifacts/t3-relay)
 #      T3_CLI_IMAGE (optional: branch-built CLI image; the just recipe fills it
 #        in when t3-cli:<commit> exists)
+#      T3_E2E (auto|1|0, default auto), T3_E2E_SERVE_PORT (Tailscale Serve
+#        HTTPS port, default 10443), T3_E2E_LOCAL_PORT (default 38773),
+#        TS_SOCKET (default /var/run/tailscale/tailscaled.sock): check 9
 set -euo pipefail
 
 email="${T3_TEST_EMAIL:-t3-smoke@example.com}"
@@ -18,6 +21,21 @@ work=$(mktemp -d)
 chmod 700 "$work"
 created_uid=""
 cleanup() {
+  if [[ -n "${e2e_container:-}" ]]; then
+    # t3 removes its own Serve route on shutdown; a route still pointing at our
+    # server after that (hard kill) is removed. Other routes are never touched.
+    docker stop -t 30 "$e2e_container" >/dev/null 2>&1 || true
+    docker rm -f "$e2e_container" >/dev/null 2>&1 || true
+    if tailscale serve status --json 2>/dev/null | python3 -c '
+import json,sys
+d=json.load(sys.stdin); port,local=sys.argv[1],sys.argv[2]
+ours=any(h.get("Proxy","").endswith(":"+local) for k,v in (d.get("Web") or {}).items() if k.endswith(":"+port) for h in (v.get("Handlers") or {}).values())
+sys.exit(0 if ours else 1)' "$e2e_port" "$e2e_local"; then
+      tailscale serve --https="$e2e_port" off >/dev/null 2>&1 || true
+      echo "removed the leftover Tailscale Serve route on port $e2e_port"
+    fi
+    echo "e2e host stopped"
+  fi
   if [[ -n "$created_uid" ]]; then
     code=$(api -o /dev/null -w '%{http_code}' -X DELETE "$issuer/api/users/$created_uid" || true)
     echo "smoke user $email deleted: HTTP $code"
@@ -30,7 +48,7 @@ fails=0
 results=()
 
 record() { # name status detail
-  printf '%-28s %s %s\n' "$1" "$2" "${3:-}"
+  printf '%-28s %s %s\n' "$1" "$2" "${3:-}" | scrub
   results+=("$1=$2")
   [[ "$2" == PASS || "$2" == SKIP ]] || fails=$((fails + 1))
 }
@@ -139,9 +157,10 @@ approve() { # user_code -> HTTP status of the approval
   curl -sS -o /dev/null -w '%{http_code}' --max-time 15 -b "$jar" -X POST -G "$issuer/api/oidc/device/verify" --data-urlencode "code=$1" || true
 }
 
-# 6. Device flow with PKCE, like `t3 connect login --headless`: ID token for client.
-id_token_ok=no
-if [[ "$session" == yes && -n "$device_ep" ]]; then
+# Device flow with PKCE, like `t3 connect login --headless`, approved with the
+# test user's session. Writes the ID token to $1 (in $work, never printed).
+device_id_token() { # token_file -> 0 when iss/aud match
+  local verifier challenge device_code user_code
   read -r verifier challenge < <(python3 -c '
 import base64,hashlib,secrets
 v=secrets.token_urlsafe(48)
@@ -153,13 +172,14 @@ print(v,c)')
   device_code=$(json "$work/device.json" "d.get('device_code','')" || true)
   user_code=$(json "$work/device.json" "d.get('user_code','')" || true)
   code=$(approve "$user_code")
-  if [[ -n "$device_code" && "$code" == 204 ]]; then
-    curl -sS --max-time 15 -o "$work/token.json" -X POST "$token_ep" \
-      --data-urlencode grant_type=urn:ietf:params:oauth:grant-type:device_code \
-      --data-urlencode "device_code=$device_code" --data-urlencode "client_id=$client" \
-      --data-urlencode "code_verifier=$verifier" || true
-    { json "$work/token.json" "d.get('id_token','')" || true; } | tr -d '\n' >"$work/id_token"
-    if [[ -s "$work/id_token" ]] && python3 - "$work/id_token" "$issuer" "$client" >"$out/id-token-claims.json" <<'PY'
+  [[ -n "$device_code" && "$code" == 204 ]] || return 1
+  curl -sS --max-time 15 -o "$work/token.json" -X POST "$token_ep" \
+    --data-urlencode grant_type=urn:ietf:params:oauth:grant-type:device_code \
+    --data-urlencode "device_code=$device_code" --data-urlencode "client_id=$client" \
+    --data-urlencode "code_verifier=$verifier" || true
+  { json "$work/token.json" "d.get('id_token','')" || true; } | tr -d '\n' >"$1"
+  rm -f "$work/token.json"
+  [[ -s "$1" ]] && python3 - "$1" "$issuer" "$client" >"$out/id-token-claims.json" <<'PY'
 import base64,json,sys
 tok=open(sys.argv[1]).read().strip()
 p=tok.split(".")[1]; c=json.loads(base64.urlsafe_b64decode(p+"="*(-len(p)%4)))
@@ -167,9 +187,31 @@ aud=c["aud"] if isinstance(c["aud"],list) else [c["aud"]]
 print(json.dumps({"iss":c["iss"],"aud":aud}))
 sys.exit(0 if c["iss"]==sys.argv[2] and sys.argv[3] in aud else 1)
 PY
-    then id_token_ok=yes; fi
-  fi
-  unset verifier device_code user_code
+}
+
+# Runs the CLI image with args, approves the device code it prints, and keeps
+# the log as $out/$1 without the code or any URL. Returns the CLI exit code.
+cli_with_code() { # evidence_name docker-run-args...
+  local name=$1 log="$work/cli.log" pid user_code="" rc=0
+  shift
+  docker run --rm "$@" >"$log" 2>&1 &
+  pid=$!
+  for _ in $(seq 1 60); do
+    user_code=$(sed -n 's/^Code: //p' "$log" | head -n1)
+    [[ -n "$user_code" ]] && break
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 2
+  done
+  [[ -n "$user_code" ]] && approve "$user_code" >/dev/null
+  wait "$pid" || rc=$?
+  sed -E 's/^Code: .*/Code: [redacted]/; s#https?://[^ ]*#[url redacted]#g' "$log" >"$out/$name"
+  return "$rc"
+}
+
+# 6. Device flow with PKCE: ID token for client.
+id_token_ok=no
+if [[ "$session" == yes && -n "$device_ep" ]] && device_id_token "$work/id_token"; then
+  id_token_ok=yes
 fi
 if [[ "$id_token_ok" == yes ]]; then
   record oidc-device-flow PASS "ID token iss/aud match"
@@ -191,35 +233,116 @@ else
 fi
 
 # 8. Optional: the branch-built CLI signs in headless against this relay.
+cli_env=(-e T3CODE_RELAY_URL="$origin" -e T3CODE_OIDC_ISSUER="$issuer" -e T3CODE_OIDC_CLIENT_ID="$client")
 if [[ -z "${T3_CLI_IMAGE:-}" ]]; then
   record cli-headless-login SKIP "no CLI image (build: just t3-relay-cli-image)"
 elif [[ "$session" != yes ]]; then
   record cli-headless-login SKIP "no Pocket ID user session"
 else
-  log="$work/cli.log"
-  docker run --rm --network host -e HOME=/tmp \
-    -e T3CODE_RELAY_URL="$origin" -e T3CODE_OIDC_ISSUER="$issuer" -e T3CODE_OIDC_CLIENT_ID="$client" \
-    "$T3_CLI_IMAGE" connect login --headless >"$log" 2>&1 &
-  cli=$!
-  user_code=""
-  for _ in $(seq 1 60); do
-    user_code=$(sed -n 's/^Code: //p' "$log" | head -n1)
-    [[ -n "$user_code" ]] && break
-    kill -0 "$cli" 2>/dev/null || break
-    sleep 2
-  done
-  [[ -n "$user_code" ]] && approve "$user_code" >/dev/null
   cli_rc=0
-  wait "$cli" || cli_rc=$?
-  # Keep the log as evidence without the code or the verification URL.
-  sed -E 's/^Code: .*/Code: [redacted]/; s#https?://[^ ]*#[url redacted]#g' "$log" >"$out/cli-login.log"
-  if [[ "$cli_rc" == 0 ]] && grep -q 'Signed in' "$log"; then
+  cli_with_code cli-login.log --network host -e HOME=/tmp "${cli_env[@]}" "$T3_CLI_IMAGE" connect login --headless || cli_rc=$?
+  if [[ "$cli_rc" == 0 ]] && grep -q 'Signed in' "$work/cli.log"; then
     record cli-headless-login PASS "t3 connect login --headless"
   else
     record cli-headless-login FAIL "exit $cli_rc"
   fi
-  unset user_code
 fi
+
+# 9. End to end: a host on this machine links publish-only and serves itself
+# through Tailscale Serve on the machine's own tailscaled (no new device); a
+# second client on the same account lists it via the relay, connects and
+# opens a project. T3_E2E=auto (default) skips when a prerequisite is missing,
+# T3_E2E=1 fails instead, T3_E2E=0 skips.
+e2e_mode="${T3_E2E:-auto}"
+e2e_port="${T3_E2E_SERVE_PORT:-10443}"
+e2e_local="${T3_E2E_LOCAL_PORT:-38773}"
+ts_sock="${TS_SOCKET:-/var/run/tailscale/tailscaled.sock}"
+e2e_why=""
+if [[ "$e2e_mode" == 0 ]]; then e2e_why="T3_E2E=0"
+elif [[ -z "${T3_CLI_IMAGE:-}" ]]; then e2e_why="no CLI image"
+elif [[ "$id_token_ok" != yes ]]; then e2e_why="no signed-in test user"
+elif ! command -v tailscale >/dev/null; then e2e_why="no tailscale CLI on this machine"
+elif [[ ! -S "$ts_sock" ]]; then e2e_why="no tailscaled socket at $ts_sock (set TS_SOCKET)"
+elif ! tailscale serve status --json >"$work/serve-before.json" 2>/dev/null; then
+  e2e_why="tailscale serve status failed (needs operator permission: sudo tailscale set --operator=\$USER)"
+elif [[ $(json "$work/serve-before.json" "str(any(k.endswith(':$e2e_port') for k in (d.get('Web') or {})) or '$e2e_port' in (d.get('TCP') or {}))") == True ]]; then
+  e2e_why="Tailscale Serve port $e2e_port is already in use (set T3_E2E_SERVE_PORT)"
+fi
+if [[ -n "$e2e_why" ]]; then
+  status=SKIP; [[ "$e2e_mode" == 1 && "$e2e_why" != "T3_E2E=0" ]] && status=FAIL
+  for n in env-published env-visible-to-second-client env-connect; do record "$n" "$status" "$e2e_why"; done
+else
+  ts_host=$(tailscale status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
+  public_url="https://${ts_host}:${e2e_port}/"
+  sock_dir=$(dirname "$(readlink -f "$ts_sock")")
+  e2e_home="$work/t3home"
+  mkdir -p "$e2e_home"
+  host_args=(--network host --user "$(id -u):$(id -g)" -e HOME=/t3home -v "$e2e_home:/t3home"
+    -v "$(readlink -f "$(command -v tailscale)"):/usr/local/bin/tailscale:ro" -v "$sock_dir:/var/run/tailscale"
+    "${cli_env[@]}")
+  e2e_container="t3-relay-e2e-$$"
+  published=no env_id=""
+  # (a) link publish-only (signs in with a device code), then serve in the background.
+  if cli_with_code e2e-link.log "${host_args[@]}" "$T3_CLI_IMAGE" connect link --publish-only --headless &&
+    docker run -d --name "$e2e_container" "${host_args[@]}" -e T3CODE_PUBLIC_URL="$public_url" \
+      "$T3_CLI_IMAGE" serve --tailscale-serve --tailscale-serve-port "$e2e_port" --port "$e2e_local" >/dev/null; then
+    for _ in $(seq 1 36); do
+      env_id=$(curl -sS --max-time 10 "${public_url}.well-known/t3/environment" 2>/dev/null |
+        python3 -c 'import json,sys; print(json.load(sys.stdin)["environmentId"])' 2>/dev/null || true)
+      [[ -n "$env_id" ]] && break
+      sleep 5
+    done
+    for _ in $(seq 1 24); do
+      docker run --rm "${host_args[@]}" "$T3_CLI_IMAGE" connect status --json 2>/dev/null >"$work/status.json" || true
+      [[ $(json "$work/status.json" "d.get('linked') is True and d.get('linkMode') == 'publish_only'" 2>/dev/null) == True ]] && published=yes && break
+      sleep 5
+    done
+  fi
+  json "$work/status.json" "__import__('json').dumps({k: d.get(k) for k in ('desired','authenticated','linked','linkMode','revoked')})" >"$out/e2e-host-status.json" 2>/dev/null || true
+  if [[ "$published" == yes && -n "$env_id" ]]; then
+    record env-published PASS "linked publish-only, served at its tailnet URL"
+  else
+    served=yes; [[ -n "$env_id" ]] || served="no (Tailscale Serve: operator permission? see e2e-host.log)"
+    record env-published FAIL "linked=$published served=$served"
+  fi
+  # The relay calls the host to mint the connect credential, so the pod must reach it.
+  reach=$(kubectl -n t3-relay exec deploy/app-t3-relay -- node -e \
+    'fetch(process.argv[1]+".well-known/t3/environment",{signal:AbortSignal.timeout(10000)}).then(r=>console.log(r.status)).catch(e=>console.log(e.cause?.code||e.name))' \
+    "$public_url" 2>/dev/null || echo exec-failed)
+  echo "relay pod -> host URL: $reach" | tee "$out/e2e-relay-reach.txt"
+  # (b) second client: a fresh sign-in on the same account, then list, connect, open.
+  if [[ "$published" == yes ]] && device_id_token "$work/id_token2"; then
+    docker run --rm --network host --user "$(id -u):$(id -g)" --entrypoint node \
+      -v "$work/id_token2:/run/id_token:ro" -v "$(cd "$(dirname "$0")" && pwd)/e2e-client.mjs:/e2e-client.mjs:ro" \
+      -v "$(cd "$out" && pwd):/out" -e ID_TOKEN_FILE=/run/id_token -e OUT_DIR=/out \
+      -e RELAY_URL="$origin" -e ENV_ID="$env_id" -e PUBLIC_URL="$public_url" -e PROJECT_ROOT=/t3home/e2e-project \
+      "$T3_CLI_IMAGE" /e2e-client.mjs >"$work/client.txt" 2>&1 || true
+    docker logs "$e2e_container" 2>&1 | grep -iE 'tailscale serve|t3 connect|linked|publish' |
+      grep -viE 'token|pair|secret|code:|#' | sed -E 's#https?://[^ "]*#[url redacted]#g' >"$out/e2e-host.log" || true
+    for n in env-visible-to-second-client env-connect; do
+      line=$(grep -m1 "^$n " "$work/client.txt" || true)
+      if [[ -n "$line" ]]; then
+        read -r _ st detail <<<"$line"
+        record "$n" "$st" "$detail"
+      else
+        record "$n" FAIL "client: $(tail -n1 "$work/client.txt" | cut -c1-120)"
+      fi
+    done
+  else
+    record env-visible-to-second-client FAIL "no published environment or second sign-in failed"
+    record env-connect FAIL "not attempted"
+  fi
+fi
+
+e2e_status=PASS
+for n in env-published env-visible-to-second-client env-connect; do
+  case " ${results[*]} " in
+    *" $n=PASS "*) ;;
+    *" $n=SKIP "*) [[ "$e2e_status" == PASS ]] && e2e_status=SKIP ;;
+    *) e2e_status=FAIL ;;
+  esac
+done
+record e2e-environment "$e2e_status" "publish-only host -> relay -> second client"
 
 printf '%s\n' "${results[@]}" >"$out/results.txt"
 if [[ -n "$tailnet" ]]; then

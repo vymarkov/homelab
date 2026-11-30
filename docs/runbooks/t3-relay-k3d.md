@@ -47,7 +47,7 @@ sorts after it pins the revision.
 ```bash
 devbox run -- just t3-relay-cli-image    # optional: fork CLI image t3-cli:<commit> (slow first build)
 devbox run -- just t3-relay-smoke        # exit 0 = all required checks pass
-# options: devbox run -- env EVIDENCE_DIR=artifacts/t3-relay T3_TEST_EMAIL=t3-smoke@example.com just t3-relay-smoke
+# options: devbox run -- env EVIDENCE_DIR=artifacts/t3-relay T3_TEST_EMAIL=t3-smoke@example.com T3_E2E=1 just t3-relay-smoke
 ```
 
 Defaults: the smoke creates the Pocket ID user `t3-smoke@example.com`, adds
@@ -68,6 +68,42 @@ name replaced by `<tailnet>`.
 | `oidc-device-flow` | device flow with PKCE returns an ID token with this `iss` and `aud` |
 | `relay-accepts-id-token` | the same exchange with that ID token is 401 `invalid_dpop`: the token was verified, only the junk proof failed |
 | `cli-headless-login` | `t3 connect login --headless` prints `Signed in` (SKIP without a CLI image) |
+| `env-published` | a host (CLI image) ran `t3 connect link --publish-only`, then `t3 serve --tailscale-serve` with `T3CODE_PUBLIC_URL`; it answers at that URL and reports `linked` / `publish_only` |
+| `env-visible-to-second-client` | a second sign-in of the same user lists that environment through the relay with its `manual` endpoint |
+| `env-connect` | that client connects through the relay (DPoP), gets a host session, creates and lists a project |
+| `e2e-environment` | the three above PASS |
+
+### End-to-end environment check (check 9)
+
+This runs on the machine where you run the smoke. The flow in T3 Code terms:
+
+```bash
+t3 connect link --publish-only --headless      # not `t3 connect --publish-only`: that is a managed link
+T3CODE_PUBLIC_URL=https://<machine>.<tailnet>.ts.net:10443/ \
+  t3 serve --tailscale-serve --tailscale-serve-port 10443   # foreground; the link is made at start
+```
+
+The smoke runs both in the `t3-cli` image with `--network host`. It
+reuses this machine's tailscaled: it mounts the host `tailscale` binary and
+the socket, so it creates no new Tailscale device and needs no auth key.
+Needs:
+
+- a CLI image (`just t3-relay-cli-image`);
+- Tailscale operator rights for your user (one time:
+  `sudo tailscale set --operator=$USER`);
+- a free Serve port (`T3_E2E_SERVE_PORT`, default 10443; your existing
+  Serve routes are never touched);
+- the relay pod able to reach `https://<machine>.<tailnet>.ts.net:<port>`.
+  The relay calls the host on connect; see `e2e-relay-reach.txt`.
+
+`T3_E2E=auto` (default) skips when something is missing, `T3_E2E=1` fails
+instead, and `T3_E2E=0` turns the check off. At exit the smoke stops the
+host, which removes its Serve route; it removes a leftover route only if
+that route points at its own local port. The relay keeps the link row until
+disable drops the namespace. Evidence: `e2e-environments.json` (second
+client's list), `e2e-open-project.json`, `e2e-host-status.json`,
+`e2e-link.log`, `e2e-host.log` (filtered, URLs redacted) and
+`e2e-relay-reach.txt`.
 
 Manual equivalents (origin from the ConfigMap):
 
