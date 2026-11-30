@@ -30,6 +30,11 @@ jobs:
         id: lc
         run: echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
 
+      - name: Docker-safe branch name
+        id: br
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: echo "name=$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9_.-' '-')" >> "$GITHUB_OUTPUT"
       - name: Image tag
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -38,7 +43,7 @@ jobs:
           flavor: |
             latest=false
           tags: |
-            type=raw,value=${{ format('{0}-{1}', inputs.branch, inputs.sha) }}
+            type=raw,value=${{ format('{0}-{1}', steps.br.outputs.name, inputs.sha) }}
 
       - name: Checkout fork
         uses: actions/checkout@v7
@@ -73,6 +78,11 @@ jobs:
         id: lc
         run: echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
 
+      - name: Docker-safe branch name
+        id: br
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: echo "name=$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9_.-' '-')" >> "$GITHUB_OUTPUT"
       - name: Image tag
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -81,7 +91,7 @@ jobs:
           flavor: |
             latest=false
           tags: |
-            type=raw,value=${{ format('{0}-{1}', inputs.branch, inputs.sha) }}
+            type=raw,value=${{ format('{0}-{1}', steps.br.outputs.name, inputs.sha) }}
 
       - name: Checkout fork
         uses: actions/checkout@v7

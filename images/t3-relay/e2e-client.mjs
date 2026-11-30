@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { randomUUID, webcrypto } from "node:crypto";
 
-const { RELAY_URL, ENV_ID, PUBLIC_URL, PROJECT_ROOT, ID_TOKEN_FILE, OUT_DIR } = process.env;
+const { RELAY_URL, ENV_ID, PROJECT_ROOT, ID_TOKEN_FILE, OUT_DIR } = process.env;
 const relay = RELAY_URL.replace(/\/+$/, "");
 const idToken = readFileSync(ID_TOKEN_FILE, "utf8").trim();
 const subtle = webcrypto.subtle;
@@ -63,9 +63,9 @@ try {
   const environments = list.body?.environments ?? [];
   save("e2e-environments.json", environments.map(({ environmentId, label, endpoint, linkedAt }) => ({ environmentId, label, endpoint, linkedAt })));
   const env = environments.find((e) => e.environmentId === ENV_ID);
-  visible = list.status === 200 && env?.endpoint?.providerKind === "manual" && env.endpoint.httpBaseUrl === PUBLIC_URL;
+  visible = list.status === 200 && env?.endpoint?.providerKind === "t3_relay" && env.endpoint.httpBaseUrl.startsWith(`${relay}/env/`);
   report("env-visible-to-second-client", visible ? "PASS" : "FAIL",
-    visible ? "listed with its manual endpoint" : `${reason(list)} listed=${Boolean(env)} kind=${env?.endpoint?.providerKind ?? "-"}`);
+    visible ? "listed with its relay channel endpoint" : `${reason(list)} listed=${Boolean(env)} kind=${env?.endpoint?.providerKind ?? "-"}`);
   if (!visible) throw new Error("not visible");
 
   // env-connect: relay DPoP token -> relay connect -> environment token -> projects.
