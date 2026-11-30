@@ -319,6 +319,29 @@ hard-code `gha-runners`, `k3d-runner` or an owner in `.github/workflows/`
 (`scripts/check-fork-safe-workflows.sh` enforces it). See
 [docs/forking.md](docs/forking.md).
 
+### When to skip CI (`[skip ci]`)
+
+- **Skip when no pipeline result is expected.** If you will not look at the CI
+  pipelines for a commit (work in progress, intermediate commits, notes or
+  docs-only changes you will verify later), end the subject with `[skip ci]`
+  to save runner time. When in doubt, do not skip.
+- **Always run CI when the work is considered ready for code review.** Before
+  you mark a PR ready or ask for review, push without `[skip ci]`, wait for
+  the checks and fix the failures. Do not hand work to review on a head commit
+  that never ran CI.
+- GitHub skips a push if any commit in it carries the marker, and skips a PR's
+  checks when its head commit does. Keep skipped commits out of the final
+  push: finish with a normal commit pushed on its own (empty if nothing is
+  left to change: `git commit --allow-empty -m "ci: run checks"`).
+- A skipped head commit leaves required checks pending, so the PR cannot merge
+  until a normal commit has run them.
+- Run the local equivalents first (the scripts in
+  `.github/workflows/homepage-checks.yaml`, `npx commitlint`), so a skip never
+  hides a failure that CI would have caught.
+- The marker still sits inside a conventional-commit subject
+  (`type(scope): description [skip ci]`); the whole header must stay within
+  commitlint's 100-character limit.
+
 ## What NOT to do
 
 Beyond the hard rules above:
