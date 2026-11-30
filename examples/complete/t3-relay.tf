@@ -1,9 +1,10 @@
 # ADR-038: k3d-only T3 Connect relay (fork build). Off unless t3_relay_enabled
 # (turn on with a local *_override.tf, see docs/runbooks/t3-relay-k3d.md).
-# Never add these resources to terraform/ (prod). The workload and CNPG Cluster
-# are Argo app app-t3-relay. Terraform owns namespace, public config, mint
-# keys, Pocket ID client, egress Service, and the Tailscale Ingress (kept
-# across disable so the operator proxy + cert are not re-issued).
+# Never add these resources to terraform/ (prod). The workload, CNPG Cluster
+# and the operator egress Service are the Argo app app-t3-relay. Terraform
+# owns namespace, public config, mint keys, Pocket ID client, and the
+# Tailscale Ingress (kept across disable so the operator proxy + cert are not
+# re-issued).
 
 locals {
   # Empty hostname -> t3-relay-<env>, same label as the old chart host
@@ -13,11 +14,9 @@ locals {
     ? trimspace(var.t3_relay_ingress_hostname)
     : "t3-relay-${var.env}"
   )
-  t3_relay_origin      = "https://${local.t3_relay_ts_host}.${local.secrets.tailscale.network_name}.ts.net"
-  t3_relay_client_id   = "t3-code"
-  t3_relay_oidc        = var.t3_relay_enabled && var.pocketid_oidc_enabled
-  t3_relay_egress_fqdn = trimspace(var.t3_relay_egress_fqdn)
-  t3_relay_egress      = var.t3_relay_enabled && local.t3_relay_egress_fqdn != ""
+  t3_relay_origin    = "https://${local.t3_relay_ts_host}.${local.secrets.tailscale.network_name}.ts.net"
+  t3_relay_client_id = "t3-code"
+  t3_relay_oidc      = var.t3_relay_enabled && var.pocketid_oidc_enabled
   # Namespace stays while the Ingress is kept (disable) or the workload is on.
   t3_relay_ns = var.t3_relay_enabled || var.t3_relay_ingress_enabled
 }
@@ -96,40 +95,6 @@ resource "pocketid_client" "t3_relay" {
     "t3code://oidc",
   ]
   allowed_user_groups = [pocketid_group.t3_relay_users[0].id]
-}
-
-# Operator L3 egress (standalone, no ProxyGroup): ExternalName + tailnet-fqdn.
-# DNSConfig (module, when t3_relay_enabled) + coredns-custom ts.net stub map
-# that MagicDNS name to the egress proxy. Operator overwrites externalName.
-resource "kubernetes_service_v1" "t3_relay_egress" {
-  count = local.t3_relay_egress ? 1 : 0
-
-  metadata {
-    name      = "t3-relay-egress"
-    namespace = kubernetes_namespace_v1.t3_relay[0].metadata[0].name
-    annotations = {
-      "tailscale.com/tailnet-fqdn" = local.t3_relay_egress_fqdn
-    }
-  }
-
-  spec {
-    type          = "ExternalName"
-    external_name = "placeholder"
-    port {
-      name     = "https"
-      port     = 443
-      protocol = "TCP"
-    }
-    port {
-      name     = "serve"
-      port     = 10443
-      protocol = "TCP"
-    }
-  }
-
-  lifecycle {
-    ignore_changes = [spec[0].external_name]
-  }
 }
 
 # Tailscale Ingress is Terraform-owned (not the Argo chart) so disable can

@@ -112,11 +112,15 @@ apps from the fork branch later. Nothing here touches prod or DR.
      at `/run/secrets/t3-relay` (mode 0440, fsGroup 1000);
    - Operator **egress Service** `t3-relay-egress` (`type: ExternalName`,
      `externalName: placeholder`, annotation `tailscale.com/tailnet-fqdn`)
-     when `t3_relay_egress_fqdn` is non-empty (Helm `egress.tailnetFqdn`
-     default `""` renders nothing). Ports 443 and 10443 (HTTPS / Serve).
+     as an app-template `rawResources.egress` in the **chart**, not
+     Terraform: `rawResources.egress.enabled` plus `egress.device`, and the
+     annotation tpl-composes `<device>.<global.baseDomain>` so only the
+     device label is committed while the tailnet domain keeps coming from
+     the ApplicationSet (ADR-034/035). Ports 443 and 10443 (HTTPS / Serve).
      Operator chart/image **v1.104.7** documents these fields (standalone
-     egress; no ProxyGroup). Terraform ignores operator updates to
-     `externalName`.
+     egress; no ProxyGroup). The operator rewrites `spec.externalName`, so
+     `argocd/bootstrap/applicationset.yaml` ignores that field for this
+     Service (`jqPathExpressions: [.spec.externalName]`).
    - **DNSConfig** `ts-dns` (existing module resource) and k3s
      `kube-system/coredns-custom` (`ts.server` forward to the nameserver
      ClusterIP `10.43.0.20`) while `t3_relay_enabled` is true, so `*.ts.net`
@@ -226,11 +230,13 @@ apps from the fork branch later. Nothing here touches prod or DR.
 - Smoke evidence replaces the tailnet name with `<tailnet>` before it is
   saved, since it may be committed (ADR-034).
 - Turning it off (delete `t3_relay_override.tf`, then `just provision`)
-  deletes the workload (database, mint keys, Pocket ID client, egress,
-  DNSConfig stub) but **keeps** namespace `t3-relay`, the Tailscale
-  Ingress, and the operator proxy/cert. Deleting
-  `t3_relay_ingress_override.tf` removes those; do not do that as part of
-  turning the relay off. The image stays in the k3d nodes.
+  deletes the Terraform-owned objects (ConfigMap, mint keys, Pocket ID
+  client/group), prunes the chart objects via `app-t3-relay` (relay,
+  database, egress Service), and removes the k3d DNSConfig stub, but
+  **keeps** namespace `t3-relay`, the Tailscale Ingress, and the operator
+  proxy/cert. Deleting `t3_relay_ingress_override.tf` removes those; do not
+  do that as part of turning the relay off. The image stays in the k3d
+  nodes.
 
 ## Test plan
 

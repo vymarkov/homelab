@@ -3,10 +3,10 @@
 # (docs/runbooks/t3-relay-k3d.md). pullPolicy Never: the cluster does not
 # pull the GHCR package CI publishes. The tag below is the fork commit.
 # Terraform (examples/complete/t3-relay.tf) owns namespace t3-relay,
-# ConfigMap t3-relay-config, Secret t3-relay-mint, the Pocket ID client,
-# Tailscale Ingress (kept across disable), and (when t3_relay_egress_fqdn
-# is set) the operator ExternalName egress Service. CNPG creates Secret
-# t3-relay-db-app (key uri).
+# ConfigMap t3-relay-config, Secret t3-relay-mint, the Pocket ID client and
+# the Tailscale Ingress (kept across disable). This chart owns the workload,
+# the CNPG Cluster, and (with rawResources.egress enabled) the operator
+# ExternalName egress Service. CNPG creates Secret t3-relay-db-app (key uri).
 defaultPodOptions:
   automountServiceAccountToken: false
   securityContext:
@@ -111,10 +111,12 @@ persistence:
     globalMounts:
       - path: /tmp
 
-# Operator egress to a tailnet host. Empty: no Service (k3d sets
-# t3_relay_egress_fqdn in a gitignored override instead of committing this).
+# Operator egress to a tailnet host: the device label only. The annotation in
+# rawResources.egress composes <device>.<global.baseDomain>, so the tailnet
+# domain comes from the ApplicationSet (Terraform-injected, ADR-034/035) and
+# is never committed. Empty: leave rawResources.egress disabled.
 egress:
-  tailnetFqdn: ""
+  device: ""
 
 # Postgres 16 (what the fork's compose file runs), one instance, local-path.
 # Own Cluster, not the shared one: adding a role there would change prod values.
@@ -134,16 +136,18 @@ rawResources:
           initdb:
             database: relay
             owner: relay
-  # Rendered only when egress.tailnetFqdn is set (a values overlay). k3d uses
-  # Terraform kubernetes_service_v1.t3_relay_egress instead so the FQDN stays
-  # out of Git. Operator v1.104.7: tailscale.com/tailnet-fqdn + ExternalName.
+  # Rendered only when enabled (set egress.device too). Operator v1.104.7:
+  # tailscale.com/tailnet-fqdn + ExternalName. The operator rewrites
+  # spec.externalName, so the ApplicationSet ignores that field for this
+  # Service (argocd/bootstrap/applicationset.yaml); without it selfHeal
+  # returns the placeholder on every sync.
   egress:
     enabled: false
     apiVersion: v1
     kind: Service
     forceRename: t3-relay-egress
     annotations:
-      tailscale.com/tailnet-fqdn: "{{ .Values.egress.tailnetFqdn }}"
+      tailscale.com/tailnet-fqdn: "{{ .Values.egress.device }}.{{ .Values.global.baseDomain }}"
     spec:
       spec:
         type: ExternalName

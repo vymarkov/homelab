@@ -71,12 +71,14 @@ socket (no new device, no auth key). Needs:
   `tailscale serve --https` cannot);
 - a free Serve port (`T3_E2E_SERVE_PORT`, default 10443);
 - the relay pod able to reach `https://<machine>.<tailnet>.ts.net:<port>`.
-  Set `t3_relay_egress_fqdn` in the enable override to that MagicDNS name
-  so Terraform creates the egress Service and, while the relay is on,
-  DNSConfig plus `coredns-custom` forwarding `ts.net`. Turning the relay
-  off removes those. Do not patch the Corefile. Do not `tailscale logout`
-  while testing. Optional last step when the experiment is finished:
-  `tailscale logout` only.
+  Set `egress.device: "<machine>"` and `rawResources.egress.enabled: true` in
+  `argocd/apps/t3-relay/values.yaml` on the revision Argo tracks (the device
+  label only; the tailnet domain comes from `global.baseDomain`, which
+  Terraform injects) so the chart renders the egress Service. While the
+  relay is on, Terraform also creates DNSConfig plus `coredns-custom`
+  forwarding `ts.net`; turning the relay off removes those. Do not patch the
+  Corefile. Do not `tailscale logout` while testing. Optional last step when
+  the experiment is finished: `tailscale logout` only.
 
 At exit the script stops the host and removes a leftover Serve route only
 if it points at its own local port. Evidence: `e2e-environments.json`,
@@ -145,17 +147,17 @@ terraform -chdir=examples/complete state show -no-color \
   | sed -nE 's/^ *targetRevision *= *"(.*)"$/\1/p'
 ```
 
-`examples/complete/t3_relay_override.tf` (gitignored). Omit
-`t3_relay_egress_fqdn` when you are not running the end-to-end check.
-`<revision>` is the PR branch before merge, `HEAD` after.
+`examples/complete/t3_relay_override.tf` (gitignored). The egress Service is
+chart-owned, so it needs no Terraform variable: enable it in
+`argocd/apps/t3-relay/values.yaml` on `<revision>` only when you run the
+end-to-end check. Drop any leftover `t3_relay_egress_fqdn` line from an older
+override — Terraform now rejects that undeclared variable, and the Service it
+used to create is destroyed on the next apply (Argo recreates it from the
+chart). `<revision>` is the PR branch before merge, `HEAD` after.
 
 ```hcl
 variable "t3_relay_enabled" {
   default = true
-}
-
-variable "t3_relay_egress_fqdn" {
-  default = "<machine>.<tailnet>.ts.net"
 }
 
 module "k8s" {
@@ -205,11 +207,11 @@ module "k8s" {
 devbox run -- just provision <env>
 ```
 
-Terraform deletes the workload (relay, database, keys, egress Service),
-the Pocket ID client and group, and the k3d DNSConfig plus
-`coredns-custom` stub unless `tailscale_dnsconfig_enabled` stays true.
-Namespace `t3-relay`, the Tailscale Ingress, and the operator proxy/cert
-stay.
+Terraform deletes the workload and the Pocket ID client and group, and
+`app-t3-relay` prune removes the chart's objects (relay, CNPG Cluster,
+egress Service), plus the k3d DNSConfig and `coredns-custom` stub unless
+`tailscale_dnsconfig_enabled` stays true. Namespace `t3-relay`, the
+Tailscale Ingress, and the operator proxy/cert stay.
 
 To also drop the Ingress (next enable creates a new MagicDNS device and
 cert): delete `t3_relay_ingress_override.tf` as well, then

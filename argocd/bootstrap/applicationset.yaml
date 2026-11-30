@@ -183,6 +183,16 @@ spec:
           kind: DaemonSet
           jsonPointers:
             - /spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from
+      {{- if eq .name "app-t3-relay" }}
+        # Tailscale operator rewrites spec.externalName of the egress Service
+        # (rawResources.egress, ADR-038). Without this, selfHeal puts the
+        # placeholder back on every sync.
+        - group: ""
+          kind: Service
+          name: t3-relay-egress
+          jqPathExpressions:
+            - .spec.externalName
+      {{- end }}
       {{- if eq .name "platform-cnpg-cluster-helm" }}
         # CNPG operator fills/defaults many Cluster.spec fields after apply.
         # Do NOT ignore all of .spec.managed — roles are Git-owned via Helm
