@@ -7,7 +7,7 @@ else's registry. Behaviour is driven by four repository Variables
 
 | Variable | Owner value | When unset (a plain fork) |
 | --- | --- | --- |
-| `RUNNER_LABEL` | `gha-runners` | Image builds (`backstage-image`, `build-verdaccio-image`, `devcontainer-*`) use `ubuntu-24.04` |
+| `RUNNER_LABEL` | `gha-runners` | Image builds (`backstage-image`, `build-verdaccio-image`, `build-t3-relay-image`, `devcontainer-*`) use `ubuntu-24.04` |
 | `ENABLE_DR_TEST` | `true` | `dr-test` is skipped (needs the `k3d-runner` VM and `SOPS_AGE_KEY`) |
 | `ENABLE_RUNNER_PROBE` | `true` | `runner-probe` is skipped (needs the `k3d-runner` VM and `POCKET_ID_HOST`) |
 | `ENABLE_VERDACCIO_NPM` | `true` | `verdaccio-npm` is skipped (needs tailnet and Verdaccio secrets) |
@@ -23,7 +23,7 @@ gh variable set ENABLE_VERDACCIO_NPM --body true
 
 ## Images
 
-Workflows push to `ghcr.io/<owner>/...` (`backstage`, `verdaccio`) and
+Workflows push to `ghcr.io/<owner>/...` (`backstage`, `verdaccio`, `t3-code-relay`) and
 `ghcr.io/<owner>/<repo>/...` (`devcontainer`, `actions-runner`), lowercased,
 using the run's own `GITHUB_TOKEN`. Nothing is pushed to the upstream owner.
 
