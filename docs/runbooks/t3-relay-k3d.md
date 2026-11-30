@@ -77,7 +77,7 @@ name replaced by `<tailnet>`.
 | `cli-headless-login` | `t3 connect login --headless` prints `Signed in` (SKIP without a CLI image) |
 | `env-published` | a host (CLI image) ran `t3 connect link --publish-only`, then `t3 serve --tailscale-serve` with `T3CODE_PUBLIC_URL`; it answers at that URL and reports `linked` / `publish_only` |
 | `env-visible-to-second-client` | a second sign-in of the same user lists that environment through the relay with its `manual` endpoint |
-| `env-connect` | that client connects through the relay (DPoP), gets a host session, creates and lists a project |
+| `env-connect` | that client connects through the relay (DPoP), gets a host session, creates and lists a project (orchestration/shell is evidence only) |
 | `e2e-environment` | the three above PASS |
 
 ### End-to-end environment check (check 9)
