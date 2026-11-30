@@ -16,6 +16,7 @@ Secrets are encrypted with SOPS + age.
 | Day-2 secret exceptions (Backstage, Verdaccio, ARC runners, Hermes) | [docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md) |
 | Cluster prerequisites (HPA/metrics-server, known cases table) | [docs/agents/cluster-prereqs.md](docs/agents/cluster-prereqs.md) |
 | Writing or updating an ADR | [docs/agents/adr-guidelines.md](docs/agents/adr-guidelines.md) |
+| Local k3d cluster and Tailscale certificate (Let's Encrypt) limits | [docs/agents/tailscale-certificates.md](docs/agents/tailscale-certificates.md) |
 
 ## Toolchain
 
@@ -40,6 +41,12 @@ Rules for agents:
   `valueFiles`). Private GitHub
   from inside the cluster may need a git mirror or repo credentials; CNPG CRs
   stay OutOfSync until operator CRDs exist.
+- **Reuse the running k3d cluster; never recreate it or its Tailscale
+  Ingresses to get a clean state.** Each Tailscale Ingress hostname needs a
+  Let's Encrypt certificate, and issuance is rate-limited. Read
+  [docs/agents/tailscale-certificates.md](docs/agents/tailscale-certificates.md)
+  before `just provision`, an Argo revision change, or disabling and
+  re-enabling an app that owns an Ingress.
 - **Required live k3d verify:** Before calling an implement PR, plan, or
   day-2 app change **done**, run a live check on the local **k3d** cluster
   (`just k3d-up` → `eval "$(just k3d-env)"` → Terraform via
@@ -332,3 +339,5 @@ Beyond the hard rules above:
 - Do not add Mullvad exit node IPs to reusable Terraform modules.
 - Do not use kind for a local cluster. Use **k3d**
   (`just k3d-up`) for kubectl and `examples/complete/`.
+- Do not recreate the k3d cluster, or delete or rename a Tailscale Ingress, to
+  get a clean state ([docs/agents/tailscale-certificates.md](docs/agents/tailscale-certificates.md)).
