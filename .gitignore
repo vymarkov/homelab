@@ -52,3 +52,6 @@ terraform.rc
 
 # Root Node toolchain for commitlint / semantic-release (ADR-032)
 node_modules/
+
+# t3-relay: argocd_code_revision saved by just t3-relay-k3d-enable (ADR-038)
+examples/complete/.t3-relay-prev-revision

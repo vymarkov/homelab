@@ -132,3 +132,11 @@ variable "mailpit_enabled" {
   type        = bool
   default     = true
 }
+
+variable "t3_relay_enabled" {
+  description = "k3d-only T3 Connect relay from a fork build (ADR-038): namespace, config, mint keys, Pocket ID client, and Argo app app-t3-relay. Default false; enable per cluster with a local *_override.tf (docs/runbooks/t3-relay-k3d.md). Never add this to terraform/."
+  type        = bool
+  default     = false
+}
+
+
