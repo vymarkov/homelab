@@ -152,9 +152,10 @@ apps from the fork branch later. Nothing here touches prod or DR.
    The tag in `argocd/apps/t3-relay/values.yaml` is the single pin. The
    runbook fetches that commit, runs `docker build` with the fork's
    Dockerfile, and `k3d image import`s it. CI
-   (`.github/workflows/build-t3-relay-image.yml`) builds the same pin on
-   `vars.RUNNER_LABEL` and, on master, pushes
-   `ghcr.io/<owner>/t3-code-relay:<branch>-<fork sha>`. The cluster does
+   (`.github/workflows/build-t3-relay-image.yml`) is `workflow_dispatch`
+   with inputs `branch` and `sha` (it does not read this file). It builds
+   on `vars.RUNNER_LABEL` and, when `push` is true, publishes
+   `ghcr.io/<owner>/t3-code-relay:<branch>-<sha>`. The cluster does
    not pull that package.
 9. **Reloader:** annotations name `t3-relay-config`, `t3-relay-mint`,
    `t3-relay-db-app`, but namespace `t3-relay` is not in Reloader's list, so

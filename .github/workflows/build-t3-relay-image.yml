@@ -1,61 +1,50 @@
-# ADR-038: T3 Connect relay image from the pinned fork commit in
-# argocd/apps/t3-relay/values.yaml (TuroYT/t3code, infra/relay/selfhost).
-# pull_request -> job `build`: build only, never pushes.
-# push to master or workflow_dispatch -> job `publish`: push
-#   ghcr.io/<owner>/t3-code-relay:<branch>-<fork sha>
-#   (<owner> is github.repository_owner, lowercased; never `latest`).
-# k3d still imports a local tag (pullPolicy: Never); this package is not
-# what the cluster pulls.
-# amd64 only. Runner is vars.RUNNER_LABEL (owner: private gha-runners).
-# Fork PRs stay on ubuntu-24.04. Actions are pinned by tag.
-name: Build T3 relay image
+name: Build T3 relay docker image
 
 on:
-  pull_request:
-    paths:
-      - ".github/workflows/build-t3-relay-image.yml"
-      - "argocd/apps/t3-relay/values.yaml"
-  push:
-    branches:
-      - master
-    paths:
-      - ".github/workflows/build-t3-relay-image.yml"
-      - "argocd/apps/t3-relay/values.yaml"
   workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch name baked into the image tag
+        required: true
+        type: string
+      sha:
+        description: Fork commit baked into the image tag (40 hex characters)
+        required: true
+        type: string
+      push:
+        description: Push the image to ghcr.io
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   build:
-    if: github.event_name == 'pull_request'
-    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository) && (vars.RUNNER_LABEL || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    if: ${{ !inputs.push }}
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - name: Lowercase image owner
         id: lc
         run: echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
 
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - name: Image tag
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ steps.lc.outputs.owner }}/t3-code-relay
+          flavor: |
+            latest=false
+          tags: |
+            type=raw,value=${{ format('{0}-{1}', inputs.branch, inputs.sha) }}
 
-      - name: Pin and tag
-        id: pin
-        run: |
-          set -euo pipefail
-          sha=$(sed -n 's/^[[:space:]]*tag:[[:space:]]*\([0-9a-f]\{40\}\)[[:space:]]*$/\1/p' argocd/apps/t3-relay/values.yaml | head -n1)
-          test -n "$sha"
-          raw="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
-          branch=$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]' | tr '/_' '-' | tr -cd 'a-z0-9.-')
-          test -n "$branch"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "tag=${branch}-${sha}" >> "$GITHUB_OUTPUT"
-
-      - name: Checkout fork at the pinned commit
+      - name: Checkout fork
         uses: actions/checkout@v7
         with:
           repository: TuroYT/t3code
-          ref: ${{ steps.pin.outputs.sha }}
+          ref: ${{ inputs.sha }}
           path: t3code
 
       - name: Set up Docker Buildx
@@ -68,12 +57,12 @@ jobs:
           file: t3code/infra/relay/selfhost/Dockerfile
           platforms: linux/amd64
           push: false
-          tags: ghcr.io/${{ steps.lc.outputs.owner }}/t3-code-relay:${{ steps.pin.outputs.tag }}
+          tags: ${{ steps.meta.outputs.tags }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
   publish:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: ${{ inputs.push }}
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 60
     permissions:
@@ -84,26 +73,21 @@ jobs:
         id: lc
         run: echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
 
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - name: Image tag
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ steps.lc.outputs.owner }}/t3-code-relay
+          flavor: |
+            latest=false
+          tags: |
+            type=raw,value=${{ format('{0}-{1}', inputs.branch, inputs.sha) }}
 
-      - name: Pin and tag
-        id: pin
-        run: |
-          set -euo pipefail
-          sha=$(sed -n 's/^[[:space:]]*tag:[[:space:]]*\([0-9a-f]\{40\}\)[[:space:]]*$/\1/p' argocd/apps/t3-relay/values.yaml | head -n1)
-          test -n "$sha"
-          raw="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
-          branch=$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]' | tr '/_' '-' | tr -cd 'a-z0-9.-')
-          test -n "$branch"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "tag=${branch}-${sha}" >> "$GITHUB_OUTPUT"
-
-      - name: Checkout fork at the pinned commit
+      - name: Checkout fork
         uses: actions/checkout@v7
         with:
           repository: TuroYT/t3code
-          ref: ${{ steps.pin.outputs.sha }}
+          ref: ${{ inputs.sha }}
           path: t3code
 
       - name: Set up Docker Buildx
@@ -123,6 +107,6 @@ jobs:
           file: t3code/infra/relay/selfhost/Dockerfile
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/${{ steps.lc.outputs.owner }}/t3-code-relay:${{ steps.pin.outputs.tag }}
+          tags: ${{ steps.meta.outputs.tags }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

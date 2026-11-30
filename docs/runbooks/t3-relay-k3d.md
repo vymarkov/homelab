@@ -111,8 +111,9 @@ relay → `<origin>`.
 Tag is `controllers.relay.containers.relay.image.tag` in
 `argocd/apps/t3-relay/values.yaml`. `pullPolicy: Never`, so the k3d node
 must already have `t3-relay:<sha>`. CI
-(`.github/workflows/build-t3-relay-image.yml`) builds that same pin on
-the private runner (`RUNNER_LABEL`) and, on master, pushes
+(`.github/workflows/build-t3-relay-image.yml`, `workflow_dispatch`) takes
+`branch` and `sha` as inputs and builds on the private runner
+(`RUNNER_LABEL`). Set `push` to publish
 `ghcr.io/<owner>/t3-code-relay:<branch>-<sha>`. k3d does not pull it.
 
 ```bash
