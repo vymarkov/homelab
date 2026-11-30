@@ -599,15 +599,6 @@ tp = re.sub(
     count=1,
     flags=re.S,
 )
-# ADR-038: the Tailscale egress Service ignoreDifferences block is app-only
-# (absent from master, where Terraform owned that Service).
-tp = re.sub(
-    r"\n[ \t]*\{\{- if eq \.name \"app-t3-relay\" \}\}.*?\{\{- end \}\}\n",
-    "\n",
-    tp,
-    count=1,
-    flags=re.S,
-)
 # ADR-035: the app-template valuesObject block (homepage-only on master,
 # global cluster parameters + homepage now) is checked by
 # check-homepage-appset.sh; strip it from both sides.
@@ -674,14 +665,11 @@ render_patches() {
   done
   # ADR-035: global cluster parameters and the derived Homepage href are
   # asserted in check-homepage-appset.sh; drop them so the rest must match.
-  # ADR-038: ignoreDifferences belongs in the Application spec only; it is
-  # absent from master, so drop the t3-relay egress entry from both sides.
   yq ea -o=json '[.]' "$dir"/*.json | yq -P '
     map(
       del(.patch.spec.sources[0].helm.valuesObject.global)
       | del(.patch.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/href"])
       | with(select((.patch.spec.sources[0].helm.valuesObject // {"x": 1} | length) == 0); del(.patch.spec.sources[0].helm.valuesObject))
-      | with(select(.patch.spec.ignoreDifferences != null); .patch.spec.ignoreDifferences |= map(select(.name != "t3-relay-egress")))
     ) | sort_by(.name) | map(sort_keys(..))' >"$out"
 }
 

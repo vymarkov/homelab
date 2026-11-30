@@ -20,6 +20,7 @@ mkdir -p "$out"
 work=$(mktemp -d)
 chmod 700 "$work"
 created_uid=""
+egress_created=""
 cleanup() {
   if [[ -n "${e2e_container:-}" ]]; then
     # t3 removes its own Serve route on shutdown; a route still pointing at our
@@ -39,6 +40,11 @@ sys.exit(0 if ours else 1)' "$e2e_port" "$e2e_local"; then
   if [[ -n "$created_uid" ]]; then
     code=$(api -o /dev/null -w '%{http_code}' -X DELETE "$issuer/api/users/$created_uid" || true)
     echo "smoke user $email deleted: HTTP $code"
+  fi
+  if [[ -n "$egress_created" ]]; then
+    # Only the Service this run created; the operator removes its proxy device.
+    kubectl -n t3-relay delete service t3-relay-egress --ignore-not-found --wait=false >/dev/null 2>&1 || true
+    echo "egress Service t3-relay-egress removed"
   fi
   rm -rf "$work"
 }
@@ -274,6 +280,31 @@ if [[ -n "$e2e_why" ]]; then
 else
   ts_host=$(tailscale status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
   public_url="https://${ts_host}:${e2e_port}/"
+  # The relay pod cannot reach Serve on this machine directly: tailscaled hands
+  # Serve only WireGuard traffic, and the pod cannot resolve this name. Route it
+  # through an operator egress proxy. The target is this machine's own name read
+  # above, so nothing host-specific is committed. Needs the DNSConfig and the
+  # coredns-custom ts.net stub that Terraform adds while the relay is on. An
+  # existing Service is left alone (and not removed at exit).
+  if ! kubectl -n t3-relay get service t3-relay-egress >/dev/null 2>&1; then
+    if kubectl apply -f - >/dev/null <<EOF
+apiVersion: v1
+kind: Service
+metadata:
+  name: t3-relay-egress
+  namespace: t3-relay
+  annotations:
+    tailscale.com/tailnet-fqdn: ${ts_host}
+spec:
+  type: ExternalName
+  externalName: placeholder
+  ports:
+    - {name: https, port: 443, protocol: TCP}
+    - {name: serve, port: 10443, protocol: TCP}
+EOF
+    then egress_created=yes; echo "egress Service t3-relay-egress created for this machine"
+    else echo "could not create the egress Service t3-relay-egress"; fi
+  fi
   sock_dir=$(dirname "$(readlink -f "$ts_sock")")
   e2e_home="$work/t3home"
   mkdir -p "$e2e_home"
@@ -310,9 +341,15 @@ else
     record env-published FAIL "linked=$published served=$served"
   fi
   # The relay calls the host to mint the connect credential, so the pod must reach it.
-  reach=$(kubectl -n t3-relay exec deploy/app-t3-relay -- node -e \
-    'fetch(process.argv[1]+".well-known/t3/environment",{signal:AbortSignal.timeout(10000)}).then(r=>console.log(r.status)).catch(e=>console.log(e.cause?.code||e.name))' \
-    "$public_url" 2>/dev/null || echo exec-failed)
+  # A new egress proxy needs ~1 min before its DNS record reaches the nameserver.
+  reach=""
+  for _ in $(seq 1 30); do
+    reach=$(kubectl -n t3-relay exec deploy/app-t3-relay -- node -e \
+      'fetch(process.argv[1]+".well-known/t3/environment",{signal:AbortSignal.timeout(10000)}).then(r=>console.log(r.status)).catch(e=>console.log(e.cause?.code||e.name))' \
+      "$public_url" 2>/dev/null || echo exec-failed)
+    [[ "$reach" == 200 ]] && break
+    sleep 10
+  done
   echo "relay pod -> host URL: $reach" | tee "$out/e2e-relay-reach.txt"
   # (b) second client: a fresh sign-in on the same account, then list, connect, open.
   if [[ "$published" == yes ]] && device_id_token "$work/id_token2"; then

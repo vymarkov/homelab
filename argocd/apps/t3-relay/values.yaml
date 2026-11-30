@@ -4,8 +4,7 @@
 # pull the GHCR package CI publishes. The tag below is the fork commit.
 # Terraform (examples/complete/t3-relay.tf) owns namespace t3-relay,
 # ConfigMap t3-relay-config, Secret t3-relay-mint and the Pocket ID client.
-# This chart owns the workload, the Tailscale Ingress, the CNPG Cluster, and
-# (with rawResources.egress enabled) the operator ExternalName egress Service.
+# This chart owns the workload, the Tailscale Ingress and the CNPG Cluster.
 # CNPG creates Secret t3-relay-db-app (key uri). The Ingress lives and dies
 # with the app: disabling t3_relay_enabled prunes it along with the operator
 # proxy and its cert (ADR-038).
@@ -134,13 +133,6 @@ persistence:
     globalMounts:
       - path: /tmp
 
-# Operator egress to a tailnet host: the device label only. The annotation in
-# rawResources.egress composes <device>.<global.baseDomain>, so the tailnet
-# domain comes from the ApplicationSet (Terraform-injected, ADR-034/035) and
-# is never committed. Empty: leave rawResources.egress disabled.
-egress:
-  device: ""
-
 # Postgres 16 (what the fork's compose file runs), one instance, local-path.
 # Own Cluster, not the shared one: adding a role there would change prod values.
 rawResources:
@@ -159,29 +151,6 @@ rawResources:
           initdb:
             database: relay
             owner: relay
-  # Rendered only when enabled (set egress.device too). Operator v1.104.7:
-  # tailscale.com/tailnet-fqdn + ExternalName. The operator rewrites
-  # spec.externalName, so the ApplicationSet ignores that field for this
-  # Service (argocd/bootstrap/applicationset.yaml); without it selfHeal
-  # returns the placeholder on every sync.
-  egress:
-    enabled: false
-    apiVersion: v1
-    kind: Service
-    forceRename: t3-relay-egress
-    annotations:
-      tailscale.com/tailnet-fqdn: "{{ .Values.egress.device }}.{{ .Values.global.baseDomain }}"
-    spec:
-      spec:
-        type: ExternalName
-        externalName: placeholder
-        ports:
-          - name: https
-            port: 443
-            protocol: TCP
-          - name: serve
-            port: 10443
-            protocol: TCP
 
 # Cluster parameters (ADR-035), set by the homelab ApplicationSet.
 global:

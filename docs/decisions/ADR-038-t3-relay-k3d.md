@@ -21,7 +21,9 @@
   environments through **native Tailscale operator egress** (`ExternalName`
   Service + `tailscale.com/tailnet-fqdn`) and in-cluster MagicDNS
   (`DNSConfig` + k3s `coredns-custom` `ts.net` stub). Prod needs the same
-  egress path (not implemented in `terraform/` in this change).
+  egress path (not implemented in `terraform/` in this change). On k3d the
+  e2e smoke creates and removes the egress Service itself, so no host name
+  is committed.
 - Owner decision (2026-11-30): the Tailscale Ingress is **chart-owned**
   (`argocd/apps/t3-relay/values.yaml`) and is created/pruned with
   `app-t3-relay`. Hostname is `t3-relay<ts_suffix>` (the same formula as the
@@ -114,15 +116,16 @@ apps from the fork branch later. Nothing here touches prod or DR.
      at `/run/secrets/t3-relay` (mode 0440, fsGroup 1000);
    - Operator **egress Service** `t3-relay-egress` (`type: ExternalName`,
      `externalName: placeholder`, annotation `tailscale.com/tailnet-fqdn`)
-     as an app-template `rawResources.egress` in the **chart**, not
-     Terraform: `rawResources.egress.enabled` plus `egress.device`, and the
-     annotation tpl-composes `<device>.<global.baseDomain>` so only the
-     device label is committed while the tailnet domain keeps coming from
-     the ApplicationSet (ADR-034/035). Ports 443 and 10443 (HTTPS / Serve).
-     Operator chart/image **v1.104.7** documents these fields (standalone
-     egress; no ProxyGroup). The operator rewrites `spec.externalName`, so
-     `argocd/bootstrap/applicationset.yaml` ignores that field for this
-     Service (`jqPathExpressions: [.spec.externalName]`).
+     is **not in Git** (neither chart nor Terraform). `smoke.sh` creates it
+     for the machine it runs on, from that machine's own MagicDNS name read
+     from `tailscale status`, when it starts the e2e host, and deletes it at
+     exit (an existing Service of that name is used and kept). A chart or
+     Terraform Service would need the host label committed on the revision
+     Argo tracks (or a new `examples/` variable), and the target only exists
+     while a test host runs. Ports 443 and 10443 (HTTPS / Serve). Operator
+     chart/image **v1.104.7** documents these fields (standalone egress; no
+     ProxyGroup). The operator rewrites `spec.externalName`; Argo does not
+     manage the Service, so no `ignoreDifferences` is needed.
    - **DNSConfig** `ts-dns` (existing module resource) and k3s
      `kube-system/coredns-custom` (`ts.server` forward to the nameserver
      ClusterIP `10.43.0.20`) while `t3_relay_enabled` is true, so `*.ts.net`
@@ -195,7 +198,7 @@ apps from the fork branch later. Nothing here touches prod or DR.
 | Image | `git fetch` + `docker build` + `k3d image import` | runbook for k3d; GHCR publish on master |
 | Smoke login | Pocket ID device flow + admin one-time access token API | `smoke.sh` (curl + python3) |
 | E2E check | `t3 connect link` / `t3 serve --tailscale-serve`, relay + host HTTP APIs, WebCrypto DPoP | `smoke.sh` check 9 + `e2e-client.mjs` |
-| Relay → tailnet host | operator egress Service (`tailnet-fqdn`) + DNSConfig nameserver | k3s `coredns-custom` `ts.net` stub (k3d only) |
+| Relay → tailnet host | operator egress Service (`tailnet-fqdn`, created and removed by `smoke.sh`) + DNSConfig nameserver | k3s `coredns-custom` `ts.net` stub (k3d only) |
 | Tailscale Ingress | app-template `ingress` + operator proxy/cert | none (app enable/disable owns it) |
 
 ## Consequences
@@ -217,7 +220,8 @@ apps from the fork branch later. Nothing here touches prod or DR.
   access token. An existing `T3_TEST_EMAIL` user is used and kept.
 - With channels off, the relay calls a publish-only host's own URL on every
   connect, so the relay pod must reach the host's tailnet URL. k3d does that
-  with operator egress + DNSConfig (owner decision, option 1); without it,
+  with operator egress + DNSConfig (owner decision, option 1; the smoke
+  creates the egress Service); without it,
   CoreDNS/host DNS yields the CGNAT address and the connect mint gets
   `ECONNREFUSED`. The e2e check uses the worker's tailscaled and a non-443
   Serve port, creates no Tailscale device, and removes only its own Serve
@@ -234,7 +238,7 @@ apps from the fork branch later. Nothing here touches prod or DR.
 - Turning it off (delete `t3_relay_override.tf`, then `just provision`)
   deletes the Terraform-owned objects (namespace, ConfigMap, mint keys,
   Pocket ID client/group), prunes the chart objects via `app-t3-relay`
-  (relay, database, egress Service, **Tailscale Ingress** → operator proxy
+  (relay, database, **Tailscale Ingress** → operator proxy
   and cert), and removes the k3d DNSConfig stub. The image stays in the k3d
   nodes. The next enable creates a new Ingress/proxy and requests a new
   Let's Encrypt cert for the same name.

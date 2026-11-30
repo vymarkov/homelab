@@ -71,11 +71,12 @@ socket (no new device, no auth key). Needs:
   `tailscale serve --https` cannot);
 - a free Serve port (`T3_E2E_SERVE_PORT`, default 10443);
 - the relay pod able to reach `https://<machine>.<tailnet>.ts.net:<port>`.
-  Set `egress.device: "<machine>"` and `rawResources.egress.enabled: true` in
-  `argocd/apps/t3-relay/values.yaml` on the revision Argo tracks (the device
-  label only; the tailnet domain comes from `global.baseDomain`, which
-  Terraform injects) so the chart renders the egress Service. While the
-  relay is on, Terraform also creates DNSConfig plus `coredns-custom`
+  The script creates an operator egress Service `t3-relay-egress` for this
+  machine's own MagicDNS name (read from `tailscale status`; nothing
+  host-specific is committed) and deletes it at exit. An existing Service of
+  that name is used as is and kept. A new egress proxy needs about a minute
+  before the name resolves in the pod; the script retries for 5 minutes.
+  While the relay is on, Terraform also creates DNSConfig plus `coredns-custom`
   forwarding `ts.net`; turning the relay off removes those. Do not patch the
   Corefile. Do not `tailscale logout` while testing. Optional last step when
   the experiment is finished: `tailscale logout` only.
@@ -147,13 +148,11 @@ terraform -chdir=examples/complete state show -no-color \
   | sed -nE 's/^ *targetRevision *= *"(.*)"$/\1/p'
 ```
 
-`examples/complete/t3_relay_override.tf` (gitignored). The egress Service is
-chart-owned, so it needs no Terraform variable: enable it in
-`argocd/apps/t3-relay/values.yaml` on `<revision>` only when you run the
+`examples/complete/t3_relay_override.tf` (gitignored). The egress Service
+needs no Terraform variable and is not in Git: `smoke.sh` creates it for the
 end-to-end check. Drop any leftover `t3_relay_egress_fqdn` line from an older
 override — Terraform now rejects that undeclared variable, and the Service it
-used to create is destroyed on the next apply (Argo recreates it from the
-chart). `<revision>` is the PR branch before merge, `HEAD` after.
+used to create is destroyed on the next apply. `<revision>` is the PR branch before merge, `HEAD` after.
 
 ```hcl
 variable "t3_relay_enabled" {
@@ -197,7 +196,7 @@ devbox run -- just provision <env>
 
 Terraform deletes the namespace, workload, ConfigMap, mint keys, and the
 Pocket ID client and group; `app-t3-relay` prune removes the chart's objects
-(relay, CNPG Cluster, egress Service, **Tailscale Ingress**), plus the k3d
+(relay, CNPG Cluster, **Tailscale Ingress**), plus the k3d
 DNSConfig and `coredns-custom` stub unless `tailscale_dnsconfig_enabled`
 stays true. The operator removes its proxy and the Let's Encrypt cert.
 

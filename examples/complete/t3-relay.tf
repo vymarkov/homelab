@@ -1,8 +1,8 @@
 # ADR-038: k3d-only T3 Connect relay (fork build). Off unless t3_relay_enabled
 # (turn on with a local *_override.tf, see docs/runbooks/t3-relay-k3d.md).
-# Never add these resources to terraform/ (prod). The workload, CNPG Cluster,
-# operator egress Service and the Tailscale Ingress are the Argo app
-# app-t3-relay. Terraform owns namespace, public config, mint keys and the
+# Never add these resources to terraform/ (prod). The workload, CNPG Cluster
+# and the Tailscale Ingress are the Argo app app-t3-relay (the e2e smoke
+# creates the operator egress Service itself). Terraform owns namespace, public config, mint keys and the
 # Pocket ID client.
 
 locals {
