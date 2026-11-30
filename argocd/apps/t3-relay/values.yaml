@@ -33,7 +33,8 @@ controllers:
       relay:
         image:
           repository: ghcr.io/vymarkov/t3-code-relay
-          tag: t3-self-hosted-connect-service-9807e81792b15946e5b8c9cf47d3e3f97fde74e4
+          # Published by build-t3-relay-image.yml (run 46499364770); tag and digest are the pin.
+          tag: t3-self-hosted-connect-service-9807e81792b15946e5b8c9cf47d3e3f97fde74e4@sha256:cc92c0ad23bc15e966d31cd8fef6d090feb2b5e695a5a9c0a284fed9bc9f3da4
           pullPolicy: IfNotPresent
         envFrom:
           - configMapRef:

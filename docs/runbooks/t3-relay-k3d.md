@@ -126,8 +126,10 @@ gh workflow run build-t3-relay-image.yml \
   -f sha=9807e81792b15946e5b8c9cf47d3e3f97fde74e4 -f push=true
 ```
 
-k3d before the image is published (or without network): build it and load it
-under the name the chart uses, so `IfNotPresent` finds it.
+k3d normally pulls the published image (the package must be public). Without
+network, or before a new fork commit is published, build it and load it under
+the name the chart uses. A digest-pinned `tag` (`<tag>@sha256:…`) never matches a
+local build, so for this path run it with the tag-only form of `tag`.
 
 ```bash
 tag=$(yq '.controllers.relay.containers.relay.image.tag' argocd/apps/t3-relay/values.yaml)
