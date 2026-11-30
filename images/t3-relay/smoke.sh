@@ -264,7 +264,7 @@ elif [[ "$id_token_ok" != yes ]]; then e2e_why="no signed-in test user"
 elif ! command -v tailscale >/dev/null; then e2e_why="no tailscale CLI on this machine"
 elif [[ ! -S "$ts_sock" ]]; then e2e_why="no tailscaled socket at $ts_sock (set TS_SOCKET)"
 elif ! tailscale serve status --json >"$work/serve-before.json" 2>/dev/null; then
-  e2e_why="tailscale serve status failed (needs operator permission: sudo tailscale set --operator=\$USER)"
+  e2e_why="tailscale serve status failed (needs: sudo tailscale set --operator=node after tailscale up)"
 elif [[ $(json "$work/serve-before.json" "str(any(k.endswith(':$e2e_port') for k in (d.get('Web') or {})) or '$e2e_port' in (d.get('TCP') or {}))") == True ]]; then
   e2e_why="Tailscale Serve port $e2e_port is already in use (set T3_E2E_SERVE_PORT)"
 fi

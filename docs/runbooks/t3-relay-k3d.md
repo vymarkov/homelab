@@ -28,8 +28,13 @@ devbox run -- env K3D_CLUSTER_NAME=homelab-sandbox just t3-relay-image
 #    runs just provision <env>, waits for app-t3-relay Synced/Healthy.
 #    Second argument = git ref Argo reads: the PR branch before merge,
 #    omit it (HEAD) after merge.
+# After tailscale up (once per worker login, not per disable):
+#   sudo tailscale set --operator=node
 # Optional: operator egress to this machine's MagicDNS name (T3_E2E=1).
+# Optional: T3_RELAY_INGRESS_HOSTNAME (MagicDNS label). Empty = t3-relay-<env>.
+# Use a new label if Let's Encrypt has rate-limited a prior name.
 devbox run -- env T3_RELAY_EGRESS_FQDN=<machine>.<tailnet>.ts.net \
+  T3_RELAY_INGRESS_HOSTNAME=t3-relay-k3d2 \
   just t3-relay-k3d-enable <env> feat/adr-038-t3-relay-k3d
 ```
 
@@ -100,7 +105,11 @@ Needs:
   with `T3_RELAY_EGRESS_FQDN` set to that MagicDNS name so Terraform
   creates the operator egress Service and (while t3-relay is on) DNSConfig
   + `coredns-custom` forwarding `ts.net` to the nameserver. Disable removes
-  those; CoreDNS is left as before. Do not patch the Corefile.
+  those; CoreDNS is left as before. Do not patch the Corefile. After
+  `tailscale up`, `sudo tailscale set --operator=node` (`serve status`
+  can succeed without it; `tailscale serve --https` cannot). Do not
+  `tailscale logout` or strip the `.env` auth-key line on disable; that is
+  a final step when this k3d experiment is finished.
 
 `T3_E2E=auto` (default) skips when something is missing, `T3_E2E=1` fails
 instead, and `T3_E2E=0` turns the check off. At exit the smoke stops the
@@ -146,10 +155,12 @@ Self-hosted relay → `<origin>` (fork builds only).
 devbox run -- just t3-relay-k3d-disable <env>
 ```
 
-Removes `t3_relay_override.tf` and provisions. Terraform deletes namespace
-`t3-relay` (relay, database, keys, egress Service), the Pocket ID client and
+Removes `t3_relay_override.tf` and provisions. Terraform deletes the
+workload (relay, database, keys, egress Service), the Pocket ID client and
 group, and the k3d DNSConfig + `coredns-custom` stub unless
-`tailscale_dnsconfig_enabled` stays true. Argo goes back to the revision
+`tailscale_dnsconfig_enabled` stays true. Namespace `t3-relay`, the
+Tailscale Ingress, and the operator proxy/cert **stay**
+(`t3_relay_ingress_override.tf`). Argo goes back to the revision
 from before enable:
 
 - a pin in another `*_override.tf` stays and wins (`argocd_code_revision
@@ -159,7 +170,14 @@ from before enable:
 - the saved file is removed after a successful provision.
 
 Optional: `docker image rm t3-relay:<commit> t3-cli:<commit>`. Never
-`just destroy` / `just k3d-down` for this.
+`just destroy` / `just k3d-down` for this. To also delete the Ingress
+(new MagicDNS device and a new cert on next enable):
+
+```bash
+devbox run -- just t3-relay-k3d-purge <env>
+```
+
+Do not run purge from disable. Do not force certificate issuance.
 
 ## Troubleshooting
 
@@ -170,6 +188,8 @@ Optional: `docker image rm t3-relay:<commit> t3-cli:<commit>`. Never
 - Config change: Reloader does not watch `t3-relay`, so
   `kubectl -n t3-relay rollout restart deploy/app-t3-relay`.
 - `/health` times out right after enable: the Tailscale Ingress is still
-  getting its certificate; the smoke retries for 5 minutes.
+  getting its certificate; the smoke retries for 5 minutes. If Let's
+  Encrypt returns too-many-certificates for that exact name, set a new
+  `T3_RELAY_INGRESS_HOSTNAME` (do not delete the old tailnet device).
 - Disable failed half-way: `examples/complete/.t3-relay-prev-revision` is
   kept; fix the cause and re-run disable.

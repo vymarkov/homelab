@@ -11,6 +11,8 @@ t3_relay_sha := shell(yq + " '.controllers.relay.containers.relay.image.tag' \"$
 t3_relay_fork := "https://github.com/TuroYT/t3code.git"
 t3_relay_tf := t3_relay_root / "examples/complete"
 t3_relay_override := t3_relay_tf / "t3_relay_override.tf"
+# Survives disable; only t3-relay-k3d-purge removes it (Ingress + cert).
+t3_relay_ingress_override := t3_relay_tf / "t3_relay_ingress_override.tf"
 # Gitignored: argocd_code_revision before the first enable, for disable.
 t3_relay_saved := t3_relay_tf / ".t3-relay-prev-revision"
 
@@ -110,6 +112,27 @@ t3-relay-k3d-enable env revision="HEAD":
     if [[ -n "$fqdn" ]]; then
       echo "t3_relay_egress_fqdn set (MagicDNS hostname, not printed)"
     fi
+    host="${T3_RELAY_INGRESS_HOSTNAME:-}"
+    if [[ -n "$host" && ! "$host" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$ ]]; then
+      echo "T3_RELAY_INGRESS_HOSTNAME is not a DNS label" >&2
+      exit 1
+    fi
+    # Keep an existing ingress override (same hostname/proxy/cert) unless this
+    # run sets T3_RELAY_INGRESS_HOSTNAME. Disable does not remove this file.
+    if [[ ! -f {{quote(t3_relay_ingress_override)}} || -n "$host" ]]; then
+      {
+        cat <<'TF'
+    # Local only. Disable keeps this; remove: just t3-relay-k3d-purge.
+    variable "t3_relay_ingress_enabled" {
+      default = true
+    }
+    TF
+        if [[ -n "$host" ]]; then
+          printf 'variable "t3_relay_ingress_hostname" {\n  default = "%s"\n}\n' "$host"
+        fi
+      } >{{quote(t3_relay_ingress_override)}}
+      echo "t3_relay_ingress_enabled=true (hostname from override or t3-relay-<env>)"
+    fi
     just provision {{quote(env)}}
     eval "$(just k3d-env)"
     for _ in $(seq 1 90); do
@@ -121,12 +144,13 @@ t3-relay-k3d-enable env revision="HEAD":
     echo "app-t3-relay not Synced/Healthy after 15 min" >&2
     exit 1
 
-# Terraform deletes namespace t3-relay (relay, DB, keys, egress Service) and
-# the Pocket ID client; DNSConfig + coredns-custom go unless still enabled.
+# Terraform deletes the workload (relay, DB, keys, egress, Pocket ID) and
+# DNSConfig + coredns-custom unless still enabled. Namespace + Tailscale
+# Ingress (operator proxy + cert) stay via t3_relay_ingress_override.tf.
 # Argo goes back to the revision from before enable: an existing
 # argocd_code_revision pin in another *_override.tf wins; otherwise the saved
 # value is written to argocd_code_revision_override.tf (HEAD needs no pin).
-# Turn t3-relay off again; the cluster stays.
+# Turn t3-relay off again; the cluster and Ingress stay.
 [group('t3-relay')]
 t3-relay-k3d-disable env:
     #!/usr/bin/env bash
@@ -142,6 +166,29 @@ t3-relay-k3d-disable env:
         echo "argocd_code_revision_override.tf exists without a pin; not touching it. Pin $prev there by hand." >&2
       elif [[ "$prev" != HEAD ]]; then
         printf '# Local only (gitignored). Written by just t3-relay-k3d-disable.\nmodule "k8s" {\n  argocd_code_revision = "%s"\n}\n' "$prev" >{{quote(t3_relay_tf / "argocd_code_revision_override.tf")}}
+        echo "restored argocd_code_revision = $prev (argocd_code_revision_override.tf)"
+      fi
+    fi
+    just provision {{quote(env)}}
+    rm -f {{quote(t3_relay_saved)}}
+
+# Also drop the kept Ingress / operator proxy / cert. Never called from disable.
+# Full teardown of t3-relay including Ingress; cluster stays.
+[group('t3-relay')]
+t3-relay-k3d-purge env:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd {{quote(t3_relay_root)}}
+    rm -f {{quote(t3_relay_override)}} {{quote(t3_relay_ingress_override)}}
+    if [[ -f {{quote(t3_relay_saved)}} ]]; then
+      prev=$(<{{quote(t3_relay_saved)}})
+      pins=$(cd {{quote(t3_relay_tf)}} && grep -lE '^([^#]*[^#_[:alnum:]])?argocd_code_revision[[:space:]]*=' -- *override.tf 2>/dev/null || true)
+      if [[ -n "$pins" ]]; then
+        echo "argocd_code_revision stays as pinned in: $pins (before enable: $prev)"
+      elif [[ "$prev" != HEAD && -e {{quote(t3_relay_tf / "argocd_code_revision_override.tf")}} ]]; then
+        echo "argocd_code_revision_override.tf exists without a pin; not touching it. Pin $prev there by hand." >&2
+      elif [[ "$prev" != HEAD ]]; then
+        printf '# Local only (gitignored). Written by just t3-relay-k3d-purge.\nmodule "k8s" {\n  argocd_code_revision = "%s"\n}\n' "$prev" >{{quote(t3_relay_tf / "argocd_code_revision_override.tf")}}
         echo "restored argocd_code_revision = $prev (argocd_code_revision_override.tf)"
       fi
     fi

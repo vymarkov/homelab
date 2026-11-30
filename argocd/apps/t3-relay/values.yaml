@@ -4,8 +4,9 @@
 # the fork commit; that recipe reads it from this file.
 # Terraform (examples/complete/t3-relay.tf) owns namespace t3-relay,
 # ConfigMap t3-relay-config, Secret t3-relay-mint, the Pocket ID client,
-# and (when egress.tailnetFqdn / t3_relay_egress_fqdn is set) the operator
-# ExternalName egress Service. CNPG creates Secret t3-relay-db-app (key uri).
+# Tailscale Ingress (kept across disable), and (when t3_relay_egress_fqdn
+# is set) the operator ExternalName egress Service. CNPG creates Secret
+# t3-relay-db-app (key uri).
 defaultPodOptions:
   automountServiceAccountToken: false
   securityContext:
@@ -160,17 +161,6 @@ global:
   baseDomain: ""
   tsSuffix: ""
 
-ingress:
-  main:
-    className: tailscale
-    hosts:
-      - host: "t3-relay{{ .Values.global.tsSuffix }}"
-        paths:
-          - path: /
-            pathType: Prefix
-            service:
-              identifier: relay
-              port: http
-    tls:
-      - hosts:
-          - "t3-relay{{ .Values.global.tsSuffix }}"
+# Ingress is Terraform kubernetes_ingress_v1.t3_relay_tailscale
+# (examples/complete), not this chart, so disable does not delete the
+# operator proxy / cert.
