@@ -1,24 +1,19 @@
 # ADR-038: k3d-only T3 Connect relay (fork build). Off unless t3_relay_enabled
 # (turn on with a local *_override.tf, see docs/runbooks/t3-relay-k3d.md).
-# Never add these resources to terraform/ (prod). The workload, CNPG Cluster
-# and the operator egress Service are the Argo app app-t3-relay. Terraform
-# owns namespace, public config, mint keys, Pocket ID client, and the
-# Tailscale Ingress (kept across disable so the operator proxy + cert are not
-# re-issued).
+# Never add these resources to terraform/ (prod). The workload, CNPG Cluster,
+# operator egress Service and the Tailscale Ingress are the Argo app
+# app-t3-relay. Terraform owns namespace, public config, mint keys and the
+# Pocket ID client.
 
 locals {
-  # Empty hostname -> t3-relay-<env>, same label as the old chart host
-  # t3-relay{{tsSuffix}}. RELAY_PUBLIC_ORIGIN and Ingress tls/rule use this.
-  t3_relay_ts_host = (
-    trimspace(var.t3_relay_ingress_hostname) != ""
-    ? trimspace(var.t3_relay_ingress_hostname)
-    : "t3-relay-${var.env}"
-  )
+  # Must match the chart host (argocd/apps/t3-relay/values.yaml:
+  # t3-relay{{ .Values.global.tsSuffix }}) and terraform/locals.tf ts_suffix.
+  # RELAY_PUBLIC_ORIGIN uses the same label, so keep the two in sync.
+  t3_relay_ts_host   = var.env == "prod" ? "t3-relay" : "t3-relay-${var.env}"
   t3_relay_origin    = "https://${local.t3_relay_ts_host}.${local.secrets.tailscale.network_name}.ts.net"
   t3_relay_client_id = "t3-code"
   t3_relay_oidc      = var.t3_relay_enabled && var.pocketid_oidc_enabled
-  # Namespace stays while the Ingress is kept (disable) or the workload is on.
-  t3_relay_ns = var.t3_relay_enabled || var.t3_relay_ingress_enabled
+  t3_relay_ns        = var.t3_relay_enabled
 }
 
 resource "kubernetes_namespace_v1" "t3_relay" {
@@ -95,51 +90,4 @@ resource "pocketid_client" "t3_relay" {
     "t3code://oidc",
   ]
   allowed_user_groups = [pocketid_group.t3_relay_users[0].id]
-}
-
-# Tailscale Ingress is Terraform-owned (not the Argo chart) so disable can
-# drop the workload without deleting the operator proxy StatefulSet / state
-# Secret / Let's Encrypt cert. count is only t3_relay_ingress_enabled: toggling
-# t3_relay_enabled must not replace this address (identity churn).
-resource "kubernetes_ingress_v1" "t3_relay_tailscale" {
-  count = var.t3_relay_ingress_enabled ? 1 : 0
-
-  wait_for_load_balancer = false
-
-  metadata {
-    name      = "t3-relay"
-    namespace = kubernetes_namespace_v1.t3_relay[0].metadata[0].name
-    annotations = {
-      "tailscale.com/experimental-forward-cluster-traffic-via-ingress" = "true"
-    }
-  }
-
-  spec {
-    ingress_class_name = "tailscale"
-
-    tls {
-      hosts = [local.t3_relay_ts_host]
-    }
-
-    rule {
-      http {
-        path {
-          path      = "/"
-          path_type = "Prefix"
-          backend {
-            service {
-              name = "app-t3-relay"
-              port {
-                number = 8080
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-
-  lifecycle {
-    ignore_changes = [metadata[0].annotations]
-  }
 }

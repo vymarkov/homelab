@@ -139,14 +139,4 @@ variable "t3_relay_enabled" {
   default     = false
 }
 
-variable "t3_relay_ingress_enabled" {
-  description = "Keep the k3d T3 relay Tailscale Ingress (and therefore the operator proxy + Let's Encrypt cert) even when t3_relay_enabled is false. A gitignored t3_relay_ingress_override.tf turns it on and is left in place when the relay is turned off; delete that file to drop the Ingress. Default false. See docs/runbooks/t3-relay-k3d.md."
-  type        = bool
-  default     = false
-}
 
-variable "t3_relay_ingress_hostname" {
-  description = "MagicDNS label for the k3d T3 relay Tailscale Ingress (no domain). Empty: t3-relay-<env>. Set T3_RELAY_INGRESS_HOSTNAME on enable (gitignored override) so a new name is not Let's Encrypt rate-limited with a prior hostname. Changing this creates a new Ingress/proxy/cert; disable does not."
-  type        = string
-  default     = ""
-}

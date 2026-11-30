@@ -165,21 +165,10 @@ module "k8s" {
 }
 ```
 
-`examples/complete/t3_relay_ingress_override.tf` (gitignored). Leave this
-file in place when you turn the relay off, so the Tailscale Ingress and
-its certificate stay. Omit `t3_relay_ingress_hostname` to use
-`t3-relay-<env>`. Use a new label if Let's Encrypt has rate-limited a
-prior name.
-
-```hcl
-variable "t3_relay_ingress_enabled" {
-  default = true
-}
-
-variable "t3_relay_ingress_hostname" {
-  default = "t3-relay-k3d2"
-}
-```
+The Tailscale Ingress is chart-owned now (`argocd/apps/t3-relay/values.yaml`)
+and its host is `t3-relay-<env>` (prod: `t3-relay`); there is no ingress
+override file. Enabling the relay also creates the Ingress and requests its
+certificate.
 
 ```bash
 devbox run -- just provision <env>
@@ -190,12 +179,11 @@ Wait until `app-t3-relay` is `Synced/Healthy`, then run the test above.
 While the override is present, every Argo app on this cluster reads
 `<revision>`, not only `app-t3-relay`.
 
-## Turn it off (cluster and Ingress stay)
+## Turn it off (app and Ingress go away)
 
-Delete `examples/complete/t3_relay_override.tf` only. Keep
-`t3_relay_ingress_override.tf`. If the revision you noted was not `HEAD`
-and no other `*_override.tf` pins `argocd_code_revision`, write
-`examples/complete/argocd_code_revision_override.tf`:
+Delete `examples/complete/t3_relay_override.tf`. If the revision you noted
+was not `HEAD` and no other `*_override.tf` pins `argocd_code_revision`,
+write `examples/complete/argocd_code_revision_override.tf`:
 
 ```hcl
 module "k8s" {
@@ -207,16 +195,15 @@ module "k8s" {
 devbox run -- just provision <env>
 ```
 
-Terraform deletes the workload and the Pocket ID client and group, and
-`app-t3-relay` prune removes the chart's objects (relay, CNPG Cluster,
-egress Service), plus the k3d DNSConfig and `coredns-custom` stub unless
-`tailscale_dnsconfig_enabled` stays true. Namespace `t3-relay`, the
-Tailscale Ingress, and the operator proxy/cert stay.
+Terraform deletes the namespace, workload, ConfigMap, mint keys, and the
+Pocket ID client and group; `app-t3-relay` prune removes the chart's objects
+(relay, CNPG Cluster, egress Service, **Tailscale Ingress**), plus the k3d
+DNSConfig and `coredns-custom` stub unless `tailscale_dnsconfig_enabled`
+stays true. The operator removes its proxy and the Let's Encrypt cert.
 
-To also drop the Ingress (next enable creates a new MagicDNS device and
-cert): delete `t3_relay_ingress_override.tf` as well, then
-`just provision <env>`. Do not do that as part of a normal turn-off. Do
-not force certificate issuance.
+The next enable creates a new Ingress, proxy and certificate for
+`t3-relay-<env>`. If Let's Encrypt rate-limits that exact name, wait for the
+limit window (or use a different `env`); do not force issuance.
 
 ## Troubleshooting
 
@@ -228,6 +215,6 @@ not force certificate issuance.
 - Config change: Reloader does not watch `t3-relay`, so
   `kubectl -n t3-relay rollout restart deploy/app-t3-relay`.
 - `/health` times out right after enable: the Tailscale Ingress is still
-  getting its certificate; the smoke retries for 5 minutes. If Let's
-  Encrypt returns too-many-certificates for that exact name, set a new
-  `t3_relay_ingress_hostname` (do not delete the old tailnet device).
+  getting its certificate; the smoke retries for 5 minutes. If Let's Encrypt
+  returns too-many-certificates for `t3-relay-<env>`, wait for the limit
+  window (or use a different `env`); do not force issuance.

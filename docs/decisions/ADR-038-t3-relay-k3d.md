@@ -22,13 +22,15 @@
   Service + `tailscale.com/tailnet-fqdn`) and in-cluster MagicDNS
   (`DNSConfig` + k3s `coredns-custom` `ts.net` stub). Prod needs the same
   egress path (not implemented in `terraform/` in this change).
-- Owner decision: Tailscale Ingress (operator proxy + Let's Encrypt cert)
-  **survives** turning the relay off. Hostname is
-  `t3_relay_ingress_hostname` in the gitignored ingress override (empty =
-  `t3-relay-<env>`). Let's Encrypt rate-limits per exact name; turning the
-  relay off must not mint a new cert. Deleting
-  `t3_relay_ingress_override.tf` is the only step that removes the Ingress.
-  Do not delete it as part of turning the relay off. After `tailscale up`,
+- Owner decision (2026-11-30): the Tailscale Ingress is **chart-owned**
+  (`argocd/apps/t3-relay/values.yaml`) and is created/pruned with
+  `app-t3-relay`. Hostname is `t3-relay<ts_suffix>` (the same formula as the
+  other Tailscale apps); `t3_relay_ingress_enabled`,
+  `t3_relay_ingress_hostname` and the gitignored
+  `t3_relay_ingress_override.tf` are gone. This supersedes the earlier
+  "Ingress survives disable" decision: turning the relay off now removes the
+  Ingress, operator proxy and cert, and the next enable requests a new cert.
+- Still required on the worker: after `tailscale up`,
   `sudo tailscale set --operator=node`. The worker auth-key line in
   repo-root `.env` is read-only: never delete or rewrite it. Optional last
   step is `tailscale logout` only.
@@ -105,7 +107,7 @@ apps from the fork branch later. Nothing here touches prod or DR.
    - namespace `t3-relay` (Terraform writes into it before Argo syncs;
      Argo `createNamespace: "false"`);
    - ConfigMap `t3-relay-config`: `RELAY_PUBLIC_ORIGIN`
-     (`https://<t3_relay_ingress_hostname or t3-relay-<env>>.<tailnet>.ts.net`), `OIDC_ISSUER` (Pocket ID
+     (`https://t3-relay<ts_suffix>.<tailnet>.ts.net`), `OIDC_ISSUER` (Pocket ID
      `APP_URL`), `OIDC_AUDIENCE` (`t3-code`);
    - Secret `t3-relay-mint` from `tls_private_key` (ED25519): keys
      `cloud-mint-private.pem` / `cloud-mint-public.pem`, mounted read-only
@@ -139,15 +141,15 @@ apps from the fork branch later. Nothing here touches prod or DR.
    `t3-relay-db-app`; the relay reads its `uri` key as `DATABASE_URL`. The
    shared cluster is not used because a new managed role there would change
    prod's `cnpg-cluster` values. No backups (throwaway k3d data).
-6. **Ingress:** Terraform `kubernetes_ingress_v1.t3_relay_tailscale` in
-   `examples/complete/` (not the Argo chart), `className: tailscale`, host
-   from `t3_relay_ingress_hostname` or `t3-relay-<env>`. `RELAY_PUBLIC_ORIGIN`
-   uses the same label. Count is only `t3_relay_ingress_enabled` so a
-   disable/enable cycle does not replace the Ingress or the operator
-   proxy state Secret. Annotation
+6. **Ingress:** chart-owned `ingress.main` in
+   `argocd/apps/t3-relay/values.yaml` (not Terraform):
+   `forceRename: t3-relay`, `className: tailscale`, host
+   `t3-relay{{ .Values.global.tsSuffix }}`, `defaultBackend` to
+   `app-t3-relay:8080`, TLS host from the same tpl, and annotation
    `tailscale.com/experimental-forward-cluster-traffic-via-ingress`. No
-   Homepage tile. Deleting `t3_relay_ingress_override.tf` drops
-   Ingress+proxy+cert; turning the relay off does not.
+   Homepage tile. `RELAY_PUBLIC_ORIGIN` uses the same label. The Ingress is
+   pruned with the app, so turning the relay off also removes the operator
+   proxy and cert; enabling again mints a new one.
 7. **Relay env in Git:** `RELAY_MANUAL_ENDPOINTS=private`,
    `RELAY_CHANNELS=false`, `APNS_ENABLED=false`. Probes: startup and
    readiness `GET /health`, liveness TCP 8080 (a database blip should not
@@ -194,7 +196,7 @@ apps from the fork branch later. Nothing here touches prod or DR.
 | Smoke login | Pocket ID device flow + admin one-time access token API | `smoke.sh` (curl + python3) |
 | E2E check | `t3 connect link` / `t3 serve --tailscale-serve`, relay + host HTTP APIs, WebCrypto DPoP | `smoke.sh` check 9 + `e2e-client.mjs` |
 | Relay → tailnet host | operator egress Service (`tailnet-fqdn`) + DNSConfig nameserver | k3s `coredns-custom` `ts.net` stub (k3d only) |
-| Ingress + cert across disable | TF Ingress + operator proxy (state Secret) | gitignored `t3_relay_ingress_override.tf`; delete it to drop the Ingress |
+| Tailscale Ingress | app-template `ingress` + operator proxy/cert | none (app enable/disable owns it) |
 
 ## Consequences
 
@@ -230,19 +232,19 @@ apps from the fork branch later. Nothing here touches prod or DR.
 - Smoke evidence replaces the tailnet name with `<tailnet>` before it is
   saved, since it may be committed (ADR-034).
 - Turning it off (delete `t3_relay_override.tf`, then `just provision`)
-  deletes the Terraform-owned objects (ConfigMap, mint keys, Pocket ID
-  client/group), prunes the chart objects via `app-t3-relay` (relay,
-  database, egress Service), and removes the k3d DNSConfig stub, but
-  **keeps** namespace `t3-relay`, the Tailscale Ingress, and the operator
-  proxy/cert. Deleting `t3_relay_ingress_override.tf` removes those; do not
-  do that as part of turning the relay off. The image stays in the k3d
-  nodes.
+  deletes the Terraform-owned objects (namespace, ConfigMap, mint keys,
+  Pocket ID client/group), prunes the chart objects via `app-t3-relay`
+  (relay, database, egress Service, **Tailscale Ingress** → operator proxy
+  and cert), and removes the k3d DNSConfig stub. The image stays in the k3d
+  nodes. The next enable creates a new Ingress/proxy and requests a new
+  Let's Encrypt cert for the same name.
 
 ## Test plan
 
 Owner-run (or worker-run) on k3d, per the runbook: import the image, write
-the gitignored overrides, `just provision <env>`, `bash
+the gitignored override, `just provision <env>`, `bash
 images/t3-relay/smoke.sh` with every required check PASS, then delete
-`t3_relay_override.tf` and provision again (Ingress stays) so the root app
-is back on its previous revision. Evidence on
+`t3_relay_override.tf` and provision again (the app, Ingress, proxy and
+cert are removed) so the root app is back on its previous revision.
+Evidence on
 `test/t3-relay-k3d-evidence` without tokens, codes, keys or the tailnet name.

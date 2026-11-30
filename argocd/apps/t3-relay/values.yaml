@@ -3,10 +3,12 @@
 # (docs/runbooks/t3-relay-k3d.md). pullPolicy Never: the cluster does not
 # pull the GHCR package CI publishes. The tag below is the fork commit.
 # Terraform (examples/complete/t3-relay.tf) owns namespace t3-relay,
-# ConfigMap t3-relay-config, Secret t3-relay-mint, the Pocket ID client and
-# the Tailscale Ingress (kept across disable). This chart owns the workload,
-# the CNPG Cluster, and (with rawResources.egress enabled) the operator
-# ExternalName egress Service. CNPG creates Secret t3-relay-db-app (key uri).
+# ConfigMap t3-relay-config, Secret t3-relay-mint and the Pocket ID client.
+# This chart owns the workload, the Tailscale Ingress, the CNPG Cluster, and
+# (with rawResources.egress enabled) the operator ExternalName egress Service.
+# CNPG creates Secret t3-relay-db-app (key uri). The Ingress lives and dies
+# with the app: disabling t3_relay_enabled prunes it along with the operator
+# proxy and its cert (ADR-038).
 defaultPodOptions:
   automountServiceAccountToken: false
   securityContext:
@@ -94,6 +96,27 @@ service:
       http:
         port: 8080
 
+# Tailscale Ingress (ADR-038). Chart-owned: it exists while app-t3-relay is
+# enabled. The host is the same <host><tsSuffix> formula as the other
+# Tailscale apps, and RELAY_PUBLIC_ORIGIN in the Terraform ConfigMap uses the
+# same label. forceRename keeps the object name, so a sync adopts the live
+# Ingress instead of creating a second one. defaultBackend avoids a duplicate
+# rules[].host: Tailscale takes the MagicDNS name from tls.hosts only.
+ingress:
+  main:
+    forceRename: t3-relay
+    className: tailscale
+    annotations:
+      tailscale.com/experimental-forward-cluster-traffic-via-ingress: "true"
+    defaultBackend:
+      service:
+        name: app-t3-relay
+        port:
+          number: 8080
+    tls:
+      - hosts:
+          - "t3-relay{{ .Values.global.tsSuffix }}"
+
 persistence:
   mint-keys:
     enabled: true
@@ -165,6 +188,5 @@ global:
   baseDomain: ""
   tsSuffix: ""
 
-# Ingress is Terraform kubernetes_ingress_v1.t3_relay_tailscale
-# (examples/complete), not this chart, so disable does not delete the
-# operator proxy / cert.
+# The Ingress (above) is chart-owned: disabling app-t3-relay also removes the
+# operator proxy and its Let's Encrypt cert (ADR-038).
