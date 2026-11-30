@@ -1,23 +1,21 @@
-# ADR-038: k3d-only T3 Connect relay (fork build). Off unless t3_relay_enabled
-# (turn on with a local *_override.tf, see docs/runbooks/t3-relay-k3d.md).
-# Never add these resources to terraform/ (prod). The workload, CNPG Cluster
-# and the Tailscale Ingress are the Argo app app-t3-relay (the e2e smoke
-# creates the operator egress Service itself). Terraform owns namespace, public config, mint keys and the
-# Pocket ID client.
+# ADR-039: self-hosted T3 Connect relay (fork build, pinned in
+# argocd/apps/t3-relay/values.yaml). Off unless t3_relay_enabled. The workload,
+# its CNPG Cluster and the Tailscale Ingress are the Argo app app-t3-relay
+# (turned on in argocd.tf). Terraform owns the namespace, public config, the
+# mint key and the Pocket ID client.
 
 locals {
-  # Must match the chart host (argocd/apps/t3-relay/values.yaml:
-  # t3-relay{{ .Values.global.tsSuffix }}) and terraform/locals.tf ts_suffix.
-  # RELAY_PUBLIC_ORIGIN uses the same label, so keep the two in sync.
-  t3_relay_ts_host   = var.env == "prod" ? "t3-relay" : "t3-relay-${var.env}"
-  t3_relay_origin    = "https://${local.t3_relay_ts_host}.${local.secrets.tailscale.network_name}.ts.net"
+  # Same host as the chart's Ingress: t3-relay{{ .Values.global.tsSuffix }}.
+  # Both come from local.ts_suffix and local.base_domain, so keep them in sync.
+  t3_relay_origin    = "https://t3-relay${local.ts_suffix}.${local.base_domain}"
   t3_relay_client_id = "t3-code"
   t3_relay_oidc      = var.t3_relay_enabled && var.pocketid_oidc_enabled
-  t3_relay_ns        = var.t3_relay_enabled
 }
 
+# Dedicated namespace, not platform-apps: the mint private key must not sit in
+# a shared namespace without Secret isolation (ADR-019).
 resource "kubernetes_namespace_v1" "t3_relay" {
-  count = local.t3_relay_ns ? 1 : 0
+  count = var.t3_relay_enabled ? 1 : 0
 
   metadata {
     name = "t3-relay"
@@ -35,14 +33,14 @@ resource "kubernetes_config_map_v1" "t3_relay_config" {
   data = {
     RELAY_PUBLIC_ORIGIN = local.t3_relay_origin
     # The relay compares the token iss to this string exactly.
-    OIDC_ISSUER   = module.k8s.pocket_id_app_url
+    OIDC_ISSUER   = local.pocket_id_app_url
     OIDC_AUDIENCE = local.t3_relay_client_id
   }
 }
 
 # Ed25519 cloud-mint pair, same format as the fork's gen-keys.sh (PKCS#8 /
-# SPKI PEM). k3d-only TF-seeded Secret (ADR-038): the key lives in this
-# local state and dies with t3_relay_enabled = false.
+# SPKI PEM). TF-seeded Secret (ADR-005 exception, ADR-039): the key lives in
+# the Terraform state. A new key means environments probably have to re-link.
 resource "tls_private_key" "t3_relay_mint" {
   count = var.t3_relay_enabled ? 1 : 0
 
@@ -72,8 +70,8 @@ resource "pocketid_group" "t3_relay_users" {
   name          = "t3-relay-users"
   friendly_name = "T3 relay users"
 
-  # After the module's seed group (first-auth 401 race, ADR-006).
-  depends_on = [module.k8s]
+  # After the seed group (first-auth 401 race, ADR-006).
+  depends_on = [pocketid_group.immich_users]
 }
 
 resource "pocketid_client" "t3_relay" {

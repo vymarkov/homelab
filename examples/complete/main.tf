@@ -9,9 +9,9 @@ locals {
   secrets                         = yamldecode(data.sops_file.secrets.raw)
   tailscale_nameserver_cluster_ip = "10.43.0.20"
   # DNSConfig is a cluster singleton (operator). k3d keeps it off until a
-  # consumer needs in-cluster *.ts.net (ADR-038 relay egress, or an explicit
-  # tailscale_dnsconfig_enabled). Disable t3-relay drops it again unless that
-  # flag stays on.
+  # consumer needs in-cluster *.ts.net (the T3 relay reaches Pocket ID and its
+  # own origin that way, ADR-039, or an explicit tailscale_dnsconfig_enabled).
+  # Turning t3-relay off drops it again unless that flag stays on.
   k3d_tailscale_dnsconfig = var.tailscale_dnsconfig_enabled || var.t3_relay_enabled
 }
 
@@ -65,8 +65,8 @@ module "k8s" {
   argocd_root_app_enabled    = var.argocd_root_app_enabled
   argocd_features_profile    = "k3d"
   argocd_github_repo_url     = "https://github.com/vymarkov/k8s-homelab.git"
-  # ADR-038: opt-in per cluster, so no profile overlay turns it on.
-  argocd_app_enable_overrides = var.t3_relay_enabled ? ["app-t3-relay"] : []
+  # ADR-039: opt-in T3 relay; the module also turns app-t3-relay on.
+  t3_relay_enabled = var.t3_relay_enabled
 
   argocd_backup_enabled       = false
   argocd_backup_s3_access_key = local.secrets.argocd.backup.s3_access_key

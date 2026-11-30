@@ -13,7 +13,7 @@ Secrets are encrypted with SOPS + age.
 | Toolchain, Docker engine per environment, Proxmox `pmx`, Cursor CLI | [docs/agents/environment.md](docs/agents/environment.md) |
 | Argo CD apps, `root` field-manager conflict recovery, SSO, MCP | [docs/agents/argocd.md](docs/agents/argocd.md) |
 | Shared `platform-apps` / `platform-system` review checklist (ADR-019) | [docs/agents/shared-namespaces.md](docs/agents/shared-namespaces.md) |
-| Day-2 secret exceptions (Backstage, Verdaccio, ARC runners, Hermes) | [docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md) |
+| Day-2 secret exceptions (Backstage, Verdaccio, ARC runners, Hermes, T3 relay) | [docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md) |
 | Cluster prerequisites (HPA/metrics-server, known cases table) | [docs/agents/cluster-prereqs.md](docs/agents/cluster-prereqs.md) |
 | Writing or updating an ADR | [docs/agents/adr-guidelines.md](docs/agents/adr-guidelines.md) |
 | Local k3d cluster and Tailscale certificate (Let's Encrypt) limits | [docs/agents/tailscale-certificates.md](docs/agents/tailscale-certificates.md) |
@@ -109,8 +109,8 @@ SOPS Secrets Operator** (`isindir/sops-secrets-operator`):
 Documented exceptions only: age private key bootstrap (TF/one-shot, never
 Git); temporary TF seeding until the operator is Healthy (Phase B/C); offline
 encrypted tfvars in the private deployment repo; and the TF-seeded Secrets for Backstage (ADR-018),
-Verdaccio (ADR-026), ARC runners (ADR-027), Cloudflare (ADR-036) and Hermes
-(ADR-029). Details and where each value comes from:
+Verdaccio (ADR-026), ARC runners (ADR-027), Cloudflare (ADR-036), Hermes
+(ADR-029) and the T3 relay mint key (ADR-039). Details and where each value comes from:
 [docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md).
 Do not add another exception without asking.
 

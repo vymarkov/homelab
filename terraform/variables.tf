@@ -376,6 +376,12 @@ variable "argocd_app_enable_overrides" {
   nullable    = false
 }
 
+variable "t3_relay_enabled" {
+  description = "Deploy the self-hosted T3 Connect relay (ADR-039): namespace t3-relay, config, Terraform-generated Ed25519 mint key, Pocket ID client and group (when pocketid_oidc_enabled), and Argo app app-t3-relay. Needs a published relay image and in-cluster ts.net resolution (docs/runbooks/t3-relay-k3d.md). Default false."
+  type        = bool
+  default     = false
+}
+
 # Argo CD backup/recovery (S3) - used by Argo CD Operator ArgoCDExport/import
 variable "argocd_backup_enabled" {
   description = "Enable Argo CD backup/recovery resources (Secret, ArgoCDExport for S3)"

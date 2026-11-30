@@ -70,15 +70,13 @@ socket (no new device, no auth key). Needs:
   (after `tailscale up`; `serve status` can succeed without it,
   `tailscale serve --https` cannot);
 - a free Serve port (`T3_E2E_SERVE_PORT`, default 10443);
-- the relay pod able to reach `https://<machine>.<tailnet>.ts.net:<port>`.
-  The script creates an operator egress Service `t3-relay-egress` for this
-  machine's own MagicDNS name (read from `tailscale status`; nothing
-  host-specific is committed) and deletes it at exit. An existing Service of
-  that name is used as is and kept. A new egress proxy needs about a minute
-  before the name resolves in the pod; the script retries for 5 minutes.
-  While the relay is on, Terraform also creates DNSConfig plus `coredns-custom`
-  forwarding `ts.net`; turning the relay off removes those. Do not patch the
-  Corefile. Do not `tailscale logout` while testing. Optional last step when
+- nothing from the relay pod's side: with relay channels (the chart default,
+  `RELAY_CHANNELS=true` and `RELAY_MANUAL_ENDPOINTS=off`) the host dials out to
+  the relay, so the pod needs no route to this machine and no egress Service.
+  The `relay pod -> host URL` line in `e2e-relay-reach.txt` is informational;
+  `ENOTFOUND` there is expected. While the relay is on, Terraform also creates
+  DNSConfig plus `coredns-custom` forwarding `ts.net` (k3d only); turning the
+  relay off removes those. Do not patch the Corefile. Do not `tailscale logout` while testing. Optional last step when
   the experiment is finished: `tailscale logout` only.
 
 At exit the script stops the host and removes a leftover Serve route only
@@ -112,15 +110,30 @@ relay → `<origin>`.
 ## Image
 
 Tag is `controllers.relay.containers.relay.image.tag` in
-`argocd/apps/t3-relay/values.yaml`. `pullPolicy: Never`, so the k3d node
-must already have `t3-relay:<sha>`. CI
+`argocd/apps/t3-relay/values.yaml`, `<branch>-<fork sha>`; the image is
+`ghcr.io/vymarkov/t3-code-relay` with `pullPolicy: IfNotPresent`. CI
 (`.github/workflows/build-t3-relay-image.yml`, `workflow_dispatch`) takes
 `branch` and `sha` as inputs and builds on the private runner
-(`RUNNER_LABEL`). Set `push` to publish
-`ghcr.io/<owner>/t3-code-relay:<branch>-<sha>`. k3d does not pull it.
+(`RUNNER_LABEL`); any character that is not valid in a Docker tag in `branch`
+becomes `-`.
+
+Publish (once per fork commit), then make the GHCR package public so a cluster
+pulls it without a pull secret, and pin tag and digest in `values.yaml`:
 
 ```bash
-sha=$(yq '.controllers.relay.containers.relay.image.tag' argocd/apps/t3-relay/values.yaml)
+gh workflow run build-t3-relay-image.yml \
+  -f branch=t3-self-hosted-connect-service \
+  -f sha=9807e81792b15946e5b8c9cf47d3e3f97fde74e4 -f push=true
+```
+
+k3d normally pulls the published image (the package must be public). Without
+network, or before a new fork commit is published, build it and load it under
+the name the chart uses. A digest-pinned `tag` (`<tag>@sha256:…`) never matches a
+local build, so for this path run it with the tag-only form of `tag`.
+
+```bash
+tag=$(yq '.controllers.relay.containers.relay.image.tag' argocd/apps/t3-relay/values.yaml)
+sha=${tag##*-}
 src="${XDG_CACHE_HOME:-$HOME/.cache}/t3code-$sha"
 if [[ "$(git -C "$src" rev-parse HEAD 2>/dev/null)" != "$sha" ]]; then
   rm -rf "$src"
@@ -128,8 +141,8 @@ if [[ "$(git -C "$src" rev-parse HEAD 2>/dev/null)" != "$sha" ]]; then
   git -C "$src" fetch --depth 1 https://github.com/TuroYT/t3code.git "$sha"
   git -C "$src" checkout FETCH_HEAD
 fi
-docker build -t "t3-relay:$sha" -f "$src/infra/relay/selfhost/Dockerfile" "$src"
-k3d image import "t3-relay:$sha" -c "${K3D_CLUSTER_NAME:-homelab-sandbox}"
+docker build -t "ghcr.io/vymarkov/t3-code-relay:$tag" -f "$src/infra/relay/selfhost/Dockerfile" "$src"
+k3d image import "ghcr.io/vymarkov/t3-code-relay:$tag" -c "${K3D_CLUSTER_NAME:-homelab-sandbox}"
 ```
 
 ## Turn it on
@@ -148,11 +161,9 @@ terraform -chdir=examples/complete state show -no-color \
   | sed -nE 's/^ *targetRevision *= *"(.*)"$/\1/p'
 ```
 
-`examples/complete/t3_relay_override.tf` (gitignored). The egress Service
-needs no Terraform variable and is not in Git: `smoke.sh` creates it for the
-end-to-end check. Drop any leftover `t3_relay_egress_fqdn` line from an older
-override — Terraform now rejects that undeclared variable, and the Service it
-used to create is destroyed on the next apply. `<revision>` is the PR branch before merge, `HEAD` after.
+`examples/complete/t3_relay_override.tf` (gitignored). `<revision>` is the PR
+branch before merge, `HEAD` after. Drop any leftover `t3_relay_egress_fqdn`
+line from an older override: Terraform rejects that undeclared variable.
 
 ```hcl
 variable "t3_relay_enabled" {
@@ -203,6 +214,43 @@ stays true. The operator removes its proxy and the Let's Encrypt cert.
 The next enable creates a new Ingress, proxy and certificate for
 `t3-relay-<env>`. If Let's Encrypt rate-limits that exact name, wait for the
 limit window (or use a different `env`); do not force issuance.
+
+## Prod (homelab-infra)
+
+The module creates the Terraform-owned objects (ADR-039). In the module call set
+`t3_relay_enabled = true` (and `pocketid_oidc_enabled = true`), then run
+`terraform init`: it records the new `hashicorp/tls` requirement in the lock
+file. Before that:
+
+- publish the image and make the package public (Image above), and pin the tag
+  and digest in `argocd/apps/t3-relay/values.yaml` on the revision prod tracks;
+- the prod cluster must resolve `*.ts.net` in-cluster (DNSConfig and the
+  CoreDNS stub); the nodes must be `linux/amd64`.
+
+A machine connects by itself (relay channels): on that machine run
+`t3 connect link --publish-only --headless` with `T3CODE_RELAY_URL`,
+`T3CODE_OIDC_ISSUER` and `T3CODE_OIDC_CLIENT_ID=t3-code` set (see the manual
+sign-in above), then `t3 serve`. No Terraform change per machine. The Pocket ID
+user must be in group `t3-relay-users`.
+
+The mint key lives in the Terraform state. A new key probably means machines
+must re-link.
+
+## Existing state from before ADR-039 (one time, untested)
+
+`examples/complete` has no migration code. If a state already holds the six
+objects at the root (`kubernetes_namespace_v1.t3_relay`,
+`kubernetes_config_map_v1.t3_relay_config`, `tls_private_key.t3_relay_mint`,
+`kubernetes_secret_v1.t3_relay_mint`, `pocketid_group.t3_relay_users`,
+`pocketid_client.t3_relay`), a plain `provision` would destroy the namespace,
+the Ingress and its certificate and create new ones. Move them first, from the
+root module directory, after a state backup (`terraform state pull`):
+`terraform state mv '<address>[0]' 'module.k8s.<address>[0]'` for each, using the
+name of your module call in place of `k8s`, and run `terraform plan`: it must
+show no change for any `t3_relay` object. These commands have **not** been run
+against a live state; if the plan wants to replace anything, stop and restore the
+backup. The module declares its own Pocket ID provider, so a moved Pocket ID
+object may also need `terraform state replace-provider`.
 
 ## Troubleshooting
 

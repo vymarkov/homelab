@@ -1,8 +1,10 @@
-# T3 Connect relay (ADR-038), k3d-only opt-in. Chart: app-template 4.6.2.
-# Image: built locally from the pinned fork commit and loaded into k3d
-# (docs/runbooks/t3-relay-k3d.md). pullPolicy Never: the cluster does not
-# pull the GHCR package CI publishes. The tag below is the fork commit.
-# Terraform (examples/complete/t3-relay.tf) owns namespace t3-relay,
+# T3 Connect relay (ADR-038, ADR-039), opt-in. Chart: app-template 4.6.2.
+# Image: published by .github/workflows/build-t3-relay-image.yml to GHCR as
+# <branch>-<fork sha>; the tag below is the single pin (docs/runbooks/
+# t3-relay-k3d.md says how to publish it and how to load it into k3d).
+# Environments connect through relay channels (they dial out), so the relay
+# needs no route to a machine: RELAY_CHANNELS on, manual endpoints off.
+# Terraform (terraform/t3-relay.tf) owns namespace t3-relay,
 # ConfigMap t3-relay-config, Secret t3-relay-mint and the Pocket ID client.
 # This chart owns the workload, the Tailscale Ingress and the CNPG Cluster.
 # CNPG creates Secret t3-relay-db-app (key uri). The Ingress lives and dies
@@ -30,9 +32,10 @@ controllers:
     containers:
       relay:
         image:
-          repository: t3-relay
-          tag: 9807e81792b15946e5b8c9cf47d3e3f97fde74e4
-          pullPolicy: Never
+          repository: ghcr.io/vymarkov/t3-code-relay
+          # Published by build-t3-relay-image.yml (run 46499364770); tag and digest are the pin.
+          tag: t3-self-hosted-connect-service-9807e81792b15946e5b8c9cf47d3e3f97fde74e4@sha256:cc92c0ad23bc15e966d31cd8fef6d090feb2b5e695a5a9c0a284fed9bc9f3da4
+          pullPolicy: IfNotPresent
         envFrom:
           - configMapRef:
               name: t3-relay-config
@@ -44,8 +47,8 @@ controllers:
                 key: uri
           CLOUD_MINT_PRIVATE_KEY_FILE: /run/secrets/t3-relay/cloud-mint-private.pem
           CLOUD_MINT_PUBLIC_KEY_FILE: /run/secrets/t3-relay/cloud-mint-public.pem
-          RELAY_MANUAL_ENDPOINTS: private
-          RELAY_CHANNELS: "false"
+          RELAY_MANUAL_ENDPOINTS: "off"
+          RELAY_CHANNELS: "true"
           APNS_ENABLED: "false"
         ports:
           - name: http

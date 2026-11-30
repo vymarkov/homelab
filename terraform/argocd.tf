@@ -67,13 +67,16 @@ locals {
 
   # Per-cluster opt-in (argocd_app_enable_overrides, ADR-038): one more list
   # generator in the merge whose elements set enabled "true" by name.
-  argocd_app_enable_override_ops = length(var.argocd_app_enable_overrides) == 0 ? [] : [
+  # t3_relay_enabled turns app-t3-relay on itself (ADR-039); the consumer's own
+  # set is kept.
+  argocd_app_enable_overrides = setunion(var.argocd_app_enable_overrides, var.t3_relay_enabled ? ["app-t3-relay"] : [])
+  argocd_app_enable_override_ops = length(local.argocd_app_enable_overrides) == 0 ? [] : [
     {
       op   = "add"
       path = "/spec/generators/0/merge/generators/-"
       value = {
         list = {
-          elements = [for name in sort(tolist(var.argocd_app_enable_overrides)) : { name = name, enabled = "true" }]
+          elements = [for name in sort(tolist(local.argocd_app_enable_overrides)) : { name = name, enabled = "true" }]
         }
       }
     },
