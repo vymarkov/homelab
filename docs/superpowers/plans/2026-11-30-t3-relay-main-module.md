@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Run every command from the repo root inside devbox: `devbox run -- <cmd>`.
-- **Never recreate the k3d cluster, the `t3-relay` namespace, the Tailscale Ingress or its proxy.** A plan that shows destroy or replace of any Terraform object listed below is a stop-and-report, not something to apply. Read `docs/agents/tailscale-certificates.md`.
+- **Never recreate the k3d cluster, the `t3-relay` namespace, the Tailscale Ingress or its proxy** (`docs/agents/tailscale-certificates.md`). `examples/complete` is an example and carries no `moved` blocks (owner ruling): do **not** apply this branch's Terraform to the live sandbox state, because without a state move it would destroy the root-level namespace and Ingress. The only live Terraform change allowed is the revision pin, made from the **old-code checkout** (`/workspaces/homelab-sandbox-101`, which holds the state).
 - Module variables: `<component>_enabled`, `bool`, default `false`. Gate Pocket ID objects on `var.pocketid_oidc_enabled && var.t3_relay_enabled` (issue #109); `depends_on` the seed group `pocketid_group.immich_users`.
 - No new `variable` under `examples/` (the existing `t3_relay_enabled` stays). No host or tailnet name under `argocd/` (ADR-035).
 - Image: `ghcr.io/vymarkov/t3-code-relay`, tag `t3-self-hosted-connect-service-9807e81792b15946e5b8c9cf47d3e3f97fde74e4`, `pullPolicy: IfNotPresent`. Env: `RELAY_CHANNELS: "true"`, `RELAY_MANUAL_ENDPOINTS: off`.
@@ -24,11 +24,11 @@
 
 ## Review Focus
 
-1. A plan on the live k3d state that replaces or destroys the namespace, Secret or key (certificate regeneration). Task 3 and Task 6 grep the plan for it.
+1. Someone running `provision` on the existing sandbox state from this branch destroys the namespace, Ingress and certificate. The example has no `moved` blocks, so Task 6 documents the one-time `terraform state mv` in the runbook; the check is a grep for it.
 2. Consumers that leave the flag off (prod, DR, onepassword) must see no new resource and no change to the ApplicationSet patches. Task 1 checks the `count` gates; Task 4 runs the overlay check against `origin/master`.
 3. `t3_relay_enabled = true` with `pocketid_oidc_enabled = false` must create no Pocket ID group or client. Task 1 checks the count expressions.
 4. The ConfigMap origin must equal the chart's Ingress host, for `env = prod` (no suffix) and a non-prod env (`-<env>`). Both come from `local.ts_suffix`; Task 1 checks that the module and the ApplicationSet use that one local, Task 3 checks the planned value.
-5. The mint key must not change on the move (no diff on `tls_private_key.t3_relay_mint`). Task 3 checks the plan.
+5. A fresh-state plan with the flag **off** must create none of the six objects and add no `app-t3-relay` override. Task 3 checks both flag values.
 
 ---
 
@@ -82,16 +82,16 @@ git add terraform/ && git commit -m "feat(t3-relay): create the relay objects in
 
 **Interfaces:**
 - Consumes: module variable `t3_relay_enabled` (Task 1).
-- Produces: six `moved` blocks `from = <root address>` `to = module.k8s.<same address>`.
+- Produces: nothing new. No `moved` blocks (an example stays free of migration code; owner ruling).
 
 - [ ] **Step 1: Write the failing check**
 
-Run: `grep -c '^moved' examples/complete/main.tf`
-Expected: FAIL / `0`.
+Run: `test ! -e examples/complete/t3-relay.tf && grep -c 't3_relay_enabled *= *var.t3_relay_enabled' examples/complete/main.tf`
+Expected: FAIL (the file still exists, and the pass-through is missing).
 
-- [ ] **Step 2: Edit `examples/complete/main.tf`.** Pass `t3_relay_enabled = var.t3_relay_enabled` to `module "k8s"`; delete the `argocd_app_enable_overrides = ...` line (the module does it); keep `k3d_tailscale_dnsconfig` and the CoreDNS stub; add the six `moved` blocks.
+- [ ] **Step 2: Edit `examples/complete/main.tf`.** Pass `t3_relay_enabled = var.t3_relay_enabled` to `module "k8s"`; delete the `argocd_app_enable_overrides = ...` line (the module does it); keep `k3d_tailscale_dnsconfig` and the CoreDNS stub.
 
-- [ ] **Step 3: Delete `examples/complete/t3-relay.tf`; update `examples/complete/providers.tf`.** Remove the `tls` entry and the `provider "pocketid"` block only if the plan in Task 3 accepts it. If Terraform reports a missing provider configuration for resources still in state, keep both until after the apply in Task 6 and remove them in a follow-up commit. Update the `t3_relay_enabled` description in `variables.tf` (it is no longer "never add to terraform/").
+- [ ] **Step 3: Delete `examples/complete/t3-relay.tf`; update `examples/complete/providers.tf`.** Remove the `tls` entry and the root `provider "pocketid"` block (nothing at root uses them now). Update the `t3_relay_enabled` description in `variables.tf` (it is no longer "never add to terraform/").
 
 - [ ] **Step 4: Refresh the three consumer lock files** with `terraform -chdir=<dir> init -backend=false -input=false` (no `-upgrade`), then `providers lock` for the platforms each file already lists.
 
@@ -109,31 +109,26 @@ Expected: no output.
 git add examples/ && git commit -m "refactor(t3-relay): examples/complete consumes the module resources [skip ci]"
 ```
 
-### Task 3: Prove the move changes nothing on the live k3d state (plan only)
+### Task 3: Prove the module creates the six objects, and only when asked (fresh-state plan)
 
-**Files:** none (verification). Work on a **copy** of the live state; never write the original.
+**Files:** none (verification). Plan against an **empty** state in a scratch copy; nothing is applied and the live state is never read for writing.
 
 **Interfaces:**
 - Consumes: Tasks 1 and 2.
 
-- [ ] **Step 1: Stage a copy.** Copy from `/workspaces/homelab-sandbox-101/examples/complete/` into this worktree's `examples/complete/`: `terraform.tfstate`, `.terraform/`, `argocd_code_revision_override.tf`, `t3_relay_override.tf` (all untracked/ignored). Read `examples/complete/justfile` for the exact `plan` arguments `provision` uses (env name, tfvars, age key) and run the same arguments with `plan` and `-no-color -out=/tmp/t3-move.plan`.
+- [ ] **Step 1: Stage a scratch copy.** Copy `examples/complete/` to a scratch directory (without any `terraform.tfstate`, `.terraform/` or override file), run `terraform init -backend=false -input=false`, and read `examples/complete/justfile` for the arguments `provision` passes (env name, age key). Plan with the same arguments plus `-no-color -out=<scratch>/on.plan` and `-var t3_relay_enabled=true`, then again with `=false` into `off.plan`.
 
-- [ ] **Step 2: Check the plan**
+- [ ] **Step 2: Check the flag on**
 
-Run: `devbox run -- terraform -chdir=examples/complete show -no-color /tmp/t3-move.plan | grep -E 't3_relay|will be (destroyed|replaced)|must be replaced|# .* has moved'`
-Expected: six `has moved` lines (namespace, ConfigMap, tls key, Secret, group, client) and **no** `destroyed` / `replaced` line anywhere. If a destroy or replace appears, stop and report; do not apply.
+Run: `terraform show -no-color <scratch>/on.plan | grep -E '# (kubernetes_namespace_v1|kubernetes_config_map_v1|tls_private_key|kubernetes_secret_v1|pocketid_group|pocketid_client)\.t3_relay|RELAY_PUBLIC_ORIGIN'`
+Expected: six `will be created` lines under `module.k8s.` (the two Pocket ID ones only if `pocketid_oidc_enabled` is on in the example) and a `RELAY_PUBLIC_ORIGIN` equal to `https://t3-relay-<env>.<base_domain>`, the host the chart's Ingress uses.
 
-- [ ] **Step 3: Check the key and the origin**
+- [ ] **Step 3: Check the flag off**
 
-Run: `... show -no-color /tmp/t3-move.plan | grep -A3 'tls_private_key.t3_relay_mint'`
-Expected: only the `has moved` note, no attribute changes.
+Run: same grep on `off.plan`.
+Expected: no `t3_relay` line, and `app-t3-relay` absent from the planned ApplicationSet patch.
 
-Run: `... show -no-color /tmp/t3-move.plan | grep RELAY_PUBLIC_ORIGIN`
-Expected: no change to the value already in the live ConfigMap (`kubectl -n t3-relay get cm t3-relay-config -o jsonpath='{.data.RELAY_PUBLIC_ORIGIN}'`).
-
-- [ ] **Step 3b: Flag off.** Run the same `plan` again with `-var t3_relay_enabled=false` and a different `-out`. Expected: the six objects would be destroyed (the existing behaviour on disable). Never apply it; it only confirms the gate. A plan does not write the state, so the same copy is fine.
-
-- [ ] **Step 4: Commit nothing.** Record the plan summary for the PR body.
+- [ ] **Step 4: Commit nothing.** Record both plan summaries for the PR body.
 
 ### Task 4: Chart values, image and channels
 
@@ -215,11 +210,11 @@ git add images/ .github/ && git commit -m "feat(t3-relay): e2e checks the channe
 
 - [ ] **Step 3: Local checks.** Re-run Task 4's script loop and Task 1's module guard. Expected: all exit 0. Commit the ADR and docs: `git add docs AGENTS.md && git commit -m "docs(t3-relay): ADR-039 relay in the main module [skip ci]"`.
 
-- [ ] **Step 4: Live apply (moves only).** Only if Task 3 showed six moves and no destroy or replace. Apply the saved plan from the state **copy**, then copy the resulting `terraform.tfstate` back over the original (keep a timestamped backup of the original first). Confirm `kubectl get ingress -A | grep tailscale` and `kubectl -n tailscale-system get pods | grep ts-t3-relay` are unchanged (same host, same proxy pod, same age).
+- [ ] **Step 4: Existing sandbox state (document, do not apply).** Add to the runbook the one-time commands that carry the old root-level objects into the module without destroying them, for an operator whose state predates this change: `terraform state mv` for each of the six addresses to `module.k8s.<same address>` (run from the root module directory, after a state backup). Do not run them on the live sandbox.
 
-- [ ] **Step 5: Live smoke with channels.** The cluster's Argo root tracks `feat/adr-038-t3-relay-k3d` (host `v2`), so the new chart values do not reach it. Use a throwaway branch that is this branch plus the temporary `v2` host commit (`943f5f3`), point the root app at it with the `argocd_code_revision` override, run `T3_E2E=1 T3_CLI_IMAGE=t3-cli:<sha> bash images/t3-relay/smoke.sh` with no egress Service and the local image retagged `ghcr.io/vymarkov/t3-code-relay:<tag>` and imported with `k3d image import`, then restore the previous revision and delete the throwaway branch. Pushing a throwaway branch and changing the root revision are outward actions: ask the owner first if they have not already approved them in this session.
+- [ ] **Step 5: Live smoke with channels.** The cluster's Argo root tracks `feat/adr-038-t3-relay-k3d` (host `v2`), so the new chart values do not reach it. Use a throwaway branch that is this branch plus the temporary `v2` host commit (`943f5f3`), point the root app at it from the **old-code checkout** (`/workspaces/homelab-sandbox-101`, which holds the state; edit its `argocd_code_revision_override.tf`, and the plan must show only that one change), run `T3_E2E=1 T3_CLI_IMAGE=t3-cli:<sha> bash images/t3-relay/smoke.sh` with no egress Service and the local image retagged `ghcr.io/vymarkov/t3-code-relay:<tag>` and imported with `k3d image import`, then restore the previous revision and delete the throwaway branch. Pushing a throwaway branch and changing the root revision are outward actions: ask the owner first if they have not already approved them in this session.
 Expected: `failed checks: 0`, the environment listed as `t3_relay`, no egress Service in `t3-relay`.
 
-- [ ] **Step 6: Final state check.** Ingress host, proxy pod and certificate unchanged; `app-t3-relay` Synced/Healthy on the restored revision; no leftover throwaway objects.
+- [ ] **Step 6: Final state check.** Restore the previous pin the same way. Ingress host, proxy pod and certificate unchanged; `app-t3-relay` Synced/Healthy on the restored revision; no leftover throwaway objects.
 
-- [ ] **Step 7: Push and PR.** Push this branch without `[skip ci]` in the last commit (add `git commit --allow-empty -m "ci: run checks"` if needed). Open the PR with `gh pr create --base feat/adr-038-t3-relay-k3d-pr --head feat/adr-039-t3-relay-module` (stacked on #137; retarget to `master` after #137 merges). The PR body lists: the plan summary (Task 3), the live results (Steps 4-6), the prerequisites, and the key-regeneration risk. Wait for all checks to pass before marking ready.
+- [ ] **Step 7: Push and PR.** Push this branch without `[skip ci]` in the last commit (add `git commit --allow-empty -m "ci: run checks"` if needed). Open the PR with `gh pr create --base feat/adr-038-t3-relay-k3d-pr --head feat/adr-039-t3-relay-module` (stacked on #137; retarget to `master` after #137 merges). The PR body lists: the plan summary (Task 3), the live results (Steps 5-6), the prerequisites, and the key-regeneration risk. Wait for all checks to pass before marking ready.
