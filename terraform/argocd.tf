@@ -82,6 +82,23 @@ locals {
     },
   ]
 
+  # Consumer overlay values (ADR-040): helm apps named in argocd_overlay_apps
+  # get a third `ref: overlay` source. One more list generator in the merge,
+  # same shape as the enable overrides; nothing when the feature is off.
+  argocd_overlay_active             = length(var.argocd_overlay_apps) > 0 && var.argocd_overlay_repo_url != ""
+  argocd_overlay_revision_effective = var.argocd_overlay_revision == "" ? "HEAD" : var.argocd_overlay_revision
+  argocd_overlay_ops = local.argocd_overlay_active ? [
+    {
+      op   = "add"
+      path = "/spec/generators/0/merge/generators/-"
+      value = {
+        list = {
+          elements = [for name in sort(tolist(var.argocd_overlay_apps)) : { name = name, overlayValues = "true" }]
+        }
+      }
+    },
+  ] : []
+
   argocd_root_kustomize_patches = [
     {
       target = { group = "argoproj.io", kind = "ApplicationSet", name = "homelab" }
@@ -95,6 +112,11 @@ locals {
               tsSuffix     = local.ts_suffix
               codeRepoUrl  = var.argocd_github_repo_url
               codeRevision = local.argocd_code_revision_effective
+              # ADR-040: always present (this patch replaces the whole map and
+              # the template runs with missingkey=error).
+              overlayRepoUrl  = var.argocd_overlay_repo_url
+              overlayRevision = local.argocd_overlay_revision_effective
+              overlayPath     = trim(var.argocd_overlay_path, "/")
             },
             local.cloudflare_public_values,
           )
@@ -119,7 +141,7 @@ locals {
           path  = "/spec/generators/0/merge/generators/1/git/revision"
           value = local.argocd_code_revision_effective
         },
-      ], local.argocd_app_source_override_ops, local.argocd_app_enable_override_ops))
+      ], local.argocd_app_source_override_ops, local.argocd_app_enable_override_ops, local.argocd_overlay_ops))
     },
     {
       target = { group = "argoproj.io", kind = "ApplicationSet", name = "hermes-roster" }
@@ -331,6 +353,30 @@ resource "kubernetes_secret_v1" "argocd_repo_homelab" {
   data = {
     type     = "git"
     url      = var.argocd_github_repo_url
+    username = "x-access-token"
+    password = var.argocd_github_token
+  }
+
+  depends_on = [helm_release.argocd]
+}
+
+# Clone credentials for the consumer overlay repo (ADR-040), when the code repo
+# token can read it. Consumers on another host, with SSH or a GitHub App,
+# leave this off and create their own repository Secret for the URL.
+resource "kubernetes_secret_v1" "argocd_repo_overlay" {
+  count = var.argocd_enabled && length(var.argocd_github_token) > 0 && local.argocd_overlay_active && var.argocd_overlay_repo_url != var.argocd_github_repo_url ? 1 : 0
+
+  metadata {
+    name      = "repo-overlay"
+    namespace = "argocd"
+    labels = {
+      "argocd.argoproj.io/secret-type" = "repository"
+    }
+  }
+
+  data = {
+    type     = "git"
+    url      = var.argocd_overlay_repo_url
     username = "x-access-token"
     password = var.argocd_github_token
   }
