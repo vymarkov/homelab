@@ -284,13 +284,28 @@ Pages under `argo-cd.readthedocs.io/en/stable/` and `release-3.1/`. The
   considered and are out of scope.
 - **Edition gate:** Argo CD (open source) multi-source with `ref` is a core
   feature; no paid edition involved.
-- **Unverified, to settle before acceptance (on Argo CD v3.2.6, k3d):**
-  - a `$ref` value file from a second repository on a helm source works with
-    the target revision of that source;
-  - a name in `argocd_overlay_apps` that matches no app is ignored by the
-    `merge` generator (expected; the Terraform side cannot validate the roster);
-  - a missing file or revision fails only that Application's sync;
-  - `argocd_github_token` can read the consumer repo.
+- **Live results (Argo CD v3.2.6, k3d sandbox, 2026-12-01, branch
+  `feat/adr-040-overlay-values`):**
+  - overlay off: `terraform plan` changed only the `root` Application (three
+    empty `git/values` keys, plus the revision under test); every Application
+    kept its sync and health, `app-t3-relay` kept 2 sources;
+  - overlay on, `argocd_overlay_path = "/examples/complete/overlay/"` (trimmed
+    to `examples/complete/overlay`), overlay repo = code repo URL at the branch:
+    no `repo-overlay` Secret planned; `app-t3-relay` got 3 sources
+    (`ref: overlay` last) and Synced/Healthy; its Ingress carried the seven
+    `gethomepage.dev/*` annotations next to the Tailscale one, with `href`
+    rendered from `global.*`, so a `$ref` file from a separate source at its own
+    revision works;
+  - `platform-reloader` listed without a file: ComparisonError "no such file
+    or directory … platform-reloader.yaml", health stayed Healthy, no other
+    Application changed; it returned to Synced/Healthy with 2 sources once
+    unlisted;
+  - `app-does-not-exist` listed: no Application created, ApplicationSet
+    conditions stayed clean (`ErrorOccurred False`);
+  - **not verified:** a separate private overlay repo and whether
+    `argocd_github_token` can read `homelab-infra` (the run used the public code
+    repo URL); the Homepage tile in the UI (Homepage answers 307 behind Pocket ID
+    login; the annotations it reads were checked on the Ingress).
 
 ## Test plan
 
