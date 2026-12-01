@@ -22,6 +22,9 @@ for g in 0 1; do
 done
 yq -e ".spec.generators[0].merge.generators[0].git.values | ((.codeRepoUrl == \"$url\") and (.codeRevision == \"HEAD\"))" "$appset" >/dev/null \
   || fail "$appset: generator values need codeRepoUrl (root-app URL) and codeRevision HEAD"
+# ADR-040: overlay keys default off in Git (Terraform replaces the whole map).
+yq -e '.spec.generators[0].merge.generators[0].git.values | ((.overlayRepoUrl == "") and (.overlayRevision == "HEAD") and (.overlayPath == "overlay"))' "$appset" >/dev/null \
+  || fail "$appset: generator values need overlayRepoUrl \"\", overlayRevision HEAD, overlayPath overlay"
 yq -e ".spec.generators[0].matrix.generators[0].git | ((.repoURL == \"$url\") and has(\"revision\"))" "$roster" >/dev/null \
   || fail "$roster: matrix generator 0 git.repoURL/revision"
 yq -e ".spec.generators[0].matrix.generators[1].list.elements[0] | ((.codeRepoUrl == \"$url\") and (.codeRevision == \"HEAD\"))" "$roster" >/dev/null \
