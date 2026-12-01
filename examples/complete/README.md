@@ -90,8 +90,9 @@ argocd_overlay_apps     = ["app-t3-relay"]
 
 Push `overlay/app-t3-relay.yaml` first, then list the app: a listed app whose
 file is missing fails its sync on purpose. A name that matches no app does
-nothing. A private repo needs a credential: `argocd_github_token` when it can
-read that repo, otherwise your own Argo CD `repository` Secret for the URL.
+nothing. A private repo needs a credential: `argocd_github_token` covers a
+`https://github.com/` URL it can read (Secret `repo-overlay`); for any other
+host or an SSH URL, create your own Argo CD `repository` Secret for the URL.
 [`overlay/app-t3-relay.yaml`](overlay/app-t3-relay.yaml) is an example file
 (Homepage tile for the relay). Merge rules: ADR-040 Decision 7.
 

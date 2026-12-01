@@ -87,6 +87,11 @@ locals {
   # same shape as the enable overrides; nothing when the feature is off.
   argocd_overlay_active             = length(var.argocd_overlay_apps) > 0 && var.argocd_overlay_repo_url != ""
   argocd_overlay_revision_effective = var.argocd_overlay_revision == "" ? "HEAD" : var.argocd_overlay_revision
+  # repo-overlay Secret: the code repo token is GitHub-only, so it is sent only
+  # to a GitHub HTTPS URL, and not twice for the code repo itself.
+  argocd_overlay_repo_secret_enabled = (var.argocd_enabled && length(var.argocd_github_token) > 0 && local.argocd_overlay_active
+    && startswith(lower(var.argocd_overlay_repo_url), "https://github.com/")
+  && trimsuffix(lower(var.argocd_overlay_repo_url), ".git") != trimsuffix(lower(var.argocd_github_repo_url), ".git"))
   argocd_overlay_ops = local.argocd_overlay_active ? [
     {
       op   = "add"
@@ -360,11 +365,11 @@ resource "kubernetes_secret_v1" "argocd_repo_homelab" {
   depends_on = [helm_release.argocd]
 }
 
-# Clone credentials for the consumer overlay repo (ADR-040), when the code repo
-# token can read it. Consumers on another host, with SSH or a GitHub App,
-# leave this off and create their own repository Secret for the URL.
+# Clone credentials for the consumer overlay repo (ADR-040): only for a GitHub
+# HTTPS URL (local.argocd_overlay_repo_secret_enabled). Consumers on another
+# host, with SSH or a GitHub App, create their own repository Secret.
 resource "kubernetes_secret_v1" "argocd_repo_overlay" {
-  count = var.argocd_enabled && length(var.argocd_github_token) > 0 && local.argocd_overlay_active && var.argocd_overlay_repo_url != var.argocd_github_repo_url ? 1 : 0
+  count = local.argocd_overlay_repo_secret_enabled ? 1 : 0
 
   metadata {
     name      = "repo-overlay"

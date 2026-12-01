@@ -184,10 +184,13 @@ Pages under `argo-cd.readthedocs.io/en/stable/` and `release-3.1/`. The
      pattern as `argocd_app_enable_override_ops`. The key is namespaced
      (`overlayValues`, not `overlay`) so it cannot collide with a future
      `features.yaml` field;
-   - when `argocd_github_token` is set and the overlay repo is not the code
-     repo, a second `repository` Secret (`repo-overlay`) with the same pattern as
-     `repo-k8s-homelab`. This is a convenience for consumers whose overlay repo
-     sits on GitHub and is readable with that token. It is optional.
+   - when `argocd_github_token` is set and the overlay repo is a GitHub HTTPS
+     URL (`https://github.com/…`) other than the code repo (compared
+     case-insensitively, without `.git`), a second `repository` Secret
+     (`repo-overlay`) with the same pattern as `repo-k8s-homelab`. The token is
+     a GitHub token, so it is never sent to another host or to an SSH URL. This
+     is a convenience for consumers whose overlay repo sits on GitHub and is
+     readable with that token.
 
 6. **Bring your own credential.** The module does not require its token to
    reach the overlay repo. A consumer on another Git host, with an SSH key, a

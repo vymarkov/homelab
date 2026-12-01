@@ -56,8 +56,10 @@ names a consumer repo; everything comes from your root module.
   independently. Read `CHANGELOG.md` before a module bump: renaming an
   Application or a value key is a breaking change, and an overlay that still
   uses the old name stops applying without an error.
-- **Credentials:** `argocd_github_token` covers a GitHub repo it can read;
-  for anything else create your own Argo CD `repository` Secret for the URL.
+- **Credentials:** with `argocd_github_token` set, the module creates
+  `repo-overlay` only for a `https://github.com/` overlay URL. For any other
+  host, an SSH URL or a GitHub App, create your own Argo CD `repository` Secret
+  for the URL.
 
 ## Known limits
 
