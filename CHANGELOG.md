@@ -1,3 +1,22 @@
+## [0.7.0](https://github.com/vymarkov/k8s-homelab/compare/v0.6.0...v0.7.0) (2026-12-01)
+
+### Features
+
+* **t3-relay:** ADR-038 add end-to-end environment check to the smoke ([e220321](https://github.com/vymarkov/k8s-homelab/commit/e22032158024ac2021c584dcba984cc337532186))
+* **t3-relay:** ADR-038 add k3d-only T3 Connect relay ([ec5b94d](https://github.com/vymarkov/k8s-homelab/commit/ec5b94d7a3eac4572beedd4d1107c882f39730cf))
+* **t3-relay:** ADR-038 add operator egress and DNSConfig for tailnet hosts ([9c1cad4](https://github.com/vymarkov/k8s-homelab/commit/9c1cad40c4e0f50c6a5aeac3bb0204dc915a859f))
+* **t3-relay:** create the relay objects in the main module [skip ci] ([8426cce](https://github.com/vymarkov/k8s-homelab/commit/8426cce3c7b83a5c851fe87baa148c12fadfd2eb))
+* **t3-relay:** e2e checks the channel endpoint, tag survives slashes [skip ci] ([8bad5d9](https://github.com/vymarkov/k8s-homelab/commit/8bad5d9aa8ffe1b5bc9e0d1a862982471db8328f))
+* **t3-relay:** pin the published relay image by digest ([0db011d](https://github.com/vymarkov/k8s-homelab/commit/0db011d984fe1cf0b946bfb8349d51f747c6cb58))
+* **t3-relay:** run the CI image with channels on [skip ci] ([e2216a1](https://github.com/vymarkov/k8s-homelab/commit/e2216a149a4fe8bfbdf18489f1914639af47b885))
+
+### Bug Fixes
+
+* **t3-relay:** ADR-038 keep Tailscale ingress and cert across disable ([d2ea01a](https://github.com/vymarkov/k8s-homelab/commit/d2ea01a3bae936b64761dc95ab06248c6fb42294))
+* **t3-relay:** ADR-038 restore previous Argo revision and harden smoke ([7e31690](https://github.com/vymarkov/k8s-homelab/commit/7e3169030cd1f6efb115c71085944010e8283f4a))
+* **t3-relay:** ADR-038 ship ffi-rs musl binding in t3-cli image ([cdad24d](https://github.com/vymarkov/k8s-homelab/commit/cdad24df6e32f934685d45e59ec6386d07fca24e))
+* **t3-relay:** pass env-connect when project create/list succeed ([2db9dab](https://github.com/vymarkov/k8s-homelab/commit/2db9dabaed2cbe7286c8d1249347c6b5743a247c))
+
 ## [0.6.0](https://github.com/vymarkov/k8s-homelab/compare/v0.5.1...v0.6.0) (2026-11-21)
 
 ### ⚠ BREAKING CHANGES
