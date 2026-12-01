@@ -64,8 +64,8 @@ release. That is the gap this ADR closes.
 ### Versions
 
 The Argo CD **server** is whatever the `argo-cd` chart in `terraform/argocd.tf`
-installs: chart `9.3.7`, appVersion **v3.2.6** (argo-helm `Chart.yaml`, not
-checked on a live cluster). The `3.1.9` in `devbox.json` is only the `argocd`
+installs: chart `9.3.7`, appVersion **v3.2.6** (argo-helm `Chart.yaml`;
+confirmed on the k3d sandbox 2026-12-01: `quay.io/argoproj/argocd:v3.2.6`). The `3.1.9` in `devbox.json` is only the `argocd`
 **CLI**. Everything below is to be confirmed against 3.2 (docs
 `argo-cd.readthedocs.io/en/release-3.2/`), and on a live k3d cluster, before
 acceptance.

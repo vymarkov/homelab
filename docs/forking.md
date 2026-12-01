@@ -39,6 +39,26 @@ Static files cannot read variables and still name the upstream images:
 images after your first successful build. The Argo values (runner image,
 Verdaccio, Backstage) are overridden per deployment through `valueFiles`.
 
+## Consumer overlay values (ADR-040)
+
+A deployment that consumes this repo as a Terraform module can add its own
+Helm values to named helm apps without forking:
+`argocd_overlay_repo_url`, `argocd_overlay_revision`, `argocd_overlay_path`
+and `argocd_overlay_apps` (see `examples/complete/README.md`). The module never
+names a consumer repo; everything comes from your root module.
+
+- **Order:** your file `$overlay/<path>/<name>.yaml` applies after the
+  module's values and before the cluster parameters (`global.baseDomain`,
+  `global.tsSuffix`), which an overlay cannot change.
+- **Maps merge, lists replace.** Overriding one element of a list means
+  copying the whole list, which you then own.
+- **Upgrade coupling.** Your overlay revision and the module pin move
+  independently. Read `CHANGELOG.md` before a module bump: renaming an
+  Application or a value key is a breaking change, and an overlay that still
+  uses the old name stops applying without an error.
+- **Credentials:** `argocd_github_token` covers a GitHub repo it can read;
+  for anything else create your own Argo CD `repository` Secret for the URL.
+
 ## Known limits
 
 - `helm-charts` and `homepage-checks` run `git fetch origin master`; keep the

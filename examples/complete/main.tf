@@ -65,6 +65,11 @@ module "k8s" {
   argocd_root_app_enabled    = var.argocd_root_app_enabled
   argocd_features_profile    = "k3d"
   argocd_github_repo_url     = "https://github.com/vymarkov/k8s-homelab.git"
+  # ADR-040: consumer overlay values, off unless set in a local tfvars.
+  argocd_overlay_repo_url = var.argocd_overlay_repo_url
+  argocd_overlay_revision = var.argocd_overlay_revision
+  argocd_overlay_path     = var.argocd_overlay_path
+  argocd_overlay_apps     = var.argocd_overlay_apps
   # ADR-039: opt-in T3 relay; the module also turns app-t3-relay on.
   t3_relay_enabled = var.t3_relay_enabled
 

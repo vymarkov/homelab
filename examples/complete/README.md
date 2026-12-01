@@ -69,6 +69,32 @@ cursor self-hosted agents (`enabled = true`),
 and `object_storage_buckets` default `["argocd", "verdaccio", "cnpg"]`.
 Those need the nested secrets below.
 
+### Consumer overlay values (ADR-040)
+
+Off by default. Four passthrough variables layer a values file from another
+Git repo onto named helm apps of the `homelab` ApplicationSet:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `argocd_overlay_repo_url` | `""` | Repo with the value files; empty = off |
+| `argocd_overlay_revision` | `"HEAD"` | Its revision, independent of `argocd_code_revision` |
+| `argocd_overlay_path` | `"overlay"` | Directory with `<Application name>.yaml` |
+| `argocd_overlay_apps` | `[]` | Helm Application names that get the file |
+
+```hcl
+# terraform.tfvars (local, gitignored)
+argocd_overlay_repo_url = "https://git.example.com/me/homelab-overlay.git"
+argocd_overlay_revision = "main"
+argocd_overlay_apps     = ["app-t3-relay"]
+```
+
+Push `overlay/app-t3-relay.yaml` first, then list the app: a listed app whose
+file is missing fails its sync on purpose. A name that matches no app does
+nothing. A private repo needs a credential: `argocd_github_token` when it can
+read that repo, otherwise your own Argo CD `repository` Secret for the URL.
+[`overlay/app-t3-relay.yaml`](overlay/app-t3-relay.yaml) is an example file
+(Homepage tile for the relay). Merge rules: ADR-040 Decision 7.
+
 ### PostgreSQL backups (k3d example only)
 
 GitOps Cluster `postgresql` (`platform-cnpg-cluster-helm`) is the source of
