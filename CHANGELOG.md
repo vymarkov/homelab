@@ -1,3 +1,15 @@
+## [0.8.0](https://github.com/vymarkov/k8s-homelab/compare/v0.7.0...v0.8.0) (2026-12-02)
+
+### Features
+
+* **argocd:** ADR-040 overlay values source for listed helm apps [skip ci] ([0ed0dc2](https://github.com/vymarkov/k8s-homelab/commit/0ed0dc299ffd971d049491a75253d742c71bc316))
+* **examples:** ADR-040 overlay passthrough variables, off by default [skip ci] ([d6f57d0](https://github.com/vymarkov/k8s-homelab/commit/d6f57d0944a984f34ed9bc0986ae2a6e08cec4cf))
+* **terraform:** ADR-040 overlay repo inputs and list generator [skip ci] ([8bee05f](https://github.com/vymarkov/k8s-homelab/commit/8bee05f38fcf34b0db764a54d0796e91d400cdf6))
+
+### Bug Fixes
+
+* **terraform:** ADR-040 send the GitHub token only to a GitHub overlay URL ([4732fb9](https://github.com/vymarkov/k8s-homelab/commit/4732fb9d779b5094d89449ed1e13041e8f6bb882))
+
 ## [0.7.0](https://github.com/vymarkov/k8s-homelab/compare/v0.6.0...v0.7.0) (2026-12-01)
 
 ### Features
