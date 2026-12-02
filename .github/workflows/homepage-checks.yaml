@@ -80,6 +80,7 @@ jobs:
           ./scripts/check-features-overlays.sh --against origin/master
           ./scripts/check-gha-runners.sh
           ./scripts/check-argocd-code-repo.sh
+          ./scripts/check-argocd-overlay-tf.sh
 
       - name: Backstage rollout guards (ADR-018)
         run: ./scripts/check-backstage.sh

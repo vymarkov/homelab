@@ -559,6 +559,11 @@ without_generators() {
 import json, re, sys
 doc = json.load(sys.stdin)
 tp = doc.get("spec", {}).get("templatePatch") or ""
+# ADR-040 consumer hook: listed helm apps get an overlay value file and a
+# third `ref: overlay` source (checked by check-homepage-appset.sh); strip the
+# $overlay flag and both guarded blocks so the zero-diff proof still holds.
+tp = re.sub(r"\n[ \t]*\{\{- \$overlay := [^\n]*\}\}", "", tp, count=1)
+tp = re.sub(r"\n[ \t]*\{\{- if \$overlay \}\}.*?\{\{- end \}\}", "", tp, count=2, flags=re.S)
 # ADR-034 phase 2: the code repo URL/revision are generator values now; map the
 # expressions back to the master literals so the zero-diff proof still holds.
 tp = tp.replace("{{ .values.codeRepoUrl | toJson }}", "https://example.invalid/code.git")

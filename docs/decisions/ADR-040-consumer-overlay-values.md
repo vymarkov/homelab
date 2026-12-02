@@ -64,8 +64,8 @@ release. That is the gap this ADR closes.
 ### Versions
 
 The Argo CD **server** is whatever the `argo-cd` chart in `terraform/argocd.tf`
-installs: chart `9.3.7`, appVersion **v3.2.6** (argo-helm `Chart.yaml`, not
-checked on a live cluster). The `3.1.9` in `devbox.json` is only the `argocd`
+installs: chart `9.3.7`, appVersion **v3.2.6** (argo-helm `Chart.yaml`;
+confirmed on the k3d sandbox 2026-12-01: `quay.io/argoproj/argocd:v3.2.6`). The `3.1.9` in `devbox.json` is only the `argocd`
 **CLI**. Everything below is to be confirmed against 3.2 (docs
 `argo-cd.readthedocs.io/en/release-3.2/`), and on a live k3d cluster, before
 acceptance.
@@ -184,10 +184,13 @@ Pages under `argo-cd.readthedocs.io/en/stable/` and `release-3.1/`. The
      pattern as `argocd_app_enable_override_ops`. The key is namespaced
      (`overlayValues`, not `overlay`) so it cannot collide with a future
      `features.yaml` field;
-   - when `argocd_github_token` is set and the overlay repo is not the code
-     repo, a second `repository` Secret (`repo-overlay`) with the same pattern as
-     `repo-k8s-homelab`. This is a convenience for consumers whose overlay repo
-     sits on GitHub and is readable with that token. It is optional.
+   - when `argocd_github_token` is set and the overlay repo is a GitHub HTTPS
+     URL (`https://github.com/…`) other than the code repo (compared
+     case-insensitively, without `.git`), a second `repository` Secret
+     (`repo-overlay`) with the same pattern as `repo-k8s-homelab`. The token is
+     a GitHub token, so it is never sent to another host or to an SSH URL. This
+     is a convenience for consumers whose overlay repo sits on GitHub and is
+     readable with that token.
 
 6. **Bring your own credential.** The module does not require its token to
    reach the overlay repo. A consumer on another Git host, with an SSH key, a
@@ -284,13 +287,28 @@ Pages under `argo-cd.readthedocs.io/en/stable/` and `release-3.1/`. The
   considered and are out of scope.
 - **Edition gate:** Argo CD (open source) multi-source with `ref` is a core
   feature; no paid edition involved.
-- **Unverified, to settle before acceptance (on Argo CD v3.2.6, k3d):**
-  - a `$ref` value file from a second repository on a helm source works with
-    the target revision of that source;
-  - a name in `argocd_overlay_apps` that matches no app is ignored by the
-    `merge` generator (expected; the Terraform side cannot validate the roster);
-  - a missing file or revision fails only that Application's sync;
-  - `argocd_github_token` can read the consumer repo.
+- **Live results (Argo CD v3.2.6, k3d sandbox, 2026-12-01, branch
+  `feat/adr-040-overlay-values`):**
+  - overlay off: `terraform plan` changed only the `root` Application (three
+    empty `git/values` keys, plus the revision under test); every Application
+    kept its sync and health, `app-t3-relay` kept 2 sources;
+  - overlay on, `argocd_overlay_path = "/examples/complete/overlay/"` (trimmed
+    to `examples/complete/overlay`), overlay repo = code repo URL at the branch:
+    no `repo-overlay` Secret planned; `app-t3-relay` got 3 sources
+    (`ref: overlay` last) and Synced/Healthy; its Ingress carried the seven
+    `gethomepage.dev/*` annotations next to the Tailscale one, with `href`
+    rendered from `global.*`, so a `$ref` file from a separate source at its own
+    revision works;
+  - `platform-reloader` listed without a file: ComparisonError "no such file
+    or directory … platform-reloader.yaml", health stayed Healthy, no other
+    Application changed; it returned to Synced/Healthy with 2 sources once
+    unlisted;
+  - `app-does-not-exist` listed: no Application created, ApplicationSet
+    conditions stayed clean (`ErrorOccurred False`);
+  - **not verified:** a separate private overlay repo and whether
+    `argocd_github_token` can read `homelab-infra` (the run used the public code
+    repo URL); the Homepage tile in the UI (Homepage answers 307 behind Pocket ID
+    login; the annotations it reads were checked on the Ingress).
 
 ## Test plan
 

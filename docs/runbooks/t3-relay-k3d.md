@@ -236,7 +236,7 @@ user must be in group `t3-relay-users`.
 The mint key lives in the Terraform state. A new key probably means machines
 must re-link.
 
-## Existing state from before ADR-039 (one time, untested)
+## Existing state from before ADR-039 (one time)
 
 `examples/complete` has no migration code. If a state already holds the six
 objects at the root (`kubernetes_namespace_v1.t3_relay`,
@@ -247,10 +247,14 @@ the Ingress and its certificate and create new ones. Move them first, from the
 root module directory, after a state backup (`terraform state pull`):
 `terraform state mv '<address>[0]' 'module.k8s.<address>[0]'` for each, using the
 name of your module call in place of `k8s`, and run `terraform plan`: it must
-show no change for any `t3_relay` object. These commands have **not** been run
-against a live state; if the plan wants to replace anything, stop and restore the
-backup. The module declares its own Pocket ID provider, so a moved Pocket ID
-object may also need `terraform state replace-provider`.
+show no change for any `t3_relay` object. Run once on the k3d sandbox
+(2026-12-01, ADR-040 verification): six moves, no `replace-provider` needed, the
+plan then showed 0 to add and 0 to destroy (only `RELAY_PUBLIC_ORIGIN` changed,
+because that state still used a temporary host). Before the moves the same plan
+destroyed the namespace and failed on the root-level Pocket ID objects. If the
+plan wants to replace anything, stop and restore the backup. Pass the same `env`
+as `just provision` (`-var env=<HOSTNAME of the provisioning machine>`): a
+different `env` renames every Tailscale host.
 
 ## Troubleshooting
 

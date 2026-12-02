@@ -27,6 +27,11 @@
 # `ref: values` source and the directory source; Terraform overrides them
 # together with the generator repoURL/revision (argocd_github_repo_url,
 # argocd_code_revision).
+# Consumer overlay (ADR-040, helm apps only, opt-in per app): the same values
+# carry overlayRepoUrl / overlayRevision / overlayPath (Git: "", HEAD, overlay).
+# Terraform's argocd_overlay_apps list generator marks apps with
+# overlayValues: "true"; those get a third `ref: overlay` source and
+# $overlay/<overlayPath>/<name>.yaml after their $values files.
 # A directory app whose sourcePath is a local Helm chart opts in with
 # clusterParams: "true" and gets every key as helm valuesObject.global.
 #
@@ -65,6 +70,9 @@ spec:
                 cloudflareAccountId: ""
                 codeRepoUrl: https://github.com/vymarkov/k8s-homelab.git
                 codeRevision: HEAD
+                overlayRepoUrl: ""
+                overlayRevision: HEAD
+                overlayPath: overlay
           - git:
               repoURL: https://github.com/vymarkov/k8s-homelab.git
               revision: HEAD
@@ -98,6 +106,7 @@ spec:
     {{- end }}
     spec:
       {{- if eq .sourceKind "helm" }}
+      {{- $overlay := and (hasKey . "overlayValues") (eq .overlayValues "true") (ne .values.overlayRepoUrl "") }}
       sources:
         - repoURL: {{ .chartRepo | toJson }}
           chart: {{ .chart | toJson }}
@@ -111,6 +120,9 @@ spec:
               {{- range .valueFiles }}
               - $values/{{ $.valuesPath }}/{{ . }}
               {{- end }}
+              {{- end }}
+              {{- if $overlay }}
+              - {{ printf "$overlay/%s/%s.yaml" .values.overlayPath .name | toJson }}
               {{- end }}
             {{- if eq .chart "app-template" }}
             valuesObject:
@@ -133,6 +145,11 @@ spec:
         - repoURL: {{ .values.codeRepoUrl | toJson }}
           targetRevision: {{ .values.codeRevision | toJson }}
           ref: values
+        {{- if $overlay }}
+        - repoURL: {{ .values.overlayRepoUrl | toJson }}
+          targetRevision: {{ .values.overlayRevision | toJson }}
+          ref: overlay
+        {{- end }}
       {{- else }}
       {{- $srcRepo := .values.codeRepoUrl }}
       {{- $srcRev := .values.codeRevision }}

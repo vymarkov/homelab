@@ -376,6 +376,39 @@ variable "argocd_app_enable_overrides" {
   nullable    = false
 }
 
+variable "argocd_overlay_repo_url" {
+  description = "Consumer Git repo with Helm value files layered onto the apps in argocd_overlay_apps (ADR-040). Empty = overlay off; rendered Applications unchanged. Never a module default: each consumer sets its own."
+  type        = string
+  default     = ""
+  nullable    = false
+}
+
+variable "argocd_overlay_revision" {
+  description = "Git revision of argocd_overlay_repo_url (ADR-040), pinned independently of argocd_code_revision. Empty renders HEAD."
+  type        = string
+  default     = "HEAD"
+  nullable    = false
+}
+
+variable "argocd_overlay_path" {
+  description = "Directory in argocd_overlay_repo_url that holds <Application name>.yaml per listed app (ADR-040). Leading and trailing slashes are trimmed."
+  type        = string
+  default     = "overlay"
+  nullable    = false
+}
+
+variable "argocd_overlay_apps" {
+  description = "Helm Application names (features.yaml `name`) that get $overlay/<argocd_overlay_path>/<name>.yaml after their module values (ADR-040). The file must exist; a name that matches no app does nothing. Empty = overlay off."
+  type        = set(string)
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = length(var.argocd_overlay_apps) == 0 || length(trimspace(var.argocd_overlay_repo_url)) > 0
+    error_message = "argocd_overlay_apps needs argocd_overlay_repo_url (ADR-040)."
+  }
+}
+
 variable "t3_relay_enabled" {
   description = "Deploy the self-hosted T3 Connect relay (ADR-039): namespace t3-relay, config, Terraform-generated Ed25519 mint key, Pocket ID client and group (when pocketid_oidc_enabled), and Argo app app-t3-relay. Needs a published relay image and in-cluster ts.net resolution (docs/runbooks/t3-relay-k3d.md). Default false."
   type        = bool
