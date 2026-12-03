@@ -164,7 +164,7 @@ variable "argocd_overlay_path" {
 }
 
 variable "argocd_overlay_apps" {
-  description = "Helm Application names that get the overlay file (ADR-040). Off by default."
+  description = "Application names (Helm apps, or directory apps that are a local Helm chart) that get the overlay file (ADR-040). Off by default."
   type        = set(string)
   default     = []
   nullable    = false
