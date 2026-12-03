@@ -229,9 +229,17 @@ homepage:
 overlayValues: "true"
 values:
   overlayRepoUrl: https://example.test/overlay.git
+  overlayRevision: v1.2.3
+  overlayPath: overlay/prod
 EOF
 )"
-diff -u "$tmpdir/directory.yaml" "$tmpdir/directory-listed.yaml"
+# Directory (local chart) apps take the overlay as a multi-source app.
+# shellcheck disable=SC2016 # literal Argo $ref paths, not shell
+{
+  yq -e '(.spec.sources | length) == 2 and (.spec | has("source") | not)' "$tmpdir/directory-listed.yaml" >/dev/null
+  yq -e '.spec.sources[0] | ((.path == "argocd/apps/dir") and (.helm.valueFiles | length) == 1 and (.helm.valueFiles[0] == "$overlay/overlay/prod/app-dir.yaml"))' "$tmpdir/directory-listed.yaml" >/dev/null
+  yq -e '.spec.sources[1] | ((.repoURL == "https://example.test/overlay.git") and (.targetRevision == "v1.2.3") and (.ref == "overlay"))' "$tmpdir/directory-listed.yaml" >/dev/null
+}
 
 # URL without .git and an scp-style URL pass through verbatim.
 render scp "$(cat << 'EOF'
