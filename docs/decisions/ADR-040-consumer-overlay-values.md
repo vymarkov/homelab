@@ -221,12 +221,13 @@ Pages under `argo-cd.readthedocs.io/en/stable/` and `release-3.1/`. The
      (`docs/agents/tailscale-certificates.md`).
 
 8. **Scope.**
-   - In: helm apps of `homelab` (`sourceKind: helm`) named in
-     `argocd_overlay_apps`.
-   - Out: directory apps (they keep `argocd_app_source_overrides`) and the
-     `hermes-roster` ApplicationSet. A directory app named in
-     `argocd_overlay_apps` is ignored (the directory branch does not read the
-     key). Both can follow in a later ADR.
+   - In: helm apps of `homelab` (`sourceKind: helm`) and directory apps whose
+     `sourcePath` is a local Helm chart (for example `app-verdaccio`), named in
+     `argocd_overlay_apps`. A directory app becomes multi-source (chart path +
+     `ref: overlay`) with `$overlay/<overlayPath>/<name>.yaml` as
+     `helm.valueFiles`.
+   - Out: the `hermes-roster` ApplicationSet. A directory app that is not a
+     Helm chart ignores the overlay file. It can follow in a later ADR.
 
 9. **First use (consumer side, not part of this repo's change):**
    `argocd_overlay_apps = ["app-t3-relay"]` plus a Homepage tile as

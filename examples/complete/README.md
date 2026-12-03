@@ -79,7 +79,7 @@ Git repo onto named helm apps of the `homelab` ApplicationSet:
 | `argocd_overlay_repo_url` | `""` | Repo with the value files; empty = off |
 | `argocd_overlay_revision` | `"HEAD"` | Its revision, independent of `argocd_code_revision` |
 | `argocd_overlay_path` | `"overlay"` | Directory with `<Application name>.yaml` |
-| `argocd_overlay_apps` | `[]` | Helm Application names that get the file |
+| `argocd_overlay_apps` | `[]` | Application names (Helm apps or local-chart directory apps, e.g. `app-verdaccio`) that get the file |
 
 ```hcl
 # terraform.tfvars (local, gitignored)
@@ -94,7 +94,8 @@ nothing. A private repo needs a credential: `argocd_github_token` covers a
 `https://github.com/` URL it can read (Secret `repo-overlay`); for any other
 host or an SSH URL, create your own Argo CD `repository` Secret for the URL.
 [`overlay/app-t3-relay.yaml`](overlay/app-t3-relay.yaml) is an example file
-(Homepage tile for the relay). Merge rules: ADR-040 Decision 7.
+(Homepage tile for the relay); [`overlay/app-verdaccio.yaml`](overlay/app-verdaccio.yaml)
+shows a directory app (local chart) raising `maxBodySize`. Merge rules: ADR-040 Decision 7.
 
 ### PostgreSQL backups (k3d example only)
 

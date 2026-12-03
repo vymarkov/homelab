@@ -398,7 +398,7 @@ variable "argocd_overlay_path" {
 }
 
 variable "argocd_overlay_apps" {
-  description = "Helm Application names (features.yaml `name`) that get $overlay/<argocd_overlay_path>/<name>.yaml after their module values (ADR-040). The file must exist; a name that matches no app does nothing. Empty = overlay off."
+  description = "Application names (features.yaml `name`; Helm apps and directory apps that are a local Helm chart) that get $overlay/<argocd_overlay_path>/<name>.yaml after their module values (ADR-040). The file must exist; a name that matches no app does nothing. Empty = overlay off."
   type        = set(string)
   default     = []
   nullable    = false

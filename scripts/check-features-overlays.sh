@@ -559,6 +559,28 @@ without_generators() {
 import json, re, sys
 doc = json.load(sys.stdin)
 tp = doc.get("spec", {}).get("templatePatch") or ""
+# ADR-040: directory (local chart) apps can also take the overlay as a
+# multi-source app (checked by check-homepage-appset.sh). Fold that block back
+# to the master single-source form first: drop the multi-source branch and its
+# extra {{- end }}, and restore the master clusterParams condition.
+tp = re.sub(
+    r"\n[ \t]*\{\{- if \$overlay \}\}\n[ \t]*sources:\n[ \t]*- repoURL: \{\{ \$srcRepo.*?ref: overlay\n[ \t]*\{\{- else \}\}",
+    "",
+    tp,
+    count=1,
+    flags=re.S,
+)
+tp = re.sub(
+    r"(\n {4}\{\{- end \}\})\n {2}\{\{- end \}\}(\n {2}\{\{- end \}\}\n[ \t]*\{\{- if eq \.autoSync)",
+    r"\1\2",
+    tp,
+    count=1,
+)
+tp = re.sub(r"\n[ \t]*\{\{- \$clusterParams := [^\n]*\}\}", "", tp, count=1)
+tp = tp.replace(
+    "{{- if $clusterParams }}",
+    "{{- if and (hasKey . \"clusterParams\") (eq .clusterParams \"true\") }}",
+)
 # ADR-040 consumer hook: listed helm apps get an overlay value file and a
 # third `ref: overlay` source (checked by check-homepage-appset.sh); strip the
 # $overlay flag and both guarded blocks so the zero-diff proof still holds.
