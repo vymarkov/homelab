@@ -17,6 +17,7 @@ Secrets are encrypted with SOPS + age.
 | Cluster prerequisites (HPA/metrics-server, known cases table) | [docs/agents/cluster-prereqs.md](docs/agents/cluster-prereqs.md) |
 | Writing or updating an ADR | [docs/agents/adr-guidelines.md](docs/agents/adr-guidelines.md) |
 | Local k3d cluster and Tailscale certificate (Let's Encrypt) limits | [docs/agents/tailscale-certificates.md](docs/agents/tailscale-certificates.md) |
+| Sandbox testing: cluster selection, agent rules, live verify, post-merge cleanup | [docs/agents/sandbox-testing.md](docs/agents/sandbox-testing.md) |
 
 ## Toolchain
 
@@ -26,48 +27,12 @@ or prefix with `devbox run --`. Docker engine startup differs per environment
 
 ## Local Kubernetes testing
 
-Pick the cluster by purpose:
+Full detail (cluster selection, agent rules, live verify, post-merge cleanup):
+[docs/agents/sandbox-testing.md](docs/agents/sandbox-testing.md).
 
-| Purpose | Tool | Notes |
-| --- | --- | --- |
-| `kubectl`, Helm, Argo CD smoke tests, Terraform via `examples/complete/` | **`k3d`** via `just k3d-up` | [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md), [docs/testing/ui-checks.md](docs/testing/ui-checks.md) |
-| Production-like homelab | **k3s** (`hetzner-k3s`) | Not for disposable agent testing |
-
-Rules for agents:
-
-- GitOps under test: `argocd/root-app.yaml` → `argocd/bootstrap/` (ApplicationSet)
-  → `argocd/config/features.yaml` plus `features.<profile>.yaml` (`enabled` /
-  `sourcePath`; overlays may set `name`, `enabled`, and optional
-  `valueFiles`). Private GitHub
-  from inside the cluster may need a git mirror or repo credentials; CNPG CRs
-  stay OutOfSync until operator CRDs exist.
-- **Reuse the running k3d cluster; never recreate it or its Tailscale
-  Ingresses to get a clean state.** Each Tailscale Ingress hostname needs a
-  Let's Encrypt certificate, and issuance is rate-limited. Read
-  [docs/agents/tailscale-certificates.md](docs/agents/tailscale-certificates.md)
-  before `just provision`, an Argo revision change, or disabling and
-  re-enabling an app that owns an Ingress.
-- **Required live k3d verify:** Before calling an implement PR, plan, or
-  day-2 app change **done**, run a live check on the local **k3d** cluster
-  (`just k3d-up` → `eval "$(just k3d-env)"` → Terraform via
-  `examples/complete/` only). Helm template, `kubeconform`, unit scripts, and
-  CI alone are not enough. Prove the change on the cluster: relevant Argo apps
-  Synced/Healthy (or equivalent rollout Ready), plus a smoke that exercises
-  the new behavior (HTTP/API, sync, or the feature’s happy path). Record
-  evidence in the PR (commands + outcome); do not commit secrets, OTP, or age
-  keys. If Docker/k3d is unavailable, **stop** and say so — do not claim
-  success offline. Owner may waive a sub-check in writing with a reason; a
-  silent skip is not a pass. Wire new apps through `examples/complete/main.tf`
-  **enabled by default** (literal `true`; see **Examples wrappers** and
-  “Adding a new Helm release”).
-- After the sandbox is provisioned, Tailscale UI login (Pocket ID email OTP
-  via Mailpit) is [docs/testing/ui-checks.md](docs/testing/ui-checks.md). Run
-  those checks on the tailnet worker, not the cloud box. `mailpit_enabled`
-  defaults true in `examples/complete/` (k3d SMTP catcher for UI OTP; set
-  false to skip). Use `devbox run just mailpit-otp` (just must run inside
-  devbox so k3d is on PATH; do not log its stdout).
-  Playwright for those checks is pinned: `@playwright/mcp@0.0.83` and
-  `playwright@1.56.1` / image `mcr.microsoft.com/playwright:v1.56.1-noble`.
+For cluster setup, order of operations, and commands:
+[k3d-dev-cluster.md](docs/k3d-dev-cluster.md). For UI login checks:
+[docs/testing/ui-checks.md](docs/testing/ui-checks.md).
 
 ## Environment setup
 
