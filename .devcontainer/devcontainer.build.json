@@ -31,6 +31,14 @@
     },
     "ghcr.io/vymarkov/devcontainer-features/cursor-agent:1": {
       "version": "2026.09.08-6caf4ff"
+    },
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1": {},
+    "ghcr.io/devcontainer-community/devcontainer-features/opencode.ai:1": {
+      "version": "2.4.4"
+    },
+    "ghcr.io/devcontainers-extra/features/npm-package:1": {
+      "package": "@openai/codex",
+      "version": "0.174.0"
     }
   },
   "containerEnv": {
