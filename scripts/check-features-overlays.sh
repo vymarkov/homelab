@@ -499,6 +499,9 @@ adr035_items='map(with(select(.homepage.href != null); .homepage |= with_entries
 secrets_removed='map(select(.name != "app-atuin-secrets" and .name != "platform-pocket-id-secrets" and .name != "platform-coder-secrets" and .name != "app-backstage-secrets" and .name != "app-onetimesecret-secrets"))'
 adr035_items="$adr035_items | $secrets_removed"
 current_norm='map(del(.secretsPath)) | del(.[] | select(.name == "app-atuin") | .createNamespace)'
+# Normalise ${against} the same way: once #119 is on master it carries secretsPath too,
+# and a one-sided del() turns every secretsPath row into a false "changed" diff.
+adr035_items="$adr035_items | $current_norm"
 echo "$master_prod" | yq -o=json "$adr035_items" >"$tmpdir/master-prod.json"
 echo "$prod_items" | yq -o=json "$current_norm" >"$tmpdir/prod.json"
 cat >"$tmpdir/prod-allowed.json" <<'EOF'
