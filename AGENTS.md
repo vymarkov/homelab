@@ -15,13 +15,14 @@ Secrets are encrypted with SOPS + age.
 | Shared `platform-apps` / `platform-system` review checklist (ADR-019) | [docs/agents/shared-namespaces.md](docs/agents/shared-namespaces.md) |
 | Day-2 secret exceptions (Backstage, Verdaccio, ARC runners, Hermes, T3 relay) | [docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md) |
 | Cluster prerequisites (HPA/metrics-server, known cases table) | [docs/agents/cluster-prereqs.md](docs/agents/cluster-prereqs.md) |
-| Writing or updating an ADR | [docs/agents/adr-guidelines.md](docs/agents/adr-guidelines.md) |
+| Writing or updating an ADR: number, shape, edition / Reloader / OIDC content (skill) | [.agents/skills/writing-an-adr/SKILL.md](.agents/skills/writing-an-adr/SKILL.md) |
 | Local k3d cluster and Tailscale certificate (Let's Encrypt) limits | [docs/agents/tailscale-certificates.md](docs/agents/tailscale-certificates.md) |
 | Sandbox testing: cluster selection, agent rules | [docs/agents/sandbox-testing.md](docs/agents/sandbox-testing.md) |
 | Changing or rotating app secrets, DB URIs, Reloader annotations (skill) | [.agents/skills/changing-app-secrets/SKILL.md](.agents/skills/changing-app-secrets/SKILL.md) |
 | Adding an app, operator or Helm chart: decisions, reference to copy, easy-to-miss touchpoints (skill) | [.agents/skills/adding-an-app/SKILL.md](.agents/skills/adding-an-app/SKILL.md) |
 | PostgreSQL backup work: paths to verify before calling it done | [docs/agents/postgresql-backups.md](docs/agents/postgresql-backups.md) |
 | Proving an app change on k3d, PR evidence, post-merge sandbox reset (skill) | [.agents/skills/testing-app-changes/SKILL.md](.agents/skills/testing-app-changes/SKILL.md) |
+| Commit subjects, `[skip ci]`, pushing and asking for review (skill) | [.agents/skills/committing-and-pushing/SKILL.md](.agents/skills/committing-and-pushing/SKILL.md) |
 
 ## Toolchain
 
@@ -160,37 +161,24 @@ through `examples/complete/`, never `terraform/` directly.
 
 ## GitHub Actions
 
-CI workflow provisions a test cluster on every push to `main` to validate the
-Terraform configuration end-to-end. The `SOPS_AGE_KEY` secret must be set in
-the repository for secret decryption to work in CI.
+Workflows run static checks on pushes and PRs (`homepage-checks`,
+`secrets-checks`, `sops-config`, `terraform-module`, `helm-charts`, and
+`conventional-commits` on the PR title and commits). The only cluster job is
+`dr-test.yaml`: two k3d clusters for the CNPG backup/restore test, on PRs and
+`master` pushes that touch the DR paths, on the self-hosted `k3d-runner`, only
+when the repository variable `ENABLE_DR_TEST` is `true`; it needs the
+`SOPS_AGE_KEY` repository secret. No workflow runs your app on a cluster —
+that is the [`testing-app-changes`](.agents/skills/testing-app-changes/SKILL.md)
+skill.
 
 Forks run workflows via repository Variables (`RUNNER_LABEL`, `ENABLE_*`); never
 hard-code `gha-runners`, `k3d-runner` or an owner in `.github/workflows/`
 (`scripts/check-fork-safe-workflows.sh` enforces it). See
 [docs/forking.md](docs/forking.md).
 
-### When to skip CI (`[skip ci]`)
-
-- **Skip when no pipeline result is expected.** If you will not look at the CI
-  pipelines for a commit (work in progress, intermediate commits, notes or
-  docs-only changes you will verify later), end the subject with `[skip ci]`
-  to save runner time. When in doubt, do not skip.
-- **Always run CI when the work is considered ready for code review.** Before
-  you mark a PR ready or ask for review, push without `[skip ci]`, wait for
-  the checks and fix the failures. Do not hand work to review on a head commit
-  that never ran CI.
-- GitHub skips a push if any commit in it carries the marker, and skips a PR's
-  checks when its head commit does. Keep skipped commits out of the final
-  push: finish with a normal commit pushed on its own (empty if nothing is
-  left to change: `git commit --allow-empty -m "ci: run checks"`).
-- A skipped head commit leaves required checks pending, so the PR cannot merge
-  until a normal commit has run them.
-- Run the local equivalents first (the scripts in
-  `.github/workflows/homepage-checks.yaml`, `npx commitlint`), so a skip never
-  hides a failure that CI would have caught.
-- The marker still sits inside a conventional-commit subject
-  (`type(scope): description [skip ci]`); the whole header must stay within
-  commitlint's 100-character limit.
+Commits, `[skip ci]` and review readiness: the
+[`committing-and-pushing`](.agents/skills/committing-and-pushing/SKILL.md)
+skill. Hard rule: the head commit you hand to review ran CI and passed.
 
 ## What NOT to do
 

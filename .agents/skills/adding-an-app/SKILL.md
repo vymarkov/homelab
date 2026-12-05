@@ -19,7 +19,7 @@ decisions, the reference to copy, and the touchpoints that are easy to miss.
 | Who installs it? | An Argo CD row in `argocd/config/features.yaml` (ADR-002/003). Terraform `helm_release` only when Terraform must seed something before Argo syncs (e.g. sops-secrets-operator needs the age key). Never `kubernetes_manifest` for day-2 objects (CRD chicken-egg). |
 | Namespace? | App people open → `platform-apps`; something other apps depend on → `platform-system` (ADR-019; run [shared-namespaces.md](../../../docs/agents/shared-namespaces.md)). Operator whose CRs carry finalizers, or with cluster-wide Secret RBAC → its own `<operator>-system`. Terraform creates the ns → `createNamespace: "false"` on the row. |
 | On where? | Base row `enabled: "false"`; turn it on per cluster with `name` + `enabled` in `features.k3d.yaml` / `features.prod.yaml`. `examples/complete/main.tf` turns the Terraform side on with a literal `<app>_enabled = true`. |
-| ADR? | Yes for a new app ([adr-guidelines.md](../../../docs/agents/adr-guidelines.md)), and an amendment when an existing ADR rejected the tool. |
+| ADR? | Yes for a new app (`writing-an-adr` skill), and an amendment when an existing ADR rejected the tool. |
 
 ## 2. Copy the reference
 
