@@ -18,7 +18,9 @@ Secrets are encrypted with SOPS + age.
 | Writing or updating an ADR | [docs/agents/adr-guidelines.md](docs/agents/adr-guidelines.md) |
 | Local k3d cluster and Tailscale certificate (Let's Encrypt) limits | [docs/agents/tailscale-certificates.md](docs/agents/tailscale-certificates.md) |
 | Sandbox testing: cluster selection, agent rules | [docs/agents/sandbox-testing.md](docs/agents/sandbox-testing.md) |
+| Changing or rotating app secrets, DB URIs, Reloader annotations (skill) | [.agents/skills/changing-app-secrets/SKILL.md](.agents/skills/changing-app-secrets/SKILL.md) |
 | Adding an app, operator or Helm chart: decisions, reference to copy, easy-to-miss touchpoints (skill) | [.agents/skills/adding-an-app/SKILL.md](.agents/skills/adding-an-app/SKILL.md) |
+| PostgreSQL backup work: paths to verify before calling it done | [docs/agents/postgresql-backups.md](docs/agents/postgresql-backups.md) |
 | Proving an app change on k3d, PR evidence, post-merge sandbox reset (skill) | [.agents/skills/testing-app-changes/SKILL.md](.agents/skills/testing-app-changes/SKILL.md) |
 
 ## Toolchain
@@ -66,130 +68,37 @@ For cluster setup, order of operations, and commands:
   the single source for Compose `env_file`, Just `dotenv-load`, and the DR
   scripts. Never put real credentials there.
 
-### Day-2 app secrets (hard rule — ADR-005)
+### App secrets, database URIs, Reloader (hard rules)
 
-When deploying apps to Kubernetes, **app secrets MUST always go through the
-SOPS Secrets Operator** (`isindir/sops-secrets-operator`):
+- **ADR-005:** app secrets go only through encrypted `SopsSecret` CRs; never
+  a password, key or token in Helm values, ConfigMaps or Terraform. Exceptions
+  are closed ([docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md));
+  ask before adding one.
+- **Database:** every app gets PostgreSQL as **one full URI** in one Secret
+  key; host, port, user and database appear nowhere else. Ask before an
+  exception.
+- **ADR-015:** a workload that reads a Secret or ConfigMap carries Reloader
+  annotations on its own metadata listing **every** one it reads.
 
-1. Commit **encrypted `SopsSecret` CRs** (isindir CRD) under Argo-synced paths —
-   not arbitrary encrypted Secret YAML (that is KSOPS, not this operator).
-2. Apps consume materialized Secrets via `secretKeyRef` / `envFrom` /
-   `existingSecret`.
-3. **Never** inline passwords into Helm values in Git or Terraform for day-2
-   apps.
-
-Documented exceptions only: age private key bootstrap (TF/one-shot, never
-Git); temporary TF seeding until the operator is Healthy (Phase B/C); offline
-encrypted tfvars in the private deployment repo; and the TF-seeded Secrets for Backstage (ADR-018),
-Verdaccio (ADR-026), ARC runners (ADR-027), Cloudflare (ADR-036), Hermes
-(ADR-029) and the T3 relay mint key (ADR-039). Details and where each value comes from:
-[docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md).
-Do not add another exception without asking.
-
-### Database connections (hard rule)
-
-Every app connection to PostgreSQL is passed as **one full URI**
-(`postgresql://user:password@host:port/db[?params]`) held in a single Secret
-key, consumed through `secretKeyRef` / `envFrom` / `existingSecret`. Goal:
-any single app can be pointed at a different database (AWS RDS, Google Cloud
-SQL, another cluster) by changing that one URI and nothing else. So the DB
-host, port, user and database name must appear **nowhere else** in an app's
-chart values, config files or image (no host in `app-config`, no separate
-`DB_HOST`, no init container or probe that assumes the in-cluster CNPG
-service). Do not
-split it into separate host / port / user / password / database settings, or
-a bare password, when the app can take a URI. The password in the URI comes
-from the same generated value as the CNPG role Secret (ADR-005 continuity);
-URL-encode special characters. The CNPG role Secrets (`username` / `password`,
-`kubernetes.io/basic-auth`) are CNPG's own contract and stay as they are. If
-an app genuinely cannot take a URI, ask before adding an exception.
-
-### Reloader (hard rule — ADR-015)
-
-Stakater Reloader restarts pods when an opted-in Secret or ConfigMap is
-**created or updated**. `autoReloadAll` is **false** — workloads reload only
-when their own Deployment / StatefulSet / DaemonSet names the object.
-Reloader watches `homepage`, `platform-apps`, `atuin`, `coder` and `pocket-id`
-(`argocd/platform/reloader/values.yaml`). Prefer `homepage` / `platform-apps`
-for apps that need reloads; do **not** add a namespace to Reloader’s list unless
-it always exists (a missing listed ns fails `platform-reloader` sync).
-`scripts/check-reloader-namespaces.sh` enforces this: `atuin` is declared in
-`argocd/bootstrap/namespaces.yaml` (Git, `Prune=false,Delete=false`);
-`coder` / `pocket-id` are Terraform namespaces gated on `argocd_enabled`. Do **not**
-copy Reloader’s Role onto another SA.
-
-**Always** wire Reloader when an app consumes a Secret or ConfigMap
-(`secretKeyRef`, `envFrom`, volume mount, `existingSecret`, chart
-`extraEnvFrom`, etc.) — including TF-seeded OIDC/public config and
-SopsSecret-materialized Secrets. Ship the annotations in the same PR that
-adds or changes the mount:
-
-1. Put annotations on the **workload object metadata** (Deployment /
-   StatefulSet / DaemonSet), **not** the pod template. Chart knobs vary
-   (`annotations`, `deploymentAnnotations`, raw `deployment.yaml`).
-2. List every Secret the workload reads:
-   `secret.reloader.stakater.com/reload: "name-a,name-b"`.
-3. List every ConfigMap the workload reads:
-   `configmap.reloader.stakater.com/reload: "name-c"`.
-4. When you add or rename a Secret/ConfigMap later, **update the annotation
-   list** in the same change. Omitting a name means no roll on create/update.
-5. Do not use `reloader.stakater.com/auto` or `search`/`match`. ApplicationSet
-   already ignores Reloader’s `last-reloaded-from` annotation for every app.
-
-Examples: Homepage (`homepage-oidc`), Backstage, Verdaccio, One-Time Secret,
-Hermes (`hermes-leader` / `hermes-config`).
+Procedure (adding a key, rotating a DB password, new SopsSecret, enumerating
+the Reloader list): the
+[`changing-app-secrets`](.agents/skills/changing-app-secrets/SKILL.md) skill.
 
 ## Terraform conventions
 
-These rules are documented in full in `docs/best-practices/terraform-k8s.md`:
+Read [docs/best-practices/terraform-k8s.md](docs/best-practices/terraform-k8s.md)
+before editing `terraform/`. Hard rules:
 
-### Namespace creation
-Use `create_namespace = true` on `helm_release`. Do **not** create a separate
-`kubernetes_namespace` resource unless the namespace is shared by multiple
-releases or requires special labels/annotations.
-
-Exceptions (`helm_release` `create_namespace = false` so Terraform can create
-Secrets in the namespace first): `sops` (`sops-secrets-operator.tf`),
-PostgreSQL (namespace created separately; `create_namespace` omitted), and
-`garage` (namespace `garage`, `helm_release.garage` in
-`terraform/object-storage.tf`). Local Helm charts still follow the
-`helm/charts/` version-bump rule; this exception is only the namespace.
-
-Shared namespaces (ADR-019): new apps go into `platform-apps` (apps people
-open) or `platform-system` (things other apps depend on). Terraform owns both
-in `terraform/namespaces.tf` with no `count`, no flag and no `prevent_destroy`.
-Reference them as `kubernetes_namespace_v1.platform_apps.metadata[0].name`,
-never by literal or `local.platform_*_namespace`. A shared namespace has no
-runtime Secret isolation — **run the review checklist in
-[docs/agents/shared-namespaces.md](docs/agents/shared-namespaces.md) for every
-change there.** Operators whose CRs carry finalizers never go there; each gets
-its own `<operator>-system` namespace.
-
-### Namespace naming
-Declare all namespace names in a `locals` block and reference `local.*_namespace`
-throughout. Never hardcode namespace strings in multiple places.
-
-### Enable/disable pattern
-Every `helm_release` must be gated by a boolean variable:
-```hcl
-variable "my_app_enabled" {
-  description = "Enable my-app deployment"
-  type        = bool
-  default     = false
-}
-
-resource "helm_release" "my_app" {
-  count = var.my_app_enabled ? 1 : 0
-  ...
-}
-```
-All dependent resources (ingresses, secrets, PVCs) must use the same variable.
-Use `[0]` index or splat when referencing counted resources.
-
-### Variable naming
-- Component toggle: `<component>_enabled` (bool, default `false`)
-- Namespace local: `<component>_namespace`
-- Sensitive vars: mark `sensitive = true`
+- Every `helm_release` and its dependent resources are gated by one
+  `<component>_enabled` variable (default `false`); never hardcode `count`.
+- `create_namespace = true` on `helm_release`; no separate
+  `kubernetes_namespace` except the exceptions listed in that doc.
+- Shared namespaces (ADR-019): reference
+  `kubernetes_namespace_v1.platform_apps.metadata[0].name`, never a literal,
+  and run [docs/agents/shared-namespaces.md](docs/agents/shared-namespaces.md)
+  for every change there.
+- Any change under `helm/charts/**` bumps that chart's `Chart.yaml` `version`;
+  never pin `helm_release.version` for a local chart.
 
 ### Examples wrappers (hard rule)
 
@@ -198,19 +107,6 @@ Use `[0]` index or splat when referencing counted resources.
 variable. **Ask the human before adding any `variable` block under
 `examples/`.** Exceptions and details: the
 [`adding-an-app`](.agents/skills/adding-an-app/SKILL.md) skill.
-
-### Local Helm charts (`helm/charts/`)
-Any change under `helm/charts/**` must bump that chart's `Chart.yaml`
-`version`. The provider does **not** diff rendered templates, so an
-unbumped template edit can plan as No changes. Do **not** set
-`helm_release.version` in HCL: for a local chart, hashicorp/helm **3.1.1**
-reads `version` from `Chart.yaml` (`ModifyPlan`). A mismatched
-`helm_release.version` pin **fails plan** (`Planned version is different
-from configured version`). Do **not** set `upgrade_install = true` (the
-plan then uses the installed version, not `Chart.yaml`). CI: `.github/workflows/helm-charts.yaml` runs `helm lint`, `helm template`,
-and a version check that loops over every changed `helm/charts/*/`
-directory; a chart with no `Chart.yaml` on `master` passes (the PR that
-adds the chart). That job uses `fetch-depth: 0` and fetches `master`.
 
 ### Pocket ID per-app gate (issue #109)
 
@@ -244,16 +140,6 @@ Full detail (bootstrap, `root` SSA recovery, SSO, MCP):
 - Do **not** reintroduce **day-2 apps** as Terraform `kubernetes_manifest`
   (CRD chicken-egg; ADR-003). The **root** Application is the only exception.
 
-### PostgreSQL backups (always check)
-
-Before calling postgres backup work done, verify these paths exist in Git and
-are covered by ApplicationSet (`platform-cnpg-cluster` → `argocd/postgresql/`):
-
-| Kind | Path | Notes |
-|------|------|--------|
-| CNPG `ScheduledBackup` | `argocd/postgresql/scheduled-backup.yaml` | Logical backup (~3 AM); needs TF `postgresql_backup_enabled` + S3 secret |
-| CNPG `Backup` (optional/manual) | `argocd/postgresql/backup.yaml` | On-demand style CR |
-
 ## Cluster prerequisites
 
 For **each** new or newly enabled Kubernetes resource, ask whether it needs a
@@ -265,19 +151,12 @@ metrics-server, etc.): [docs/agents/cluster-prereqs.md](docs/agents/cluster-prer
 
 ## Cluster provisioning
 
-The homelab cluster is created with `hetzner-k3s` (cluster config moved to private infra repo).
-Worker nodes join via Tailscale (see [docs/k3s-node-setup.md](docs/k3s-node-setup.md#adding-a-k3s-worker-node-ubuntu-2404)
-for the full join procedure).
-
-Local Kubernetes is k3d: `just k3d-up` ([docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md)).
-Apply Terraform against it through `examples/complete/` (local backend). Do not
-point `terraform/` (production `pg` backend) at that cluster.
-
-**Order matters:** Docker up → `just k3d-up` must finish → `eval "$(just k3d-env)"`
-→ `kubectl get nodes` shows `Ready` → only then
-`terraform -chdir=examples/complete init/plan/apply`. `terraform/` is a
-backend-free module; never run it directly against this cluster. See
-[docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md).
+The homelab cluster is created with `hetzner-k3s` (config in the private infra
+repo); worker nodes join via Tailscale
+([docs/k3s-node-setup.md](docs/k3s-node-setup.md#adding-a-k3s-worker-node-ubuntu-2404)).
+Local Kubernetes is k3d (`just k3d-up`,
+[docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md)); apply Terraform to it only
+through `examples/complete/`, never `terraform/` directly.
 
 ## GitHub Actions
 
@@ -319,18 +198,8 @@ Beyond the hard rules above:
 
 - Do not commit `.env`, `terraform.tfvars`, or any decrypted secrets
   (exception: the fixed test-only `examples/disaster-recovery/.env`).
-- Do not hardcode `count = 0` or `count = 1` — use the enable variable.
-- Do not create `kubernetes_namespace` resources for Helm-managed namespaces.
-  Exceptions: namespaces Terraform writes into before Argo syncs (for example
-  `coder`, `homepage`, `pocket-id`; `atuin` is the one Git-owned exception, a
-  `Namespace` in `argocd/bootstrap/namespaces.yaml`, not a Terraform resource);
-  the shared `platform-apps` /
-  `platform-system` (ADR-019, `terraform/namespaces.tf` only); `garage`
-  (`helm_release.garage` sets `create_namespace = false`); and TF-owned
-  `arc-systems` / `arc-runners` (ADR-027, `github_actions_runners_enabled`;
-  Argo `createNamespace: "false"`; `arc_runners` `depends_on` `arc_systems`
-  so runners destroy first); `cloudflare-operator-system` (ADR-036, always
-  created in `terraform/cloudflare.tf`; Argo `createNamespace: "false"`).
+- Do not create `kubernetes_namespace` resources for Helm-managed namespaces
+  (exceptions: [docs/best-practices/terraform-k8s.md](docs/best-practices/terraform-k8s.md#exception)).
 - Do not run `terraform` outside `devbox shell` — tool versions will differ.
 - Do not add Mullvad exit node IPs to reusable Terraform modules.
 - Do not use kind for a local cluster. Use **k3d**

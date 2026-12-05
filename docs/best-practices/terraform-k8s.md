@@ -55,6 +55,18 @@ Creating a namespace separately is acceptable when:
 - The namespace must persist after Helm releases are removed
 - You're deploying raw Kubernetes manifests without Helm
 
+In this repo the namespace exceptions are: `sops`
+(`terraform/sops-secrets-operator.tf`, `create_namespace = false` so the age key
+Secret exists first), PostgreSQL (namespace created separately), `garage`
+(`helm_release.garage` in `terraform/object-storage.tf`), namespaces Terraform
+writes into before Argo syncs (`coder`, `homepage`, `pocket-id`), TF-owned
+`arc-systems` / `arc-runners` (ADR-027, `github_actions_runners_enabled`;
+`arc_runners` `depends_on` `arc_systems` so runners destroy first), the shared
+`platform-apps` / `platform-system` (ADR-019, `terraform/namespaces.tf` only)
+and `cloudflare-operator-system` (ADR-036, always created in
+`terraform/cloudflare.tf`) — the Argo rows for the last two set `createNamespace: "false"`.
+`atuin` is the one Git-owned exception (`argocd/bootstrap/namespaces.yaml`).
+
 ---
 
 ## Helm Release Enable/Disable Variables
@@ -162,9 +174,11 @@ depends_on = [helm_release.app]
 
 ### Default values
 
-- Core infrastructure components (storage, operators): `default = false`
-- Application workloads: Choose based on the component's importance
-- Experimental or optional features: `default = false`
+Every `<component>_enabled` toggle defaults to `false` (prod safety). The
+local k3d wrapper turns components on with a literal in
+`examples/complete/main.tf`, never by flipping the module default.
+
+Mark variables that carry credentials `sensitive = true`.
 
 ---
 
@@ -238,9 +252,19 @@ locals {
 }
 ```
 
-### Shared namespaces
+### Shared namespaces (`platform-apps`, `platform-system`, ADR-019)
 
-When multiple components share a namespace, define it once with a descriptive name:
+New apps go into `platform-apps` (apps people open) or `platform-system`
+(things other apps depend on). Terraform owns both in `terraform/namespaces.tf`
+with no `count`, no flag and no `prevent_destroy`. Reference them as
+`kubernetes_namespace_v1.platform_apps.metadata[0].name` (or
+`.platform_system`), never by literal or a `local.*_namespace`. A shared
+namespace has no runtime Secret isolation: run the checklist in
+[docs/agents/shared-namespaces.md](../agents/shared-namespaces.md) for every
+change there. Operators whose CRs carry finalizers never go there; each gets
+its own `<operator>-system` namespace.
+
+For any other namespace shared by several releases, define it once in `locals`:
 
 ```hcl
 locals {
@@ -253,3 +277,21 @@ resource "helm_release" "my_app" {
   # ...
 }
 ```
+
+---
+
+## Local Helm charts (`helm/charts/`)
+
+Any change under `helm/charts/**` must bump that chart's `Chart.yaml`
+`version`: the provider does not diff rendered templates, so an unbumped
+template edit can plan as No changes.
+
+- Do **not** set `helm_release.version` in HCL. For a local chart
+  hashicorp/helm 3.1.1 reads `version` from `Chart.yaml` (`ModifyPlan`); a
+  mismatched pin fails plan (`Planned version is different from configured
+  version`).
+- Do **not** set `upgrade_install = true` (the plan then uses the installed
+  version, not `Chart.yaml`).
+- CI (`.github/workflows/helm-charts.yaml`) runs `helm lint`, `helm template`
+  and a version check over every changed `helm/charts/*/` directory; a chart
+  with no `Chart.yaml` on `master` passes (the PR that adds it).
