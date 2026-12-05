@@ -13,7 +13,7 @@ Exceptions (document clearly when they apply):
 - **Backstage GitHub token**: TF `Secret/backstage-github` (`platform-apps`,
   key `GITHUB_TOKEN`) reuses `argocd_github_token` (read-only repo token),
   same kind as `coder-github-external-auth`; no `GITHUB_TOKEN` in the
-  Backstage SopsSecret ([ADR-018](docs/decisions/ADR-018-backstage.md) §5/§6).
+  Backstage SopsSecret ([ADR-018](../decisions/ADR-018-backstage.md) §5/§6).
 - **Verdaccio S3 + htpasswd** (ADR-026): TF `Secret/verdaccio-s3` and
   `Secret/verdaccio-htpasswd` in `platform-apps`. Garage/Hetzner values are
   per-cluster so they cannot live in one git SopsSecret. Shared Garage

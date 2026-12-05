@@ -25,11 +25,11 @@ When writing or updating an ADR for an app that needs authentication:
   deferred — record that it was evaluated.
 - **Lab IdP + deploy order:** Pocket ID on shared CNPG; keep OIDC apps
   disabled until IdP is Healthy; consumers wave **≥ 10**. See
-  [ADR-006](docs/decisions/ADR-006-pocket-id-oidc-deploy-order.md).
+  [ADR-006](../decisions/ADR-006-pocket-id-oidc-deploy-order.md).
 - **Per-app Pocket ID group + OIDC client:** dedicated group + client
   (`allowed_user_groups`); prefer TF Layer 3 (`terraform/pocketid-oidc.tf`).
   Name group, client id, and callbacks in the ADR. No shared/unrestricted
-  clients without an ADR exception. See [docs/oidc-pocket-id.md](docs/oidc-pocket-id.md).
+  clients without an ADR exception. See [docs/oidc-pocket-id.md](../oidc-pocket-id.md).
 - **Always gate a dedicated Pocket ID group behind its app's enable flag.**
   `pocketid_oidc_enabled` alone must **not** create a group/client/Secret for
   an app that is not deployed. Gate `pocketid_group`, `pocketid_client`, the
@@ -41,9 +41,9 @@ When writing or updating an ADR for an app that needs authentication:
   `depends_on` to it, so any subset of apps can be enabled without losing the
   first-auth 401-race serialization (ADR-006, `terraform/pocketid-oidc.tf`).
 - **Coder:** Pocket ID UI login only; private clone = external auth (CE: one
-  provider) — [ADR-009](docs/decisions/ADR-009-coder-github-external-auth.md).
+  provider) — [ADR-009](../decisions/ADR-009-coder-github-external-auth.md).
   Bootstrap/seed exceptions and chart pin:
-  [ADR-007](docs/decisions/ADR-007-coder-platform-k8s.md).
+  [ADR-007](../decisions/ADR-007-coder-platform-k8s.md).
 - Put auth quirks (HTTPS callbacks, catalog-vs-native OIDC gaps, connector
   setup) in the ADR Consequences — not only the PR.
 

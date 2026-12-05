@@ -12,7 +12,7 @@ stdio server.
   (default URL: `https://argocd.<tailnet>.ts.net`)
 - Argo CD UI up (`argocd_enabled` + `argocd_ui_enabled` in Terraform)
 - Node.js / `npx` available to Cursor (used to run `argocd-mcp`)
-- Gitignored [`.env`](../.env) at the repo root (copy from
+- Gitignored `.env` at the repo root (copy from
   [`.env.example`](../.env.example) if needed)
 
 ## Project config

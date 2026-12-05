@@ -4,7 +4,7 @@ Moved verbatim from `AGENTS.md` (loaded lazily; `AGENTS.md` links here).
 
 ## ArgoCD applications
 
-Bootstrap ([ADR-003](docs/decisions/ADR-003-two-command-platform-bootstrap.md)):
+Bootstrap ([ADR-003](../decisions/ADR-003-two-command-platform-bootstrap.md)):
 
 1. `terraform apply` — **platform** (Argo CD, Tailscale,
    sops-secrets-operator + age key Secret, bootstrap Secrets, cloud APIs) and,
@@ -62,11 +62,11 @@ Terraform/Argo apply it, do that. Do **not** add `kubectl`/`yq`/`patch`
 mutators that rewrite live objects to work around a hardcoded value. Runtime
 mutation is a last resort, only when Git genuinely cannot express the value
 (e.g. testing an unmerged branch), and then it must be temporary with a
-documented revert. ([ADR-033](docs/decisions/ADR-033-prefer-git-over-runtime-scripts.md))
+documented revert. ([ADR-033](../decisions/ADR-033-prefer-git-over-runtime-scripts.md))
 
 Greenfield: `kubernetes_manifest` needs CRDs at plan time. On `examples/complete/`,
 keep `argocd_root_app_enabled` and `tailscale_dnsconfig_enabled` false, apply,
-then set them true. Sequence: [examples/complete/README.md](examples/complete/README.md).
+then set them true. Sequence: [examples/complete/README.md](../../examples/complete/README.md).
 
 Day-2 apps are toggled in Git (ADR-002, amended by ADR-003 for platform ownership):
 
@@ -96,7 +96,7 @@ rule — ADR-015)** so create/rotate rolls the pods without a manual restart.
 
 ### Argo CD SSO (Pocket ID)
 
-See [ADR-012](docs/decisions/ADR-012-argocd-pocket-id-oidc.md). Argo CD talks
+See [ADR-012](../decisions/ADR-012-argocd-pocket-id-oidc.md). Argo CD talks
 to Pocket ID directly (`oidc.config`). Dex is off. Group `argocd-admins` and
 client `argocd` are created when `pocketid_oidc_enabled` is true after the
 IdP is Healthy. Callback is `https://argocd.<tailnet>.ts.net/auth/callback`.
@@ -107,7 +107,7 @@ fine-grained, Contents: read on this repo only.
 
 ### Argo CD MCP (Cursor)
 
-See [docs/argocd-mcp-cursor.md](docs/argocd-mcp-cursor.md). Project
+See [docs/argocd-mcp-cursor.md](../argocd-mcp-cursor.md). Project
 `.cursor/mcp.json` + `.env` (`ARGOCD_BASE_URL`, `ARGOCD_API_TOKEN`). Generate
 a token for the Terraform-managed `cursor-mcp` account (UI or CLI).
 
