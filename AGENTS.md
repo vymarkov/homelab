@@ -13,9 +13,11 @@ Secrets are encrypted with SOPS + age.
 | Toolchain, Docker engine per environment, Proxmox `pmx`, Cursor CLI | [docs/agents/environment.md](docs/agents/environment.md) |
 | Argo CD apps, `root` field-manager conflict recovery, SSO, MCP | [docs/agents/argocd.md](docs/agents/argocd.md) |
 | Shared `platform-apps` / `platform-system` review checklist (ADR-019) | [docs/agents/shared-namespaces.md](docs/agents/shared-namespaces.md) |
-| Day-2 secret exceptions (Backstage, Verdaccio, ARC runners, Hermes) | [docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md) |
+| Day-2 secret exceptions (Backstage, Verdaccio, ARC runners, Hermes, T3 relay) | [docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md) |
 | Cluster prerequisites (HPA/metrics-server, known cases table) | [docs/agents/cluster-prereqs.md](docs/agents/cluster-prereqs.md) |
 | Writing or updating an ADR | [docs/agents/adr-guidelines.md](docs/agents/adr-guidelines.md) |
+| Local k3d cluster and Tailscale certificate (Let's Encrypt) limits | [docs/agents/tailscale-certificates.md](docs/agents/tailscale-certificates.md) |
+| Sandbox testing: cluster selection, agent rules, live verify, post-merge cleanup | [docs/agents/sandbox-testing.md](docs/agents/sandbox-testing.md) |
 
 ## Toolchain
 
@@ -25,42 +27,12 @@ or prefix with `devbox run --`. Docker engine startup differs per environment
 
 ## Local Kubernetes testing
 
-Pick the cluster by purpose:
+Full detail (cluster selection, agent rules, live verify, post-merge cleanup):
+[docs/agents/sandbox-testing.md](docs/agents/sandbox-testing.md).
 
-| Purpose | Tool | Notes |
-| --- | --- | --- |
-| `kubectl`, Helm, Argo CD smoke tests, Terraform via `examples/complete/` | **`k3d`** via `just k3d-up` | [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md), [docs/testing/ui-checks.md](docs/testing/ui-checks.md) |
-| Production-like homelab | **k3s** (`hetzner-k3s`) | Not for disposable agent testing |
-
-Rules for agents:
-
-- GitOps under test: `argocd/root-app.yaml` → `argocd/bootstrap/` (ApplicationSet)
-  → `argocd/config/features.yaml` plus `features.<profile>.yaml` (`enabled` /
-  `sourcePath`; overlays may set `name`, `enabled`, and optional
-  `valueFiles`). Private GitHub
-  from inside the cluster may need a git mirror or repo credentials; CNPG CRs
-  stay OutOfSync until operator CRDs exist.
-- **Required live k3d verify:** Before calling an implement PR, plan, or
-  day-2 app change **done**, run a live check on the local **k3d** cluster
-  (`just k3d-up` → `eval "$(just k3d-env)"` → Terraform via
-  `examples/complete/` only). Helm template, `kubeconform`, unit scripts, and
-  CI alone are not enough. Prove the change on the cluster: relevant Argo apps
-  Synced/Healthy (or equivalent rollout Ready), plus a smoke that exercises
-  the new behavior (HTTP/API, sync, or the feature’s happy path). Record
-  evidence in the PR (commands + outcome); do not commit secrets, OTP, or age
-  keys. If Docker/k3d is unavailable, **stop** and say so — do not claim
-  success offline. Owner may waive a sub-check in writing with a reason; a
-  silent skip is not a pass. Wire new apps through `examples/complete/main.tf`
-  **enabled by default** (literal `true`; see **Examples wrappers** and
-  “Adding a new Helm release”).
-- After the sandbox is provisioned, Tailscale UI login (Pocket ID email OTP
-  via Mailpit) is [docs/testing/ui-checks.md](docs/testing/ui-checks.md). Run
-  those checks on the tailnet worker, not the cloud box. `mailpit_enabled`
-  defaults true in `examples/complete/` (k3d SMTP catcher for UI OTP; set
-  false to skip). Use `devbox run just mailpit-otp` (just must run inside
-  devbox so k3d is on PATH; do not log its stdout).
-  Playwright for those checks is pinned: `@playwright/mcp@0.0.83` and
-  `playwright@1.56.1` / image `mcr.microsoft.com/playwright:v1.56.1-noble`.
+For cluster setup, order of operations, and commands:
+[k3d-dev-cluster.md](docs/k3d-dev-cluster.md). For UI login checks:
+[docs/testing/ui-checks.md](docs/testing/ui-checks.md).
 
 ## Environment setup
 
@@ -102,8 +74,8 @@ SOPS Secrets Operator** (`isindir/sops-secrets-operator`):
 Documented exceptions only: age private key bootstrap (TF/one-shot, never
 Git); temporary TF seeding until the operator is Healthy (Phase B/C); offline
 encrypted tfvars in the private deployment repo; and the TF-seeded Secrets for Backstage (ADR-018),
-Verdaccio (ADR-026), ARC runners (ADR-027), Cloudflare (ADR-036) and Hermes
-(ADR-029). Details and where each value comes from:
+Verdaccio (ADR-026), ARC runners (ADR-027), Cloudflare (ADR-036), Hermes
+(ADR-029) and the T3 relay mint key (ADR-039). Details and where each value comes from:
 [docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md).
 Do not add another exception without asking.
 
@@ -333,6 +305,29 @@ hard-code `gha-runners`, `k3d-runner` or an owner in `.github/workflows/`
 (`scripts/check-fork-safe-workflows.sh` enforces it). See
 [docs/forking.md](docs/forking.md).
 
+### When to skip CI (`[skip ci]`)
+
+- **Skip when no pipeline result is expected.** If you will not look at the CI
+  pipelines for a commit (work in progress, intermediate commits, notes or
+  docs-only changes you will verify later), end the subject with `[skip ci]`
+  to save runner time. When in doubt, do not skip.
+- **Always run CI when the work is considered ready for code review.** Before
+  you mark a PR ready or ask for review, push without `[skip ci]`, wait for
+  the checks and fix the failures. Do not hand work to review on a head commit
+  that never ran CI.
+- GitHub skips a push if any commit in it carries the marker, and skips a PR's
+  checks when its head commit does. Keep skipped commits out of the final
+  push: finish with a normal commit pushed on its own (empty if nothing is
+  left to change: `git commit --allow-empty -m "ci: run checks"`).
+- A skipped head commit leaves required checks pending, so the PR cannot merge
+  until a normal commit has run them.
+- Run the local equivalents first (the scripts in
+  `.github/workflows/homepage-checks.yaml`, `npx commitlint`), so a skip never
+  hides a failure that CI would have caught.
+- The marker still sits inside a conventional-commit subject
+  (`type(scope): description [skip ci]`); the whole header must stay within
+  commitlint's 100-character limit.
+
 ## What NOT to do
 
 Beyond the hard rules above:
@@ -355,3 +350,5 @@ Beyond the hard rules above:
 - Do not add Mullvad exit node IPs to reusable Terraform modules.
 - Do not use kind for a local cluster. Use **k3d**
   (`just k3d-up`) for kubectl and `examples/complete/`.
+- Do not recreate the k3d cluster, or delete or rename a Tailscale Ingress, to
+  get a clean state ([docs/agents/tailscale-certificates.md](docs/agents/tailscale-certificates.md)).

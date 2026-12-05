@@ -1,5 +1,7 @@
 # ADR-032: Conventional PR titles and commits. No path filters.
 # Required-check wiring is blocked until GitHub Pro/public (ADR-027 F5).
+# RUNNER_LABEL (repo variable) moves both jobs off GitHub-hosted minutes;
+# a fork without the variable falls back to ubuntu-24.04.
 name: Conventional Commits
 
 on:
@@ -14,7 +16,7 @@ permissions:
 jobs:
   lint-pr-title:
     name: Lint PR title
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
       - uses: amannn/action-semantic-pull-request@2252a14e810aa9b85c2d560bd7070c802206ecf6 # v6.1.2
@@ -36,7 +38,7 @@ jobs:
 
   commitlint:
     name: commitlint
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

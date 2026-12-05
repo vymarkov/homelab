@@ -132,3 +132,40 @@ variable "mailpit_enabled" {
   type        = bool
   default     = true
 }
+
+variable "t3_relay_enabled" {
+  description = "Deploy the self-hosted T3 Connect relay through the module (ADR-039): namespace, config, mint key, Pocket ID client, and Argo app app-t3-relay. Default false; enable per cluster with a local *_override.tf (docs/runbooks/t3-relay-k3d.md)."
+  type        = bool
+  default     = false
+}
+
+# ADR-040: consumer overlay values, passed through to the module. Owner-approved
+# exception to "apps on by default": not an app toggle, and any default would
+# name some consumer's repo. Set them in a local terraform.tfvars to test.
+variable "argocd_overlay_repo_url" {
+  description = "Git repo with Helm value files for the apps in argocd_overlay_apps (ADR-040). Off by default."
+  type        = string
+  default     = ""
+  nullable    = false
+}
+
+variable "argocd_overlay_revision" {
+  description = "Revision of argocd_overlay_repo_url (ADR-040). Off by default."
+  type        = string
+  default     = "HEAD"
+  nullable    = false
+}
+
+variable "argocd_overlay_path" {
+  description = "Directory in argocd_overlay_repo_url with <Application name>.yaml files (ADR-040). Off by default."
+  type        = string
+  default     = "overlay"
+  nullable    = false
+}
+
+variable "argocd_overlay_apps" {
+  description = "Application names (Helm apps, or directory apps that are a local Helm chart) that get the overlay file (ADR-040). Off by default."
+  type        = set(string)
+  default     = []
+  nullable    = false
+}

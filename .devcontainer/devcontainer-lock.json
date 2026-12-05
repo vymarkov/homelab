@@ -1,9 +1,29 @@
 {
   "features": {
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1": {
+      "version": "1.0.5",
+      "resolved": "ghcr.io/anthropics/devcontainer-features/claude-code@sha256:cfc2e7d3e9fd3b9b01f8d5cb158508a884c8c0ede2e23ed10f32dea5d4ffe69a",
+      "integrity": "sha256:cfc2e7d3e9fd3b9b01f8d5cb158508a884c8c0ede2e23ed10f32dea5d4ffe69a"
+    },
+    "ghcr.io/devcontainer-community/devcontainer-features/opencode.ai:1": {
+      "version": "1.0.7",
+      "resolved": "ghcr.io/devcontainer-community/devcontainer-features/opencode.ai@sha256:312520e651f8438c67d6823464fffaf42449e1e05e7020ef721748a4a95fa1fb",
+      "integrity": "sha256:312520e651f8438c67d6823464fffaf42449e1e05e7020ef721748a4a95fa1fb"
+    },
     "ghcr.io/devcontainer-community/devcontainer-features/zyedidia-eget:1": {
       "version": "1.0.4",
       "resolved": "ghcr.io/devcontainer-community/devcontainer-features/zyedidia-eget@sha256:8501dd7f5e90351cbc8d655d1b368950c2a6dee13dcee491727bd4c22160e4ee",
       "integrity": "sha256:8501dd7f5e90351cbc8d655d1b368950c2a6dee13dcee491727bd4c22160e4ee"
+    },
+    "ghcr.io/devcontainers-extra/features/npm-package:1": {
+      "version": "1.0.5",
+      "resolved": "ghcr.io/devcontainers-extra/features/npm-package@sha256:f82853fe962cd6127f2d1c9353d6057a9937ac315d836c6e14509f095daf9487",
+      "integrity": "sha256:f82853fe962cd6127f2d1c9353d6057a9937ac315d836c6e14509f095daf9487"
+    },
+    "ghcr.io/devcontainers-extra/features/mise:1": {
+      "version": "1.0.0",
+      "resolved": "ghcr.io/devcontainers-extra/features/mise@sha256:5c389ab1e3c8e44e5e0ff119f6868d54dbb781bc860bd8587dc66209cb8c4a8c",
+      "integrity": "sha256:5c389ab1e3c8e44e5e0ff119f6868d54dbb781bc860bd8587dc66209cb8c4a8c"
     },
     "ghcr.io/devcontainers/features/common-utils": {
       "version": "2.5.9",

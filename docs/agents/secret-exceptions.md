@@ -19,6 +19,11 @@ Exceptions (document clearly when they apply):
   per-cluster so they cannot live in one git SopsSecret. Shared Garage
   bootstrap key in v1; no rotation. `verdaccio_htpasswd` is pre-built bcrypt
   (Terraform does not hash).
+- **T3 relay mint key** (ADR-038 on k3d, ADR-039 in the module and prod; owner
+  decisions, 2026-11-30): TF `Secret/t3-relay-mint` in `t3-relay` from
+  `tls_private_key` in `terraform/t3-relay.tf` (flag `t3_relay_enabled`); the
+  key lives in the Terraform state of the consumer's backend. A new key means
+  machines probably have to re-link.
 - **GitHub Actions runner PAT** (ADR-027): TF `Secret/gha-runner-github` in
   `arc-runners` (key `github_token`) from `gha_runner_github_token`. k3d:
   YAML `gha_runners.github_token` in the **committed** SOPS file

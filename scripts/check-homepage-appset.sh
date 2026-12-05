@@ -50,14 +50,14 @@ printf '%s\n' "$patch" > "$tmpdir/patch.tmpl"
 
 # Base git generator values (ADR-035) as the controller merges them into each
 # features.yaml item; sample cluster parameters, not a real domain.
-gen_values() { printf 'values:\n  baseDomain: example.test\n  tsSuffix: -w1\n  codeRepoUrl: https://example.test/code.git\n  codeRevision: v9.9.9\n'; }
+gen_values() { printf 'values:\n  baseDomain: example.test\n  tsSuffix: -w1\n  codeRepoUrl: https://example.test/code.git\n  codeRevision: v9.9.9\n  overlayRepoUrl: ""\n  overlayRevision: HEAD\n  overlayPath: overlay\n'; }
 
 render() {
   local name="$1"
   local item="$2"
   printf '%s\n' "$item" > "$tmpdir/${name}.item.yaml"
   # The controller merges the generator values into every item (Phase 2: code repo).
-  yq -i '.values.codeRepoUrl = (.values.codeRepoUrl // "https://example.test/code.git") | .values.codeRevision = (.values.codeRevision // "v9.9.9")' "$tmpdir/${name}.item.yaml"
+  yq -i '.values.codeRepoUrl = (.values.codeRepoUrl // "https://example.test/code.git") | .values.codeRevision = (.values.codeRevision // "v9.9.9") | .values.overlayRepoUrl = (.values.overlayRepoUrl // "") | .values.overlayRevision = (.values.overlayRevision // "HEAD") | .values.overlayPath = (.values.overlayPath // "overlay")' "$tmpdir/${name}.item.yaml"
   (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/${name}.item.yaml") > "$tmpdir/${name}.yaml"
 }
 
@@ -205,6 +205,71 @@ if grep -q valuesObject "$tmpdir/directory.yaml"; then
 fi
 yq -e '.spec.source.path == "argocd/apps/dir"' "$tmpdir/directory.yaml" >/dev/null
 yq -e '(.spec.source.repoURL == "https://example.test/code.git") and (.spec.source.targetRevision == "v9.9.9")' "$tmpdir/directory.yaml" >/dev/null
+
+# ADR-040: consumer overlay values, opt-in per app (overlayValues marker from
+# the argocd_overlay_apps list generator). Unlisted apps render unchanged.
+plain_item='name: app-plain
+autoSync: "false"
+sourceKind: helm
+chartRepo: https://example.com
+chart: demo
+chartVersion: "1.0.0"
+valuesPath: argocd/apps/demo
+valueFile: values.yaml'
+ov_values='values:
+  overlayRepoUrl: https://example.test/overlay.git
+  overlayRevision: v1.2.3
+  overlayPath: overlay/prod'
+render plain-vars "$plain_item
+$ov_values"
+diff -u "$tmpdir/plain.yaml" "$tmpdir/plain-vars.yaml"
+render listed "$plain_item
+overlayValues: \"true\"
+$ov_values"
+yq -e '(.spec.sources | length) == 3' "$tmpdir/listed.yaml" >/dev/null
+yq -e '.spec.sources[2] | ((.repoURL == "https://example.test/overlay.git") and (.targetRevision == "v1.2.3") and (.ref == "overlay") and (keys | length == 3))' "$tmpdir/listed.yaml" >/dev/null
+# shellcheck disable=SC2016 # literal Argo $ref paths, not shell
+{
+  yq -e '.spec.sources[0].helm.valueFiles[-1] == "$overlay/overlay/prod/app-plain.yaml"' "$tmpdir/listed.yaml" >/dev/null
+  yq -e '.spec.sources[0].helm.valueFiles[0] == "$values/argocd/apps/demo/values.yaml"' "$tmpdir/listed.yaml" >/dev/null
+}
+yq -e '.spec.sources[0].helm | has("ignoreMissingValueFiles") | not' "$tmpdir/listed.yaml" >/dev/null
+render listed-valuefiles "$plain_item
+valueFiles:
+  - values-k3d.yaml
+overlayValues: \"true\"
+$ov_values"
+# shellcheck disable=SC2016 # literal Argo $ref paths, not shell
+yq -e '(.spec.sources[0].helm.valueFiles | join(",")) == "$values/argocd/apps/demo/values.yaml,$values/argocd/apps/demo/values-k3d.yaml,$overlay/overlay/prod/app-plain.yaml"' "$tmpdir/listed-valuefiles.yaml" >/dev/null
+render listed-no-url "$plain_item
+overlayValues: \"true\""
+diff -u "$tmpdir/plain.yaml" "$tmpdir/listed-no-url.yaml"
+render directory-listed "$(cat << 'EOF'
+name: app-dir
+autoSync: "false"
+sourceKind: directory
+sourcePath: argocd/apps/dir
+homepage:
+  name: Dir
+  group: Tools
+  icon: dir.png
+  description: Should not render
+  host: dir
+  podSelector: app.kubernetes.io/instance=app-dir
+overlayValues: "true"
+values:
+  overlayRepoUrl: https://example.test/overlay.git
+  overlayRevision: v1.2.3
+  overlayPath: overlay/prod
+EOF
+)"
+# Directory (local chart) apps take the overlay as a multi-source app.
+# shellcheck disable=SC2016 # literal Argo $ref paths, not shell
+{
+  yq -e '(.spec.sources | length) == 2 and (.spec | has("source") | not)' "$tmpdir/directory-listed.yaml" >/dev/null
+  yq -e '.spec.sources[0] | ((.path == "argocd/apps/dir") and (.helm.valueFiles | length) == 1 and (.helm.valueFiles[0] == "$overlay/overlay/prod/app-dir.yaml"))' "$tmpdir/directory-listed.yaml" >/dev/null
+  yq -e '.spec.sources[1] | ((.repoURL == "https://example.test/overlay.git") and (.targetRevision == "v1.2.3") and (.ref == "overlay"))' "$tmpdir/directory-listed.yaml" >/dev/null
+}
 
 # URL without .git and an scp-style URL pass through verbatim.
 render scp "$(cat << 'EOF'

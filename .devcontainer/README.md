@@ -108,8 +108,20 @@ Additional Features (baked into the image):
 - **tmux** - Terminal multiplexer
 - **sshd** - SSH server
 - **eget** (`zyedidia-eget`) - GitHub release binary installer
+- **mise** (`mise` v1.0.0) - Polyglot version manager (`mise.toml`), installed
+  through the community `devcontainers-extra` Feature; coexists with Devbox
 - **pmx** (`pmx-cli` v0.6.1) - Proxmox CLI (`pve` / `pbs` / `pdm` personas)
 - **cursor-agent** — Cursor Agent CLI (pinned lab version); persists `~/.cursor` across rebuilds via a named volume
+- **claude** — Claude Code CLI via Anthropic's official
+  `ghcr.io/anthropics/devcontainer-features/claude-code` (installs the latest
+  release; Claude Code auto-updates itself)
+- **opencode** — OpenCode CLI (pinned 2.4.4) via
+  `ghcr.io/devcontainer-community/devcontainer-features/opencode.ai`; OpenCode
+  publishes no official Feature, this one installs the upstream
+  `anomalyco/opencode` release binary
+- **codex** — OpenAI Codex CLI (pinned 0.174.0): the official `@openai/codex`
+  npm package via `ghcr.io/devcontainers-extra/features/npm-package`; OpenAI
+  publishes no official Feature
 
 ## VS Code Extensions
 

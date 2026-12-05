@@ -1,6 +1,8 @@
 # Offline Helm chart checks (ADR-025 row 23). No secrets, no kube cluster.
 # helm lint, helm template, and Chart.yaml version vs master for every
 # changed helm/charts/*/ directory. New charts (missing on master) pass.
+# RUNNER_LABEL (repo variable) moves the job off GitHub-hosted minutes;
+# a fork without the variable falls back to ubuntu-24.04.
 name: Helm charts
 
 on:
@@ -28,7 +30,7 @@ permissions:
 
 jobs:
   check-helm-charts:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7

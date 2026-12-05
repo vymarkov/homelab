@@ -58,3 +58,27 @@ agent --version
 cursor-agent --version
 ```
 
+## Claude Code, OpenCode and Codex CLIs
+
+The baked image (`.devcontainer/devcontainer.build.json`) installs these agent
+CLIs on the system `PATH`, so T3 Code finds them without a per-user install:
+
+- `claude` — Anthropic's official
+  `ghcr.io/anthropics/devcontainer-features/claude-code` Feature. The Feature
+  tag pins the install script, not the CLI; it installs the latest release and
+  Claude Code auto-updates.
+- `opencode` — `ghcr.io/devcontainer-community/devcontainer-features/opencode.ai`
+  (OpenCode has no official Feature). Pin is currently **2.4.4**.
+- `codex` — the official `@openai/codex` npm package via
+  `ghcr.io/devcontainers-extra/features/npm-package` (OpenAI has no official
+  Feature). Pin is currently **0.174.0**.
+
+They reach thin `devcontainer.json` users (DevPod, Coder) once the prebuild
+image on GHCR is rebuilt.
+
+```bash
+claude --version
+opencode --version
+codex --version
+```
+

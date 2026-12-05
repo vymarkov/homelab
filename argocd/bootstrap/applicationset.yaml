@@ -29,8 +29,16 @@
 # `ref: values` source and the directory source; Terraform overrides them
 # together with the generator repoURL/revision (argocd_github_repo_url,
 # argocd_code_revision).
+# Consumer overlay (ADR-040, helm apps only, opt-in per app): the same values
+# carry overlayRepoUrl / overlayRevision / overlayPath (Git: "", HEAD, overlay).
+# Terraform's argocd_overlay_apps list generator marks apps with
+# overlayValues: "true"; those get a third `ref: overlay` source and
+# $overlay/<overlayPath>/<name>.yaml after their $values files.
 # A directory app whose sourcePath is a local Helm chart opts in with
 # clusterParams: "true" and gets every key as helm valuesObject.global.
+# A directory app that is a local Helm chart also takes the overlay: its source
+# becomes multi-source (chart path + `ref: overlay`) with the overlay file as
+# helm valueFiles, layered over the chart's own values.yaml.
 #
 # Per-app source override (directory apps only): optional keys
 # sourceRepoUrl / sourceRevision (+ sourcePath) replace the code repo for one
@@ -67,6 +75,9 @@ spec:
                 cloudflareAccountId: ""
                 codeRepoUrl: https://github.com/vymarkov/k8s-homelab.git
                 codeRevision: HEAD
+                overlayRepoUrl: ""
+                overlayRevision: HEAD
+                overlayPath: overlay
           - git:
               repoURL: https://github.com/vymarkov/k8s-homelab.git
               revision: HEAD
@@ -98,6 +109,7 @@ spec:
     {{- $createNamespace = "false" }}
     {{- end }}
     {{- end }}
+    {{- $overlay := and (hasKey . "overlayValues") (eq .overlayValues "true") (ne .values.overlayRepoUrl "") }}
     spec:
       {{- if eq .sourceKind "helm" }}
       sources:
@@ -113,6 +125,9 @@ spec:
               {{- range .valueFiles }}
               - $values/{{ $.valuesPath }}/{{ . }}
               {{- end }}
+              {{- end }}
+              {{- if $overlay }}
+              - {{ printf "$overlay/%s/%s.yaml" .values.overlayPath .name | toJson }}
               {{- end }}
             {{- if eq .chart "app-template" }}
             valuesObject:
@@ -140,6 +155,11 @@ spec:
           targetRevision: {{ .values.codeRevision | toJson }}
           path: {{ .secretsPath | toJson }}
         {{- end }}
+        {{- if $overlay }}
+        - repoURL: {{ .values.overlayRepoUrl | toJson }}
+          targetRevision: {{ .values.overlayRevision | toJson }}
+          ref: overlay
+        {{- end }}
       {{- else }}
       {{- $srcRepo := .values.codeRepoUrl }}
       {{- $srcRev := .values.codeRevision }}
@@ -149,11 +169,34 @@ spec:
       {{- if and (hasKey . "sourceRevision") .sourceRevision }}
       {{- $srcRev = .sourceRevision }}
       {{- end }}
+      {{- $clusterParams := and (hasKey . "clusterParams") (eq .clusterParams "true") }}
+      {{- if $overlay }}
+      sources:
+        - repoURL: {{ $srcRepo | toJson }}
+          targetRevision: {{ $srcRev | toJson }}
+          path: {{ .sourcePath | toJson }}
+          helm:
+            valueFiles:
+              - {{ printf "$overlay/%s/%s.yaml" .values.overlayPath .name | toJson }}
+            {{- if $clusterParams }}
+            valuesObject:
+              global:
+                baseDomain: {{ .values.baseDomain | toJson }}
+                tsSuffix: {{ .values.tsSuffix | toJson }}
+                cloudflarePublicEnabled: {{ .values.cloudflarePublicEnabled | toJson }}
+                publicDomain: {{ .values.publicDomain | toJson }}
+                atuinPublicSubdomain: {{ .values.atuinPublicSubdomain | toJson }}
+                cloudflareAccountId: {{ .values.cloudflareAccountId | toJson }}
+            {{- end }}
+        - repoURL: {{ .values.overlayRepoUrl | toJson }}
+          targetRevision: {{ .values.overlayRevision | toJson }}
+          ref: overlay
+      {{- else }}
       source:
         repoURL: {{ $srcRepo | toJson }}
         targetRevision: {{ $srcRev | toJson }}
         path: {{ .sourcePath | toJson }}
-        {{- if and (hasKey . "clusterParams") (eq .clusterParams "true") }}
+        {{- if $clusterParams }}
         helm:
           valuesObject:
             global:
@@ -164,6 +207,7 @@ spec:
               atuinPublicSubdomain: {{ .values.atuinPublicSubdomain | toJson }}
               cloudflareAccountId: {{ .values.cloudflareAccountId | toJson }}
         {{- end }}
+      {{- end }}
       {{- end }}
       {{- if eq .autoSync "true" }}
       syncPolicy:

@@ -22,6 +22,9 @@ for g in 0 1; do
 done
 yq -e ".spec.generators[0].merge.generators[0].git.values | ((.codeRepoUrl == \"$url\") and (.codeRevision == \"HEAD\"))" "$appset" >/dev/null \
   || fail "$appset: generator values need codeRepoUrl (root-app URL) and codeRevision HEAD"
+# ADR-040: overlay keys default off in Git (Terraform replaces the whole map).
+yq -e '.spec.generators[0].merge.generators[0].git.values | ((.overlayRepoUrl == "") and (.overlayRevision == "HEAD") and (.overlayPath == "overlay"))' "$appset" >/dev/null \
+  || fail "$appset: generator values need overlayRepoUrl \"\", overlayRevision HEAD, overlayPath overlay"
 yq -e ".spec.generators[0].matrix.generators[0].git | ((.repoURL == \"$url\") and has(\"revision\"))" "$roster" >/dev/null \
   || fail "$roster: matrix generator 0 git.repoURL/revision"
 yq -e ".spec.generators[0].matrix.generators[1].list.elements[0] | ((.codeRepoUrl == \"$url\") and (.codeRevision == \"HEAD\"))" "$roster" >/dev/null \
@@ -89,5 +92,36 @@ yq -e '.spec.generators[0].matrix.generators[0].git | ((.repoURL == "'$test_url'
   || fail "the hermes-roster git generator is not overridden by the argocd.tf patches"
 yq -e '.spec.generators[0].matrix.generators[1].list.elements[0] | ((.codeRepoUrl == "'$test_url'") and (.codeRevision == "'$test_rev'"))' "$work/hermes-roster.yaml" >/dev/null \
   || fail "the hermes-roster list element is not overridden by the argocd.tf patches"
+
+
+# ADR-040: consumer overlay inputs and wiring.
+for v in 'argocd_overlay_repo_url:""' 'argocd_overlay_revision:"HEAD"' 'argocd_overlay_path:"overlay"' 'argocd_overlay_apps:\[\]'; do
+  name=${v%%:*}
+  def=${v#*:}
+  awk "/variable \"$name\"/,/^}/" terraform/variables.tf | grep -q "default *= *$def" \
+    || fail "variables.tf must declare $name with default $def"
+done
+awk '/variable "argocd_overlay_apps"/,/^}/' terraform/variables.tf | grep -q 'var.argocd_overlay_repo_url' \
+  || fail "argocd_overlay_apps must be validated against argocd_overlay_repo_url"
+for k in 'overlayRepoUrl *=' 'overlayRevision *=' 'overlayPath *=' 'overlayValues *= *"true"' 'local.argocd_overlay_ops' \
+  'resource "kubernetes_secret_v1" "argocd_repo_overlay"' 'argocd_overlay_revision_effective *= *var.argocd_overlay_revision == "" \? "HEAD" : var.argocd_overlay_revision'; do
+  grep -qE "$k" terraform/argocd.tf || fail "argocd.tf lacks: $k"
+done
+# The list generator op appends to the homelab merge (same path as the enable
+# overrides); a moved merge path fails this build.
+mkdir "$work/overlay"
+cat >"$work/overlay/kustomization.yaml" <<'EOF'
+resources:
+  - ../../../argocd/bootstrap
+patches:
+  - target: {group: argoproj.io, kind: ApplicationSet, name: homelab}
+    patch: |-
+      - op: add
+        path: /spec/generators/0/merge/generators/-
+        value: {list: {elements: [{name: app-x, overlayValues: "true"}]}}
+EOF
+grep -qF '"/spec/generators/0/merge/generators/-"' terraform/argocd.tf || fail "argocd.tf lacks the merge append path"
+kustomize build "$work/overlay" | yq -e 'select(.metadata.name == "homelab") | (.spec.generators[0].merge.generators | length) == 3' >/dev/null \
+  || fail "overlay list generator does not land in the homelab merge"
 
 echo "ok"

@@ -40,6 +40,11 @@ terraform {
       source  = "cloudflare/cloudflare"
       version = "~> 5.29"
     }
+    # ADR-039: Ed25519 mint key for the T3 relay (t3-relay.tf).
+    tls = {
+      source  = "hashicorp/tls"
+      version = "~> 4.1"
+    }
   }
 }
 

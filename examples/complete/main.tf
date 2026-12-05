@@ -8,6 +8,11 @@ data "sops_file" "secrets" {
 locals {
   secrets                         = yamldecode(data.sops_file.secrets.raw)
   tailscale_nameserver_cluster_ip = "10.43.0.20"
+  # DNSConfig is a cluster singleton (operator). k3d keeps it off until a
+  # consumer needs in-cluster *.ts.net (the T3 relay reaches Pocket ID and its
+  # own origin that way, ADR-039, or an explicit tailscale_dnsconfig_enabled).
+  # Turning t3-relay off drops it again unless that flag stays on.
+  k3d_tailscale_dnsconfig = var.tailscale_dnsconfig_enabled || var.t3_relay_enabled
 }
 
 module "k8s" {
@@ -52,7 +57,7 @@ module "k8s" {
   tailscale_operator_enabled      = true
   tailscale_oauth_client_id       = local.secrets.tailscale.oauth_client_id
   tailscale_oauth_client_secret   = local.secrets.tailscale.oauth_client_secret
-  tailscale_dnsconfig_enabled     = var.tailscale_dnsconfig_enabled
+  tailscale_dnsconfig_enabled     = local.k3d_tailscale_dnsconfig
   tailscale_nameserver_cluster_ip = local.tailscale_nameserver_cluster_ip
   tailscale_nameserver_image_tag  = "unstable"
 
@@ -62,6 +67,13 @@ module "k8s" {
   argocd_root_app_enabled    = var.argocd_root_app_enabled
   argocd_features_profile    = "k3d"
   argocd_github_repo_url     = "https://github.com/vymarkov/k8s-homelab.git"
+  # ADR-040: consumer overlay values, off unless set in a local tfvars.
+  argocd_overlay_repo_url = var.argocd_overlay_repo_url
+  argocd_overlay_revision = var.argocd_overlay_revision
+  argocd_overlay_path     = var.argocd_overlay_path
+  argocd_overlay_apps     = var.argocd_overlay_apps
+  # ADR-039: opt-in T3 relay; the module also turns app-t3-relay on.
+  t3_relay_enabled = var.t3_relay_enabled
 
   argocd_backup_enabled       = false
   argocd_backup_s3_access_key = local.secrets.argocd.backup.s3_access_key
@@ -125,7 +137,7 @@ module "k8s" {
 
 # k3s CoreDNS ts.net stub (ADR-021).
 resource "kubernetes_config_map_v1" "coredns_custom" {
-  count = var.tailscale_dnsconfig_enabled ? 1 : 0
+  count = local.k3d_tailscale_dnsconfig ? 1 : 0
 
   metadata {
     name      = "coredns-custom"
