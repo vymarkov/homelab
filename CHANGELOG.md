@@ -1,3 +1,9 @@
+## [0.12.1](https://github.com/vymarkov/k8s-homelab/compare/v0.12.0...v0.12.1) (2026-12-05)
+
+### Bug Fixes
+
+* **ci:** normalise secretsPath on both sides of the features overlay check ([1e2f304](https://github.com/vymarkov/k8s-homelab/commit/1e2f304b258f326317077666b34e8f103f593a8a)), closes [#134](https://github.com/vymarkov/k8s-homelab/issues/134)
+
 ## [0.12.0](https://github.com/vymarkov/k8s-homelab/compare/v0.11.0...v0.12.0) (2026-12-05)
 
 ### Features
