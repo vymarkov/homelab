@@ -18,6 +18,7 @@ Secrets are encrypted with SOPS + age.
 | Writing or updating an ADR | [docs/agents/adr-guidelines.md](docs/agents/adr-guidelines.md) |
 | Local k3d cluster and Tailscale certificate (Let's Encrypt) limits | [docs/agents/tailscale-certificates.md](docs/agents/tailscale-certificates.md) |
 | Sandbox testing: cluster selection, agent rules | [docs/agents/sandbox-testing.md](docs/agents/sandbox-testing.md) |
+| Adding an app, operator or Helm chart: decisions, reference to copy, easy-to-miss touchpoints (skill) | [.agents/skills/adding-an-app/SKILL.md](.agents/skills/adding-an-app/SKILL.md) |
 | Proving an app change on k3d, PR evidence, post-merge sandbox reset (skill) | [.agents/skills/testing-app-changes/SKILL.md](.agents/skills/testing-app-changes/SKILL.md) |
 
 ## Toolchain
@@ -192,25 +193,11 @@ Use `[0]` index or splat when referencing counted resources.
 
 ### Examples wrappers (hard rule)
 
-**`examples/complete/` always enables apps by default.** When wiring a new
-day-2 / platform app into the k3d wrapper, set its module input to on in
-`examples/complete/main.tf` with a **literal** (`foo_enabled = true`), not a
-new wrapper variable defaulted false. Pair that with the k3d Argo profile /
-roster so the workload is on too. Secrets still come from
-`local.secrets` / `secrets.enc.yaml`.
-
-**Ask the human before adding any new `variable` block under `examples/`**
-(especially `examples/complete/variables.tf`). Do not invent new toggles or
-passthrough vars for the k3d wrapper without explicit approval. New
-root-module variables in `terraform/variables.tf` (default `false` for prod
-safety) and `examples/disaster-recovery/` (usually off) are fine; the complete example
-stays thin and **on**.
-
-Exceptions (keep off or gated unless the human says otherwise): greenfield
-chicken-egg flags (`argocd_root_app_enabled`, `tailscale_dnsconfig_enabled`,
-`pocketid_oidc_enabled` sequencing in README), shared cross-cluster names
-(`github_actions_runners_enabled`), and anything the ADR marks opt-in for
-k3d. Ask before adding another exception.
+**`examples/complete/` always enables apps by default**: a literal
+`foo_enabled = true` in `examples/complete/main.tf`, never a new wrapper
+variable. **Ask the human before adding any `variable` block under
+`examples/`.** Exceptions and details: the
+[`adding-an-app`](.agents/skills/adding-an-app/SKILL.md) skill.
 
 ### Local Helm charts (`helm/charts/`)
 Any change under `helm/charts/**` must bump that chart's `Chart.yaml`
@@ -227,26 +214,18 @@ adds the chart). That job uses `fetch-depth: 0` and fetches `master`.
 
 ### Pocket ID per-app gate (issue #109)
 
-**Always gate a dedicated Pocket ID group behind its app's enable flag.**
-`pocketid_oidc_enabled` alone must **not** create a group/client/Secret for
-an app that is not deployed. Gate `pocketid_group`, `pocketid_client`, the
-TF-seeded `kubernetes_secret_v1`, and the outputs on
-`var.pocketid_oidc_enabled && var.<app>_enabled` (add `<app>_enabled`, default
-`false`, if missing — [issue #109](https://github.com/vymarkov/k8s-homelab/issues/109)).
-Keep exactly one always-created **seed group** (created whenever
-`pocketid_oidc_enabled` is true) and anchor every consumer group's
-`depends_on` to it, so any subset of apps can be enabled without losing the
-first-auth 401-race serialization (ADR-006, `terraform/pocketid-oidc.tf`).
+Gate every app's Pocket ID group, client, TF-seeded Secret and outputs on
+`var.pocketid_oidc_enabled && var.<app>_enabled`, and anchor each group's
+`depends_on` to the one seed group (ADR-006). Details: the
+[`adding-an-app`](.agents/skills/adding-an-app/SKILL.md) skill.
 
-## Adding a new Helm release
+## Adding an app
 
-1. Create `terraform/<component>.tf`.
-2. Add `<component>_enabled` variable to `variables.tf`.
-3. Declare namespace in a `locals {}` block inside the new file.
-4. Gate all resources with `count = var.<component>_enabled ? 1 : 0`.
-5. Use `create_namespace = true` on the `helm_release`.
-6. Update `TODO.md` to mark the item done.
-7. Wire the variable through `examples/disaster-recovery/main.tf` if it should participate in DR tests, and through `examples/complete/main.tf` for local k3d. **Do not** add a new `examples/complete` variable unless the human approved it (see **Examples wrappers**); use a literal `*_enabled = true` in `main.tf` so the complete example enables the app by default.
+Adding an app, operator or Helm chart (Argo row or Terraform `helm_release`,
+namespace choice, secrets, database, OIDC, Homepage tile, CI allowlists):
+follow the [`adding-an-app`](.agents/skills/adding-an-app/SKILL.md) skill,
+then prove it with
+[`testing-app-changes`](.agents/skills/testing-app-changes/SKILL.md).
 
 ## ArgoCD applications
 
