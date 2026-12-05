@@ -18,6 +18,10 @@ default:
     @echo ""
     @echo "Current working env: {{environment}}"
 
+# Render argocd/**/*.yaml.example SopsSecrets into encrypted *.enc.yaml with your own age key (never overwrites). See docs/sops-age-secrets.md.
+secrets-init:
+    {{ bash }} scripts/secrets-init.sh
+
 [private]
 check-gh-version version=(gh_version):
     {{ assert(semver_matches(version, gh_min_version) == "true", "failed: gh " + version + " does not satisfy " + gh_min_version + ". Update GitHub CLI in devbox.json (for example, set gh@latest), then run devbox update.") }}

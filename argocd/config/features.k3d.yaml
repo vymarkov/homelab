@@ -12,8 +12,6 @@
   enabled: "true"
 - name: app-onetimesecret-database
   enabled: "true"
-- name: app-onetimesecret-secrets
-  enabled: "true"
 - name: app-onetimesecret
   enabled: "true"
   valueFiles:

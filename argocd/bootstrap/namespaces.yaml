@@ -1,0 +1,12 @@
+# Namespaces the Argo platform itself guarantees (#119). Reloader lists atuin, so it must exist
+# before platform-reloader syncs: sync-wave -1 puts it ahead of the ApplicationSets inside this
+# one (root) Application. Prune=false,Delete=false because root has prune: true -- dropping this
+# manifest from Git must never delete the namespace and everything in it.
+# coder and pocket-id stay in Terraform (it seeds Secrets there before Argo exists).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: atuin
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false

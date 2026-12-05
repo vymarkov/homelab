@@ -90,8 +90,10 @@ Keep them equal.
 1. `terraform apply` with `coder_enabled=true` so ConfigMap + Ingress exist.
 2. Enable `platform-coder-database` (wave **4**); wait until `Database/coder`
    is `applied: true` and secret `postgresql-coder-role` exists.
-3. Enable `platform-coder-secrets` (wave **5**); confirm Secret `coder-db-url`
-   in namespace `coder` (DB URI SopsSecret only).
+3. Enable `platform-coder` (wave **10**); its Application also syncs the
+   SopsSecret from `secretsPath` (`argocd/apps/coder/secrets`). Confirm Secret
+   `coder-db-url` in namespace `coder` (DB URI SopsSecret only; there is no
+   separate `platform-coder-secrets` Application since #119).
 4. Layer 3: `pocketid_oidc_enabled=true` + apply — creates group **coder-users**,
    client **coder**, and TF-managed `Secret/coder-oidc`. Add humans to
    **coder-users** in Pocket ID. If a UI client `coder` already exists, import

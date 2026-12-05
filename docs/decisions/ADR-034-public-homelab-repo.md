@@ -141,13 +141,13 @@ it for `sourceKind: helm` (`ref: values`); this extends the pattern:
 
 - Each user generates their own age key and `.sops.yaml`. ADR-005 is unchanged
   (sops-secrets-operator, `sops/sops-age-key-file`); only the recipient differs.
-- The public repo contains **only** unencrypted `*.example.yaml` `SopsSecret`
+- The public repo contains **only** unencrypted `*.yaml.example` `SopsSecret`
   templates with placeholders. Never `*.enc.yaml`.
 - **Examples in this repo stay as they are.** `examples/complete/secrets.enc.yaml`
   and `examples/disaster-recovery/secrets.enc.yaml` remain in `k8s-homelab`
   unchanged (owner decision). Phase 1's "no `*.enc.*` files" criterion applies
   to the new public repo copy: those two files are excluded from that copy and
-  replaced there, in Phase 3, by `*.example.yaml` templates generated through
+  replaced there, in Phase 3, by `*.yaml.example` templates generated through
   `just secrets-init` (#119).
 - **Contract:** each chart documents the Secret name and keys it expects (e.g.
   `pocket-id-db` / `DB_CONNECTION_STRING`). How the Secret appears is the
@@ -169,6 +169,29 @@ it for `sourceKind: helm` (`ref: values`); this extends the pattern:
   from one generated password. The recipe **never overwrites** an existing file:
   a new password would no longer match the live CNPG role (ADR-005 password
   continuity).
+- **Phase 3 implementation (#119).**
+  - Templates are `argocd/**/sopssecret-*.yaml.example`: Argo applies every
+    `*.yaml` in a synced directory, so `*.example.yaml` would be applied with
+    placeholders. Templates are gomplate files using the helpers in
+    `scripts/secrets-init.lib.tmpl` (`password`, `secret`, `hexsecret`, `user`);
+    every value derives from one per-run random seed, so an id is the same in
+    every file. `scripts/check-secret-templates.sh` renders each template and
+    rejects unknown helpers and literal values.
+  - `just secrets-init` encrypts with an explicit `--age <recipient>`
+    (`AGE_RECIPIENT`, else `~/.config/sops/age/keys.txt`); an existing
+    `.sops.yaml` is kept. Guide and per-app contract:
+    [sops-age-secrets.md](../sops-age-secrets.md).
+  - **DB connections are one full URI per app** (AGENTS.md rule), so any single
+    app can move to another database (AWS, Google, another cluster) by changing
+    that URI; `secrets-init` accepts `<APP>_DATABASE_URI` overrides. Backstage
+    moved from a bare password to `POSTGRES_URL`.
+  - App secrets sync inside the app's own Application: a helm row in
+    `features.yaml` may set `secretsPath` (a third source from the code repo).
+    This is separate from the Phase 5 consumer-repo source described in §3.
+    The five `*-secrets` Applications are gone.
+  - Reloader now also watches `atuin`, `coder`, `pocket-id`; `atuin` is a
+    Git-owned `Namespace` (`argocd/bootstrap/namespaces.yaml`), `coder` and
+    `pocket-id` are Terraform-owned under `argocd_enabled`.
 - **Bootstrap Terraform secrets** stay outside Argo and are documented: age
   private key, Tailscale OAuth client, GitHub PAT for Argo; optional Cursor,
   Coder and Verdaccio tokens.
@@ -197,7 +220,7 @@ semantic-release per ADR-032 in the new repo, seeded at `v0.1.0` (existing
 | 0 | LICENSE, README for strangers, SECURITY.md | Files reviewed | [#117](https://github.com/vymarkov/k8s-homelab/issues/117) |
 | 1 | Create `vymarkov/homelab`; copy reusable parts with fresh history; `gitleaks` on the copied tree | Clean scan, no `*.enc.*` files in the public copy (examples' `secrets.enc.yaml` stay in `k8s-homelab`; templates arrive in Phase 3 / #119) | [#122](https://github.com/vymarkov/k8s-homelab/issues/122) |
 | 2 | Parameterize repo URLs/revisions and owner values (Context §4); strip owner names and emails | `rg` finds owner identifiers only in repo self-references. **Outcome (implemented):** code repo URL and revision are parameters (generator `values` `codeRepoUrl`/`codeRevision`; Terraform `argocd_github_repo_url`, `argocd_code_revision`), module defaults for Immich callbacks and dotfiles removed, Application annotation prefix `homelab/` instead of `k8s-homelab.vymarkov/`. Values repo/revision stay for Phase 5 | [#123](https://github.com/vymarkov/k8s-homelab/issues/123) |
-| 3 | `*.example.yaml` templates + `just secrets-init`; per-app Secret contract in README | Recipe produces decryptable files with a fresh key | [#119](https://github.com/vymarkov/k8s-homelab/issues/119) |
+| 3 | `*.yaml.example` templates + `just secrets-init`; per-app Secret contract in `docs/sops-age-secrets.md` | Recipe produces decryptable files with a fresh key | [#119](https://github.com/vymarkov/k8s-homelab/issues/119) |
 | 4 | `examples/minimal` on k3d with no owner secrets; public CI on GitHub-hosted runners | CI green from a fork | [#120](https://github.com/vymarkov/k8s-homelab/issues/120) |
 | 5 | `homelab-infra` consumes `vymarkov/homelab` by tag (module + multi-source), next to `terraform-k8s/`; existing state + `moved {}`. Groundwork already done (#124): backend-free `terraform/` module, prod tfvars and secret scripts in `homelab-infra`, examples' backend stubs dropped, CI "Terraform module guard" | `terraform plan` shows 0 destroy; owner cluster synced from tag | [#121](https://github.com/vymarkov/k8s-homelab/issues/121) |
 | 6 | Retire `k8s-homelab` | Separate decision | — |

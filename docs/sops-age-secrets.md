@@ -2,6 +2,129 @@
 
 This project uses [SOPS](https://github.com/getsops/sops) with [age](https://github.com/FiloSottile/age) encryption to manage sensitive values in `terraform.tfvars`.
 
+## Create your own secrets (Kubernetes apps)
+
+The repo ships **templates** (`argocd/**/sopssecret-*.yaml.example`) and no
+secrets of its own. You bring your own age key; `just secrets-init` turns the
+templates into encrypted `SopsSecret` files that Argo CD syncs and the
+sops-secrets-operator decrypts (ADR-005, ADR-034 phase 3).
+
+> The `.yaml.example` extension is deliberate: Argo applies every `*.yaml`
+> in a synced directory, so a `*.example.yaml` would be applied with placeholders.
+
+### 1. Create your age key
+
+```bash
+mkdir -p ~/.config/sops/age
+age-keygen -o ~/.config/sops/age/keys.txt
+```
+
+Keep `keys.txt` private and back it up; never commit it. The cluster needs the
+same private key: Terraform seeds it as Secret `sops-age-key-file` from
+`sops_age_private_key` (see [sops-age-key-bootstrap.md](sops-age-key-bootstrap.md)).
+
+### 2. Generate the encrypted secrets
+
+```bash
+devbox run -- just secrets-init
+```
+
+It prints one `created <file>` line per secret and a count, never a value. The
+recipient is `AGE_RECIPIENT` if set, otherwise derived from
+`~/.config/sops/age/keys.txt`. For every `sopssecret-X.yaml.example` it writes
+`sopssecret-X.enc.yaml` next to it (random passwords and tokens, encrypted with
+your key) and creates `.sops.yaml` if you have none. An **existing `*.enc.yaml`
+is never overwritten**: a new password would no longer match the live
+PostgreSQL role (ADR-005). Do not delete a single `*.enc.yaml` and re-run:
+its partner file (role Secret vs. connection URI) would no longer match.
+Commit the generated files to **your** repository only.
+
+### 3. Values that cannot be generated
+
+`SMTP_PASSWORD` (OneTimeSecret) is yours to supply; unset means empty:
+
+```bash
+SMTP_PASSWORD='your-smtp-password' devbox run -- just secrets-init
+```
+
+### 4. Use an external database for one app
+
+Every app takes its database as **one full URI** in one Secret key, so a single
+app can move to AWS RDS, Google Cloud SQL or another cluster by changing that
+URI only. Pass it when generating:
+
+```bash
+ATUIN_DATABASE_URI='postgresql://user:pass@db.example.com:5432/atuin?sslmode=require' \
+  devbox run -- just secrets-init
+```
+
+Variables: `ATUIN_DATABASE_URI`, `POCKETID_DATABASE_URI`, `CODER_DATABASE_URI`,
+`BACKSTAGE_DATABASE_URI`, `ONETIMESECRET_DATABASE_URI`
+(`ONETIMESECRET_DATABASE_URI_MIGRATIONS` defaults to it). The value is written
+verbatim (URL-encode special characters in the password yourself). Backstage
+creates one database per plugin (`backstage_plugin_<id>`), so its URI user needs
+`CREATEDB` or those databases must exist. The in-cluster CNPG role and database
+for that app stay unused; removing them is separate Git work.
+
+### 5. Change a secret later
+
+```bash
+sops argocd/apps/atuin/secrets/sopssecret-atuin-db.enc.yaml
+```
+
+Argo syncs it and Stakater Reloader restarts the app (workloads annotated per
+ADR-015; Reloader watches `homepage`, `platform-apps`, `atuin`, `coder`,
+`pocket-id`). Do **not** change a `postgresql-*-role` password without changing
+the live database role too.
+
+### 6. Add your own secret
+
+Copy any template and keep the `SopsSecret` shape. Templates are
+[gomplate](https://docs.gomplate.ca/) (Go template) files; put one of these
+helpers in every `stringData` value, then run `just secrets-init`:
+
+| Helper | Meaning |
+| --- | --- |
+| `{{ template "password" "<id>" }}` | random hex password (24 bytes), the same for every use of `<id>` in one run |
+| `{{ template "secret" "<id>" }}` | random base64 token (32 bytes) |
+| `{{ template "hexsecret" "<id>" }}` | random token, 32 bytes as hex |
+| `{{ template "user" "<NAME>" }}` | value of environment variable `NAME`, else empty |
+
+Quote the value (`'...'`) so the file stays valid YAML. To embed a password in a
+URI, or to let `<APP>_DATABASE_URI` replace the whole URI, see
+`argocd/apps/atuin/secrets/sopssecret-atuin-db.yaml.example`. The helpers live
+in `scripts/secrets-init.lib.tmpl`; every value derives from one random seed per
+run that is never stored.
+
+`scripts/check-secret-templates.sh` (CI) renders each template and rejects
+unknown helpers, invalid YAML and hard-coded values.
+
+### 7. Safety
+
+- `*.enc.yaml` files are encrypted to **your** key; they never go into the
+  public repo (ADR-034). `*.yaml.example` files are safe to publish.
+- If your age key leaks: generate a new key, move the old `*.enc.yaml` aside,
+  run `just secrets-init` with the new key, then change the database role
+  passwords to the new values (PostgreSQL does not follow Git).
+
+### Secret contract
+
+| Secret (namespace) | Keys | Application |
+| --- | --- | --- |
+| `atuin-db` (`atuin`) | `ATUIN_DB_URI` | `app-atuin` |
+| `pocket-id-db` (`pocket-id`) | `DB_CONNECTION_STRING` | `platform-pocket-id` |
+| `pocket-id-encryption` (`pocket-id`) | `ENCRYPTION_KEY` | `platform-pocket-id` |
+| `coder-db-url` (`coder`) | `url` | `platform-coder` |
+| `backstage-env` (`platform-apps`) | `POSTGRES_URL`, `POSTGRES_PASSWORD` (dropped after the image bump), `AUTH_SESSION_SECRET` | `app-backstage` |
+| `onetimesecret` (`platform-apps`) | `SECRET`, `SECRET_PREVIOUS`, `AUTH_SECRET`, `ARGON2_SECRET`, `ACCOUNT_ID_SECRET`, `VALKEY_PASSWORD`, `VALKEY_URL`, `valkey.conf`, `AUTH_DATABASE_URL`, `AUTH_DATABASE_URL_MIGRATIONS`, `SMTP_PASSWORD` | `app-onetimesecret` |
+| `homepage-auth` (`homepage`) | `HOMEPAGE_AUTH_SECRET` | `app-homepage` |
+| `postgresql-{atuin,pocketid,coder,backstage,onetimesecret}-role` (`postgresql`) | `username`, `password` (CNPG basic-auth) | `*-database` Applications |
+| `postgresql-app`, `postgresql-superuser` (`postgresql`) | `username`, `password` | CNPG cluster |
+
+The app Secrets sync inside the app's own Application (`secretsPath` in
+`argocd/config/features.yaml`); the `postgresql-*` Secrets live with the
+database Applications.
+
 ## Local Setup
 
 1. **Install SOPS and age:**

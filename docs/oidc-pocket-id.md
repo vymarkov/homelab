@@ -48,8 +48,10 @@ Flip toggles in this order only after each step is ready:
 3. Set `platform-pocket-id-database` → `enabled: "true"` / `autoSync: "true"`
    (wave **4**). Wait until `Database/pocketid` shows `applied: true` and role
    secret `postgresql-pocketid-role` exists.
-4. Set `platform-pocket-id-secrets` → enabled (wave **5**). Confirm Secrets
-   `pocket-id-db` and `pocket-id-encryption` in namespace `pocket-id`.
+4. The `pocket-id` SopsSecrets sync inside the `platform-pocket-id` Application
+   (`secretsPath: argocd/apps/pocket-id/secrets`, #119; no separate
+   `platform-pocket-id-secrets` row). Confirm Secrets `pocket-id-db` and
+   `pocket-id-encryption` in namespace `pocket-id` once step 5 enables it.
 5. Set `platform-pocket-id` → `enabled: "true"` / `autoSync: "true"`. Pod must
    mount `APP_URL` from ConfigMap `pocket-id-public` and `STATIC_API_KEY` from
    Secret `pocket-id-static-api`.

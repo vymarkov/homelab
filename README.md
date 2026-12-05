@@ -8,8 +8,8 @@ Before applying the Terraform configuration, ensure the following prerequisites 
 
 - **Development environment** — pinned CLI tools (`devbox`) and the Docker
   engine per environment: [docs/development-environment.md](docs/development-environment.md).
-- **Secrets** — SOPS + age key and decrypted tfvars:
-  [docs/sops-age-secrets.md](docs/sops-age-secrets.md).
+- **Secrets** — create your own with `just secrets-init` (SOPS + age):
+  [docs/sops-age-secrets.md](docs/sops-age-secrets.md#create-your-own-secrets-kubernetes-apps).
 - **Backups (S3 / Hetzner Object Storage)** — PostgreSQL (CNPG) and Argo CD back up to an S3-compatible bucket. See
   [docs/hetzner-object-storage.md](docs/hetzner-object-storage.md) for creating the bucket,
   generating S3 credentials, and wiring them into the encrypted tfvars.

@@ -6,6 +6,8 @@
 # sourceKind:
 #   directory (default) — Git path {{.sourcePath}}
 #   helm — multi-source: upstream chart + valueFiles from this repo ({{.valuesPath}})
+#          optional secretsPath: a third source (directory) from the code repo with the
+#          app's SopsSecrets, so secrets sync inside the app's own Application (#119)
 #
 # Conditional fields use templatePatch only (not inline go-template in template.spec).
 #
@@ -148,6 +150,11 @@ spec:
         - repoURL: {{ .values.codeRepoUrl | toJson }}
           targetRevision: {{ .values.codeRevision | toJson }}
           ref: values
+        {{- if and (hasKey . "secretsPath") .secretsPath }}
+        - repoURL: {{ .values.codeRepoUrl | toJson }}
+          targetRevision: {{ .values.codeRevision | toJson }}
+          path: {{ .secretsPath | toJson }}
+        {{- end }}
         {{- if $overlay }}
         - repoURL: {{ .values.overlayRepoUrl | toJson }}
           targetRevision: {{ .values.overlayRevision | toJson }}

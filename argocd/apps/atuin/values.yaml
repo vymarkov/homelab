@@ -3,6 +3,9 @@
 # Prefer app-atuin in features.yaml; keep terraform atuin_enabled=false.
 controllers:
   main:
+    # Reloader (ADR-015): roll the pod when the DB URI Secret changes (swap the database by editing it).
+    annotations:
+      secret.reloader.stakater.com/reload: "atuin-db"
     containers:
       main:
         image:

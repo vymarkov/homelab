@@ -62,7 +62,7 @@ yq -e '.backstage.extraEnvVarsSecrets[] | select(. == "backstage-github")' "$val
 # Enabled app: role present and a real image tag.
 if enabled app-backstage; then
   [[ "$role" == "1" ]] || { echo "app-backstage enabled without CNPG role backstage" >&2; exit 1; }
-  enabled app-backstage-secrets || { echo "app-backstage enabled without app-backstage-secrets" >&2; exit 1; }
+  [[ "$(yq -r '.[] | select(.name == "app-backstage") | .secretsPath' "$features")" == "argocd/apps/backstage/secrets" ]] || { echo "app-backstage enabled without secretsPath argocd/apps/backstage/secrets" >&2; exit 1; }
   tag=$(yq -r '.backstage.image.tag' "$values")
   [[ "$tag" =~ ^sha-[0-9a-f]{7}$ ]] || { echo "app-backstage enabled with image tag '$tag'" >&2; exit 1; }
   digest=$(yq -r '.backstage.image.digest' "$values")
@@ -76,6 +76,17 @@ if [[ -f "$role_secret" ]] && command -v sops >/dev/null; then
     role_pw=$(sops -d --extract '["spec"]["secretTemplates"][0]["stringData"]["password"]' "$role_secret" 2>/dev/null); then
     if [[ "$app_pw" != "$role_pw" ]]; then
       echo "POSTGRES_PASSWORD in $app_secret != password in $role_secret" >&2
+      exit 1
+    fi
+    # POSTGRES_URL (the key the app now reads) embeds the same password, URL-encoded.
+    if app_url=$(sops -d --extract '["spec"]["secretTemplates"][0]["stringData"]["POSTGRES_URL"]' "$app_secret" 2>/dev/null); then
+      url_pw=$(printf '%s' "$app_url" | python3 -I -c 'import sys,re,urllib.parse; m=re.match(r"^postgresql://backstage:([^@]*)@", sys.stdin.read()); print(urllib.parse.unquote(m.group(1)) if m else "")')
+      if [[ "$url_pw" != "$role_pw" ]]; then
+        echo "POSTGRES_URL in $app_secret does not embed the password in $role_secret" >&2
+        exit 1
+      fi
+    else
+      echo "POSTGRES_URL missing from $app_secret" >&2
       exit 1
     fi
   elif enabled app-backstage; then

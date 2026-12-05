@@ -112,9 +112,10 @@ yq -e '.[] | select(.name == "platform-gha-runner-scale-set-controller" and .ena
 yq -e '.[] | select(.name == "self-hosted-github-runners" and .enabled == "true")' argocd/config/features.prod.yaml >/dev/null
 yq -e '.[] | select(.name == "app-onetimesecret" and .enabled == "true")' argocd/config/features.prod.yaml >/dev/null
 yq -e '.[] | select(.name == "app-onetimesecret-database" and .enabled == "true")' argocd/config/features.prod.yaml >/dev/null
-yq -e '.[] | select(.name == "app-onetimesecret-secrets" and .enabled == "true")' argocd/config/features.prod.yaml >/dev/null
-[[ "$(yq -r 'length' argocd/config/features.prod.yaml)" == "6" ]] || {
-  echo "features.prod.yaml must have exactly 6 entries (verdaccio + both ARC apps + 3 OTS)" >&2
+# #119: the SopsSecret syncs inside app-onetimesecret (no separate -secrets Application).
+yq -e '.[] | select(.name == "app-onetimesecret" and .secretsPath == "argocd/apps/onetimesecret/secrets")' argocd/config/features.yaml >/dev/null
+[[ "$(yq -r 'length' argocd/config/features.prod.yaml)" == "5" ]] || {
+  echo "features.prod.yaml must have exactly 5 entries (verdaccio + both ARC apps + 2 OTS: database and app)" >&2
   exit 1
 }
 extra_keys=$(yq -r '.[] | keys | .[]' argocd/config/features.prod.yaml | sort -u | grep -Ev '^(name|enabled|valueFiles)$' || true)

@@ -79,15 +79,36 @@ Verdaccio (ADR-026), ARC runners (ADR-027), Cloudflare (ADR-036), Hermes
 [docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md).
 Do not add another exception without asking.
 
+### Database connections (hard rule)
+
+Every app connection to PostgreSQL is passed as **one full URI**
+(`postgresql://user:password@host:port/db[?params]`) held in a single Secret
+key, consumed through `secretKeyRef` / `envFrom` / `existingSecret`. Goal:
+any single app can be pointed at a different database (AWS RDS, Google Cloud
+SQL, another cluster) by changing that one URI and nothing else. So the DB
+host, port, user and database name must appear **nowhere else** in an app's
+chart values, config files or image (no host in `app-config`, no separate
+`DB_HOST`, no init container or probe that assumes the in-cluster CNPG
+service). Do not
+split it into separate host / port / user / password / database settings, or
+a bare password, when the app can take a URI. The password in the URI comes
+from the same generated value as the CNPG role Secret (ADR-005 continuity);
+URL-encode special characters. The CNPG role Secrets (`username` / `password`,
+`kubernetes.io/basic-auth`) are CNPG's own contract and stay as they are. If
+an app genuinely cannot take a URI, ask before adding an exception.
+
 ### Reloader (hard rule — ADR-015)
 
 Stakater Reloader restarts pods when an opted-in Secret or ConfigMap is
 **created or updated**. `autoReloadAll` is **false** — workloads reload only
 when their own Deployment / StatefulSet / DaemonSet names the object.
-Reloader watches only `homepage` and `platform-apps`
-(`argocd/platform/reloader/values.yaml`). Prefer those namespaces for apps
-that need reloads; do **not** add a namespace to Reloader’s list unless it
-always exists (a missing listed ns fails `platform-reloader` sync). Do **not**
+Reloader watches `homepage`, `platform-apps`, `atuin`, `coder` and `pocket-id`
+(`argocd/platform/reloader/values.yaml`). Prefer `homepage` / `platform-apps`
+for apps that need reloads; do **not** add a namespace to Reloader’s list unless
+it always exists (a missing listed ns fails `platform-reloader` sync).
+`scripts/check-reloader-namespaces.sh` enforces this: `atuin` is declared in
+`argocd/bootstrap/namespaces.yaml` (Git, `Prune=false,Delete=false`);
+`coder` / `pocket-id` are Terraform namespaces gated on `argocd_enabled`. Do **not**
 copy Reloader’s Role onto another SA.
 
 **Always** wire Reloader when an app consumes a Secret or ConfigMap
@@ -316,7 +337,9 @@ Beyond the hard rules above:
 - Do not hardcode `count = 0` or `count = 1` — use the enable variable.
 - Do not create `kubernetes_namespace` resources for Helm-managed namespaces.
   Exceptions: namespaces Terraform writes into before Argo syncs (for example
-  `coder`, `homepage`, `pocket-id`); the shared `platform-apps` /
+  `coder`, `homepage`, `pocket-id`; `atuin` is the one Git-owned exception, a
+  `Namespace` in `argocd/bootstrap/namespaces.yaml`, not a Terraform resource);
+  the shared `platform-apps` /
   `platform-system` (ADR-019, `terraform/namespaces.tf` only); `garage`
   (`helm_release.garage` sets `create_namespace = false`); and TF-owned
   `arc-systems` / `arc-runners` (ADR-027, `github_actions_runners_enabled`;
