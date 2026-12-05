@@ -1,3 +1,13 @@
+## [0.12.0](https://github.com/vymarkov/k8s-homelab/compare/v0.11.0...v0.12.0) (2026-12-05)
+
+### Features
+
+* **argocd:** create namespaces before Reloader, wire it for atuin, coder, pocket-id ([#119](https://github.com/vymarkov/k8s-homelab/issues/119)) ([1cbe32f](https://github.com/vymarkov/k8s-homelab/commit/1cbe32f3ce061c9326ee88ed67b09de04d017ad0))
+* **argocd:** sync app secrets inside the app Application via secretsPath ([#119](https://github.com/vymarkov/k8s-homelab/issues/119)) ([a5d1304](https://github.com/vymarkov/k8s-homelab/commit/a5d13043bde75509e4234afb5e5a513f69783558))
+* **backstage:** connect to Postgres through POSTGRES_URL ([#119](https://github.com/vymarkov/k8s-homelab/issues/119)) ([a69d2c9](https://github.com/vymarkov/k8s-homelab/commit/a69d2c9d1bb444043de9b45ac8738b96d68d3451))
+* **secrets:** add just secrets-init ([#119](https://github.com/vymarkov/k8s-homelab/issues/119)) ([859b17d](https://github.com/vymarkov/k8s-homelab/commit/859b17da84ba21fcb6ce6eac8c4902b2f89b6750))
+* **secrets:** add yaml.example templates for all SopsSecrets ([#119](https://github.com/vymarkov/k8s-homelab/issues/119)) ([d140a15](https://github.com/vymarkov/k8s-homelab/commit/d140a15a603c4f65758148159dc0cfc6eaa3b2cc))
+
 ## [0.11.0](https://github.com/vymarkov/k8s-homelab/compare/v0.10.0...v0.11.0) (2026-12-05)
 
 ### Features
