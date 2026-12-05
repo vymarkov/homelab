@@ -1,3 +1,9 @@
+## [0.11.0](https://github.com/vymarkov/k8s-homelab/compare/v0.10.0...v0.11.0) (2026-12-05)
+
+### Features
+
+* **devcontainer:** add mise via community feature ([88415e1](https://github.com/vymarkov/k8s-homelab/commit/88415e163ebfe5657a1e1322bb52daf00715cacc))
+
 ## [0.10.0](https://github.com/vymarkov/k8s-homelab/compare/v0.9.0...v0.10.0) (2026-12-05)
 
 ### Features
