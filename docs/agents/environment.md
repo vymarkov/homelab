@@ -15,7 +15,7 @@ Key tools: `terraform 1.15.0`, `kubectl 1.33.3`, `helm 3.19.1`, `sops 3.11.0`,
 started by the documented environment, not by `devbox` itself:
 
 - **DevContainer** — docker-outside-of-docker (host / Coder sidecar `docker.sock`).
-  `wait-for-docker.sh` blocks until `docker info` works.
+  If `docker info` fails, run `bash .cursor/start-docker.sh` (idempotent).
 - **Cloud Agent** — `.cursor/environment.json` uses the thin Dev Container
   image `ghcr.io/vymarkov/k8s-homelab/devcontainer:master` (user `node`).
   That image already has the devbox toolchain and DinD `dockerd`.

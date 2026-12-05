@@ -199,7 +199,9 @@ nix --version
 
 ### `docker info` fails inside the container
 
-- Local: rebuild with privileged DinD Feature behavior; run `bash .devcontainer/wait-for-docker.sh`.
+- Local: rebuild with privileged DinD Feature behavior, then run
+  `bash .cursor/start-docker.sh` (idempotent; starts `dockerd` when it is
+  installed but not running).
 - Confirm `/usr/local/share/docker-init.sh` exists (DinD feature install).
 - Cloud Agent VMs use `.cursor/start-docker.sh` instead of DinD.
 - Coder: nested container should use sidecar via `DOCKER_HOST` (ADR-011).

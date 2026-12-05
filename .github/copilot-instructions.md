@@ -6,7 +6,7 @@ Build, test, and lint commands
   - Start a devbox shell: devbox shell
   - Run a command inside devbox: devbox run -- <command>
   - `docker` CLI is `docker-client` in `devbox.json`. The engine is started
-    by DevContainer DOOD (`wait-for-docker.sh`) or Cloud Agent
+    by DevContainer DOOD (`.cursor/start-docker.sh` if `docker info` fails) or Cloud Agent
     `.cursor/start-docker.sh`. `docker info` must succeed after entering
     the environment.
 
