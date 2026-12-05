@@ -43,7 +43,7 @@ change. Skip what does not apply (prod/DR files when the app is k3d-only).
   `gethomepage.dev/*`, href via `.Values.global.tsSuffix`), not a `homepage:`
   block in `features.yaml` — `check-homepage-appset.sh` allows that block
   only on `app-atuin`. Add the app's assertions there, like OTS.
-- **Secrets (ADR-005, #119).** App SopsSecret in `argocd/apps/<app>/secrets/`
+- **Secrets (ADR-005, #119; REQUIRED SUB-SKILL: `changing-app-secrets`).** App SopsSecret in `argocd/apps/<app>/secrets/`
   wired by `secretsPath` on the row (no separate `*-secrets` Application).
   Commit a `*.yaml.example` template **and** the `*.enc.yaml` made by
   `just secrets-init` (one run, so the role and the URI share the password).
