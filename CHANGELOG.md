@@ -1,3 +1,9 @@
+## [0.10.0](https://github.com/vymarkov/k8s-homelab/compare/v0.9.0...v0.10.0) (2026-12-05)
+
+### Features
+
+* **devcontainer:** add Claude Code, OpenCode and Codex CLI features ([c250d22](https://github.com/vymarkov/k8s-homelab/commit/c250d2206af443df64e38e4b07f4bb8d0b5d8c27))
+
 ## [0.9.0](https://github.com/vymarkov/k8s-homelab/compare/v0.8.0...v0.9.0) (2026-12-03)
 
 ### Features
