@@ -1,6 +1,6 @@
 # Agent notes: sandbox testing (k3d)
 
-Moved verbatim from `AGENTS.md` (loaded lazily; `AGENTS.md` links here).
+Reference notes for the k3d sandbox (loaded lazily; `AGENTS.md` links here).
 
 ## Local Kubernetes clusters
 
@@ -46,33 +46,21 @@ Pick the cluster by purpose:
   Playwright for those checks is pinned: `@playwright/mcp@0.0.83` and
   `playwright@1.56.1` / image `mcr.microsoft.com/playwright:v1.56.1-noble`.
 
-## Post-merge cleanup for sandbox clusters
+## Procedure: `testing-app-changes` skill
 
-After merging a feature branch that was tested on a sandbox cluster (e.g.
-`homelab-sandbox-*`), **always** clean up gitignored override files in
-`examples/complete/` that point to the now-deleted branch:
+The step-by-step procedure — static checks, locating the state checkout and
+`env`, baseline, pointing the sandbox at a branch, plan/apply stop
+conditions, per-change verification, the PR evidence template, and the
+**post-merge reset to `master`** — lives in the
+[`testing-app-changes`](../../.agents/skills/testing-app-changes/SKILL.md)
+skill. Two facts it relies on, kept here because older notes got them wrong:
 
-1. **Reset `argocd_code_revision_override.auto.tfvars`** (or any `*.auto.tfvars`
-   with `argocd_code_revision`) to `master` (or the next feature branch).
-2. **Reset any `*_override.tf`** files (e.g. `t3_relay_override.tf`) that set
-   `argocd_code_revision` to the same target.
-3. **`export TF_VAR_env=<env-name>`** — without this, `tsSuffix` changes and
-   every Ingress hostname changes.
-4. **`terraform apply`** to let Terraform re-sync the `root` Application revision.
-
-Without step 3, the `root` Argo app's `targetRevision` changes to a branch that
-no longer exists → `root` becomes `Unknown`. Without step 4, the override files
-remain stale and the cluster stays out of sync with the repo.
-
-**When full `terraform plan` times out** (known on sandbox machines with limited
-resources/network): apply only the affected resource:
-
-```bash
-# Apply only the root Application, not the full plan
-terraform -chdir=examples/complete apply \
-  -target='kubernetes_manifest.argocd_root' \
-  -var='argocd_code_revision=<target-branch-or-commit>'
-```
-
-This is a last resort — full plan is always preferred. Record in the PR that
-partial apply was used and why.
+- The sandbox follows a branch through a gitignored
+  `examples/complete/*_override.tf` with
+  `module "k8s" { argocd_code_revision = "<branch>" }`, in the checkout that
+  holds the cluster's `terraform.tfstate`. `argocd_code_revision` is **not** a
+  variable of `examples/complete` (`main.tf` sets it to `"master"`), so an
+  `.auto.tfvars` entry or `-var=argocd_code_revision=…` does not work.
+- Terraform merges override files in lexical order. Every
+  `*_override.tf` that sets `argocd_code_revision` (for example
+  `t3_relay_override.tf`) must name the same revision, or the last one wins.

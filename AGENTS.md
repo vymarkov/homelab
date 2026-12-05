@@ -17,7 +17,8 @@ Secrets are encrypted with SOPS + age.
 | Cluster prerequisites (HPA/metrics-server, known cases table) | [docs/agents/cluster-prereqs.md](docs/agents/cluster-prereqs.md) |
 | Writing or updating an ADR | [docs/agents/adr-guidelines.md](docs/agents/adr-guidelines.md) |
 | Local k3d cluster and Tailscale certificate (Let's Encrypt) limits | [docs/agents/tailscale-certificates.md](docs/agents/tailscale-certificates.md) |
-| Sandbox testing: cluster selection, agent rules, live verify, post-merge cleanup | [docs/agents/sandbox-testing.md](docs/agents/sandbox-testing.md) |
+| Sandbox testing: cluster selection, agent rules | [docs/agents/sandbox-testing.md](docs/agents/sandbox-testing.md) |
+| Proving an app change on k3d, PR evidence, post-merge sandbox reset (skill) | [.agents/skills/testing-app-changes/SKILL.md](.agents/skills/testing-app-changes/SKILL.md) |
 
 ## Toolchain
 
@@ -27,7 +28,12 @@ or prefix with `devbox run --`. Docker engine startup differs per environment
 
 ## Local Kubernetes testing
 
-Full detail (cluster selection, agent rules, live verify, post-merge cleanup):
+A change to an app is **not done** until it is proven on the reused k3d
+sandbox with evidence in the PR, and after merge the sandbox points back at
+`master`. Procedure (state checkout, `env`, branch override, stop conditions,
+evidence template, post-merge reset): the
+[`testing-app-changes`](.agents/skills/testing-app-changes/SKILL.md) skill.
+Reference (cluster selection, agent rules):
 [docs/agents/sandbox-testing.md](docs/agents/sandbox-testing.md).
 
 For cluster setup, order of operations, and commands:
