@@ -26,6 +26,7 @@
     "ghcr.io/devcontainer-community/devcontainer-features/zyedidia-eget:1": {
       "version": "latest"
     },
+    "ghcr.io/devcontainers-extra/features/mise:1": {},
     "ghcr.io/vymarkov/devcontainer-features/pmx-cli:1": {
       "version": "v0.6.1"
     },
