@@ -87,12 +87,11 @@ full uninstall is a separate explicit step.
 Do **not** reintroduce **day-2 apps** as Terraform `kubernetes_manifest` (CRD
 chicken-egg on first apply; ADR-003). The **root** Application is the allowed
 exception. Platform Secrets/Helm stay in Terraform.
-Day-2 app credentials: follow ADR-005 / Secrets — encrypted `SopsSecret` CRs
-via the SOPS Secrets Operator; do not put plaintext passwords in Argo Helm
-values. `features.yaml` will gain operator (and optional secrets-path) entries
-in implement PRs; schema stays the same.
-When the app mounts those Secrets/ConfigMaps, also follow **Reloader (hard
-rule — ADR-015)** so create/rotate rolls the pods without a manual restart.
+Day-2 app credentials are encrypted `SopsSecret` CRs (ADR-005) in
+`argocd/apps/<app>/secrets/`, synced by the app row's `secretsPath`; workloads
+that read them carry Reloader annotations (ADR-015). Procedure: the
+[`changing-app-secrets`](../../.agents/skills/changing-app-secrets/SKILL.md)
+skill.
 
 ### Argo CD SSO (Pocket ID)
 

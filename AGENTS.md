@@ -26,8 +26,9 @@ Secrets are encrypted with SOPS + age.
 
 ## Toolchain
 
-All tools are pinned in `devbox.json`. Always run commands inside `devbox shell`
-or prefix with `devbox run --`. Docker engine startup differs per environment
+All tools are pinned in `devbox.json`. Always run commands (Terraform
+included) inside `devbox shell` or prefix with `devbox run --`; outside it the
+tool versions differ. Docker engine startup differs per environment
 (DevContainer / Cloud Agent / host) — see `docs/agents/environment.md`.
 
 ## Local Kubernetes testing
@@ -62,8 +63,6 @@ For cluster setup, order of operations, and commands:
   decrypted `terraform.tfvars` is gitignored — never commit it.
 - age keys live in `~/.config/sops/age/keys.txt` locally; in CI use the
   `SOPS_AGE_KEY` GitHub Actions secret.
-- Do not add a `backend` block to `terraform/` — it is a module; backends belong
-  in the consuming root module.
 - Exception: `examples/disaster-recovery/.env` is **committed on purpose** with
   fixed, non-production DR test keys (Garage/S3 plus its AWS aliases). It is
   the single source for Compose `env_file`, Just `dotenv-load`, and the DR
@@ -93,7 +92,8 @@ before editing `terraform/`. Hard rules:
 - Every `helm_release` and its dependent resources are gated by one
   `<component>_enabled` variable (default `false`); never hardcode `count`.
 - `create_namespace = true` on `helm_release`; no separate
-  `kubernetes_namespace` except the exceptions listed in that doc.
+  `kubernetes_namespace` except the
+  [listed exceptions](docs/best-practices/terraform-k8s.md#exception).
 - Shared namespaces (ADR-019): reference
   `kubernetes_namespace_v1.platform_apps.metadata[0].name`, never a literal,
   and run [docs/agents/shared-namespaces.md](docs/agents/shared-namespaces.md)
@@ -156,7 +156,7 @@ The homelab cluster is created with `hetzner-k3s` (config in the private infra
 repo); worker nodes join via Tailscale
 ([docs/k3s-node-setup.md](docs/k3s-node-setup.md#adding-a-k3s-worker-node-ubuntu-2404)).
 Local Kubernetes is k3d (`just k3d-up`,
-[docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md)); apply Terraform to it only
+[docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md)), never kind; apply Terraform to it only
 through `examples/complete/`, never `terraform/` directly.
 
 ## GitHub Actions
@@ -186,11 +186,6 @@ Beyond the hard rules above:
 
 - Do not commit `.env`, `terraform.tfvars`, or any decrypted secrets
   (exception: the fixed test-only `examples/disaster-recovery/.env`).
-- Do not create `kubernetes_namespace` resources for Helm-managed namespaces
-  (exceptions: [docs/best-practices/terraform-k8s.md](docs/best-practices/terraform-k8s.md#exception)).
-- Do not run `terraform` outside `devbox shell` — tool versions will differ.
 - Do not add Mullvad exit node IPs to reusable Terraform modules.
-- Do not use kind for a local cluster. Use **k3d**
-  (`just k3d-up`) for kubectl and `examples/complete/`.
 - Do not recreate the k3d cluster, or delete or rename a Tailscale Ingress, to
   get a clean state ([docs/agents/tailscale-certificates.md](docs/agents/tailscale-certificates.md)).

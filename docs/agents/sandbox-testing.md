@@ -19,24 +19,12 @@ Pick the cluster by purpose:
   `valueFiles`). Private GitHub
   from inside the cluster may need a git mirror or repo credentials; CNPG CRs
   stay OutOfSync until operator CRDs exist.
-- **Reuse the running k3d cluster; never recreate it or its Tailscale
-  Ingresses to get a clean state.** Each Tailscale Ingress hostname needs a
-  Let's Encrypt certificate, and issuance is rate-limited. Read
-  [docs/agents/tailscale-certificates.md](tailscale-certificates.md)
-  before `just provision`, an Argo revision change, or disabling and
-  re-enabling an app that owns an Ingress.
-- **Required live k3d verify:** Before calling an implement PR, plan, or
-  day-2 app change **done**, run a live check on the local **k3d** cluster
-  (`just k3d-up` → `eval "$(just k3d-env)"` → Terraform via
-  `examples/complete/` only). Helm template, `kubeconform`, unit scripts, and
-  CI alone are not enough. Prove the change on the cluster: relevant Argo apps
-  Synced/Healthy (or equivalent rollout Ready), plus a smoke that exercises
-  the new behavior (HTTP/API, sync, or the feature's happy path). Record
-  evidence in the PR (commands + outcome); do not commit secrets, OTP, or age
-  keys. If Docker/k3d is unavailable, **stop** and say so — do not claim
-  success offline. Owner may waive a sub-check in writing with a reason; a
-  silent skip is not a pass. Wire new apps through `examples/complete/main.tf`
-  **enabled by default** (literal `true`; see AGENTS.md **Examples wrappers**).
+- **Reuse the running k3d cluster** and prove every change live before
+  calling it done; Docker/k3d down means NOT done. Both rules, the stop
+  conditions and the evidence template are in the
+  [`testing-app-changes`](../../.agents/skills/testing-app-changes/SKILL.md)
+  skill; certificate limits behind the reuse rule:
+  [tailscale-certificates.md](tailscale-certificates.md).
 - After the sandbox is provisioned, Tailscale UI login (Pocket ID email OTP
   via Mailpit) is [docs/testing/ui-checks.md](../testing/ui-checks.md). Run
   those checks on the tailnet worker, not the cloud box. `mailpit_enabled`
