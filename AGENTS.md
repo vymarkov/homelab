@@ -24,12 +24,15 @@ Secrets are encrypted with SOPS + age.
 | Proving an app change on k3d, PR evidence, post-merge sandbox reset (skill) | [.agents/skills/testing-app-changes/SKILL.md](.agents/skills/testing-app-changes/SKILL.md) |
 | Commit subjects, `[skip ci]`, pushing and asking for review (skill) | [.agents/skills/committing-and-pushing/SKILL.md](.agents/skills/committing-and-pushing/SKILL.md) |
 
+Skills own **procedures**; docs own **facts, inventories and public setup**.
+Do not copy a skill's steps into a doc — link the skill and keep only what the
+doc itself has to state.
+
 ## Toolchain
 
-All tools are pinned in `devbox.json`. Always run commands (Terraform
-included) inside `devbox shell` or prefix with `devbox run --`; outside it the
-tool versions differ. Docker engine startup differs per environment
-(DevContainer / Cloud Agent / host) — see `docs/agents/environment.md`.
+All tools are pinned in `devbox.json`; run commands (Terraform included) inside
+`devbox shell` or with `devbox run --`. Docker engine startup differs per
+environment: [docs/agents/environment.md](docs/agents/environment.md).
 
 ## Local Kubernetes testing
 
@@ -129,9 +132,8 @@ then prove it with
 Full detail (bootstrap, `root` SSA recovery, SSO, MCP):
 [docs/agents/argocd.md](docs/agents/argocd.md). Hard rules:
 
-- Do **not** change the `root` Application with plain `kubectl patch` /
-  `kubectl edit` — it registers field manager `kubectl-patch` and the next
-  `terraform apply` / `just provision` fails. Recovery steps are in the doc.
+- Change `root` only through Git/Terraform; a live `kubectl patch` / `edit`
+  breaks the next apply (field-manager conflict; recovery in the doc).
 - **Prefer Git over scripts for GitOps state** (ADR-033): edit a committed
   file and let Terraform/Argo apply it; runtime `kubectl`/`yq`/`patch`
   mutators are a last resort, temporary, with a documented revert.
@@ -143,12 +145,10 @@ Full detail (bootstrap, `root` SSA recovery, SSO, MCP):
 
 ## Cluster prerequisites
 
-For **each** new or newly enabled Kubernetes resource, ask whether it needs a
-cluster-side controller, APIService, CRD, CSI, webhook or addon that this
-change does not install. If yes, **verify on the live target kubecontext**
-before claiming it works (“object exists in plan” ≠ “feature works”); if
-missing, keep it off or plan an owned install. Known cases (HPA needs
-metrics-server, etc.): [docs/agents/cluster-prereqs.md](docs/agents/cluster-prereqs.md).
+Every new or newly enabled Kubernetes resource may need a cluster-side
+dependency the change does not install. Check it on the live target
+kubecontext; if missing, keep it off or plan an owned install. Rule and known
+cases: [docs/agents/cluster-prereqs.md](docs/agents/cluster-prereqs.md).
 
 ## Cluster provisioning
 

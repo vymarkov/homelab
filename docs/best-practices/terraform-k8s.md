@@ -254,15 +254,11 @@ locals {
 
 ### Shared namespaces (`platform-apps`, `platform-system`, ADR-019)
 
-New apps go into `platform-apps` (apps people open) or `platform-system`
-(things other apps depend on). Terraform owns both in `terraform/namespaces.tf`
-with no `count`, no flag and no `prevent_destroy`. Reference them as
+Terraform owns both namespaces (`terraform/namespaces.tf`); reference them as
 `kubernetes_namespace_v1.platform_apps.metadata[0].name` (or
-`.platform_system`), never by literal or a `local.*_namespace`. A shared
-namespace has no runtime Secret isolation: run the checklist in
-[docs/agents/shared-namespaces.md](../agents/shared-namespaces.md) for every
-change there. Operators whose CRs carry finalizers never go there; each gets
-its own `<operator>-system` namespace.
+`.platform_system`), never by literal or a `local.*_namespace`. Which app goes
+where, and the review checklist every change must pass, are in
+[docs/agents/shared-namespaces.md](../agents/shared-namespaces.md).
 
 For any other namespace shared by several releases, define it once in `locals`:
 

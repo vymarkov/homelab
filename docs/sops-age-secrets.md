@@ -49,9 +49,10 @@ SMTP_PASSWORD='your-smtp-password' devbox run -- just secrets-init
 
 ### 4. Use an external database for one app
 
-Every app takes its database as **one full URI** in one Secret key, so a single
-app can move to AWS RDS, Google Cloud SQL or another cluster by changing that
-URI only. Pass it when generating:
+The database URI is the only place an app's database is configured (hard rule
+in [AGENTS.md](../AGENTS.md#app-secrets-database-uris-reloader-hard-rules)), so
+one app can move to AWS RDS, Google Cloud SQL or another cluster by changing
+that URI only. Pass it when generating:
 
 ```bash
 ATUIN_DATABASE_URI='postgresql://user:pass@db.example.com:5432/atuin?sslmode=require' \
@@ -68,20 +69,18 @@ for that app stay unused; removing them is separate Git work.
 
 ### 5. Change a secret later
 
-```bash
-sops argocd/apps/atuin/secrets/sopssecret-atuin-db.enc.yaml
-```
-
-Argo syncs it and Stakater Reloader restarts the app (workloads annotated per
-ADR-015; Reloader watches `homepage`, `platform-apps`, `atuin`, `coder`,
-`pocket-id`). Do **not** change a `postgresql-*-role` password without changing
-the live database role too.
+`just secrets-init` never overwrites an existing file. Edit the encrypted file
+in place with `sops <file>`; Argo syncs it and Reloader restarts the app
+(workloads annotated per ADR-015). Password rotation, the role/URI pair and the
+complete Reloader list are the
+[`changing-app-secrets`](../.agents/skills/changing-app-secrets/SKILL.md)
+skill.
 
 ### 6. Add your own secret
 
-Copy any template and keep the `SopsSecret` shape. Templates are
-[gomplate](https://docs.gomplate.ca/) (Go template) files; put one of these
-helpers in every `stringData` value, then run `just secrets-init`:
+Templates are [gomplate](https://docs.gomplate.ca/) (Go template) files; keep
+the `SopsSecret` shape and put one of these helpers in every `stringData`
+value:
 
 | Helper | Meaning |
 | --- | --- |
