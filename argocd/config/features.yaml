@@ -46,6 +46,18 @@
   namespace: postgresql
   wave: "4"
 
+# Vaultwarden database + role (ADR-041, spec R7). Enabled in the base on
+# purpose (owner decision OQ5): prod gets an empty `vaultwarden` database and
+# role. The role's passwordSecret (postgresql-vaultwarden-role) ships encrypted
+# in this directory, so the role is never created without its password.
+- name: app-vaultwarden-database
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/vaultwarden
+  namespace: postgresql
+  wave: "4"
+
 # --- helm sources (values under valuesPath; secrets stay in Terraform / age) ---
 #
 # ADR-003: platform Helm below is REFERENCE ONLY while Terraform owns the

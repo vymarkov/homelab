@@ -61,7 +61,7 @@ ATUIN_DATABASE_URI='postgresql://user:pass@db.example.com:5432/atuin?sslmode=req
 
 Variables: `ATUIN_DATABASE_URI`, `POCKETID_DATABASE_URI`, `CODER_DATABASE_URI`,
 `BACKSTAGE_DATABASE_URI`, `ONETIMESECRET_DATABASE_URI`
-(`ONETIMESECRET_DATABASE_URI_MIGRATIONS` defaults to it). The value is written
+(`ONETIMESECRET_DATABASE_URI_MIGRATIONS` defaults to it), `VAULTWARDEN_DATABASE_URI`. The value is written
 verbatim (URL-encode special characters in the password yourself). Backstage
 creates one database per plugin (`backstage_plugin_<id>`), so its URI user needs
 `CREATEDB` or those databases must exist. The in-cluster CNPG role and database
@@ -117,7 +117,8 @@ unknown helpers, invalid YAML and hard-coded values.
 | `backstage-env` (`platform-apps`) | `POSTGRES_URL`, `POSTGRES_PASSWORD` (dropped after the image bump), `AUTH_SESSION_SECRET` | `app-backstage` |
 | `onetimesecret` (`platform-apps`) | `SECRET`, `SECRET_PREVIOUS`, `AUTH_SECRET`, `ARGON2_SECRET`, `ACCOUNT_ID_SECRET`, `VALKEY_PASSWORD`, `VALKEY_URL`, `valkey.conf`, `AUTH_DATABASE_URL`, `AUTH_DATABASE_URL_MIGRATIONS`, `SMTP_PASSWORD` | `app-onetimesecret` |
 | `homepage-auth` (`homepage`) | `HOMEPAGE_AUTH_SECRET` | `app-homepage` |
-| `postgresql-{atuin,pocketid,coder,backstage,onetimesecret}-role` (`postgresql`) | `username`, `password` (CNPG basic-auth) | `*-database` Applications |
+| `vaultwarden-db` (`vaultwarden`) | `DATABASE_URL` | `app-vaultwarden` (ADR-041) |
+| `postgresql-{atuin,pocketid,coder,backstage,onetimesecret,vaultwarden}-role` (`postgresql`) | `username`, `password` (CNPG basic-auth) | `*-database` Applications |
 | `postgresql-app`, `postgresql-superuser` (`postgresql`) | `username`, `password` | CNPG cluster |
 
 The app Secrets sync inside the app's own Application (`secretsPath` in
