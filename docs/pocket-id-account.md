@@ -17,9 +17,9 @@ Open `APP_URL` from ConfigMap `pocket-id-public` (or Terraform output
 
 `https://pocket-id<suffix>.<tailnet>.ts.net/setup`
 
-`suffix` is empty when `env` is `prod`, otherwise `-${env}`. Sandbox is
-`https://pocket-id-sandbox.<tailnet>.ts.net/setup`. `<tailnet>` is
-`tailnet_network_name`.
+`suffix` is `-${env}` except on prod (and `<tailnet>` is
+`tailnet_network_name`); the full pattern is in
+[argocd-cli-login.md](argocd-cli-login.md#host).
 
 Register the admin with a passkey (platform authenticator or security key).
 `/setup` works only while no admin exists. After that, sign in at the same

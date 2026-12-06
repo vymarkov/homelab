@@ -38,7 +38,7 @@ fi
 
 if grep -n 'homepage_enabled' terraform/variables.tf terraform/homepage.tf \
   terraform/pocketid-oidc.tf examples/complete/variables.tf examples/complete/main.tf \
-  terraform-dr/variables.tf terraform-dr/main.tf; then
+  examples/disaster-recovery/variables.tf examples/disaster-recovery/main.tf; then
   echo "homepage_enabled was removed; Homepage is always deployed" >&2
   exit 1
 fi
@@ -49,7 +49,8 @@ grep -q 'HOMEPAGE_OIDC_ISSUER  = local.pocket_id_app_url' terraform/homepage.tf
 grep -q 'HOMEPAGE_ALLOWED_HOST' terraform/homepage.tf
 grep -q 'output "homepage_url"' terraform/homepage.tf
 grep -q 'value       = local.homepage_url' terraform/homepage.tf
-# Always-on: no count on the three Homepage K8s resources (moved blocks ok).
+# Always-on: no count on namespace and homepage-public (moved blocks ok).
+# Ingress MAY use count when gated on var.tailscale_operator_enabled.
 if awk '/^resource "kubernetes_namespace_v1" "homepage"/,/^}/' terraform/homepage.tf | grep -q 'count'; then
   echo "homepage namespace must not use count" >&2
   exit 1
@@ -58,10 +59,9 @@ if awk '/^resource "kubernetes_config_map_v1" "homepage_public"/,/^}/' terraform
   echo "homepage-public ConfigMap must not use count" >&2
   exit 1
 fi
-if awk '/^resource "kubernetes_ingress_v1" "homepage_tailscale"/,/^}/' terraform/homepage.tf | grep -q 'count'; then
-  echo "homepage Ingress must not use count" >&2
-  exit 1
-fi
+awk '/^resource "kubernetes_ingress_v1" "homepage_tailscale"/,/^}/' terraform/homepage.tf \
+  | grep -q 'count = var.tailscale_operator_enabled' \
+  || { echo "homepage Ingress count must be gated on var.tailscale_operator_enabled" >&2; exit 1; }
 if grep -n 'HOMEPAGE_ALLOWED_HOSTS' terraform/homepage.tf; then
   echo "pod IP expansion belongs on the Deployment, not the ConfigMap" >&2
   exit 1

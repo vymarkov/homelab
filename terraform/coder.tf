@@ -6,16 +6,17 @@
 locals {
   coder_namespace  = "coder"
   coder_ts_host    = "coder${local.ts_suffix}"
-  coder_access_url = "https://${local.coder_ts_host}.${var.tailnet_network_name}.ts.net"
+  coder_access_url = "https://${local.coder_ts_host}.${local.base_domain}"
   coder_service    = "coder"
   coder_port       = 80
   # Issuer is Pocket ID APP_URL (same formula as terraform/pocket-id.tf).
-  coder_oidc_issuer_url      = "https://pocket-id${local.ts_suffix}.${var.tailnet_network_name}.ts.net"
+  coder_oidc_issuer_url      = "https://pocket-id${local.ts_suffix}.${local.base_domain}"
   coder_external_auth_active = var.coder_enabled && var.coder_external_auth_enabled
 }
 
+# Exists whenever Argo is deployed: Reloader lists `coder` (check-reloader-namespaces.sh).
 resource "kubernetes_namespace_v1" "coder" {
-  count = var.coder_enabled ? 1 : 0
+  count = var.argocd_enabled || var.coder_enabled ? 1 : 0
 
   metadata {
     name = local.coder_namespace
@@ -74,7 +75,7 @@ resource "kubernetes_secret_v1" "coder_github_external_auth" {
 
 # Tailscale Serve — host must match CODER_ACCESS_URL; chart ingress disabled in Argo values.
 resource "kubernetes_ingress_v1" "coder_tailscale" {
-  count = var.coder_enabled ? 1 : 0
+  count = var.coder_enabled && var.tailscale_operator_enabled ? 1 : 0
 
   metadata {
     name        = "coder"

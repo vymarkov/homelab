@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-10
-- Deciders: Vitaly Markov
+- Deciders: owner
 - Related: ADR-002 (ApplicationSet + `features.yaml`), ADR-005 (SOPS operator), ADR-006 (Pocket ID as lab IdP), ADR-012
 
 ## Context

@@ -5,7 +5,7 @@
 locals {
   pocket_id_namespace = "pocket-id"
   pocket_id_ts_host   = "pocket-id${local.ts_suffix}"
-  pocket_id_app_url   = "https://${local.pocket_id_ts_host}.${var.tailnet_network_name}.ts.net"
+  pocket_id_app_url   = "https://${local.pocket_id_ts_host}.${local.base_domain}"
   pocket_id_service   = "platform-pocket-id"
   pocket_id_port      = 1411
 }
@@ -34,7 +34,7 @@ resource "kubernetes_config_map_v1" "pocket_id_public" {
 
 # Tailscale Serve — host must match APP_URL; chart ingress disabled in Argo values.
 resource "kubernetes_ingress_v1" "pocket_id_tailscale" {
-  count = var.argocd_enabled ? 1 : 0
+  count = var.argocd_enabled && var.tailscale_operator_enabled ? 1 : 0
 
   metadata {
     name        = "pocket-id"

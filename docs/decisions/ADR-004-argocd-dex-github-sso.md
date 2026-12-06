@@ -66,11 +66,11 @@ environment (e.g. production tailnet) before enabling Dex in tfvars.
 3. Fill in:
    - **Application name:** e.g. `Argo CD (homelab)`
    - **Homepage URL:** `https://argocd.<tailnet>.ts.net`  
-     Example for this lab: `https://argocd.tailc64409.ts.net`
+     Example for this lab: `https://argocd.<tailnet>.ts.net`
    - **Application description:** optional
    - **Authorization callback URL:**  
      `https://argocd.<tailnet>.ts.net/api/dex/callback`  
-     Example: `https://argocd.tailc64409.ts.net/api/dex/callback`  
+     Example: `https://argocd.<tailnet>.ts.net/api/dex/callback`  
      The path must be exactly `/api/dex/callback` (Argo CD / Dex).
 4. Click **Register application**.
 5. Copy the **Client ID**.

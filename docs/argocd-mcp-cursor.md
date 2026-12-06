@@ -9,10 +9,10 @@ stdio server.
 ## Prerequisites
 
 - Cursor on a machine that can reach Argo CD over the **tailnet**
-  (default URL: `https://argocd.tailc64409.ts.net`)
+  (default URL: `https://argocd.<tailnet>.ts.net`)
 - Argo CD UI up (`argocd_enabled` + `argocd_ui_enabled` in Terraform)
 - Node.js / `npx` available to Cursor (used to run `argocd-mcp`)
-- Gitignored [`.env`](../.env) at the repo root (copy from
+- Gitignored `.env` at the repo root (copy from
   [`.env.example`](../.env.example) if needed)
 
 ## Project config
@@ -37,7 +37,7 @@ tokens in `mcp.json`.
 ### `.env` variables
 
 ```bash
-ARGOCD_BASE_URL=https://argocd.tailc64409.ts.net
+ARGOCD_BASE_URL=https://argocd.<tailnet>.ts.net
 ARGOCD_API_TOKEN=
 ```
 
@@ -57,7 +57,7 @@ Terraform does **not** create the JWT (see [Why no Terraform token](#why-no-terr
 
 ### Option A — Argo CD UI
 
-1. Open `https://argocd.tailc64409.ts.net` (Tailscale).
+1. Open `https://argocd.<tailnet>.ts.net` (Tailscale).
 2. Log in as `admin` (or another account that can manage accounts).
 3. Open **Settings → Accounts** (wording may vary by UI version).
 4. Select **`cursor-mcp`** (or `admin` for a temporary smoke test).
@@ -70,7 +70,7 @@ Terraform does **not** create the JWT (see [Why no Terraform token](#why-no-terr
 ```bash
 # Admin password:
 #   terraform -chdir=terraform output -raw argocd_admin_password
-argocd login argocd.tailc64409.ts.net --grpc-web
+argocd login argocd.<tailnet>.ts.net --grpc-web
 
 argocd account generate-token --account cursor-mcp
 # break-glass: argocd account generate-token --account admin

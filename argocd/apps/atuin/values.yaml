@@ -3,6 +3,9 @@
 # Prefer app-atuin in features.yaml; keep terraform atuin_enabled=false.
 controllers:
   main:
+    # Reloader (ADR-015): roll the pod when the DB URI Secret changes (swap the database by editing it).
+    annotations:
+      secret.reloader.stakater.com/reload: "atuin-db"
     containers:
       main:
         image:
@@ -36,11 +39,18 @@ service:
       http:
         port: 8888
 
+# Cluster parameters (ADR-035). Empty here; ApplicationSet homelab sets them
+# via helm valuesObject from Terraform (base_domain, ts_suffix).
+# app-template tpl()s ingress hosts and annotations.
+global:
+  baseDomain: ""
+  tsSuffix: ""
+
 ingress:
   main:
     className: tailscale
     hosts:
-      - host: atuin
+      - host: "atuin{{ .Values.global.tsSuffix }}"
         paths:
           - path: /
             pathType: Prefix
@@ -49,4 +59,4 @@ ingress:
               port: http
     tls:
       - hosts:
-          - atuin
+          - "atuin{{ .Values.global.tsSuffix }}"

@@ -8,8 +8,8 @@ Before applying the Terraform configuration, ensure the following prerequisites 
 
 - **Development environment** — pinned CLI tools (`devbox`) and the Docker
   engine per environment: [docs/development-environment.md](docs/development-environment.md).
-- **Secrets** — SOPS + age key and decrypted tfvars:
-  [docs/sops-age-secrets.md](docs/sops-age-secrets.md).
+- **Secrets** — create your own with `just secrets-init` (SOPS + age):
+  [docs/sops-age-secrets.md](docs/sops-age-secrets.md#create-your-own-secrets-kubernetes-apps).
 - **Backups (S3 / Hetzner Object Storage)** — PostgreSQL (CNPG) and Argo CD back up to an S3-compatible bucket. See
   [docs/hetzner-object-storage.md](docs/hetzner-object-storage.md) for creating the bucket,
   generating S3 credentials, and wiring them into the encrypted tfvars.
@@ -57,9 +57,6 @@ Platform and apps:
 | Log in to Argo CD with the CLI | [docs/argocd-cli-login.md](docs/argocd-cli-login.md) |
 | Argo CD MCP for Cursor | [docs/argocd-mcp-cursor.md](docs/argocd-mcp-cursor.md) |
 | Coder (self-hosted workspaces) | [docs/coder-platform.md](docs/coder-platform.md) |
-| Troubleshooting TrueNAS apps with `midclt` | [docs/truenas-troubleshooting.md](docs/truenas-troubleshooting.md) |
-| Talos on Proxmox (parallel cluster) | [terraform-talos/README.md](terraform-talos/README.md) |
-| Immich on TrueNAS | [terraform-truenas-immich/README.md](terraform-truenas-immich/README.md) |
 
 Conventions and decisions:
 

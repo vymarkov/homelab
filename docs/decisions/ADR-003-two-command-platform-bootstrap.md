@@ -38,8 +38,8 @@ terraform apply                                 # creates root Application
 **Prerequisites** (not counted as bootstrap commands; one-time / per machine):
 
 - Kubernetes cluster + kubeconfig reachable by Terraform providers
-  (`hetzner-k3s`, Talos/`terraform-talos`, or equivalent — **outside** the
-  main `terraform/` apply unless that root also provisions nodes)
+   (`hetzner-k3s`, or equivalent — **outside** the
+   main `terraform/` apply unless that root also provisions nodes)
 - `.env` with `PG_CONN_STR` (pg backend) and related credentials
 - Decrypted tfvars via `./scripts/decrypt_secrets.sh`
 - Tools via `devbox` (pinned terraform/kubectl/helm/sops)
@@ -82,7 +82,9 @@ ADR-002.
      material, key name `key`)
    - Bootstrap Secrets that apps still need on day 0 until migrated to
      `SopsSecret` (S3 backup creds, tunnel token, DB passwords, etc.)
-   - Cloudflare Tunnel / DNS and other cloud API resources
+   - Cloudflare Tunnel / DNS and other cloud API resources (since ADR-036:
+     public Atuin WAF rule + operator token Secret in Terraform; tunnel and
+     DNS via the Argo-managed cloudflare-operator)
 
 3. **Apps = Argo CD only**  
    ApplicationSet + `argocd/config/features.yaml` (global unless a profile

@@ -1,6 +1,6 @@
 # In-cluster MagicDNS for Tailscale Ingress / egress proxies (DNSConfig).
 # CoreDNS on Talos must forward ts.net to var.tailscale_nameserver_cluster_ip
-# (see terraform-talos inline CoreDNS). Greenfield: apply Helm operator first
+# Greenfield: apply Helm operator first
 # if kubernetes_manifest fails on missing DNSConfig CRD.
 
 resource "kubernetes_manifest" "tailscale_dnsconfig" {

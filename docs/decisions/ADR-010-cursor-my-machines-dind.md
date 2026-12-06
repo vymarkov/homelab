@@ -5,7 +5,7 @@
 Proposed (amended 2026-10-01: My Machines via Terraform platform; min/max
 STS; one PVC/ordinal; homelab + dotfiles bootstrap; DinD data-root /
 HOME / PVC-GC clarifications; nested module `cursor-self-hosted-agents`,
-object tfvars API, wire `terraform-dr`, extract trigger; typed
+object tfvars API, wire `examples/disaster-recovery`, extract trigger; typed
 `optional()` object, module layout, gate observability; GHCR
 dockerconfig Secret in worker namespace from GitHub PAT + username;
 default namespace `cursor-agents`; amended 2026-10-02: start DinD via
@@ -93,7 +93,7 @@ packaged as `terraform/modules/cursor-self-hosted-agents`.
      `count` the module away).
    - **No** Argo Application / `features.yaml` entry.
    - Wire the object variable through **`terraform/`**,
-     **`examples/complete/`**, and **`terraform-dr/`** (DR tfvars keep workers
+     **`examples/complete/`**, and **`examples/disaster-recovery/`** (DR tfvars keep workers
      off via `enabled = false` and/or empty secrets).
    - **Extract later:** flip to private Git `source` (HTTPS + token) only
      when a **non-homelab** consumer needs the module without vendoring
@@ -249,7 +249,7 @@ ADR provisions.
    worker namespace (or TF will label it).
 5. `terraform apply` → Pod(s) Running → `docker info` works inside Pod →
    machine(s) in cursor.com/agents.
-6. DR: keep object off in `terraform-dr` tfvars unless deliberately
+6. DR: keep object off in `examples/disaster-recovery` tfvars unless deliberately
    testing workers.
 
 ### Acceptance
@@ -264,7 +264,7 @@ ADR provisions.
 | 5 | Workspace | PVC `workspace/` is a git checkout whose remote is the configured k8s-homelab URL |
 | 6 | Dotfiles | PVC `dotfiles/` clone; `setup.sh`/`install.sh` ran as `node`; stow links under `/home/node` |
 | 7 | Module | Resources owned by `module.cursor_self_hosted_agents` (or equivalent); path `source` under `terraform/modules/cursor-self-hosted-agents` |
-| 8 | Wrappers | Object passed through `examples/complete` and `terraform-dr` |
+| 8 | Wrappers | Object passed through `examples/complete` and `examples/disaster-recovery` |
 
 ## Alternatives Considered
 
@@ -325,7 +325,7 @@ wires STS `imagePullSecrets` to it.
 **Deferred** — v1 always creates the Secret in-module; name override can
 wait until a consumer already has a cluster-wide pull Secret.
 
-### Skip `terraform-dr` wiring in v1
+### Skip `examples/disaster-recovery` wiring in v1
 
 **Rejected (amended)** — pass the object through DR; keep workers disabled
 in DR tfvars unless testing.
@@ -487,7 +487,7 @@ Git extract; DR/dev roots share the same object passthrough.
 | Team Pools | Deferred until Enterprise |
 | GitOps | **None** — Terraform only |
 | Module path | `terraform/modules/cursor-self-hosted-agents` (local `source`) |
-| Wrappers | `terraform/` + `examples/complete/` + `terraform-dr/` |
+| Wrappers | `terraform/` + `examples/complete/` + `examples/disaster-recovery/` |
 | Extract trigger | Non-homelab consumer needs private Git `source` |
 | Runtime floor | Terraform **1.15** (devbox); kubernetes provider from root |
 
@@ -536,7 +536,7 @@ providers configured only at composition roots (`terraform/`, wrappers).
 ### Wiring + validation
 
 7. Pass object through **`examples/complete/main.tf`** and
-   **`terraform-dr/main.tf`**; DR tfvars leave workers disabled (CI must
+   **`examples/disaster-recovery/main.tf`**; DR tfvars leave workers disabled (CI must
    not create privileged DinD).
 8. Validate before merge / before prod enable:
 

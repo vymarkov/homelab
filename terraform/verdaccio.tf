@@ -5,7 +5,7 @@
 
 locals {
   verdaccio_ts_host = "verdaccio${local.ts_suffix}"
-  verdaccio_url     = "https://${local.verdaccio_ts_host}.${var.tailnet_network_name}.ts.net"
+  verdaccio_url     = "https://${local.verdaccio_ts_host}.${local.base_domain}"
 
   verdaccio_s3_endpoint = var.object_storage_enabled ? local.object_storage_endpoint : var.verdaccio_s3_endpoint
   verdaccio_s3_region   = var.object_storage_enabled ? local.object_storage_region : var.verdaccio_s3_region
@@ -17,7 +17,12 @@ locals {
     var.object_storage_enabled ? local.object_storage_secret_access_key : var.verdaccio_s3_secret_access_key
   )
 
-  verdaccio_overlay_path = "${path.module}/../argocd/config/features.${var.argocd_features_profile}.yaml"
+  # Prefer features.<profile>.yaml; DR test uses disaster-recovery-test.yaml (no features. prefix).
+  verdaccio_overlay_path = (
+    fileexists("${path.module}/../argocd/config/features.${var.argocd_features_profile}.yaml")
+    ? "${path.module}/../argocd/config/features.${var.argocd_features_profile}.yaml"
+    : "${path.module}/../argocd/config/${var.argocd_features_profile}.yaml"
+  )
   # Missing file, or empty/comment-only YAML (yamldecode null → concat fails): try falls back to [].
   # (coalesce breaks on heterogeneous overlay items, e.g. entries with valueFiles.)
   verdaccio_overlay_apps = try(concat(yamldecode(file(local.verdaccio_overlay_path)), []), [])
@@ -83,7 +88,7 @@ variable "verdaccio_htpasswd" {
 check "verdaccio_profile" {
   assert {
     condition     = var.verdaccio_enabled == local.verdaccio_overlay_enabled
-    error_message = "verdaccio_enabled (${var.verdaccio_enabled}) disagrees with overlay features.${var.argocd_features_profile}.yaml enabling app-verdaccio (${local.verdaccio_overlay_enabled}). Workload is git; Secrets are Terraform."
+    error_message = "verdaccio_enabled (${var.verdaccio_enabled}) disagrees with Argo overlay for profile ${var.argocd_features_profile} enabling app-verdaccio (${local.verdaccio_overlay_enabled}). Workload is git; Secrets are Terraform."
   }
 }
 
@@ -157,7 +162,7 @@ resource "kubernetes_config_map_v1" "verdaccio_public" {
 }
 
 resource "kubernetes_ingress_v1" "verdaccio_tailscale" {
-  count = var.verdaccio_enabled ? 1 : 0
+  count = var.verdaccio_enabled && var.tailscale_operator_enabled ? 1 : 0
 
   metadata {
     name        = "verdaccio"

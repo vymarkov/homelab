@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-10-25
-- Deciders: Vitaly Markov
+- Deciders: owner
 - Related: ADR-006 (Pocket ID), ADR-013 (Homepage OIDC), ADR-019 (shared namespaces)
 
 ## Context
@@ -51,15 +51,15 @@ admin codes with a longer TTL are 12.
 ## Decision
 
 1. **Mailpit lives only in `examples/complete/`** (same idea as other k3d-only
-   extras). No variable and no resources in `terraform/` or `terraform-talos/`
-   or `terraform-dr/`. Prod plan is unchanged.
+    extras). No variable and no resources in `terraform/`
+    or `examples/disaster-recovery/`. Prod plan is unchanged.
 2. **`mailpit_enabled`** (bool) in `examples/complete/variables.tf`. Default
    **true** (k3d example only). Mailpit is the SMTP catcher so Pocket ID OTP
    login emails can be read during UI checks. `just provision` uses that
    default (it only passes `-var=env=…`). Bare `terraform apply` in
    `examples/complete` also enables Mailpit. Pass
    `-var=mailpit_enabled=false` or `TF_VAR_mailpit_enabled=false` to skip it.
-   Never add this variable to `terraform/` or `terraform-talos/`.
+    Never add this variable to `terraform/`.
 3. **Placement (ADR-019):** Deployment + Service in **`platform-system`**
    (other apps depend on it). Mailpit is **not an operator**: no CRDs, no
    finalizers, no Helm chart. Own ServiceAccount `mailpit`,

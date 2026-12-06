@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-10-27
-- Deciders: Vitaly Markov
+- Deciders: owner
 - Related: [ADR-018](ADR-018-backstage.md) (Backstage image + catalog),
   [ADR-021](ADR-021-backstage-kubernetes-plugin.md) (Kubernetes plugin; Lifecycle
   tab prerequisite), [ADR-019](ADR-019-shared-platform-namespaces.md),
@@ -27,7 +27,7 @@ Constraints:
 - ADR-019: no Role in `platform-apps` that can read Secrets except Reloader.
   Backstage already has its own ServiceAccount.
 - Agents never apply prod. The Backstage Argo JWT is minted by Terraform
-  (`argocd_account_token`). Hand-minted token **Rejected** (Vitaly,
+  (`argocd_account_token`). Hand-minted token **Rejected** (owner,
   2026-10-27: «Токен створити через terraform»). `cursor-mcp` stays
   hand-minted (`docs/argocd-mcp-cursor.md`).
 
@@ -188,7 +188,7 @@ apply.
    the Tailscale (MagicDNS) URL in `instances[].url`.
 3. **Argo account `backstage`:** `accounts.backstage = apiKey` and custom
    role `role:backstage` in `terraform/argocd.tf` (not `role:readonly`;
-   Vitaly 2026-10-27). Policy (verified on k3d; plugin only calls
+   The owner 2026-10-27). Policy (verified on k3d; plugin only calls
    `GET /api/v1/applications` and `GET /api/v1/applications/{name}` plus
    revision metadata under that app):
 
@@ -218,10 +218,10 @@ apply.
 6. **Image:** `argocd/apps/backstage/values.yaml` pins **`sha-a09e974`**
    digest `sha256:f67c791af81a3e0c39fc0062737b6dfa1bf7e3eef5e9817b6929f18250f3a5dc`
    (`workflow_dispatch` run 40540026762). **`workflow_dispatch` is the
-   primary image build path** by Vitaly's decision (2026-10-27: «Не прибирай
+   primary image build path** by the owner's decision (2026-10-27: «Не прибирай
    workflow dispatch і залиш як основний варіант для збору docker image для
    backstage»). Restricting dispatch to trusted refs / environment protection
-   is **accepted as an open risk** (Vitaly, 2026-10-28: «приймаю цей ризик»);
+   is **accepted as an open risk** (owner, 2026-10-28: «приймаю цей ризик»);
    do not add a trusted-ref / environment restriction in this PR. Do not
    remove `workflow_dispatch`. See Q3.
 7. **Remote Argo / DR:** later, with ADR-021 remotes.
@@ -230,7 +230,7 @@ apply.
 
 ### Hand-minted JWT in a SOPS tfvar
 Same as `cursor-mcp`. Extra toil each cluster; Secret only after a human
-step. **Rejected** (Vitaly, 2026-10-27: «Токен створити через terraform»).
+step. **Rejected** (owner, 2026-10-27: «Токен створити через terraform»).
 
 ### `argocd_account_token` via Tailscale `server_addr`
 Would need MagicDNS and a live Ingress during apply (Let's Encrypt, CI).
@@ -268,7 +268,7 @@ Deployment Lifecycle / Kubernetes-coupled view. Stay on community 3.1.3 /
   (usually master after merge).
 - **Agents never apply prod.**
 
-## Production apply order (Vitaly) — apply-first
+## Production apply order (owner) — apply-first
 
 Agents do not run these steps. Image pin `sha-a09e974` is already on this
 PR (`workflow_dispatch` run 40540026762). Do **not** apply master between
@@ -289,7 +289,7 @@ this apply and merge.
    (image `sha-a09e974` + Reloader annotation names) and Kubernetes
    recreates the pod (`strategy: Recreate`). Later Secret rotations restart
    via Reloader.
-3. **Merge with a merge commit (not squash)** after Vitaly's separate «go»
+3. **Merge with a merge commit (not squash)** after the owner's separate «go»
    («мерджи»). That is the GitOps deploy of `sha-a09e974` via Argo autoSync.
 4. **Rollback after merge** = revert the merge commit (Argo autoSync rolls
    the previous image pin). That does **not** un-apply Terraform. Master's
@@ -302,10 +302,10 @@ this apply and merge.
    checkout** as step 5, then apply master (or `terraform state rm` the
    token, then apply master).
 5. **Rollback if the apply fails before merge:** do **not** apply master
-   first. Vitaly runs this (not agents), from **this PR checkout**, with
+   first. The owner runs this (not agents), from **this PR checkout**, with
    `KUBECONFIG` and `KUBE_CONFIG_PATH` set (F11; provider port-forwards to
    `argocd-server`). Prod is the `terraform/` root (no `module.k8s`
-   prefix). `examples/complete/` uses `module.k8s.*`. Not `terraform-dr/`
+   prefix). `examples/complete/` uses `module.k8s.*`. Not `examples/disaster-recovery/`
    (no token).
 
    ```bash
@@ -345,7 +345,7 @@ Prod (`terraform/` root; confirm with `terraform state list | grep argocd_accoun
 terraform apply -replace='argocd_account_token.backstage[0]'
 ```
 
-`examples/complete/` (module address). **Not `terraform-dr/`:** DR does not
+`examples/complete/` (module address). **Not `examples/disaster-recovery/`:** DR does not
 enable Backstage, so there is no token resource (F11). Use the module
 address only if DR later enables Backstage.
 
@@ -364,7 +364,7 @@ Same kubeconfig split as F11: port-forward + admin login on every plan/apply.
    `ghcr.io/vymarkov/backstage:sha-a09e974` digest
    `sha256:f67c791af81a3e0c39fc0062737b6dfa1bf7e3eef5e9817b6929f18250f3a5dc`.
 3. Restricting `workflow_dispatch` (trusted refs / environment protection):
-   **accepted as an open risk** (Vitaly, 2026-10-28: «приймаю цей ризик»).
+   **accepted as an open risk** (owner, 2026-10-28: «приймаю цей ризик»).
    Dispatch stays the primary publish path. Anyone with write access to a
    branch can still dispatch and push a public `sha-<7>` tag. No trusted-ref
    or GitHub environment protection in this PR. ADR-018's matching follow-up
@@ -396,7 +396,7 @@ Same kubeconfig split as F11: port-forward + admin login on every plan/apply.
 | Item | Status |
 | --- | --- |
 | Offline: `yarn why`; `yarn tsc`; `yarn build:backend`; `just backstage-check` | **Done** at image commit `a09e974`. Local `just backstage-check`. CI jobs on this PR: `build` and `publish` (workflow **Build Backstage image**; `publish` skipped on PRs) and `check-homepage` (workflow **Homepage checks**, which runs `./scripts/check-backstage.sh`). There is no CI job named `check-backstage`. |
-| k3d: one `just provision` | **Accepted by Vitaly** (2026-10-28: «приймаю») as sufficient **on homelab-sandbox-101**. Evidence is on `8d3da45` (plus docs-only commits after it, including the `baseUrl` add/revert). Applied onto an existing sandbox, not a from-scratch cluster. Root Application field-manager conflict both times (kubectl client-side vs TF). |
+| k3d: one `just provision` | **Accepted by the owner** (2026-10-28: «приймаю») as sufficient **on homelab-sandbox-101**. Evidence is on `8d3da45` (plus docs-only commits after it, including the `baseUrl` add/revert). Applied onto an existing sandbox, not a from-scratch cluster. Root Application field-manager conflict both times (kubectl client-side vs TF). |
 | Secret present (values not printed) | **Done** on homelab-sandbox-101 at image **`sha-ad42fe7`** with **`role:readonly`**, before the RBAC narrowing ([comment 6448182096](https://github.com/vymarkov/k8s-homelab/pull/59#issuecomment-6448182096)). Not the `8d3da45` / `role:backstage` run. |
 | Tabs (Lifecycle / Summary) | **Done** at `8d3da45` on `sha-a09e974` ([comment 6450206260](https://github.com/vymarkov/k8s-homelab/pull/59#issuecomment-6450206260)): atuin Synced/Healthy. |
 | Lifecycle vs duplicate kubernetes-react | **Done** (F6; Lifecycle rendered on k3d, no `kubernetesApiRef` error). |

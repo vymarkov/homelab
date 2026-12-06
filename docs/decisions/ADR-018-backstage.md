@@ -10,7 +10,7 @@ Proposed
 
 ## Context
 
-Vitaly wants to try **[Backstage](https://backstage.io)** (Spotify's developer
+The owner wants to try **[Backstage](https://backstage.io)** (Spotify's developer
 portal, CNCF) in the homelab. He also wants to know how it fits with the
 **Coder** platform that is already running (ADR-007/008/009/011), with GitHub,
 and with GitHub Codespaces. The request said "HomeLab Stage", but the repo has
@@ -120,7 +120,7 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
    build** (job `build`: type-check, bundle, image) and never push, so
    unreviewed code and Dependabot PRs never reach the public package through
    the `pull_request` event. **Primary publish path is `workflow_dispatch`**
-   (Vitaly, 2026-10-27: «Не прибирай workflow dispatch і залиш як основний
+   (owner, 2026-10-27: «Не прибирай workflow dispatch і залиш як основний
    варіант для збору docker image для backstage»): job `publish` on the
    selected ref pushes **`ghcr.io/vymarkov/backstage:sha-<7>`** (first seven
    of that commit) with `GITHUB_TOKEN`; `packages: write` is granted to
@@ -129,12 +129,12 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
    workflow never reuses a `sha-*` tag, so treating them as immutable is a
    convention, not a registry guarantee. Values pin one real `sha-*` tag
    (and, for ADR-021, a digest) before the app is enabled (never `latest`).
-   The package is **public** (decided by Vitaly, 2026-10-21; the image holds
+   The package is **public** (decided by the owner, 2026-10-21; the image holds
    no secrets), so no pull secret is needed. **Consequence of dispatch as
    primary:** anyone with write access to a branch can dispatch this
    workflow on that ref and push a public `sha-<7>` tag. Restricting that
    (trusted refs only, environment protection) is an **accepted open risk**
-   (Vitaly, 2026-10-28: «приймаю цей ризик»; recorded on ADR-022). Dispatch
+   (owner, 2026-10-28: «приймаю цей ризик»; recorded on ADR-022). Dispatch
    stays the primary publish path. The k3d test can still build locally and
    `k3d image import` (Decision 8).
 3. **UI login = Pocket ID OIDC only.** Terraform Layer 3
@@ -151,7 +151,7 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
    Ingress hairpin plus the `ts.net` DNS forward (`docs/coder-platform.md`);
    on k3d this is still an open question (below).
 4. **Postgres = shared CNPG cluster `postgresql`**, managed role
-   **`backstage` with `createdb: true`** (Vitaly's choice) and
+   **`backstage` with `createdb: true`** (owner's choice) and
    **`connectionLimit: 40`** (enforces the pool budget on the shared cluster,
    `max_connections` 100), password from a `SopsSecret`. Backstage creates
    its own `backstage_plugin_*` databases (3 with the image above: `app`,
@@ -169,14 +169,14 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
    values (not baked into the image, so a test branch can point it at
    itself), reads `catalog-info.yaml` in the repo root. There is no
    discovery. That file holds the `Component` `k8s-homelab`, the `User`
-   `vymarkov` (email **vitaly@lazyorange.xyz**, the same as in Pocket ID)
+   `vymarkov` (email **owner@example.com**, the same as in Pocket ID)
    and two `metadata.links`: **Open in Coder** (template `kubernetes`,
    parameter `git_repo`, as in `coder/templates/kubernetes/`; the live name
    and route are open questions below) and **Open in Codespaces**. The repo is private, so
    `integrations.github` needs a **read-only** token: repository
    `vymarkov/k8s-homelab`, **Contents: read** (plus the mandatory
    Metadata: read). **Backstage reuses the Argo CD repo token**
-   `argocd_github_token` (Vitaly, 2026-10-25). It already does exactly this
+   `argocd_github_token` (owner, 2026-10-25). It already does exactly this
    job (Argo CD clones this repo with it; `terraform/variables.tf` documents
    `contents:read`) and is already in the SOPS tfvars of every cluster: no new
    token, no new SOPS key, no rotation. Terraform copies it into
@@ -226,7 +226,7 @@ exposure, and test path. Stage 2 plugins are listed under Consequences.
    nothing appears late; after a secret rotation (including a new
    `argocd_github_token` and `terraform apply`) run
    `kubectl -n platform-apps rollout restart deploy/backstage`.
-8. **Test on k3d only, on Vitaly's own machine** (worker
+8. **Test on k3d only, on the owner's own machine** (worker
    `homelab-cursor-agent-prod-0`), never on a cloud machine. This needs the
    pending k3d sandbox rebuild with `--snapshotter=native`. **The first k3d
    step is `just backstage-image`**: the Docker build has never run (not in
@@ -266,13 +266,13 @@ when `GITHUB_TOKEN` is in the app SopsSecret or `backstage-github` is
 missing from `extraEnvVarsSecrets`.
 
 **The enable commit lands via a PR**, never as a direct push to `master`,
-and merges only with Vitaly's approval. The guard can only block that PR
+and merges only with the owner's approval. The guard can only block that PR
 from Actions, and GitHub Actions does not run jobs on this account today.
 **Until Actions runs again, run `just backstage-check`
 (`./scripts/check-backstage.sh`) locally on the enable PR head before
 merging it**; it must print `ok`, and the output goes into the PR. Once
 Actions runs, `check-homepage` (which runs the guard) gates the PR; making
-it a required check in branch protection is Vitaly's call.
+it a required check in branch protection is the owner's call.
 
 ## Alternatives Considered
 
@@ -302,7 +302,7 @@ cost.
 ### `pluginDivisionMode: schema` with one `Database` CR
 
 This would fit the existing pattern exactly (one CR, a role without
-`CREATEDB`). **Not chosen**: Vitaly prefers the upstream default (one
+`CREATEDB`). **Not chosen**: the owner prefers the upstream default (one
 database per plugin). Switching later means a fresh start or a data move.
 Stage 1 holds no data that cannot be rebuilt from Git.
 
@@ -317,7 +317,7 @@ their agents, they cost money, and they move data outside the lab.
 The first draft: a Backstage-only fine-grained PAT, encrypted in
 `backstage-env`. Least privilege per app, but one more personal token to
 create, store and rotate, for the same read access Argo CD already has.
-**Rejected** by Vitaly (2026-10-25): reuse `argocd_github_token` through
+**Rejected** by the owner (2026-10-25): reuse `argocd_github_token` through
 Terraform (Decision §5).
 
 ### GitHub App instead of a PAT
@@ -357,16 +357,16 @@ and one Ingress.
   or unregister entities, register new catalog locations through the API).
   Impact is small (read-only repo token, location rules allow only
   `Component`/`User`, Pocket ID group gate). Fine while `backstage-users` is
-  only Vitaly; a real policy is needed before adding anyone.
+  only the owner; a real policy is needed before adding anyone.
 - `connectionLimit: 40` caps the role. If a stage 2 plugin pushes the pool
   above it, Backstage logs connection errors; raise the limit in the same
   change. Optional hardening, not adopted: turn `createdb` off after the
   first healthy start and on again only for upgrades that add plugins.
-- **`workflow_dispatch` is the primary image publish path** (Vitaly,
+- **`workflow_dispatch` is the primary image publish path** (owner,
   2026-10-27 quote in Decision §2). `publish` also runs on push to
   `master`. The package is public: any branch a writer can dispatch can
   push `sha-<7>` to GHCR. Restricting dispatch (trusted refs only,
-  environment protection) is an **accepted open risk** (Vitaly, 2026-10-28:
+  environment protection) is an **accepted open risk** (owner, 2026-10-28:
   «приймаю цей ризик»).
 - `app-config.yaml` (dev) now needs `AUTH_OIDC_*` and `AUTH_SESSION_SECRET`
   for `yarn start`: there is no guest login, also in development.
@@ -429,8 +429,8 @@ per-environment links become needed.
 
 - Restricting Backstage image `workflow_dispatch` (trusted refs only,
   GitHub environment protection, or similar): **accepted as an open risk**
-  (Vitaly, 2026-10-28: «приймаю цей ризик»). Dispatch stays the primary
-  publish path (Vitaly, 2026-10-27: «Не прибирай workflow dispatch і залиш
+  (owner, 2026-10-28: «приймаю цей ризик»). Dispatch stays the primary
+  publish path (owner, 2026-10-27: «Не прибирай workflow dispatch і залиш
   як основний варіант для збору docker image для backstage»). ADR-022's
   plugin image pin used this path (`sha-a09e974`, run 40540026762).
 - k3d pods resolve `*.ts.net`: the CoreDNS forward is TF-owned only on Talos.
@@ -443,7 +443,7 @@ per-environment links become needed.
 
 ## Implementation notes
 
-Spec: `docs/superpowers/specs/2026-10-21-backstage-design.md`. Vitaly
+Spec: `docs/superpowers/specs/2026-10-21-backstage-design.md`. The owner
 decided (2026-10-21) to carry the implementation in the same PR #47, so it
 holds this ADR, the spec and the code; the enable commit follows the merge
 as its own PR.
@@ -453,4 +453,4 @@ as its own PR.
 | A | PR #47: `backstage/` app + multi-stage Dockerfile + CI workflow + just recipes | `yarn tsc` / backend build pass; PR CI build green once Actions runs |
 | B | Same PR: TF `backstage.tf` (incl. `Secret/backstage-github` from `argocd_github_token`), variable, Layer 3 client, Homepage tile; app SopsSecret (no `GITHUB_TOKEN`); `features.yaml` entries `app-backstage-secrets` + `app-backstage`, `enabled: "false"`; `catalog-info.yaml`; `scripts/check-backstage.sh`. **No** CNPG role, role SopsSecret or `app-backstage-db-role` | `fmt`/`validate`/check scripts pass, nothing enabled |
 | C | k3d on `homelab-cursor-agent-prod-0`: first `just backstage-image` (the Docker build's first run; result recorded in PR #47), then `just backstage-k3d-import`, `just provision`, Argo on a throwaway branch = PR branch + the enable commit with the local tag (spec §6) | Image builds; acceptance checks pass |
-| D | Merge (Vitaly's approval); GitHub Actions runs again; master push pushes the image; prod `terraform apply` with `backstage_enabled = true`; then the enable PR (role + role SopsSecret + entries on + master-built tag), merged after `just backstage-check` prints `ok` locally (while Actions is down) and Vitaly approves | Same checks on prod |
+| D | Merge (owner's approval); GitHub Actions runs again; master push pushes the image; prod `terraform apply` with `backstage_enabled = true`; then the enable PR (role + role SopsSecret + entries on + master-built tag), merged after `just backstage-check` prints `ok` locally (while Actions is down) and the owner approves | Same checks on prod |

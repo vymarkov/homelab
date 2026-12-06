@@ -101,9 +101,9 @@ Set `data.widgets.yaml` in `argocd/apps/homepage/configmap.yaml` to exactly:
   widgets.yaml: |
     # Open-Meteo — no API key (https://gethomepage.dev/widgets/info/openmeteo/).
     - openmeteo:
-        label: Viseu
-        latitude: 40.6566
-        longitude: -7.9122
+        label: <city>
+        latitude: <latitude>
+        longitude: <longitude>
         timezone: Europe/Lisbon
         units: metric
         cache: 10

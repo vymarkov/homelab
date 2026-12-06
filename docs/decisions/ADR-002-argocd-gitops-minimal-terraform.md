@@ -55,7 +55,10 @@ Constraints:
    3. `tailscale_oauth_client` (Tailscale API → operator credentials)
    4. **First** Argo CD Helm install (chicken-egg)
    5. **Root Application** — one-shot kubectl (or thin TF); syncs ApplicationSet only
-   6. Cloudflare Tunnel + DNS (Cloudflare API)
+   6. Cloudflare Tunnel + DNS (Cloudflare API). Since ADR-036: Terraform
+      only bootstraps the token Secret, the Atuin WAF rule and the Argo values
+      flag; the tunnel, `cloudflared` and DNS belong to the Argo-managed
+      cloudflare-operator.
    7. Bootstrap Kubernetes Secrets **until** in-cluster SOPS replaces them
       (S3 backup creds, DB passwords, tunnel token)
    8. Platform Helm: Tailscale Operator,
@@ -64,7 +67,7 @@ Constraints:
 3. **Tailscale Operator Helm** stays in Terraform beside the OAuth client
    (ADR-003). OAuth client creation itself stays in Terraform.
 4. Move to Argo CD (paths listed in `argocd/config/features.yaml`):
-   - Apps: Linkding + cloudflared, Atuin
+    - Apps: Atuin
    - CNPG **operator** Helm + **app** CRs (Cluster / Databases / roles /
      ScheduledBackup under `argocd/postgresql`)
    - ~~`argocd/argocd-backup` workloads~~ → Terraform (`argocd_backup_enabled`, ADR-003 amendment)
@@ -227,7 +230,7 @@ argocd/
 Example disable an app in Git (does not uninstall volumes):
 
 ```yaml
-- name: app-linkding
+- name: app-example
   enabled: "false"
   ...
 ```

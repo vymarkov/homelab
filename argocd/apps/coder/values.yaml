@@ -9,6 +9,12 @@
 coder:
   envUseClusterAccessURL: false
 
+  # Reloader (ADR-015), on the Deployment (chart value coder.annotations), not the pod:
+  # every Secret/ConfigMap Coder reads (DB URI swap rolls the pod).
+  annotations:
+    secret.reloader.stakater.com/reload: "coder-db-url,coder-oidc,coder-github-external-auth"
+    configmap.reloader.stakater.com/reload: "coder-public"
+
   envFrom:
     - configMapRef:
         name: coder-public

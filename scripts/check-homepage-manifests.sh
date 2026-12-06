@@ -41,11 +41,6 @@ yq -e 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] |
 yq -e 'select(.kind == "Deployment") | .spec.template.spec.serviceAccountName == "homepage"' "$dir/deployment.yaml" >/dev/null
 yq -e 'select(.kind == "Deployment") | .metadata.annotations["secret.reloader.stakater.com/reload"] == "homepage-oidc"' "$dir/deployment.yaml" >/dev/null
 
-# Homepage copies skeleton files into /app/config when missing; subPath mounts
-# must cover every skeleton file (including unused proxmox.yaml).
-yq -e 'select(.kind == "ConfigMap" and .metadata.name == "homepage") | .data | has("proxmox.yaml")' "$dir/configmap.yaml" >/dev/null
-yq -e 'select(.kind == "Deployment") | .spec.template.spec.containers[0].volumeMounts[] | select(.mountPath == "/app/config/proxmox.yaml") | .subPath == "proxmox.yaml"' "$dir/deployment.yaml" >/dev/null
-
 mode=$(yq -r 'select(.kind == "ConfigMap" and .metadata.name == "homepage") | .data["kubernetes.yaml"]' "$dir/configmap.yaml")
 printf '%s\n' "$mode" | grep -q 'mode: cluster'
 printf '%s\n' "$mode" | grep -q 'ingress: true'
@@ -57,9 +52,11 @@ fi
 services=$(yq -r '.data["services.yaml"]' "$dir/configmap.yaml")
 printf '%s\n' "$services" | grep -qxF '[]'
 widgets=$(yq -r '.data["widgets.yaml"]' "$dir/configmap.yaml")
-printf '%s\n' "$widgets" | grep -q 'openmeteo:'
-printf '%s\n' "$widgets" | grep -q 'label: Viseu'
-printf '%s\n' "$widgets" | grep -q 'Europe/Lisbon'
+# Weather/location belongs in a consumer overlay, not this repo.
+if printf '%s\n' "$widgets" | grep -Eq 'openmeteo:|latitude:|longitude:'; then
+  echo "widgets.yaml must not ship a location weather widget" >&2
+  exit 1
+fi
 # Kubernetes info widget — cluster + per-node CPU/RAM (design 2026-10-25).
 printf '%s\n' "$widgets" | grep -q 'kubernetes:'
 printf '%s\n' "$widgets" | grep -q 'label: "cluster"'
@@ -73,7 +70,7 @@ if grep -n 'openweathermap\|HOMEPAGE_VAR_OPENWEATHERMAP\|homepage-openweathermap
 fi
 bookmarks=$(yq -r '.data["bookmarks.yaml"]' "$dir/configmap.yaml")
 printf '%s\n' "$bookmarks" | grep -qxF '[]'
-if printf '%s\n' "$bookmarks" | grep -qi 'router\|truenas.example.com\|href:'; then
+if printf '%s\n' "$bookmarks" | grep -qi 'router\|href:'; then
   echo "bookmarks invented a static URL" >&2
   exit 1
 fi

@@ -146,6 +146,14 @@ resource "kubernetes_network_policy_v1" "garage_allow_s3" {
         }
       }
 
+      from {
+        namespace_selector {
+          match_labels = {
+            "kubernetes.io/metadata.name" = "postgresql"
+          }
+        }
+      }
+
       # Same-namespace Jobs (chart post-hook ensure-buckets) need S3 too.
       from {
         pod_selector {}

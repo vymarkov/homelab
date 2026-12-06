@@ -25,3 +25,9 @@ output "replicas" {
   description = "Replica count set on the worker StatefulSet (0 when the deploy gate is closed)"
   value       = local.deploy ? tonumber(kubernetes_stateful_set_v1.cursor_agent[0].spec[0].replicas) : 0
 }
+
+output "worker_env_names" {
+  description = "Names of the env vars set on the worker container (values omitted: some are secrets)"
+  sensitive   = true
+  value       = local.deploy ? [for e in kubernetes_stateful_set_v1.cursor_agent[0].spec[0].template[0].spec[0].container[0].env : e.name] : []
+}

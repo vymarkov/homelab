@@ -241,7 +241,7 @@ Facts this ADR relies on (checked 2026-10-19):
    actually enabled. `namespaceSelector` / `ignoreNamespaces` apply only in
    global mode and are not used.
 
-   **ADR-019 exception (Vitaly, 2026-10-25, confirmed 2026-10-26):** Reloader
+   **ADR-019 exception (owner, 2026-10-25, confirmed 2026-10-26):** Reloader
    is the only Role in the shared namespace `platform-apps` allowed Secret
    read. Bound to Reloader's SA (not Backstage's). **Agreed set:**
    `get`/`list`/`watch` on Secrets and ConfigMaps; `update`/`patch` on
@@ -275,16 +275,16 @@ Facts this ADR relies on (checked 2026-10-19):
    https://docs.stakater.com/reloader/1.4/reference/rbac.html
    (same verbs; they note ignore* only for the ClusterRole path).
 
-   **Closed 2026-10-26.** Earlier Vitaly said of the Reloader exception:
+   **Closed 2026-10-26.** Earlier the owner said of the Reloader exception:
    «Так, робимо виключення для reloader». A later ask to «Звужувати до
    узгодженого» is superseded: chart 2.2.18 has no values knob for that.
    Asked whether to accept the rendered Role (extra `list`/`get` on
    workloads, CronJobs, Jobs; `create`/`patch` Events; the same Role also
    in `homepage` and `reloader`) and to run provision with
-   `backstage_remote_reader_enabled` (new cert), Vitaly: «Даю дозвіл на
+   `backstage_remote_reader_enabled` (new cert), the owner: «Даю дозвіл на
    всі три питання». The exception **is** the chart Role, in those three
    namespaces. No custom overlay. Reloader Role hardening (narrower
-   verbs than the chart) is **deferred** (Vitaly, 2026-10-27: «Потім»).
+   verbs than the chart) is **deferred** (owner, 2026-10-27: «Потім»).
 
 7. **Pinned and small.** Chart `2.2.18` / image `v1.4.22` (chart default
    tag). One replica, `enableHA: false`, requests `10m` / `64Mi`, memory
@@ -393,7 +393,7 @@ Facts this ADR relies on (checked 2026-10-19):
   manual restart (and the Homepage ConfigMap files are mounted with
   `subPath`, so kubelet does not refresh them either). Backstage lists
   `backstage-kubernetes` by name.
-- **Rollout order (decided 2026-10-19, Vitaly): Terraform apply before
+- **Rollout order (decided 2026-10-19, the owner): Terraform apply before
   merge, no `syncPolicy.retry`.** After merge, `app-homepage`
   (`createNamespace: false`) and the Reloader Role in `homepage` need the
   `homepage` namespace, which Terraform creates. On an existing cluster the
@@ -412,9 +412,9 @@ Facts this ADR relies on (checked 2026-10-19):
     (`terraform/argocd.tf`) depends only on `helm_release.argocd` and
     `kubernetes_secret_v1.argocd_repo_homelab`, with no dependency on
     `terraform/homepage.tf` (checked 2026-10-19 by Code Checker and Coder;
-    `terraform-dr/` and `examples/complete` use the same module). This was
+    `examples/disaster-recovery/` and `examples/complete` use the same module). This was
     first read as a real race, but see the next point.
-  - **Decided 2026-10-20 (Vitaly): no `depends_on` on the root app.**
+  - **Decided 2026-10-20 (owner): no `depends_on` on the root app.**
     A fresh k3d run on 2026-10-20 (Coder) showed that greenfield is always
     two applies: `kubernetes_manifest.argocd_root` needs the Argo CD
     `Application` CRD at plan time, so the first apply runs with
@@ -435,7 +435,7 @@ Facts this ADR relies on (checked 2026-10-19):
 ## Acceptance
 
 Run on the local k3d cluster (`examples/complete/`, `just k3d-up`) **on
-Vitaly's own machines only** (for example `homelab-cursor-agent-prod-0`),
+The owner's own machines only** (for example `homelab-cursor-agent-prod-0`),
 **never on cloud agents**. Every `kubectl` names its cluster
 (`--context` / `--kubeconfig`). The git generator reads `HEAD`, so the branch
 versions of the ApplicationSet / `features.yaml` are rendered with the

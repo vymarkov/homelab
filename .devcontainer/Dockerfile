@@ -12,11 +12,11 @@ RUN mkdir -p /etc/nix && printf '%s\n' \
   'build-users-group =' \
   > /etc/nix/nix.conf
 
-RUN curl -fsSL https://get.jetify.com/devbox >> install_devbox.sh &&\
-  chmod +x ./install_devbox.sh
-
 # trigger rebuild when devbox version is changed
 ENV DEVBOX_USE_VERSION=0.13.6
+
+# GitHub release-asset TLS from nested DinD has stalled ~300s then curl 35.
+# Skip the jetify installer (its curl has no timeout) and retry the tarball.
 
 ENV EGET_VERSION=1.3.4 \
     JUST_VERSION=1.40.0 \
@@ -25,9 +25,20 @@ ENV EGET_VERSION=1.3.4 \
     DIRENV_VERSION=2.37.1
 
 # Install Devbox CLI as root; Nix + package bake run as node (single-user store).
-RUN ./install_devbox.sh --force &&\
-  devbox version &&\
-  sudo chown -R node:node /usr/local/bin/
+RUN set -eux; \
+  case "$(uname -m)" in \
+    x86_64|amd64) arch=amd64 ;; \
+    aarch64|arm64) arch=arm64 ;; \
+    *) echo "unsupported arch: $(uname -m)" >&2; exit 1 ;; \
+  esac; \
+  curl -fL --retry 8 --retry-all-errors --retry-delay 3 \
+    --connect-timeout 20 --max-time 90 --retry-max-time 240 \
+    -o /tmp/devbox.tgz \
+    "https://github.com/jetify-com/devbox/releases/download/${DEVBOX_USE_VERSION}/devbox_${DEVBOX_USE_VERSION}_linux_${arch}.tar.gz"; \
+  tar -xzf /tmp/devbox.tgz -C /usr/local/bin devbox; \
+  rm -f /tmp/devbox.tgz; \
+  devbox version; \
+  chown -R node:node /usr/local/bin/
 
 USER node
 ENV HOME=/home/node \
@@ -74,7 +85,10 @@ RUN set -eux; \
       aarch64|arm64) EGET_ARCH=arm64 ;; \
       *) echo "unsupported arch: $(uname -m)" >&2; exit 1 ;; \
     esac; \
-    curl -sSL "https://github.com/zyedidia/eget/releases/download/v${EGET_VERSION}/eget-${EGET_VERSION}-linux_${EGET_ARCH}.tar.gz" -o /tmp/eget.tar.gz; \
+    curl -fL --retry 8 --retry-all-errors --retry-delay 3 \
+      --connect-timeout 20 --max-time 90 --retry-max-time 240 \
+      "https://github.com/zyedidia/eget/releases/download/v${EGET_VERSION}/eget-${EGET_VERSION}-linux_${EGET_ARCH}.tar.gz" \
+      -o /tmp/eget.tar.gz; \
     tar -xzf /tmp/eget.tar.gz -C /tmp; \
     mv "/tmp/eget-${EGET_VERSION}-linux_${EGET_ARCH}/eget" /usr/local/bin/eget; \
     rm -rf /tmp/eget.tar.gz "/tmp/eget-${EGET_VERSION}-linux_${EGET_ARCH}"; \
@@ -97,7 +111,9 @@ RUN set -eux; \
       aarch64|arm64) DIRENV_ARCH=arm64 ;; \
       *) echo "unsupported arch: $(uname -m)" >&2; exit 1 ;; \
     esac; \
-    curl -fsSL "https://github.com/direnv/direnv/releases/download/v${DIRENV_VERSION}/direnv.linux-${DIRENV_ARCH}" \
+    curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 \
+      --connect-timeout 20 --max-time 90 --retry-max-time 240 \
+      "https://github.com/direnv/direnv/releases/download/v${DIRENV_VERSION}/direnv.linux-${DIRENV_ARCH}" \
       -o /usr/local/bin/direnv; \
     chmod +x /usr/local/bin/direnv; \
     direnv version; \

@@ -1,11 +1,14 @@
 # ADR-011: prebuild Dev Container image for Coder (thin "image" pull).
-# Pushes multi-arch ghcr.io/vymarkov/k8s-homelab/devcontainer:{<branch>,sha-*}.
+# Pushes multi-arch ghcr.io/<repo>/devcontainer:{<branch>,sha-*}
+# on master / schedule / workflow_dispatch. pull_request builds without push.
 # Branch tip: github.ref_name with '/' → '-' (Docker tags disallow '/').
 # Cursor Cloud pulls this image via .cursor/environment.json.
-# DevPod / Copilot keep using ghcr.io/vymarkov/k8s-homelab (other workflow).
+# DevPod / Copilot keep using ghcr.io/<repo> (other workflow).
 #
 # Native matrix: amd64 on ARC gha-runners (ADR-027); arm64 stays on
 # ubuntu-24.04-arm (no native arm ARC). Manifest merges on gha-runners.
+# ARC runner image has no Node; actions/setup-node is required because
+# devcontainers/ci@v0.3 runs `npm install -g @devcontainers/cli@0`.
 name: Build DevContainer prebuild (Coder)
 
 on:
@@ -17,6 +20,12 @@ on:
       - master
     paths:
       - ".devcontainer/**"
+      - ".nvmrc"
+      - ".github/workflows/devcontainer-prebuild.yml"
+  pull_request:
+    paths:
+      - ".devcontainer/**"
+      - ".nvmrc"
       - ".github/workflows/devcontainer-prebuild.yml"
   workflow_dispatch:
 
@@ -33,20 +42,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: gha-runners
+          - runner: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
             platform: linux/amd64
           - runner: ubuntu-24.04-arm
             platform: linux/arm64
-    runs-on: ${{ matrix.runner }}
+    # Same-repo PR / push / schedule / dispatch keep the matrix runner.
+    # Fork PRs must not use ARC (ADR-027).
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && matrix.runner || (matrix.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04') }}
     timeout-minutes: 180
     steps:
+      - name: Lowercase image owner and repo
+        id: lc
+        run: |
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          echo "repo=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
         uses: actions/checkout@v7
 
       # Hosted runners only — ARC DinD ephemeral storage is sized in the
       # scale-set values (ADR-027). jlumbroso/free-disk-space is a VM trick.
       - name: Free disk space
-        if: matrix.runner != 'gha-runners'
+        if: ${{ !startsWith(runner.name, 'gha-runners') }}
         uses: jlumbroso/free-disk-space@v1.3.1
         with:
           tool-cache: false
@@ -54,13 +71,60 @@ jobs:
           large-packages: true
           swap-storage: true
 
+      # Harmless on ubuntu-24.04-arm (Node is already present). Required on
+      # ARC gha-runners, whose image has no npm.
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Diagnose DinD MTU and GitHub release TLS
+        continue-on-error: true
+        run: |
+          set +e
+          echo '=== net mtu (runner) ==='
+          for n in /sys/class/net/*/mtu; do echo "$n=$(cat "$n")"; done
+          ip -o link 2>/dev/null || true
+          echo '=== docker info ==='
+          docker info 2>/dev/null | grep -iE 'mtu|Server Version' || true
+          echo '=== docker bridge ==='
+          docker network inspect bridge --format 'mtu={{index .Options "com.docker.network.driver.mtu"}} name={{.Name}}' 2>/dev/null || true
+          echo '=== dind host-net eth0 mtu ==='
+          docker run --rm --network host alpine:3.20 cat /sys/class/net/eth0/mtu 2>/dev/null || true
+          asset="https://github.com/jetify-com/devbox/releases/download/0.13.6/devbox_0.13.6_linux_amd64.tar.gz"
+          echo "=== curl -svL --max-time 30 ${asset} (runner) ==="
+          curl -svL --max-time 30 -o /dev/null "$asset" > /tmp/curl-runner.txt 2>&1
+          echo "curl_exit=$?"
+          tail -n 40 /tmp/curl-runner.txt
+          echo '=== curl -svL from a container on the default bridge ==='
+          docker run --rm curlimages/curl:8.16.0 curl -svL --max-time 30 -o /dev/null "$asset" > /tmp/curl-bridge.txt 2>&1
+          echo "docker_curl_exit=$?"
+          tail -n 40 /tmp/curl-bridge.txt
+
+      # Host net is the nested-DinD workaround (ARC only). On hosted arm64 it
+      # broke Feature zyedidia/eget; that leg already had MTU 1500 and curl 0.
+      - name: Set up Docker Buildx (ARC nested DinD)
+        if: startsWith(runner.name, 'gha-runners')
+        uses: docker/setup-buildx-action@v4
+        with:
+          driver-opts: network=host
+
       - name: Set up Docker Buildx
+        if: ${{ !startsWith(runner.name, 'gha-runners') }}
         uses: docker/setup-buildx-action@v4
 
-      # Native GITHUB_TOKEN (packages: write). If the package was first created
-      # outside Actions, grant this repo Write in GHCR package settings →
-      # Manage Actions access (or pushes stay denied).
+      # Native GITHUB_TOKEN (packages: write). login/push are skipped on PRs.
+      #
+      # GHCR `denied: permission_denied: write_package` on the hosted arm64
+      # push is NOT a workflow YAML bug. If the package
+      # `ghcr.io/<repo>/devcontainer` was first created outside
+      # Actions (user PAT / docker login), GITHUB_TOKEN cannot write until the
+      # owner grants this repository Write under the package's
+      # Package settings → Manage Actions access. The amd64 ARC leg can still
+      # fail earlier (missing npm) and hide this; both legs must succeed
+      # before the manifest job runs.
       - name: Log into ghcr.io
+        if: github.event_name != 'pull_request'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -80,21 +144,28 @@ jobs:
         uses: devcontainers/ci@v0.3
         with:
           configFile: ./.devcontainer/devcontainer.build.json
-          imageName: ghcr.io/vymarkov/k8s-homelab/devcontainer
-          cacheFrom: ghcr.io/vymarkov/k8s-homelab/devcontainer
+          imageName: ghcr.io/${{ steps.lc.outputs.repo }}/devcontainer
+          cacheFrom: ghcr.io/${{ steps.lc.outputs.repo }}/devcontainer
           imageTag: ${{ steps.meta.outputs.branch_tag }},${{ steps.meta.outputs.sha_short }}
           platform: ${{ matrix.platform }}
           useNativeRunner: true
-          push: always
+          push: ${{ github.event_name == 'pull_request' && 'never' || 'always' }}
 
   manifest:
+    if: github.event_name != 'pull_request'
     needs: build
-    runs-on: gha-runners
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
       contents: read
       packages: write
     steps:
+      - name: Lowercase image owner and repo
+        id: lc
+        run: |
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          echo "repo=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
       - name: Log into ghcr.io
         uses: docker/login-action@v4
         with:
@@ -115,6 +186,6 @@ jobs:
       - name: Merge multi-arch manifests
         uses: devcontainers/ci/merge@v0.3
         with:
-          imageName: ghcr.io/vymarkov/k8s-homelab/devcontainer
+          imageName: ghcr.io/${{ steps.lc.outputs.repo }}/devcontainer
           imageTag: ${{ steps.meta.outputs.branch_tag }},${{ steps.meta.outputs.sha_short }}
           platforms: linux/amd64,linux/arm64

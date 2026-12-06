@@ -18,7 +18,7 @@
 - Namespace: **`platform-apps`** only; objects `onetimesecret` / `onetimesecret-*`
 - ConfigMap name: **`onetimesecret-config`** (`HOST`, `OIDC_ISSUER`)
 - One Secret name: **`onetimesecret`** (app + Valkey); TF Secret **`onetimesecret-oidc`**
-- `FROM_EMAIL=secrets@lazyorange.xyz`; Resend SMTP host `smtp.resend.com`
+- `FROM_EMAIL=secrets@example.com`; Resend SMTP host `smtp.resend.com`
 - Auth: `AUTH_REQUIRED=false`; trusted proxy depth/1; Homepage group **Tools**
 - Overlay rule: keys `name`, `enabled`, optional `valueFiles` (list of basenames)
 - Host formula: Ingress host `onetimesecret${ts_suffix}` where `ts_suffix = env=="prod" ? "" : "-${env}"` (same as Backstage/Verdaccio)
@@ -354,7 +354,7 @@ Generate a URL-safe password; create plaintext then encrypt (same shape as Atuin
     group: Tools
     icon: mdi:key-variant
     description: One-time secret links
-    href: https://onetimesecret.tailc64409.ts.net
+    href: https://onetimesecret.<tailnet>.ts.net
     podSelector: app.kubernetes.io/instance=app-onetimesecret
 ```
 
@@ -763,7 +763,7 @@ controllers:
               secretKeyRef:
                 name: onetimesecret
                 key: SMTP_PASSWORD
-          FROM_EMAIL: secrets@lazyorange.xyz
+          FROM_EMAIL: secrets@example.com
           FROM_NAME: OneTimeSecret
 ```
 

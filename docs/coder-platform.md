@@ -59,7 +59,7 @@ Tailscale Ingress:
 | --- | --- |
 | Ingress annotation `tailscale.com/experimental-forward-cluster-traffic-via-ingress` | All TF Tailscale Ingresses (`local.tailscale_ingress_annotations`) |
 | `DNSConfig/ts-dns` nameserver at ClusterIP **`10.96.0.20`** | `terraform/tailscale-dns.tf` |
-| CoreDNS `ts.net` forward → that IP | `terraform-talos/coredns.tf` (Talos owns CoreDNS; stock Talos CoreDNS disabled) |
+| CoreDNS `ts.net` forward → that IP | Cluster CoreDNS config (managed externally) |
 | Namespace PSA `privileged` on `tailscale-system` | `kubernetes_labels_v1.tailscale_system_psa` — hairpin proxies need privileged/sysctler |
 
 Hairpin Ingress proxies run non-userspace Tailscale and **fail to schedule** if
@@ -68,19 +68,18 @@ Hairpin Ingress proxies run non-userspace Tailscale and **fail to schedule** if
 
 **Apply order (brownfield):**
 
-1. `terraform -chdir=terraform apply` — DNSConfig + Ingress annotations.
+1. `terraform -chdir=<deployment-root> apply` — DNSConfig + Ingress annotations.
 2. Confirm: `kubectl get dnsconfig ts-dns -o jsonpath='{.status.nameserver.ip}'` → `10.96.0.20`.
-3. `terraform -chdir=terraform-talos apply` — CoreDNS cutover (short DNS blip).
-4. Verify from `coder` namespace, then restart Coder if needed:
+3. Verify from `coder` namespace, then restart Coder if needed:
 
 ```bash
 kubectl -n coder run -it --rm dns-test --image=busybox --restart=Never -- \
-  nslookup pocket-id.tailc64409.ts.net
+  nslookup pocket-id.<tailnet>.ts.net
 # expect Ingress proxy Pod IP, not 100.x
 
 kubectl -n coder run -it --rm curl-test --image=curlimages/curl --restart=Never -- \
   curl -sS -o /dev/null -w '%{http_code}\n' \
-  https://pocket-id.tailc64409.ts.net/.well-known/openid-configuration
+  https://pocket-id.<tailnet>.ts.net/.well-known/openid-configuration
 ```
 
 Both roots share `var.tailscale_nameserver_cluster_ip` (default `10.96.0.20`).
@@ -91,8 +90,10 @@ Keep them equal.
 1. `terraform apply` with `coder_enabled=true` so ConfigMap + Ingress exist.
 2. Enable `platform-coder-database` (wave **4**); wait until `Database/coder`
    is `applied: true` and secret `postgresql-coder-role` exists.
-3. Enable `platform-coder-secrets` (wave **5**); confirm Secret `coder-db-url`
-   in namespace `coder` (DB URI SopsSecret only).
+3. Enable `platform-coder` (wave **10**); its Application also syncs the
+   SopsSecret from `secretsPath` (`argocd/apps/coder/secrets`). Confirm Secret
+   `coder-db-url` in namespace `coder` (DB URI SopsSecret only; there is no
+   separate `platform-coder-secrets` Application since #119).
 4. Layer 3: `pocketid_oidc_enabled=true` + apply — creates group **coder-users**,
    client **coder**, and TF-managed `Secret/coder-oidc`. Add humans to
    **coder-users** in Pocket ID. If a UI client `coder` already exists, import
@@ -125,7 +126,7 @@ coder_github_app_client_secret = "...."
 coder_github_app_install_url   = "https://github.com/apps/<slug>/installations/new"
 ```
 
-Encrypt with `sops terraform/terraform.enc.tfvars`, decrypt, apply. TF seeds
+Encrypt with `sops <deployment-root>/terraform.enc.tfvars` (private `homelab-infra` repo), then apply. TF seeds
 `Secret/coder-github-external-auth` and adds `CODER_EXTERNAL_AUTH_0_ID` /
 `TYPE` / `APP_INSTALL_URL` to ConfigMap `coder-public`. Helm reads client
 id/secret via `secretKeyRef` (`optional: true` until the Secret exists).
@@ -223,7 +224,7 @@ locally / Coder `devcontainer_config` =
 The repo secret **`GHCR_TOKEN` is unused** by these workflows and is **not**
 deleted.
 
-**One-time (Vitaly):** those GHCR packages were first created outside Actions
+**One-time (owner):** those GHCR packages were first created outside Actions
 (user PAT). Until each package grants this repository **Write** under
 Package settings → **Manage Actions access**, `GITHUB_TOKEN` pushes stay
 `denied: denied`. Packages:

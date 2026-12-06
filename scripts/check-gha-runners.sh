@@ -49,8 +49,8 @@ if grep -q 'kubernetes_config_map_v1" "gha_runner_scale_set"' "$tf"; then
   exit 1
 fi
 
-if grep -q 'github_actions_runners_enabled' terraform-dr/main.tf terraform-dr/variables.tf; then
-  echo "terraform-dr must not wire github_actions_runners_enabled (ADR-027 v1)" >&2
+if grep -q 'github_actions_runners_enabled' examples/disaster-recovery/main.tf examples/disaster-recovery/variables.tf; then
+  echo "examples/disaster-recovery must not wire github_actions_runners_enabled (ADR-027 v1)" >&2
   exit 1
 fi
 
@@ -110,12 +110,14 @@ runner_pin=$(yq -r '.template.spec.containers[] | select(.name == "runner") | .i
 init_pin=$(yq -r '.template.spec.initContainers[] | select(.name == "init-dind-externals") | .image' "$values")
 [[ "$runner_pin" == "$init_pin" ]]
 # Custom ARC image (ADR-027 / images/gha-runner): same digest on init + runner.
-[[ "$runner_pin" == ghcr.io/vymarkov/k8s-homelab/actions-runner:*@sha256:* ]]
+[[ "$runner_pin" == ghcr.io/*/actions-runner:*@sha256:* ]]
 [[ "$(yq -r '.image.tag' "$controller_values")" == 0.15.1@sha256:* ]]
 [[ "$(yq -r '.flags.logLevel' "$controller_values")" == "info" ]]
 
 sa_suffix="-gha-rs-no-permission"
-long_name="gha-runners-homelab-sandbox-101"
+# Scale-set name stays fixed (gha-runners); only the per-env suffix varies.
+# Sample 19-char env (not a real worker) for the override render below.
+long_name="gha-runners-sandbox-example-101"
 [[ ${#long_name} -eq 31 ]]
 [[ ${#long_name} -le 63 ]]
 [[ $((${#long_name} + ${#sa_suffix})) -le 63 ]]
@@ -178,6 +180,22 @@ dind_containers=$(yq -r '
 dind_count=$(printf '%s\n' "$dind_containers" | sed '/^$/d' | wc -l)
 [[ "$dind_count" -eq 1 ]] || {
   echo "expected exactly one container name: dind; got $dind_count" >&2
+  exit 1
+}
+
+dind_args=$(yq -r '
+  select(.kind == "AutoscalingRunnerSet")
+  | .spec.template.spec
+  | ((.initContainers // []) + (.containers // []))
+  | .[] | select(.name == "dind") | .args[]
+' "$tmpdir/scaleset.yaml")
+dind_mtu=$(printf '%s\n' "$dind_args" | sed -n 's/^--mtu=//p')
+[[ "$dind_mtu" == "1450" ]] || {
+  echo "dind --mtu must be 1450 (pod eth0 / overlay CNI); got ${dind_mtu:-<missing>}" >&2
+  exit 1
+}
+printf '%s\n' "$dind_args" | grep -qx -- "--default-network-opt=bridge=com.docker.network.driver.mtu=${dind_mtu}" || {
+  echo "dind --default-network-opt must reuse --mtu=${dind_mtu} for user-defined bridges" >&2
   exit 1
 }
 

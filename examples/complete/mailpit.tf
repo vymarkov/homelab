@@ -1,5 +1,5 @@
 # ADR-023: k3d-only Mailpit (SMTP catcher) + Pocket ID SMTP ConfigMap.
-# Never add these resources to terraform/ (prod) or terraform-talos/.
+# Never add these resources to terraform/ (prod).
 # Namespaces come from module.k8s outputs so apply waits on the real objects.
 
 locals {

@@ -7,7 +7,7 @@
 
 locals {
   onetimesecret_ts_host = "onetimesecret${local.ts_suffix}"
-  onetimesecret_host    = "${local.onetimesecret_ts_host}.${var.tailnet_network_name}.ts.net"
+  onetimesecret_host    = "${local.onetimesecret_ts_host}.${local.base_domain}"
   onetimesecret_url     = "https://${local.onetimesecret_host}"
   onetimesecret_port    = 4180
 }

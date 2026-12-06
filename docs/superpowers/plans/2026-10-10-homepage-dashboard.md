@@ -13,7 +13,7 @@
 - Commands assume a devbox shell (`DEVBOX_SHELL_ENABLED` set). If it is unset, prefix each command with `devbox run --`.
 - Do not run `terraform -chdir=terraform` init against the Neon `pg` backend for these tests. Use `terraform -chdir=terraform init -backend=false`.
 - Do not apply `terraform/` at the local k3d context. Do not commit `.env`, `terraform.tfvars`, or a plaintext SopsSecret.
-- `homepage_enabled` defaults to `false` in `terraform/`, `terraform-dev/`, and `terraform-dr/`.
+- `homepage_enabled` defaults to `false` in `terraform/`, `terraform-dev/`, and `examples/disaster-recovery/`.
 - No second `templatePatch`. Insert `valuesObject` only inside the existing Helm branch, immediately after `valueFiles`.
 - Annotation path is hardcoded `ingress.main.annotations` (bjw-s app-template 4.6.2). Do not add `annotationsPath`. Also require `eq .chart "app-template"` so `platform-cnpg-operator`, `platform-cnpg-cluster-helm`, `app-linkding`, and `platform-coder` ignore a `homepage` block. `platform-pocket-id` is app-template too; do not give it a `homepage` block. Its chart ingress is off and the live Ingress is Terraform.
 - ADR §1 already requires `podSelector` on the `homepage` block, and §3 requires `gethomepage.dev/href` and `gethomepage.dev/pod-selector` on every annotated Ingress. Required fields when the block is present: `name`, `group`, `icon`, `description`, `href`, `podSelector`. Pipe every template value through `toJson`. Never set `pod-selector` to `""` (Homepage treats a blank selector as every pod in the namespace). The ADR sample's `if` is only `hasKey`. This plan adds `eq .chart "app-template"` and updates that sample so the two stay the same.
@@ -23,13 +23,13 @@
 - `kubernetes.yaml` is `mode: cluster` and `ingress: true`. Do not set `traefik` or `gateway`. v2.4.0 defaults ingress discovery on; set `ingress: true` anyway so the file matches ADR §3.
 - ClusterRole verbs are `get` and `list` on core `namespaces`, `pods`, `nodes`; `extensions` and `networking.k8s.io` `ingresses`; `metrics.k8s.io` `nodes` and `pods`. No `traefik.io` rules. No `gateway.networking.k8s.io` rules. No static `kubernetes.io/service-account-token` Secret. The upstream k8s sample still has that Secret; this cluster is Kubernetes 1.33, and `automountServiceAccountToken: true` is the token Homepage reads. Drop the sample's `ServiceAccount.secrets` list as well.
 - ApplicationSet directory sources do not set `directory.recurse`. A file under `argocd/apps/homepage/secrets/` is not synced. The SopsSecret is `argocd/apps/homepage/sopssecret-homepage-auth.enc.yaml`, next to the Deployment. `.sops.yaml` already matches `argocd/.+\.enc\.yaml$`.
-- `services.yaml`, `bookmarks.yaml`, and `widgets.yaml` are `[]`. Discovered tiles come from Ingress annotations. Do not invent a TrueNAS or router href. `terraform-truenas-immich/terraform.tfvars.example` uses `https://truenas.example.com`, and `.env` has no `TRUENAS_API_URL`. A real static link is a later one-line edit to `bookmarks.yaml`.
+- `services.yaml`, `bookmarks.yaml`, and `widgets.yaml` are `[]`. Discovered tiles come from Ingress annotations. Do not invent a TrueNAS or router href. A real static link is a later one-line edit to `bookmarks.yaml`.
 - No widget is configured. `widgets.yaml` is `[]`. The SopsSecret `stringData` key is `HOMEPAGE_AUTH_SECRET` only. Do not set `HOMEPAGE_OIDC_SCOPE` (v2.4.0 defaults to `openid email profile`). Do not set `HOMEPAGE_AUTH_PASSWORD`.
 - OIDC callback is `{homepage_url}/api/auth/callback/homepage-oidc`. Group `homepage-users`. Client id `homepage`. `pkce_enabled = true` and `is_public = false`, same as `pocketid_client.coder`. Homepage v2.4.0's NextAuth provider sends PKCE (`checks` include `pkce`) and token auth `client_secret_basic`. Homepage does no claim filtering; `allowed_user_groups` is the only access check.
 - `HOMEPAGE_ALLOWED_HOSTS` is a Deployment env `value`, not a ConfigMap value. Kubelet expands `$(MY_POD_IP)` only in container env. Set it to `$(HOMEPAGE_ALLOWED_HOST),$(MY_POD_IP):3000` with both source env vars declared earlier in the same container.
 - Do not set `PUID` or `PGID`. The v2.4.0 image's files are owned by `1000:1000` and the entrypoint defaults `PUID=0`, then `su-exec`s only when the process started as root. `securityContext.runAsUser: 1000` and `runAsNonRoot: true` start node as that user and skip the chown.
 - ApplicationSet `revision: HEAD` is the repo default branch. This feature branch does not sync. Pre-merge acceptance is `kubectl apply -f argocd/apps/homepage/` after Terraform has created the namespace, ConfigMap `homepage-public`, and Secret `homepage-oidc`. Do not merge the `enabled: "true"` commit until that apply has succeeded.
-- Git href for Atuin is the prod MagicDNS name `https://atuin.tailc64409.ts.net` (`env=prod` has an empty `ts_suffix`; the chart host is already `atuin`). `features.yaml` is not per-env. Terraform hrefs use `local.ts_suffix` and `var.tailnet_network_name`, not a hardcoded tailnet.
+- Git href for Atuin is the prod MagicDNS name `https://atuin.<tailnet>.ts.net` (`env=prod` has an empty `ts_suffix`; the chart host is already `atuin`). `features.yaml` is not per-env. Terraform hrefs use `local.ts_suffix` and `var.tailnet_network_name`, not a hardcoded tailnet.
 - Pod selectors are the Helm release names, which are the Application names: `app.kubernetes.io/instance=app-atuin`, `app.kubernetes.io/instance=platform-pocket-id`, `app.kubernetes.io/instance=platform-coder`. Coder chart `coder.selectorLabels` and bjw-s app-template both set `app.kubernetes.io/instance` to `.Release.Name`. Argo CD's Helm release name defaults to the Application name.
 - Day-2 secret: `HOMEPAGE_AUTH_SECRET` is a SopsSecret. The Pocket ID client secret is the ADR-005 / ADR-012 Terraform seed (`kubernetes_secret_v1.homepage_oidc`), not a value in Git.
 - Icons are dashboard-icons filenames (`atuin.png`, `pocket-id.png`, `coder.png`). A missing icon file shows Homepage's fallback and does not drop the tile.
@@ -46,7 +46,7 @@
 - `terraform/pocket-id.tf` and `terraform/coder.tf` merge that map into the existing Ingress.
 - `argocd/apps/homepage/*.yaml` is the Argo directory app (ServiceAccount, RBAC, ConfigMap, Deployment, Service, SopsSecret).
 - `terraform/homepage.tf` owns namespace, ConfigMap `homepage-public`, and the Tailscale Ingress.
-- `terraform/variables.tf`, `terraform-dev/variables.tf`, `terraform-dev/main.tf`, `terraform-dr/variables.tf`, `terraform-dr/main.tf` carry `homepage_enabled`.
+- `terraform/variables.tf`, `terraform-dev/variables.tf`, `terraform-dev/main.tf`, `examples/disaster-recovery/variables.tf`, `examples/disaster-recovery/main.tf` carry `homepage_enabled`.
 - `terraform/pocketid-oidc.tf` owns group `homepage-users`, client `homepage`, and Secret `homepage-oidc`.
 - `docs/oidc-pocket-id.md` lists that client next to Coder and Argo CD.
 - `docs/decisions/ADR-013-homepage-dashboard.md` is updated so the sample matches the fields this plan implements.
@@ -278,7 +278,7 @@ yq -e '.spec.source.path == "argocd/apps/dir"' "$tmpdir/directory.yaml" >/dev/nu
 names=$(yq -r '.[] | select(has("homepage")) | .name' "$root/argocd/config/features.yaml")
 test "$names" = "app-atuin"
 yq -e '.[] | select(.name == "app-atuin") | .homepage.podSelector == "app.kubernetes.io/instance=app-atuin"' "$root/argocd/config/features.yaml" >/dev/null
-yq -e '.[] | select(.name == "app-atuin") | .homepage.href == "https://atuin.tailc64409.ts.net"' "$root/argocd/config/features.yaml" >/dev/null
+yq -e '.[] | select(.name == "app-atuin") | .homepage.href == "https://atuin.<tailnet>.ts.net"' "$root/argocd/config/features.yaml" >/dev/null
 
 echo "ok"
 ```
@@ -325,7 +325,7 @@ On `app-atuin` in `argocd/config/features.yaml`, add this sibling of `wave`:
     group: Tools
     icon: atuin.png
     description: Shell history sync
-    href: https://atuin.tailc64409.ts.net
+    href: https://atuin.<tailnet>.ts.net
     podSelector: app.kubernetes.io/instance=app-atuin
 ```
 
@@ -614,7 +614,7 @@ widgets=$(yq -r '.data["widgets.yaml"]' "$dir/configmap.yaml")
 printf '%s\n' "$widgets" | grep -qx '[]'
 bookmarks=$(yq -r '.data["bookmarks.yaml"]' "$dir/configmap.yaml")
 printf '%s\n' "$bookmarks" | grep -qx '[]'
-if printf '%s\n' "$bookmarks" | grep -qi 'router\|truenas.example.com\|href:'; then
+if printf '%s\n' "$bookmarks" | grep -qi 'router\|href:'; then
   echo "bookmarks invented a static URL" >&2
   exit 1
 fi
@@ -923,8 +923,8 @@ EOF
 - Modify: `terraform/variables.tf` (immediately after the `coder_enabled` variable)
 - Modify: `terraform-dev/variables.tf` (immediately after the `coder_enabled` variable)
 - Modify: `terraform-dev/main.tf` (module argument immediately after `coder_enabled = var.coder_enabled`)
-- Modify: `terraform-dr/variables.tf` (immediately after the `coder_enabled` variable)
-- Modify: `terraform-dr/main.tf` (module argument immediately after `coder_enabled = var.coder_enabled`)
+- Modify: `examples/disaster-recovery/variables.tf` (immediately after the `coder_enabled` variable)
+- Modify: `examples/disaster-recovery/main.tf` (module argument immediately after `coder_enabled = var.coder_enabled`)
 - Test: `scripts/check-homepage-tf.sh` (extended) and `terraform validate`
 
 **Interfaces:**
@@ -938,9 +938,9 @@ Append to `scripts/check-homepage-tf.sh` before the final `echo "ok"`:
 ```bash
 grep -q 'variable "homepage_enabled"' terraform/variables.tf
 grep -q 'variable "homepage_enabled"' terraform-dev/variables.tf
-grep -q 'variable "homepage_enabled"' terraform-dr/variables.tf
+grep -q 'variable "homepage_enabled"' examples/disaster-recovery/variables.tf
 grep -q 'homepage_enabled *= var.homepage_enabled' terraform-dev/main.tf
-grep -q 'homepage_enabled *= var.homepage_enabled' terraform-dr/main.tf
+grep -q 'homepage_enabled *= var.homepage_enabled' examples/disaster-recovery/main.tf
 grep -q 'name      = "homepage-public"' terraform/homepage.tf
 grep -q 'HOMEPAGE_OIDC_ISSUER  = local.pocket_id_app_url' terraform/homepage.tf
 grep -q 'HOMEPAGE_ALLOWED_HOST' terraform/homepage.tf
@@ -962,7 +962,7 @@ Expected: exit 1 because `variable "homepage_enabled"` is absent. The Task 2 che
 
 - [ ] **Step 3: Add the flag, ConfigMap, and Ingress**
 
-Add to `terraform/variables.tf`, `terraform-dev/variables.tf`, and `terraform-dr/variables.tf`, immediately after `coder_enabled`:
+Add to `terraform/variables.tf`, `terraform-dev/variables.tf`, and `examples/disaster-recovery/variables.tf`, immediately after `coder_enabled`:
 
 ```hcl
 # Homepage (ADR-013) — TF owns namespace + Tailscale Ingress + public URL ConfigMap only.
@@ -973,7 +973,7 @@ variable "homepage_enabled" {
 }
 ```
 
-Add to `terraform-dev/main.tf` and `terraform-dr/main.tf` immediately after `coder_enabled = var.coder_enabled`:
+Add to `terraform-dev/main.tf` and `examples/disaster-recovery/main.tf` immediately after `coder_enabled = var.coder_enabled`:
 
 ```hcl
   homepage_enabled               = var.homepage_enabled
@@ -1058,7 +1058,7 @@ resource "kubernetes_ingress_v1" "homepage_tailscale" {
 
 - [ ] **Step 4: Run the test to verify it passes**
 
-Run: `terraform -chdir=terraform fmt && terraform -chdir=terraform-dev fmt && terraform -chdir=terraform-dr fmt && ./scripts/check-homepage-tf.sh && terraform -chdir=terraform init -backend=false && terraform -chdir=terraform validate`
+Run: `terraform -chdir=terraform fmt && terraform -chdir=terraform-dev fmt && terraform -chdir=examples/disaster-recovery fmt && ./scripts/check-homepage-tf.sh && terraform -chdir=terraform init -backend=false && terraform -chdir=terraform validate`
 
 Expected: script prints `ok`. Validate prints `Success! The configuration is valid.`
 
@@ -1067,7 +1067,7 @@ If `terraform fmt` wraps the `homepage_enabled` module argument onto one line, t
 - [ ] **Step 5: Commit**
 
 ```bash
-git add scripts/check-homepage-tf.sh terraform/homepage.tf terraform/variables.tf terraform-dev/variables.tf terraform-dev/main.tf terraform-dr/variables.tf terraform-dr/main.tf
+git add scripts/check-homepage-tf.sh terraform/homepage.tf terraform/variables.tf terraform-dev/variables.tf terraform-dev/main.tf examples/disaster-recovery/variables.tf examples/disaster-recovery/main.tf
 git commit -m "$(cat << 'EOF'
 feat: add the Homepage Tailscale ingress and public URL
 

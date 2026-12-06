@@ -26,8 +26,8 @@ variable "config" {
     mode               = "my_machines"
     replicas           = 1
     image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
-    workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
-    dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"
+    workspace_repo_url = "" # required when enabled; no default
+    dotfiles_repo_url  = "" # empty = skip dotfiles
     pvc = {
       size          = "50Gi"
       storage_class = "local-path"
@@ -38,6 +38,11 @@ variable "config" {
   validation {
     condition     = var.config.mode == "my_machines"
     error_message = "v1 only supports mode = \"my_machines\"."
+  }
+
+  validation {
+    condition     = !var.config.enabled || length(trimspace(var.config.workspace_repo_url)) > 0
+    error_message = "workspace_repo_url is required when config.enabled is true."
   }
 }
 

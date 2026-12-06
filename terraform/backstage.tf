@@ -6,7 +6,7 @@
 
 locals {
   backstage_ts_host = "backstage${local.ts_suffix}"
-  backstage_url     = "https://${local.backstage_ts_host}.${var.tailnet_network_name}.ts.net"
+  backstage_url     = "https://${local.backstage_ts_host}.${local.base_domain}"
   backstage_service = "backstage" # = fullnameOverride in argocd/apps/backstage/values.yaml
   backstage_port    = 7007
 
@@ -65,7 +65,7 @@ resource "kubernetes_config_map_v1" "backstage_public" {
 
 # Tailscale Serve — host must match BACKSTAGE_BASE_URL; chart ingress disabled in Argo values.
 resource "kubernetes_ingress_v1" "backstage_tailscale" {
-  count = var.backstage_enabled ? 1 : 0
+  count = var.backstage_enabled && var.tailscale_operator_enabled ? 1 : 0
 
   metadata {
     name        = "backstage"
@@ -100,7 +100,7 @@ resource "kubernetes_ingress_v1" "backstage_tailscale" {
 }
 
 # ADR-005 bootstrap/seed exception (same as Secret/coder-github-external-auth)
-# — not a Git SopsSecret. Reuses the Argo CD repo token (Vitaly, 2026-10-25):
+# — not a Git SopsSecret. Reuses the Argo CD repo token (owner decision, 2026-10-25):
 # read-only Contents on vymarkov/k8s-homelab (ADR-018 §5). One rotation in the
 # SOPS tfvars updates both Secrets on the next apply; then restart Backstage.
 resource "kubernetes_secret_v1" "backstage_github" {

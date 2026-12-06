@@ -63,7 +63,7 @@ Credentials are **sensitive** and belong in the SOPS-encrypted tfvars, never in 
 Edit them in place:
 
 ```bash
-sops terraform/terraform.enc.tfvars
+sops <deployment-root>/terraform.enc.tfvars
 ```
 
 Set the variables (from `terraform/variables.tf`). One bucket + one key pair can populate both
@@ -86,12 +86,11 @@ argocd_backup_s3_access_key = "<access-key>"
 argocd_backup_s3_secret_key = "<secret-key>"
 ```
 
-Then decrypt to the working tfvars and plan/apply:
+Then plan/apply from the deployment root (private `homelab-infra` repo):
 
 ```bash
-./scripts/decrypt_secrets.sh
-terraform -chdir=terraform plan
-terraform -chdir=terraform apply
+terraform -chdir=<deployment-root> plan
+terraform -chdir=<deployment-root> apply
 ```
 
 A successful apply writes `terraform-validation/test.json` into the bucket
