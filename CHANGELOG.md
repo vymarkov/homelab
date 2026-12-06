@@ -1,3 +1,18 @@
+## [0.13.0](https://github.com/vymarkov/k8s-homelab/compare/v0.12.1...v0.13.0) (2026-12-06)
+
+### Features
+
+* **vaultwarden:** add encrypted role and DATABASE_URL SopsSecrets ([95fd4c5](https://github.com/vymarkov/k8s-homelab/commit/95fd4c5e1e08dbf48a7a45457e063ec6498d7c88))
+* **vaultwarden:** app-template values, k3d overlay and Reloader ([e3fd479](https://github.com/vymarkov/k8s-homelab/commit/e3fd479cff93b0db6fbd701e8e0c1a6f886e6c1a)), closes [#71](https://github.com/vymarkov/k8s-homelab/issues/71)
+* **vaultwarden:** CNPG role, database and SopsSecret templates ([c6b01c2](https://github.com/vymarkov/k8s-homelab/commit/c6b01c23309cb8084c743c478c3122265842ddaa)), closes [#71](https://github.com/vymarkov/k8s-homelab/issues/71)
+* **vaultwarden:** nightly /data backup, restore runbook and manifests ([b79b913](https://github.com/vymarkov/k8s-homelab/commit/b79b9130d3fd9b412f83ab6c0092a65e462a08c1)), closes [#71](https://github.com/vymarkov/k8s-homelab/issues/71)
+* **vaultwarden:** terraform namespace, ingress, DOMAIN configmap, OIDC client ([a1a417b](https://github.com/vymarkov/k8s-homelab/commit/a1a417b97d956088ef2f7f3a1fab78cfa1fba581))
+
+### Bug Fixes
+
+* **vaultwarden:** keep the Deployment name with two controllers ([7ec8bb5](https://github.com/vymarkov/k8s-homelab/commit/7ec8bb58541827983bde0500ec3b11f947a3d7bd))
+* **vaultwarden:** read the optional admin token through envFrom ([50fa5f7](https://github.com/vymarkov/k8s-homelab/commit/50fa5f7705239b1eb9f7708c82176268babf42ec))
+
 ## [0.12.1](https://github.com/vymarkov/k8s-homelab/compare/v0.12.0...v0.12.1) (2026-12-05)
 
 ### Bug Fixes
