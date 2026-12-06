@@ -185,14 +185,15 @@ docs and GitHub releases were fetched the same day (not copied in full).
   end; with `SSO_ONLY=false` email+master-password login would be the
   break-glass (the owner chose `SSO_ONLY=true`, so it is not available).
   `SSO_AUTH_ONLY_NOT_SESSION=true` was considered (wiki: 2h access / 7-day
-  idle refresh without the IdP); rejected for v1 so a stolen OIDC session
+  idle refresh without the IdP; the 1.37.5 `config.rs` doc comment says a
+  30-day idle refresh, so the figure is not pinned here); rejected for v1 so a stolen OIDC session
   dies with the IdP. Tables `sso_auth` / `sso_users` exist in 1.37.5 (seen
   on k3d). Pocket ID is not named on that wiki page; Keycloak / Authentik
   notes say add `offline_access` for refresh tokens. Wiki **Desktop
   Client**: browser-to-app redirect is flaky (Chrome
   bitwarden/clients#12929; Firefox needs `bitwarden://` protocol handler
   registration, especially on Linux).
-- **U2b. `email_verified` (fact, not a the owner decision).** Pocket ID
+- **U2b. `email_verified` (fact, not an owner decision).** Pocket ID
   v2.15.0 emits `email_verified` when scope `email` is requested and the
   user has an email (`backend/internal/oidc/claims_service.go`). The
   value is `user.EmailVerified`. App-config `EMAILS_VERIFIED` defaults
@@ -260,8 +261,12 @@ docs and GitHub releases were fetched the same day (not copied in full).
 - **U11. Client IP.** `IP_HEADER` defaults to **`X-Real-IP`**
   (`config.rs`). Login rate limit: burst **10** / **60s**; admin: burst
   **3** / **300s**. `IP_HEADER_TRUSTED_PROXIES` default **`local`** trusts
-  non-global remotes (`auth.rs`), which includes the proxy pod’s 10.x.
-  For a list header, the client is the rightmost untrusted entry. Invalid
+  non-global remotes (`auth.rs`), which includes the proxy pod’s 10.x and
+  also a tailnet `100.64.0.0/10` address (`util.rs`). The client IP is still
+  right because Serve sends **exactly one** XFF entry (the tailnet
+  `SrcAddr`, overwritten, not appended), and the walk returns the leftmost
+  entry when every entry is trusted (`auth.rs`). The result therefore
+  depends on Serve overwriting XFF. Invalid
   `IP_HEADER_TRUSTED_PROXIES` **stops startup** in 1.37.5 (release notes:
   invalid config values now error).
 - **U12. Websocket.** `ENABLE_WEBSOCKET` defaults **true** (`config.rs`);
@@ -376,6 +381,8 @@ docs and GitHub releases were fetched the same day (not copied in full).
    `SSO_SIGNUPS_ALLOWED=true`, the first SSO login of any member of
    `vaultwarden-users` **creates** a vault user; no `/admin` invite is
    needed (Q7). `SIGNUPS_ALLOWED=false` does **not** control that SSO path.
+   `SSO_SIGNUPS_MATCH_EMAIL` only links an SSO login to an existing user
+   who already has a master password; it does not gate signups.
    Pocket ID `allowed_user_groups =
    [vaultwarden-users]` and `is_public = false` are still required
    (confidential client, ID + secret). `SSO_SCOPES=openid profile email
@@ -634,7 +641,7 @@ prod/DR. Parallel agent ns `adr028-ots` was not touched.
 | 17 | Two tailnet devices; logs show distinct `100.x` with `IP_HEADER=X-Forwarded-For` | — | **NOT RUN** (no Tailscale Ingress / devices). | 2026-11-02 |
 | 18 | First SSO login of unverified Pocket ID user | — | **NOT RUN** (no OIDC client). Expected from source: reject `email_verified=false`. | 2026-11-02 |
 | 19 | Websocket `/notifications/hub` through Tailscale Ingress | — | **NOT RUN**. | 2026-11-02 |
-| 20 | Read Vaultwarden 1.37.5 `config.rs`/`identity.rs`/`auth.rs`; Pocket ID v2.15.0 `claims_service.go`/`user_service.go`; Tailscale `serve.go` `addProxyForwardedHeaders`; live `kubectl get backup -A` | homelab-sandbox-101 | Confirmed I-1–I-4 as written above. | 2026-11-02 |
+| 20 | Read Vaultwarden 1.37.5 `config.rs`/`identity.rs`/`auth.rs`; Pocket ID v2.15.0 `claims_service.go`/`user_service.go`; Tailscale `serve.go` `addProxyForwardedHeaders`; live `kubectl get backup -A` | homelab-sandbox-101 | Confirmed U2, U2b, F11/U11 and F3 as written above. | 2026-11-02 |
 
 ## Follow-up implementation tickets
 
