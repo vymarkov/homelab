@@ -30,7 +30,7 @@ cluster:
     secret:
       name: postgresql-app
 
-  # atuin / pocket-id / coder Database CRs live under argocd/*/ — do not duplicate here.
+  # atuin / pocket-id / coder / vaultwarden Database CRs live under argocd/*/ — do not duplicate here.
   # backstage has none (CREATEDB, ADR-018).
   # inherit / connectionLimit match CNPG defaults so desired ≈ live.
   roles:
@@ -62,6 +62,13 @@ cluster:
       connectionLimit: -1
       passwordSecret:
         name: postgresql-coder-role
+    - name: vaultwarden
+      ensure: present
+      login: true
+      inherit: true
+      connectionLimit: -1
+      passwordSecret:
+        name: postgresql-vaultwarden-role
     - name: backstage
       ensure: present
       login: true
