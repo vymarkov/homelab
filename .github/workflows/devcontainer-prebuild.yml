@@ -20,11 +20,18 @@ on:
       - master
     paths:
       - ".devcontainer/**"
+      # Docs inside .devcontainer/ are not image inputs; a README edit must not
+      # rebuild and re-push both architectures. GitHub rejects paths-ignore
+      # next to paths, so exclude with a negated pattern.
+      - "!.devcontainer/*.md"
+      - "!.devcontainer/**/*.md"
       - ".nvmrc"
       - ".github/workflows/devcontainer-prebuild.yml"
   pull_request:
     paths:
       - ".devcontainer/**"
+      - "!.devcontainer/*.md"
+      - "!.devcontainer/**/*.md"
       - ".nvmrc"
       - ".github/workflows/devcontainer-prebuild.yml"
   workflow_dispatch:
