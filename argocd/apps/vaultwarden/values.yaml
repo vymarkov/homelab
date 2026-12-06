@@ -13,6 +13,9 @@ defaultPodOptions:
 
 controllers:
   main:
+    # Keep the Deployment name stable now that a second controller (backup) exists;
+    # app-template would otherwise suffix it (app-vaultwarden-main).
+    forceRename: app-vaultwarden
     strategy: Recreate
     replicas: 1
     # Reloader (ADR-015): every Secret/ConfigMap this workload reads.
