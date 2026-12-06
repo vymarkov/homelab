@@ -258,10 +258,10 @@ echo "effective enabled apps:"
 base_enabled=$(enabled_from_file "$features")
 prod_after=$(merge_enabled "$features" argocd/config/features.prod.yaml)
 # Prod may add app-verdaccio (ADR-026) and ARC apps (ADR-027) vs base.
-_prod_allowed='["app-verdaccio", "app-onetimesecret-database", "app-vaultwarden-database", "app-onetimesecret-secrets", "app-onetimesecret", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners"]'
+_prod_allowed='["app-verdaccio", "app-onetimesecret-database", "app-onetimesecret-secrets", "app-onetimesecret", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners"]'
 if ! diff -u \
   <(echo "$base_enabled" | yq -P 'sort_by(.name) | map(sort_keys(.))') \
-  <(echo "$prod_after" | yq -P 'map(select(.name != "app-verdaccio" and .name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))'); then
+  <(echo "$prod_after" | yq -P 'map(select(.name != "app-verdaccio" and .name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))'); then
   echo "prod changed existing app fields vs base (aside from allowed extras)" >&2
   exit 1
 fi
