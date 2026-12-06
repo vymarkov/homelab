@@ -90,6 +90,39 @@ output "vaultwarden_namespace" {
   value       = var.argocd_enabled ? kubernetes_namespace_v1.vaultwarden[0].metadata[0].name : null
 }
 
+variable "vaultwarden_backup_bucket" {
+  description = "Garage bucket for the nightly Vaultwarden /data archive (CronJob in argocd/apps/vaultwarden). Must be in object_storage_buckets."
+  type        = string
+  default     = "vaultwarden-backup"
+}
+
+# S3 credentials for the backup CronJob (ADR-041, spec OQ3). Same exception as
+# verdaccio-s3: Garage values are per cluster, so no Git SopsSecret. Only with
+# Garage; a cluster without it (prod on Hetzner) needs an owner-made Secret.
+resource "kubernetes_secret_v1" "vaultwarden_backup_s3" {
+  count = var.argocd_enabled && var.vaultwarden_enabled && var.object_storage_enabled ? 1 : 0
+
+  metadata {
+    name      = "vaultwarden-backup-s3"
+    namespace = kubernetes_namespace_v1.vaultwarden[0].metadata[0].name
+  }
+
+  data = {
+    AWS_ENDPOINT_URL      = local.object_storage_endpoint
+    AWS_DEFAULT_REGION    = local.object_storage_region
+    AWS_ACCESS_KEY_ID     = local.object_storage_access_key_id
+    AWS_SECRET_ACCESS_KEY = local.object_storage_secret_access_key
+    BUCKET                = var.vaultwarden_backup_bucket
+  }
+
+  lifecycle {
+    precondition {
+      condition     = contains(var.object_storage_buckets, var.vaultwarden_backup_bucket)
+      error_message = "vaultwarden_backup_bucket must be in object_storage_buckets when Garage is on."
+    }
+  }
+}
+
 output "vaultwarden_url" {
   description = "Vaultwarden DOMAIN (Tailscale MagicDNS HTTPS). Null when Vaultwarden is off."
   value       = var.argocd_enabled && var.vaultwarden_enabled ? local.vaultwarden_url : null

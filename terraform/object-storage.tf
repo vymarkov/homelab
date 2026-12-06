@@ -154,6 +154,19 @@ resource "kubernetes_network_policy_v1" "garage_allow_s3" {
         }
       }
 
+      # Vaultwarden /data backup CronJob (ADR-041).
+      dynamic "from" {
+        for_each = var.argocd_enabled && var.vaultwarden_enabled ? ["vaultwarden"] : []
+
+        content {
+          namespace_selector {
+            match_labels = {
+              "kubernetes.io/metadata.name" = from.value
+            }
+          }
+        }
+      }
+
       # Same-namespace Jobs (chart post-hook ensure-buckets) need S3 too.
       from {
         pod_selector {}

@@ -108,6 +108,75 @@ controllers:
             cpu: "1"
             memory: 512Mi
 
+  # Nightly /data archive to S3 (ADR-041, spec OQ1). Runs after CNPG's 03:00
+  # base backup. The PVC is RWO, so the pod is pinned next to the app pod and
+  # mounts /data read-only. The vault itself is in PostgreSQL (CNPG backups);
+  # this covers attachments, sends and the RSA signing key.
+  # No Reloader annotation: each run reads Secret vaultwarden-backup-s3 fresh.
+  backup:
+    type: cronjob
+    cronjob:
+      schedule: "30 3 * * *"
+      concurrencyPolicy: Forbid
+      successfulJobsHistory: 3
+      failedJobsHistory: 3
+      backoffLimit: 2
+    pod:
+      restartPolicy: Never
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/instance: app-vaultwarden
+                  app.kubernetes.io/controller: main
+    initContainers:
+      archive:
+        # Same pinned image as the app: Alpine with tar + gzip (aws-cli has neither).
+        image:
+          repository: ghcr.io/dani-garcia/vaultwarden
+          tag: 1.37.5-alpine@sha256:bbe684a02d6b0db54256ff88eac9754f4519284a7b26314afc241fd7d0918191
+        command: ["/bin/sh", "-ec"]
+        args:
+          - |
+            ts=$(date -u +%Y%m%dT%H%M%SZ)
+            tar -C /data --exclude=./icon_cache --exclude=./tmp -czf "/work/$ts.tar.gz" .
+            cd /work && sha256sum "$ts.tar.gz" > "$ts.tar.gz.sha256"
+            echo "archived $ts.tar.gz ($(wc -c < "$ts.tar.gz") bytes)"
+        resources:
+          requests: { cpu: 10m, memory: 32Mi }
+          limits: { cpu: 500m, memory: 128Mi }
+    containers:
+      upload:
+        image:
+          repository: amazon/aws-cli
+          tag: 2.22.35@sha256:6977c83ae3dc99f28fcf8276b9ea5eec33833cd5be40574b34112e98113ec7a2
+        command: ["/usr/bin/bash", "-ec"]
+        args:
+          - |
+            cd /work
+            # Garage needs path-style addressing (same as docs/runbooks/verdaccio-restore-job.yaml).
+            export AWS_CONFIG_FILE=/work/.aws-config
+            printf '[default]\ns3 =\n  addressing_style = path\n' > "$AWS_CONFIG_FILE"
+            f=$(ls *.tar.gz)
+            aws s3 cp "$f" "s3://$BUCKET/data/$f" --only-show-errors
+            aws s3 cp "$f.sha256" "s3://$BUCKET/data/$f.sha256" --only-show-errors
+            echo "uploaded s3://$BUCKET/data/$f"
+            # Keep the newest 14 archives (and their .sha256).
+            aws s3 ls "s3://$BUCKET/data/" | awk '{print $4}' | grep '\.tar\.gz$' | sort -r | tail -n +15 \
+              | while read -r old; do
+                  aws s3 rm "s3://$BUCKET/data/$old" --only-show-errors
+                  aws s3 rm "s3://$BUCKET/data/$old.sha256" --only-show-errors
+                  echo "pruned $old"
+                done
+        envFrom:
+          - secretRef:
+              name: vaultwarden-backup-s3
+        resources:
+          requests: { cpu: 10m, memory: 64Mi }
+          limits: { cpu: 500m, memory: 256Mi }
+
 service:
   main:
     controller: main
@@ -125,5 +194,21 @@ persistence:
     # Vault attachments / RSA keys: never prune this volume with the app.
     annotations:
       argocd.argoproj.io/sync-options: Delete=false,Prune=false
-    globalMounts:
-      - path: /data
+    advancedMounts:
+      main:
+        main:
+          - path: /data
+      backup:
+        archive:
+          - path: /data
+            readOnly: true
+  # Scratch space for the nightly archive (deleted with the Job pod).
+  backup-work:
+    type: emptyDir
+    sizeLimit: 3Gi
+    advancedMounts:
+      backup:
+        archive:
+          - path: /work
+        upload:
+          - path: /work
