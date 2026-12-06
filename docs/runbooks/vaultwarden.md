@@ -49,16 +49,21 @@ archive you restore (the archive name is its UTC time).
 0. Pick the archive (`aws s3 ls s3://vaultwarden-backup/data/` with the Garage
    credentials, or the CronJob log). `TARGET_TIME` = its time, e.g.
    `20261206T193000Z` → `2026-12-06 19:30:00+00`.
-1. Stop the app. Argo self-heal would undo a scale, so disable auto-sync first:
+1. Stop the app. Argo self-heal brings a scaled-down Deployment back within
+   a minute, and the ApplicationSet restores a disabled `automated` policy,
+   so neither works. Pause the Argo application controller instead (nothing
+   else reconciles meanwhile; keep the window short) and scale the app:
 
    ```bash
-   kubectl -n argocd patch application app-vaultwarden --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
+   kubectl -n argocd scale statefulset/argocd-application-controller --replicas=0
+   kubectl -n argocd wait --for=delete pod/argocd-application-controller-0 --timeout=90s
    kubectl -n vaultwarden scale deploy/app-vaultwarden --replicas=0
+   kubectl -n vaultwarden wait --for=delete pod -l app.kubernetes.io/controller=main --timeout=90s
    ```
 
-   On ApplicationSet-managed apps the patch is reverted on the next
-   ApplicationSet reconcile; if that happens, set `autoSync: "false"` for the
-   row in the overlay on a branch the cluster tracks, or work fast.
+   On a cluster where Argo runs in HA, scale every controller replica. The
+   alternative that survives a longer maintenance window is a Git change:
+   `autoSync: "false"` for `app-vaultwarden` in the overlay, merged first.
 2. Side cluster from the object store (never writes back):
 
    ```bash
@@ -88,10 +93,22 @@ archive you restore (the archive name is its UTC time).
    ```bash
    kubectl delete namespace vaultwarden-restore
    kubectl -n vaultwarden scale deploy/app-vaultwarden --replicas=1
-   kubectl -n argocd patch application app-vaultwarden --type merge -p '{"spec":{"syncPolicy":{"automated":{"prune":true,"selfHeal":true}}}}'
+   kubectl -n argocd scale statefulset/argocd-application-controller --replicas=1
+   kubectl -n vaultwarden rollout status deploy/app-vaultwarden
    ```
 
-   Argo must return to Synced with no diff. Check a login via SSO and an attachment download.
+   Argo must return to Synced/Healthy with no diff. Check a login via SSO and
+   that the items are there (and an attachment downloads, if there are any).
+
+## First SSO login of a new user
+
+SSO only proves identity; the account needs a master password that decrypts
+the vault (Vaultwarden cannot reset it). In the web vault use the **Use
+single sign-on** button on the login page (it passes Vaultwarden's built-in
+identifier). A hand-typed identifier such as `vw` makes the client ask the
+server for a non-existent organization (`/api/organizations/vw/policies/master-password`
+→ 401) and fall back to the login page without ever asking for the password.
+Users must be in group `vaultwarden-users` and have a verified e-mail.
 
 ## Rollback
 
@@ -109,3 +126,4 @@ unlocks the account, the master password decrypts the vault).
 
 | Date (UTC) | Where | DB target | Archive | Result |
 | --- | --- | --- | --- | --- |
+| 2026-12-06 | k3d `homelab-sandbox-103` | PITR to `2026-12-06 20:46:46+00` (side cluster `vw-restore`) | `20261206T204646Z.tar.gz` | **Passed**: one login item + master password set by the test user; DB, `/data` wiped (database dropped and recreated empty, PVC emptied) and restored per this runbook; item present and decryptable with the master password, `rsa_key.pem` sha256 unchanged, `/alive` 200, SSO login works, Argo Synced/Healthy. Not covered (owner decision): attachments, Sends, an "after backup" item. |
