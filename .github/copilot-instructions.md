@@ -13,5 +13,6 @@ Copilot-specific pointers:
   [docs/development-environment.md](../docs/development-environment.md).
 - `.github/agents/justfile-compat-checker.agent.md` checks justfile functions
   against `justfile_min_version`.
-- Pull requests: the head commit that goes to review must have run CI and
-  passed (`committing-and-pushing` skill). `[skip ci]` is per commit.
+- Pull requests: a PR that changes more than docs goes to review on a head
+  commit whose CI ran and passed; a docs-only PR carries `[skip ci]`, head
+  included (`committing-and-pushing` skill).

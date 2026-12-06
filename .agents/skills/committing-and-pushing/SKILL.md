@@ -1,14 +1,16 @@
 ---
 name: committing-and-pushing
-description: Use when committing or pushing in k8s-homelab — writing a commit subject or PR title, deciding whether a commit gets `[skip ci]`, pushing work in progress, opening a PR, marking it ready or asking for review; or when a PR's required checks stay pending ("Expected — Waiting for status") or never ran.
+description: Use when committing or pushing in k8s-homelab — writing a commit subject or PR title, deciding whether a commit gets `[skip ci]` (docs-only changes do, including the head), pushing work in progress, opening a PR, marking it ready or asking for review; or when a PR's required checks stay pending ("Expected — Waiting for status") or never ran.
 ---
 
 # Committing and pushing
 
 ## Overview
 
-CI minutes are spent only on commits someone will look at, and review starts
-only on a head commit whose CI ran and passed.
+CI minutes are spent only on commits someone will look at. A change that
+touches more than docs goes to review on a head commit whose CI ran and
+passed. A docs-only change carries `[skip ci]` by default, head included
+(owner rule).
 
 ## Commit subject and PR title
 
@@ -22,15 +24,63 @@ including a ` [skip ci]` suffix. The PR title follows the same form
 
 | Commit | Subject ends with ` [skip ci]` |
 |---|---|
-| Work in progress, intermediate steps, notes, docs you will verify later — you will not look at its CI | yes |
-| The head commit you hand to review or mark ready | **no, never** |
-| Not sure | no |
+| The whole PR diff is docs-only (next section) — every commit, **head included** | yes, by default |
+| Work in progress, intermediate steps, notes you will not look at the CI of | yes |
+| The head commit of a PR that changes anything beyond docs-only | **no, never** |
+| Not sure it is docs-only | no |
 
 GitHub skips a whole push when a commit in it carries the marker, and a PR's
-checks when its head commit does. A skipped head leaves required checks
-pending, so the PR cannot merge.
+checks when its head commit does.
+
+## Docs-only
+
+Docs-only means every file in the PR diff against `origin/master` is one of:
+
+- `docs/**/*.md` (runbooks, ADRs in `docs/decisions/`, `docs/agents/`, plans)
+- `TODO.md`, `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`
+- `.agents/skills/*/SKILL.md`
+
+and none of these, which a check reads or a path filter watches:
+
+- `docs/runbooks/verdaccio*` — `helm-charts.yaml` path filter and
+  `scripts/check-verdaccio.sh` assertions
+- `docs/oidc-pocket-id.md` — `scripts/check-homepage-tf.sh` greps it
+
+Everything else is not docs-only: code, scripts, configs, `values.yaml`,
+charts, Terraform, workflows, secret templates, Markdown under `argocd/`,
+`helm/`, `terraform/`, `examples/`, `backstage/`, `images/`, `.devcontainer/`.
+One such file anywhere in the PR and the whole PR is not docs-only.
+
+Check before the first marker, and again before the final push:
+
+```bash
+{ git diff --name-only origin/master...HEAD \
+    | grep -vE '^(docs/.+\.md|TODO\.md|AGENTS\.md|CLAUDE\.md|\.github/copilot-instructions\.md|\.agents/skills/[^/]+/SKILL\.md)$'
+  git diff --name-only origin/master...HEAD \
+    | grep -E '^docs/(runbooks/verdaccio|oidc-pocket-id\.md$)'
+} # any output: not docs-only
+```
+
+The marker also skips the checks that have no path filter: PR title lint,
+commitlint, `secrets-checks`, and the Terraform module guard (which greps
+every Markdown file outside `docs/decisions/` and `docs/superpowers/` for
+init, plan or apply run directly in `terraform/`). Nothing runs them for you,
+so run them locally (step 1 below).
 
 ## Before you ask for review or mark a PR ready
+
+**Docs-only PR** (head carries `[skip ci]`):
+
+1. Run the checks the marker skips, inside devbox:
+   ```bash
+   devbox run -- npx commitlint --from origin/master --to HEAD
+   echo "<PR title>" | devbox run -- npx commitlint
+   devbox run -- bash scripts/check-terraform-module.sh
+   ```
+2. Push, open the PR (`gh pr create --base master`), mark it ready. No CI to
+   wait for.
+
+**Any other PR** (head has no marker):
 
 1. Run the local equivalents, inside devbox:
    ```bash
@@ -52,15 +102,24 @@ pending, so the PR cannot merge.
 The owner says "no need to wait for CI"? Do steps 2–3 anyway, tell them the PR
 stays a draft and you will mark it ready when the checks pass.
 
+A PR that changes this skill or the rule itself: push the head without the
+marker until the change is merged.
+
 ## Required checks stuck pending
 
-The head commit (or a commit in its push) carries `[skip ci]`. Push an empty
-`ci: run checks` commit on its own.
+GitHub leaves a required check pending ("Expected — Waiting for status",
+merge state `BLOCKED`) when the head commit, or a commit in its push, carries
+`[skip ci]`. Push an empty `ci: run checks` commit **on its own**, wait for the
+checks (`gh pr checks --watch`), then merge. This applies to a docs-only PR
+too: the marker is the default, the empty commit is the way out. A PR that is
+not docs-only should never have had the marker on its head.
 
 ## Red flags
 
 | Thought | Reality |
 |---|---|
-| "Docs only, CI is pointless — mark it ready on the `[skip ci]` head" | Required checks stay pending; the PR cannot merge. Run CI first. |
-| "Push the final commit together with the WIP commits" | One marker in the push skips it all. Push the clean head on its own. |
-| "Ready for review now, CI will run later" | Review starts on a green head, not before. Draft until then. |
+| "The diff is Markdown, so it is docs-only" | Not under `docs/runbooks/verdaccio*`, `docs/oidc-pocket-id.md` or outside the list. Run the check above. |
+| "Mostly docs, one script changed — keep the marker" | One non-docs file and the head goes without the marker. |
+| "`[skip ci]` means nothing to verify" | The marker skips PR title lint, commitlint and the Terraform module guard. Run them locally. |
+| "Push the final commit together with the WIP commits" | One marker in the push skips it all. For a non-docs PR push the clean head on its own. |
+| "Ready for review now, CI will run later" | Non-docs: review starts on a green head. Draft until then. |
