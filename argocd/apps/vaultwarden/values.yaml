@@ -51,13 +51,6 @@ controllers:
               secretKeyRef:
                 name: vaultwarden-oidc
                 key: client_secret
-          # Owner-supplied, optional: without the Secret /admin stays disabled.
-          ADMIN_TOKEN:
-            valueFrom:
-              secretKeyRef:
-                name: vaultwarden-admin
-                key: ADMIN_TOKEN
-                optional: true
           SSO_ENABLED: "true"
           SSO_ONLY: "true"
           SSO_SIGNUPS_ALLOWED: "true"
@@ -69,9 +62,14 @@ controllers:
           IP_HEADER: X-Forwarded-For
           ROCKET_PORT: "80"
           DATA_FOLDER: /data
-        # Optional: k3d Mailpit ConfigMap (examples/complete) and the owner's
-        # SMTP Secret. Absent on prod unless the owner creates them.
+        # All optional. vaultwarden-admin (key ADMIN_TOKEN) is owner-supplied:
+        # without it /admin stays disabled. vaultwarden-smtp ConfigMap is the k3d
+        # Mailpit one (examples/complete); the Secret is the owner's SMTP login.
+        # None of them exist on prod unless the owner creates them.
         envFrom:
+          - secretRef:
+              name: vaultwarden-admin
+              optional: true
           - configMapRef:
               name: vaultwarden-smtp
               optional: true

@@ -3,14 +3,14 @@
 # Namespaces come from module.k8s outputs so apply waits on the real objects.
 
 locals {
-  mailpit_namespace   = module.k8s.platform_system_namespace
-  mailpit_name        = "mailpit"
+  mailpit_namespace     = module.k8s.platform_system_namespace
+  mailpit_name          = "mailpit"
   pocket_id_namespace   = module.k8s.pocket_id_namespace
   vaultwarden_namespace = module.k8s.vaultwarden_namespace
-  mailpit_smtp_port   = 1025
-  mailpit_http_port   = 8025
-  mailpit_image       = "axllent/mailpit:v1.32.0@sha256:0790692be935ea4420d085694f7985b1f692ca6a8771ab0e0bd8ba75ac180498"
-  mailpit_smtp_host   = "${local.mailpit_name}.${local.mailpit_namespace}.svc.cluster.local"
+  mailpit_smtp_port     = 1025
+  mailpit_http_port     = 8025
+  mailpit_image         = "axllent/mailpit:v1.32.0@sha256:0790692be935ea4420d085694f7985b1f692ca6a8771ab0e0bd8ba75ac180498"
+  mailpit_smtp_host     = "${local.mailpit_name}.${local.mailpit_namespace}.svc.cluster.local"
 }
 
 resource "kubernetes_service_account_v1" "mailpit" {
