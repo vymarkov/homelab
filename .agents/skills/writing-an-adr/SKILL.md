@@ -42,7 +42,7 @@ both files.
 ## Options            (each with the cost, not only the benefit)
 ## Decision
 ## Consequences
-## Open questions for the owner   (omit when none)
+## Open questions for the owner   (omit when none; format in step 4)
 ## Test plan          (k3d evidence that proves it; see testing-app-changes)
 ```
 
@@ -85,6 +85,28 @@ Status changes to `Accepted (owner, YYYY-MM-DD)` only when the owner says so.
   edition limits come from docs or the published artifact, with the date in
   Findings. Unchecked → say so in Open questions.
 
+## 4. Open questions — ask, don't guess
+
+When the decision needs the owner, ask in the session instead of assuming:
+
+- one question at a time, with 2–4 concrete options;
+- each option states its cost and what it rules out, not only the benefit;
+- always include a free-form "something else" option for the owner's own
+  answer;
+- mark your recommendation and why;
+- record the answer in Decision (or keep it under "Open questions for the
+  owner" while it is unanswered). Never mark the ADR Accepted yourself.
+
+```markdown
+## Open questions for the owner
+
+1. <question>
+   - A: <option> — cost / rules out
+   - B: <option> — cost / rules out
+   - Something else: <owner's answer>
+   - Recommendation: <A/B> because <reason>
+```
+
 ## Red flags
 
 | Thought | Reality |
@@ -94,3 +116,4 @@ Status changes to `Accepted (owner, YYYY-MM-DD)` only when the owner says so.
 | "Edition limits from memory are fine for a short ADR" | Check and cite, or list it as an open question. |
 | "OIDC later, no need to mention it" | Record that it was evaluated and why it is deferred. |
 | "Mark it Accepted, the owner asked for it" | Asking for an ADR is not accepting its decision. Proposed. |
+| "The owner is busy — pick a sensible default" | Ask with options (step 4); an unanswered question stays open, not decided. |
