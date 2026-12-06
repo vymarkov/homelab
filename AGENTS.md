@@ -178,7 +178,8 @@ hard-code `gha-runners`, `k3d-runner` or an owner in `.github/workflows/`
 
 Commits, `[skip ci]` and review readiness: the
 [`committing-and-pushing`](.agents/skills/committing-and-pushing/SKILL.md)
-skill. Hard rule: the head commit you hand to review ran CI and passed.
+skill. Hard rule: a PR that changes more than docs goes to review on a head
+commit whose CI ran and passed; a docs-only PR carries `[skip ci]`, head included.
 
 ## What NOT to do
 
