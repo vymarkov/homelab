@@ -46,6 +46,18 @@
   namespace: postgresql
   wave: "4"
 
+# Vaultwarden database + role (ADR-041, spec R7). Enabled in the base on
+# purpose (owner decision OQ5): prod gets an empty `vaultwarden` database and
+# role. The role's passwordSecret (postgresql-vaultwarden-role) ships encrypted
+# in this directory, so the role is never created without its password.
+- name: app-vaultwarden-database
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/vaultwarden
+  namespace: postgresql
+  wave: "4"
+
 # --- helm sources (values under valuesPath; secrets stay in Terraform / age) ---
 #
 # ADR-003: platform Helm below is REFERENCE ONLY while Terraform owns the
@@ -169,6 +181,24 @@
   secretsPath: argocd/apps/pocket-id/secrets
   namespace: pocket-id
   wave: "5"
+
+# Vaultwarden (ADR-041). Off in the base; the k3d overlay turns it on. Prod stays
+# off until the owner flips features.prod.yaml (Terraform vaultwarden_enabled and
+# the owner's backup Secret first). No homepage block: the tile is on the
+# Terraform Ingress. Namespace and its Secrets come from Terraform / SopsSecrets.
+- name: app-vaultwarden
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://bjw-s-labs.github.io/helm-charts
+  chart: app-template
+  chartVersion: "4.6.2"
+  valuesPath: argocd/apps/vaultwarden
+  valueFile: values.yaml
+  secretsPath: argocd/apps/vaultwarden/secrets
+  namespace: vaultwarden
+  createNamespace: "false"
+  wave: "10"
 
 # Coder platform (ADR-007). Database + secrets enabled; Helm after ACCESS_URL + OIDC.
 - name: platform-coder-database

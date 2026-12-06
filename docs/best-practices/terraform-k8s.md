@@ -59,7 +59,7 @@ In this repo the namespace exceptions are: `sops`
 (`terraform/sops-secrets-operator.tf`, `create_namespace = false` so the age key
 Secret exists first), PostgreSQL (namespace created separately), `garage`
 (`helm_release.garage` in `terraform/object-storage.tf`), namespaces Terraform
-writes into before Argo syncs (`coder`, `homepage`, `pocket-id`), TF-owned
+writes into before Argo syncs (`coder`, `homepage`, `pocket-id`, `vaultwarden`), TF-owned
 `arc-systems` / `arc-runners` (ADR-027, `github_actions_runners_enabled`;
 `arc_runners` `depends_on` `arc_systems` so runners destroy first), the shared
 `platform-apps` / `platform-system` (ADR-019, `terraform/namespaces.tf` only)

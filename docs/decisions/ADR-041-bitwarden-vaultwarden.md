@@ -1,8 +1,10 @@
 # ADR-041: Deploy a Bitwarden-compatible password manager (Vaultwarden)
 
-- Status: Proposed — owner answers to Q1–Q10 recorded 2026-12-06 (see
-  [Owner decisions](#owner-decisions-q1q10-answered-2026-12-06)); stays Proposed
-  until the implement PR merges
+- Status: Accepted — implemented on k3d 2026-12-06 (PR #156; restore drill
+  passed, see Verification rows 21–26);
+  prod stays off until the owner enables it. Owner answers to Q1–Q10 recorded
+  2026-12-06 (see
+  [Owner decisions](#owner-decisions-q1q10-answered-2026-12-06)).
 - Date: 2026-11-02 (owner decisions 2026-12-06)
 - Deciders: owner
 - Related:
@@ -642,6 +644,12 @@ prod/DR. Parallel agent ns `adr028-ots` was not touched.
 | 18 | First SSO login of unverified Pocket ID user | — | **NOT RUN** (no OIDC client). Expected from source: reject `email_verified=false`. | 2026-11-02 |
 | 19 | Websocket `/notifications/hub` through Tailscale Ingress | — | **NOT RUN**. | 2026-11-02 |
 | 20 | Read Vaultwarden 1.37.5 `config.rs`/`identity.rs`/`auth.rs`; Pocket ID v2.15.0 `claims_service.go`/`user_service.go`; Tailscale `serve.go` `addProxyForwardedHeaders`; live `kubectl get backup -A` | homelab-sandbox-101 | Confirmed U2, U2b, F11/U11 and F3 as written above. | 2026-11-02 |
+| 21 | Terraform plan/apply on a new k3d sandbox: namespace, `vaultwarden-public` (`SSO_AUTHORITY` = Pocket ID issuer), Tailscale Ingress, Pocket ID client + group, Secret `vaultwarden-oidc` (replaces rows 9–11, 19 `NOT RUN`) | homelab-sandbox-103 | **Plan `6 to add, 0 to change, 0 to destroy`**; applied. Proxy pod `ts-vaultwarden-*`, Let's Encrypt certificate, `GET /alive` **200** through the Tailscale Ingress; `/notifications/anonymous-hub` **101**; `/admin` disabled without `vaultwarden-admin`. | 2026-12-06 |
+| 22 | Shared CNPG `Database` `vaultwarden` and role (row 10) | homelab-sandbox-103 | `Database.status.applied=true`; role `vaultwarden` listed as reconciled in `managedRolesStatus`; login with the role Secret returned `vaultwarden\|vaultwarden`. | 2026-12-06 |
+| 23 | SSO matrix (rows 9, 18) | homelab-sandbox-103 | Verified member: token exchange 200, account created. Unverified e-mail: **400** "You need to verify your email with your provider". Non-member: Pocket ID "You are not allowed to access this service". Password grant: "SSO sign-in is required". | 2026-12-06 |
+| 24 | Live CNPG backup state (F3; row 13 observation) | homelab-sandbox-103 | WAL archiving to Garage working (`ContinuousArchiving=True`); on-demand base backup **completed**. `argocd/postgresql/backup.yaml` names a non-existent cluster `postgresql-cluster`, so that Backup stays `pending` (not part of this change). | 2026-12-06 |
+| 25 | Reloader on the workload; client IP in logs (row 17, one device) | homelab-sandbox-103 | A test key in `vaultwarden-public` rolled the pod (`last-reloaded-from` set); logs show the caller's `100.x` address. | 2026-12-06 |
+| 26 | **Restore drill** (row 13): CNPG PITR + `/data` archive, database dropped and PVC wiped | homelab-sandbox-103 | **Passed**: see `docs/runbooks/vaultwarden.md` drill table. Findings: Argo reverts a disabled auto-sync and scale-down, so the runbook pauses `argocd-application-controller`; a hand-typed SSO identifier breaks the first-login master-password step. Attachments, Sends and an "after backup" item were deliberately not tested (owner decision). | 2026-12-06 |
 
 ## Follow-up implementation tickets
 

@@ -8,7 +8,7 @@
 #   Values    : derived from one random per-run seed, so an id gives the same value in every file.
 #   Per-app database override (written verbatim): ATUIN_DATABASE_URI, POCKETID_DATABASE_URI,
 #   CODER_DATABASE_URI, BACKSTAGE_DATABASE_URI, ONETIMESECRET_DATABASE_URI,
-#   ONETIMESECRET_DATABASE_URI_MIGRATIONS (defaults to ONETIMESECRET_DATABASE_URI).
+#   ONETIMESECRET_DATABASE_URI_MIGRATIONS (defaults to ONETIMESECRET_DATABASE_URI), VAULTWARDEN_DATABASE_URI.
 # Usage: secrets-init.sh [ROOT]   (default: repo root)
 set -euo pipefail
 

@@ -221,6 +221,15 @@ variable "onetimesecret_enabled" {
   default     = false
 }
 
+# Vaultwarden (ADR-041) — TF owns namespace vaultwarden, ConfigMap vaultwarden-public,
+# the Tailscale Ingress and the Pocket ID OIDC client/group/Secret. The namespace
+# itself follows argocd_enabled (Reloader lists it); everything else follows this flag.
+variable "vaultwarden_enabled" {
+  description = "Enable Vaultwarden TF objects (ConfigMap vaultwarden-public, Tailscale Ingress, OIDC client/group/Secret in namespace vaultwarden). The workload is the Argo app app-vaultwarden."
+  type        = bool
+  default     = false
+}
+
 # Hermes Agent (ADR-029) — TF owns hermes-config ConfigMap, Secret hermes-leader,
 # and public Pocket ID client in platform-apps (ADR-019). Workload is Argo hermes-roster.
 variable "hermes_agent_enabled" {

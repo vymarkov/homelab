@@ -149,6 +149,7 @@ screenshot or print tokens, cookies, OTP codes, or SOPS keys.
 | Backstage (ADR-018) | Catalog / Home after “Sign in using Pocket ID” |
 | Argo CD (ADR-012) | Applications list (OIDC or break-glass `admin` is out of scope here) |
 | Coder (ADR-007) | Workspaces after Pocket ID |
+| Vaultwarden (ADR-041) | Login page offers only "Use single sign-on"; a verified `vaultwarden-users` member reaches the vault after the master-password step; an unverified email is rejected; a non-member is refused by Pocket ID |
 
 ## Cleanup
 

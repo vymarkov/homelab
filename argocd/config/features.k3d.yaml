@@ -16,3 +16,5 @@
   enabled: "true"
   valueFiles:
     - values-k3d.yaml
+- name: app-vaultwarden
+  enabled: "true"

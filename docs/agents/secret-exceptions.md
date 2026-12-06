@@ -19,6 +19,11 @@ Exceptions (document clearly when they apply):
   per-cluster so they cannot live in one git SopsSecret. Shared Garage
   bootstrap key in v1; no rotation. `verdaccio_htpasswd` is pre-built bcrypt
   (Terraform does not hash).
+- **Vaultwarden backup S3** (ADR-041, spec OQ3): TF `Secret/vaultwarden-backup-s3`
+  in `vaultwarden` for the nightly `/data` archive CronJob. Same reason and
+  shared Garage key as Verdaccio; only created when Garage is on. Without
+  Garage the owner creates this Secret (keys `AWS_ENDPOINT_URL`,
+  `AWS_DEFAULT_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `BUCKET`).
 - **T3 relay mint key** (ADR-038 on k3d, ADR-039 in the module and prod; owner
   decisions, 2026-11-30): TF `Secret/t3-relay-mint` in `t3-relay` from
   `tls_private_key` in `terraform/t3-relay.tf` (flag `t3_relay_enabled`); the
@@ -46,4 +51,10 @@ Exceptions (document clearly when they apply):
   `hermes.*` in committed `examples/complete/secrets.enc.yaml`. Prod:
   those vars in that cluster’s tfvars (private repo). Workload is Argo
   `hermes-roster`; never Helm values.
+- **Vaultwarden OIDC client** (ADR-041): TF `Secret/vaultwarden-oidc` in
+  `vaultwarden` (keys `client_id`, `client_secret`), same per-cluster pattern as
+  `coder-oidc`: the Pocket ID provider returns the client secret only at create
+  time, so it cannot be a Git SopsSecret. Gated on `pocketid_oidc_enabled`,
+  `vaultwarden_enabled` and `argocd_enabled`. The workload reads it by
+  `secretKeyRef`; never Helm values.
 

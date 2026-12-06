@@ -1,0 +1,57 @@
+# Vaultwarden restore step 3 (ADR-041, docs/runbooks/vaultwarden.md).
+# Downloads one /data archive (PICK = file name under s3://$BUCKET/data/),
+# checks its sha256, wipes the PVC contents and unpacks it. Run with
+# app-vaultwarden at 0 (the PVC is RWO).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: vaultwarden-restore-data
+  namespace: vaultwarden
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      initContainers:
+        - name: download
+          image: amazon/aws-cli:2.22.35@sha256:6977c83ae3dc99f28fcf8276b9ea5eec33833cd5be40574b34112e98113ec7a2
+          command: ["/usr/bin/bash", "-ec"]
+          args:
+            - |
+              export AWS_CONFIG_FILE=/work/.aws-config
+              printf '[default]\ns3 =\n  addressing_style = path\n' > "$AWS_CONFIG_FILE"
+              cd /work
+              aws s3 cp "s3://$BUCKET/data/$PICK" . --only-show-errors
+              aws s3 cp "s3://$BUCKET/data/$PICK.sha256" . --only-show-errors
+              sha256sum -c "$PICK.sha256"
+          env:
+            - name: PICK
+              value: "PICK_ME.tar.gz"   # replace with the archive to restore
+          envFrom:
+            - secretRef:
+                name: vaultwarden-backup-s3
+          volumeMounts:
+            - { name: work, mountPath: /work }
+      containers:
+        - name: unpack
+          # Same pinned image as the app (Alpine tar/gzip, same uid as the files).
+          image: ghcr.io/dani-garcia/vaultwarden:1.37.5-alpine@sha256:bbe684a02d6b0db54256ff88eac9754f4519284a7b26314afc241fd7d0918191
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              find /data -mindepth 1 -delete
+              tar -C /data -xzpf "/work/$PICK"
+              echo "restored $(find /data -type f | wc -l) files from $PICK"
+          env:
+            - name: PICK
+              value: "PICK_ME.tar.gz"
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: work, mountPath: /work }
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: app-vaultwarden
+        - name: work
+          emptyDir:
+            sizeLimit: 3Gi

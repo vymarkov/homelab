@@ -30,3 +30,7 @@
   enabled: "false"
 - name: app-onetimesecret-database
   enabled: "false"
+- name: app-vaultwarden-database
+  enabled: "false"
+- name: app-vaultwarden
+  enabled: "false"

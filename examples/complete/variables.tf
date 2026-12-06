@@ -91,9 +91,9 @@ variable "postgresql_backup_enabled" {
 }
 
 variable "object_storage_buckets" {
-  description = "Extra Garage buckets (must include verdaccio when verdaccio_enabled and Garage is on; include cnpg when postgresql_backup_enabled)"
+  description = "Extra Garage buckets (must include verdaccio when verdaccio_enabled and Garage is on; include cnpg when postgresql_backup_enabled; include vaultwarden-backup when vaultwarden_enabled)"
   type        = list(string)
-  default     = ["argocd", "verdaccio", "cnpg"]
+  default     = ["argocd", "verdaccio", "cnpg", "vaultwarden-backup"]
 }
 
 variable "object_storage_bucket" {
