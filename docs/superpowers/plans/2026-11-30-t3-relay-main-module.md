@@ -204,7 +204,7 @@ git add images/ .github/ && git commit -m "feat(t3-relay): e2e checks the channe
 **Interfaces:**
 - Consumes: Tasks 1-5.
 
-- [ ] **Step 1: ADR-039** following `docs/agents/adr-guidelines.md`: context, decisions exactly as in the spec, supersedes ADR-038 "channels off" and "option 1 egress", the prod mint-key exception, risks (key regeneration, single pod, certificates), prerequisites (published public image, in-cluster `ts.net`, amd64 nodes), and the homelab-infra snippet `t3_relay_enabled = true` with `pocketid_oidc_enabled = true`.
+- [ ] **Step 1: ADR-039** following `.agents/skills/writing-an-adr/SKILL.md` (then `docs/agents/adr-guidelines.md`): context, decisions exactly as in the spec, supersedes ADR-038 "channels off" and "option 1 egress", the prod mint-key exception, risks (key regeneration, single pod, certificates), prerequisites (published public image, in-cluster `ts.net`, amd64 nodes), and the homelab-infra snippet `t3_relay_enabled = true` with `pocketid_oidc_enabled = true`.
 
 - [ ] **Step 2: Docs.** Add the exception to `docs/agents/secret-exceptions.md` and to the exceptions sentence in `AGENTS.md`; add to the runbook: egress removed, channels, how to enable on prod, how to publish the image (`workflow_dispatch`, `push: true`, then make the package public and pin tag and digest); mark ADR-038 as partly superseded. Find the ADR index with `grep -rl 'ADR-038' docs README.md` and add ADR-039 where ADR-038 is listed.
 

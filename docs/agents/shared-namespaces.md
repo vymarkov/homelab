@@ -2,7 +2,7 @@
 
 Moved verbatim from `AGENTS.md` (loaded lazily; `AGENTS.md` links here).
 
-Shared namespaces ([ADR-019](docs/decisions/ADR-019-shared-platform-namespaces.md)):
+Shared namespaces ([ADR-019](../decisions/ADR-019-shared-platform-namespaces.md)):
 new apps go into `platform-apps` (apps people open) or `platform-system`
 (things other apps depend on). Terraform owns both in `terraform/namespaces.tf`
 with no `count`, no flag and no `prevent_destroy`. Reference them as

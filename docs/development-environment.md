@@ -8,7 +8,7 @@ by the environment you enter:
 
 | Path | Engine |
 | --- | --- |
-| DevContainer | docker-outside-of-docker (host/sidecar sock) + `wait-for-docker.sh` until `docker info` |
+| DevContainer | docker-outside-of-docker (host/sidecar sock); `bash .cursor/start-docker.sh` if `docker info` fails |
 | Cloud Agent | Image includes DinD `dockerd`; `start-docker.sh` starts it via `setsid --fork` |
 | Host Linux with `dockerd` | `bash .cursor/start-docker.sh` (same helper) |
 | Host Docker Desktop | Start Desktop yourself; `start-docker.sh` no-ops once `docker info` works |
