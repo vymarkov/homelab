@@ -146,6 +146,7 @@ Per change type:
 | ConfigMap | Same as Secret with `configmap.reloader.stakater.com/reload`; `subPath` mounts never update without a roll |
 | OIDC / login | UI login per `docs/testing/ui-checks.md` (Mailpit OTP) |
 | Ingress host / TLS | Ask first — every new host costs a certificate (`docs/agents/tailscale-certificates.md`) |
+| Terraform Tailscale Ingress for an Argo workload | The operator makes the `ts-*` proxy and requests the certificate only once the backend Service exists; until then the Ingress shows `InvalidIngressBackend` / `NoValidBackends`. Prove proxy pod, certificate and URL together with the workload |
 
 ## 7. Evidence comment (required shape)
 
@@ -195,6 +196,7 @@ the PR not-ready. Never "done, with a footnote".
 | "Report done, note that k3d was skipped" | A footnote is a silent skip. Report NOT done. |
 | "CI's cluster job counts as the live check" | It does not run your app on the sandbox. |
 | "Recreate k3d for a clean baseline" / "delete the Ingress to fix TLS" / "toggle the app off and on" | Burns rate-limited certs for every host. Record drift instead. |
+| "Turn off auto-sync on the app, then scale it to 0" | The ApplicationSet restores the sync policy and self-heal the replicas. Pause the controller ([argocd.md](../../../docs/agents/argocd.md), "Holding an app still"). |
 | "`kubectl patch` root is fastest" | Adds a `kubectl-patch` field manager; next provision fails. Use the override file. |
 | "Put `argocd_code_revision` in `.auto.tfvars`" | Not a variable of `examples/complete`; silently ignored. |
 | "Run `just provision` from my fresh worktree" | No state there. Use the state checkout. |

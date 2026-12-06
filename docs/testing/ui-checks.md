@@ -121,7 +121,14 @@ Do not create users unless that is the agreed minimal step.
 - The user must already exist in **that cluster’s** Pocket ID. Check
   read-only with `GET /api/users` using the static API key; never print the
   key.
-- Each request sends one mail. Keep requests minimal.
+- Each request sends one mail. Keep requests minimal. Pocket ID rate-limits
+  them ("Please try again") after a few tries.
+- Throwaway test users (k3d only, created for a check and deleted after):
+  sign them in with an admin one-time login token instead of mail,
+  `POST /api/users/<id>/one-time-access-token` with `{"expiresAt": …}`
+  (static API key), then open `/lc/<token>` in the browser session. Pass the
+  token through an env var; never print it. The owner's own account keeps
+  the e-mail flow above.
 - `SMTP_FROM` must be a bare address (`noreply@mailpit.local`). Pocket ID
   v2.15.0 rejects `Name <email>`.
 - The Cursor cloud box is not on the tailnet. Run browser checks on the

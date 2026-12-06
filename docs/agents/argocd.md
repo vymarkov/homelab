@@ -81,6 +81,14 @@ Day-2 apps are toggled in Git (ADR-002, amended by ADR-003 for platform ownershi
   is Argo-owned (`platform-cnpg-operator` enabled).
 
 Prefer flipping `enabled` in `features.yaml` (or a profile overlay) over deleting Application files.
+
+**Holding an app still** (restore, manual DB work): Applications belong to the
+ApplicationSet, which writes back `spec.syncPolicy` within a minute, so
+patching `automated` off does not stick, and self-heal returns a scaled-down
+Deployment. For a short window pause the controller:
+`kubectl -n argocd scale statefulset/argocd-application-controller --replicas=0`
+(every app stops reconciling; scale back to 1 when done). For a longer one,
+merge `autoSync: "false"` for the row in the overlay first.
 Disabling an app preserves cluster resources (`preserveResourcesOnDeletion`);
 full uninstall is a separate explicit step.
 
