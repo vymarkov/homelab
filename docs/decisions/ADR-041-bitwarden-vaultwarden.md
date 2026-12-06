@@ -1,8 +1,8 @@
-# ADR-029: Deploy a Bitwarden-compatible password manager (Vaultwarden)
+# ADR-041: Deploy a Bitwarden-compatible password manager (Vaultwarden)
 
 - Status: Proposed
 - Date: 2026-11-02
-- Deciders: Vitaly Markov
+- Deciders: owner
 - Related:
   - [issue #71](https://github.com/vymarkov/k8s-homelab/issues/71)
   - [ADR-002](ADR-002-argocd-gitops-minimal-terraform.md) (Argo CD GitOps, minimal Terraform)
@@ -15,9 +15,15 @@
   - [ADR-023](ADR-023-mailpit-k3d.md) (k3d SMTP catcher)
   - [ADR-025](ADR-025-in-cluster-s3.md) (Garage)
   - [ADR-026](ADR-026-verdaccio-npm-registry.md) (`features.yaml` + `features.<profile>.yaml`)
-- Numbering: **ADR-027** is reserved by open PR #74 (`docs/adr-027-github-runners`).
-  **ADR-028** is OneTimeSecret ([issue #67](https://github.com/vymarkov/k8s-homelab/issues/67),
-  branch `docs/adr-028-onetimesecret`). This record is **ADR-029**.
+  - [ADR-034](ADR-034-public-homelab-repo.md), [ADR-035](ADR-035-argo-cluster-parameters.md),
+    [ADR-040](ADR-040-consumer-overlay-values.md) (public repo, cluster parameters,
+    consumer overlays; added after this draft was written — **the implement PR
+    must re-check** the `DOMAIN` / `ts_suffix` shape and the Homepage tile
+    against them)
+- Numbering: this record was drafted as ADR-029; that number is now taken on
+  `master` by [ADR-029](ADR-029-hermes-agent.md) (Hermes Agent). Renumbered to
+  **ADR-041**, the next free number after `master` and open PRs
+  (see `.agents/skills/writing-an-adr`).
 
 ## Recommendation
 
@@ -28,7 +34,7 @@
    Lite, not Passbolt.
 2. **Day-2 via Argo CD** ApplicationSet: `bjw-s` **app-template 4.6.2** (same
    chart as Pocket ID / Atuin). Overlay `enabled` on k3d first; prod/DR stay
-   off until Vitaly flips them. Terraform owns namespace, Tailscale Ingress,
+   off until the owner flips them. Terraform owns namespace, Tailscale Ingress,
    public `DOMAIN` ConfigMap, and the Pocket ID OIDC client Secret.
 3. **Database:** shared CNPG PostgreSQL (`Database` CR + managed role +
    SopsSecret DSN), not SQLite. Attachments / Sends / `rsa_key.pem` / icon
@@ -83,7 +89,7 @@ docs and GitHub releases were fetched the same day (not copied in full).
   `pocketid_oidc_enabled`. Consumers are wave **≥ 10**. Callbacks must be
   HTTPS (ADR-006 / ADR-012). On this sandbox, ConfigMap `pocket-id-public`
   `APP_URL` is
-  `https://pocket-id-homelab-sandbox-101.tailc64409.ts.net`. Pod `1/1 Running`.
+  `https://pocket-id-homelab-sandbox-101.<tailnet>.ts.net`. Pod `1/1 Running`.
 - **F3. CNPG.** Cluster `postgresql` Healthy. `Database` CRs: `atuin`,
   `coder`, `pocketid` (`applied: true`). Roles live in
   `argocd/platform/cnpg-cluster/values.yaml`. App DSNs are SopsSecrets
@@ -174,7 +180,7 @@ docs and GitHub releases were fetched the same day (not copied in full).
   Client**: browser-to-app redirect is flaky (Chrome
   bitwarden/clients#12929; Firefox needs `bitwarden://` protocol handler
   registration, especially on Linux).
-- **U2b. `email_verified` (fact, not a Vitaly decision).** Pocket ID
+- **U2b. `email_verified` (fact, not a the owner decision).** Pocket ID
   v2.15.0 emits `email_verified` when scope `email` is requested and the
   user has an email (`backend/internal/oidc/claims_service.go`). The
   value is `user.EmailVerified`. App-config `EMAILS_VERIFIED` defaults
@@ -300,7 +306,7 @@ docs and GitHub releases were fetched the same day (not copied in full).
 1. **Argo CD app-template 4.6.2 + TF for ns / Ingress / DOMAIN ConfigMap /
    OIDC Secret.** **Chosen.** Same split as Pocket ID. `features.yaml`
    `enabled: "false"` in the base; k3d overlay `"true"`; prod/DR stay
-   false until Vitaly. Wave: Database **4**, secrets **5**, app **10**.
+   false until the owner. Wave: Database **4**, secrets **5**, app **10**.
    `createNamespace: "false"`.
 2. Terraform `helm_release` of app-template or guerzon. Rejected for the
    workload (ADR-002/003/026): it is a day-2 app with a chart Argo already
@@ -335,7 +341,7 @@ docs and GitHub releases were fetched the same day (not copied in full).
    `Backup` failed; no object store). A **tested** restore of the
    Vaultwarden database **and** of the PVC is a **rollout gate**, not a
    follow-up after prod. Alternative if CNPG barman stays off: a per-app
-   `pg_dump` CronJob to S3 (custom glue; only if Vitaly rejects waiting
+   `pg_dump` CronJob to S3 (custom glue; only if the owner rejects waiting
    on cluster backups).
 2. SQLite on the PVC only. Rejected for prod-shaped k3d: this lab
    already standardised on CNPG; SQLite plus files on one disk is a
@@ -383,15 +389,15 @@ docs and GitHub releases were fetched the same day (not copied in full).
   `SIGNUPS_ALLOWED=true` that is turned off again (Q7).
 - `ADMIN_TOKEN` Argon2id PHC in SopsSecret `vaultwarden-admin`. Do not
   persist admin-UI `config.json` overrides that fight Git (or accept
-  that `/admin` writes become the source of truth — Q10).
+  that `/admin` writes become the source of truth — Q8).
 - k3d SMTP: Mailpit (optional ConfigMap, same trick as Pocket ID). Prod
-  SMTP is Vitaly’s (Q5).
+  SMTP is the owner’s (Q5).
 - Homepage: add `homepage_annotations["vaultwarden"]` on the TF Ingress
   (group **Security**).
 
 ## Decision
 
-Until Vitaly answers the open questions, implement PRs should follow the
+Until the owner answers the open questions, implement PRs should follow the
 Recommendation.
 
 | # | Decision | v1 value |
@@ -418,7 +424,8 @@ from SopsSecret; `SSO_*` from ConfigMap + OIDC Secret;
 `SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION=false`;
 `SSO_AUTH_ONLY_NOT_SESSION` unset (default false);
 `IP_HEADER=X-Forwarded-For`; do **not** set `IP_HEADER_TRUSTED_PROXIES`
-(default `local`). `ROCKET_PORT=80`; probes `GET /alive`;
+(default `local`); do **not** set `SIGNUPS_DOMAINS_WHITELIST` (when non-empty it
+overrides `SSO_SIGNUPS_ALLOWED`: `config.rs` `is_sso_signup_allowed()`). `ROCKET_PORT=80`; probes `GET /alive`;
 `automountServiceAccountToken: false`; `enableServiceLinks: false`
 (chart default). Do not enable chart ingress. **1.37.5:** invalid values
 (`SSO_*`, `IP_HEADER_TRUSTED_PROXIES`, numeric ranges) **exit the
@@ -440,7 +447,7 @@ the PVC.
    `rsa_key.pem`, attachments, Sends, icons, optional `config.json`.
    Do not enable Vaultwarden on prod until a restore of the
    `vaultwarden` database **and** of that PVC has been tested on k3d
-   (or Vitaly accepts a documented `pg_dump` CronJob instead).
+   (or the owner accepts a documented `pg_dump` CronJob instead).
 3. **Admin token.** Store the PHC in Git (Sops). The plaintext lives in
    the offline pack. Regenerating the PHC is `vaultwarden hash` (Bitwarden
    preset m=64 MiB, t=3, p=4) or `argon2 -id`.
@@ -502,7 +509,7 @@ the PVC.
    must **not** land before ticket 1 (`createNamespace: "false"`).
 5. **Ticket 4 (gate):** tested restore of the Vaultwarden DB and PVC
    (or accepted `pg_dump` CronJob). Not optional before prod.
-6. Vitaly: first user (email verified in Pocket ID), offline recovery
+6. the owner: first user (email verified in Pocket ID), offline recovery
    pack, prod overlay later.
 7. Do not `just destroy`, `k3d-down`, or delete Tailscale devices as
    part of this work.
@@ -534,7 +541,7 @@ release Argo owns. Do not delete CNPG CRDs.
 5. Restore drill: CNPG (or `pg_dump`) + PVC/`rsa_key.pem` before any
    prod overlay.
 
-## Open questions for Vitaly
+## Open questions for the owner
 
 None of these are decided. Recommendations are defaults for implement
 PRs until you answer.
@@ -605,12 +612,12 @@ prod/DR. Parallel agent ns `adr028-ots` was not touched.
 | 5 | `helm template` same values; kubeconform v0.6.7 `-kubernetes-version 1.32.5 -strict -summary` | homelab-sandbox-101 | Deployment + Service + PVC. Image `ghcr.io/dani-garcia/vaultwarden:1.37.5-alpine`. `automountServiceAccountToken: false`. **Valid: 3, Invalid: 0**. | 2026-11-02 |
 | 6 | `helm template bitwarden/self-host --version 2.5.3` (dummy domain/SMTP/`local-path`) | homelab-sandbox-101 | **9 Deployments + 1 StatefulSet**, 10 Services, 6 PVCs, 5 Jobs. **Not installed.** | 2026-11-02 |
 | 7 | k3d throwaway: ns `vaultwarden-adr029-tmp`; `postgres:16-alpine`; Secret DSN (redacted); `helm upgrade --install adr029-vw` app-template 4.6.2, emptyDir `/data`, `IfNotPresent`; `k3d image import` of both images | homelab-sandbox-101 | Postgres **1/1**. VW pod **1/1 Running**. Log: `Starting Vaultwarden` **Version 1.37.5**, `Rocket has launched from http://0.0.0.0:80`. `GET /alive` → RFC3339 timestamp. `psql \dt`: **29** tables including `users`, `ciphers`, `attachments`, `sends`, `emergency_access`, `sso_users`. | 2026-11-02 |
-| 8 | From VW pod: `wget` Pocket ID `/.well-known/openid-configuration` via ClusterIP `platform-pocket-id.pocket-id.svc:1411` and via MagicDNS HTTPS `APP_URL` | homelab-sandbox-101 | Both **HTTP 200**. `issuer` = `https://pocket-id-homelab-sandbox-101.tailc64409.ts.net`. `id_token_signing_alg_values_supported`: **RS256**. `code_challenge_methods_supported`: **S256**. `scopes_supported` includes `openid`, `email`, `offline_access`. | 2026-11-02 |
+| 8 | From VW pod: `wget` Pocket ID `/.well-known/openid-configuration` via ClusterIP `platform-pocket-id.pocket-id.svc:1411` and via MagicDNS HTTPS `APP_URL` | homelab-sandbox-101 | Both **HTTP 200**. `issuer` = `https://pocket-id-homelab-sandbox-101.<tailnet>.ts.net`. `id_token_signing_alg_values_supported`: **RS256**. `code_challenge_methods_supported`: **S256**. `scopes_supported` includes `openid`, `email`, `offline_access`. | 2026-11-02 |
 | 9 | Full SSO login (create Pocket ID client, `SSO_ENABLED=true`, browser/OIDC code exchange) | — | **NOT RUN** (would need a new OIDC client / TF apply / Tailscale Ingress). | 2026-11-02 |
 | 10 | Shared CNPG `Database` CR `vaultwarden` | — | **NOT RUN** (would leave objects in `postgresql`; throwaway used its own Postgres). | 2026-11-02 |
 | 11 | WebAuthn / HTTPS `DOMAIN` / Tailscale Ingress | — | **NOT RUN** (no Tailscale device created). | 2026-11-02 |
 | 12 | Official-image S3 `s3://` against Garage | — | **NOT RUN** (feature not in official image; U3). | 2026-11-02 |
-| 13 | CNPG backup restore of a Vaultwarden database; PVC restore | — | **NOT RUN**. Recheck 2026-11-02: `Backup` CRs `postgresql-daily-20261026…`–`…20261102` all **failed** (`no backup section`). `lastScheduleTime` is not a successful backup. | 2026-11-02 |
+| 13 | CNPG backup restore of a Vaultwarden database; PVC restore | homelab-sandbox-101 (observation only) | **Observed:** live `kubectl get backup -A` (row 20): `Backup` CRs `postgresql-daily-20261026…`–`…20261102` all **failed** (`no backup section`). `lastScheduleTime` is not a successful backup. **NOT RUN:** the restore itself. | 2026-11-02 |
 | 14 | `helm uninstall adr029-vw`; `kubectl delete ns vaultwarden-adr029-tmp` | homelab-sandbox-101 | Namespace **gone**. Pocket ID still Running. CNPG Databases unchanged (`atuin`/`coder`/`pocketid`). No `adr029` Helm leftovers. `adr028-ots` (other agent) left alone. | 2026-11-02 |
 | 15 | `just destroy` / `k3d-down` / `terraform apply` prod or DR | — | **NOT RUN** (forbidden). | 2026-11-02 |
 | 16 | `helm lint` / `template` / kubeconform v0.6.7 of app-template 4.6.2 values with `IP_HEADER=X-Forwarded-For`, `SSO_SIGNUPS_ALLOWED=false`, `SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION=false`, CPU limit 500m / memory 512Mi | homelab-sandbox-101 | lint 0 failed. Rendered Deployment env includes `IP_HEADER=X-Forwarded-For` and `SSO_SIGNUPS_ALLOWED`. kubeconform 1.32.5 `-strict`: **Valid: 3**. | 2026-11-02 |
