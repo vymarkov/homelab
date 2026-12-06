@@ -30,6 +30,8 @@ v1alpha3), Stakater Reloader 2.2.18, Tailscale operator Ingress, Garage S3
   credentials, PHC hashes, age keys, OTPs. Read values with `read -rs`, pass
   them on stdin, show only key names, lengths or sha256 prefixes.
 - **On GitHub write "owner"**, never the owner's name.
+- Shipped as one PR (#156) at the owner's request; T1 → T4 are its commits
+  in that order. The per-ticket PR flow below is superseded.
 - One PR per ticket, in order T1 → T2 → T3 → T4. Each PR: draft →
   static checks → live k3d proof → evidence comment → ready for review →
   owner merges → sandbox root back to `master` (testing skill step 8).

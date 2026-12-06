@@ -201,7 +201,7 @@ On the k3d sandbox (owner machine, never cloud):
 | OQ2 | decided | Namespace `vaultwarden` present whenever Argo is |
 | OQ3 | decided | `vaultwarden-backup-s3` as a TF-seeded exception, Verdaccio pattern |
 | OQ4 | decided | Check live first; fix k3d CNPG backups if they are broken. Checked on a new k3d sandbox: WAL archiving and an on-demand base backup to Garage work. Separate finding: `argocd/postgresql/backup.yaml` names cluster `postgresql-cluster` (does not exist), so that Backup stays `pending`; not fixed here |
-| OQ5 | decided | Base-enabled `app-vaultwarden-database`: prod gets an empty database and role; the role's password SopsSecret ships next to it (#154) |
+| OQ5 | decided | Base-enabled `app-vaultwarden-database`: prod gets an empty database and role; the role's password SopsSecret ships next to it (#156) |
 | OQ6 | decided | New Tailscale host `vaultwarden-<env>` approved; the agent creates the three Pocket ID test accounts on k3d through the admin API and deletes them after the checks |
 | Q7 | decided | No SMTP and no `ADMIN_TOKEN` for now; the owner creates `vaultwarden-admin` / `vaultwarden-smtp` before prod if wanted |
 | Q8 | decided | The repo's existing `dr-test` CI job may run on these PRs; agent-run cluster tests stay on the owner's sandbox |

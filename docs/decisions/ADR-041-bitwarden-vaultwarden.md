@@ -1,7 +1,7 @@
 # ADR-041: Deploy a Bitwarden-compatible password manager (Vaultwarden)
 
-- Status: Accepted — implemented on k3d 2026-12-06 (PRs #153–#155 and the
-  backup/restore PR; restore drill passed, see Verification rows 21–26);
+- Status: Accepted — implemented on k3d 2026-12-06 (PR #156; restore drill
+  passed, see Verification rows 21–26);
   prod stays off until the owner enables it. Owner answers to Q1–Q10 recorded
   2026-12-06 (see
   [Owner decisions](#owner-decisions-q1q10-answered-2026-12-06)).
