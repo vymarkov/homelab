@@ -43,7 +43,7 @@ value, its consumer wiring, and the Reloader annotation.
    either annotation, make it list **every** Secret / ConfigMap the workload
    reads — enumerate them (step 3 below), do not just append the new one.
    No `reloader.stakater.com/auto`, `search` or `match`. Reloader watches only
-   `homepage`, `platform-apps`, `atuin`, `coder`, `pocket-id`; add a namespace
+   `homepage`, `platform-apps`, `atuin`, `coder`, `pocket-id`, `vaultwarden`; add a namespace
    to `argocd/platform/reloader/values.yaml` only if it always exists
    (`scripts/check-reloader-namespaces.sh`).
 

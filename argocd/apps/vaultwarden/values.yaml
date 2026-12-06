@@ -1,0 +1,131 @@
+# Vaultwarden (ADR-041). Argo Application app-vaultwarden.
+# Chart: bjw-s app-template 4.6.2.
+#
+# DOMAIN / SSO_AUTHORITY / INGRESS_HOST come from the Terraform ConfigMap
+# vaultwarden-public and the OIDC client from Secret vaultwarden-oidc
+# (terraform/vaultwarden.tf, terraform/pocketid-oidc.tf). The Tailscale Ingress
+# is Terraform-owned: do not enable a chart ingress here.
+# Single instance. Vault data is in PostgreSQL (shared CNPG, argocd/vaultwarden);
+# only attachments, icon cache and RSA keys live on the /data volume.
+defaultPodOptions:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+
+controllers:
+  main:
+    strategy: Recreate
+    replicas: 1
+    # Reloader (ADR-015): every Secret/ConfigMap this workload reads.
+    # vaultwarden-admin and vaultwarden-smtp are optional (owner-supplied / k3d Mailpit).
+    annotations:
+      secret.reloader.stakater.com/reload: "vaultwarden-db,vaultwarden-oidc,vaultwarden-admin,vaultwarden-smtp"
+      configmap.reloader.stakater.com/reload: "vaultwarden-public,vaultwarden-smtp"
+    containers:
+      main:
+        image:
+          repository: ghcr.io/dani-garcia/vaultwarden
+          tag: 1.37.5-alpine@sha256:bbe684a02d6b0db54256ff88eac9754f4519284a7b26314afc241fd7d0918191
+        env:
+          DOMAIN:
+            valueFrom:
+              configMapKeyRef:
+                name: vaultwarden-public
+                key: DOMAIN
+          SSO_AUTHORITY:
+            valueFrom:
+              configMapKeyRef:
+                name: vaultwarden-public
+                key: SSO_AUTHORITY
+          DATABASE_URL:
+            valueFrom:
+              secretKeyRef:
+                name: vaultwarden-db
+                key: DATABASE_URL
+          SSO_CLIENT_ID:
+            valueFrom:
+              secretKeyRef:
+                name: vaultwarden-oidc
+                key: client_id
+          SSO_CLIENT_SECRET:
+            valueFrom:
+              secretKeyRef:
+                name: vaultwarden-oidc
+                key: client_secret
+          # Owner-supplied, optional: without the Secret /admin stays disabled.
+          ADMIN_TOKEN:
+            valueFrom:
+              secretKeyRef:
+                name: vaultwarden-admin
+                key: ADMIN_TOKEN
+                optional: true
+          SSO_ENABLED: "true"
+          SSO_ONLY: "true"
+          SSO_SIGNUPS_ALLOWED: "true"
+          SSO_SCOPES: openid profile email offline_access
+          SSO_PKCE: "true"
+          SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION: "false"
+          SIGNUPS_ALLOWED: "false"
+          # Tailscale proxy sets X-Forwarded-For; real client IPs in logs.
+          IP_HEADER: X-Forwarded-For
+          ROCKET_PORT: "80"
+          DATA_FOLDER: /data
+        # Optional: k3d Mailpit ConfigMap (examples/complete) and the owner's
+        # SMTP Secret. Absent on prod unless the owner creates them.
+        envFrom:
+          - configMapRef:
+              name: vaultwarden-smtp
+              optional: true
+          - secretRef:
+              name: vaultwarden-smtp
+              optional: true
+        probes:
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /alive
+                port: 80
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /alive
+                port: 80
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /alive
+                port: 80
+              failureThreshold: 30
+              periodSeconds: 5
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            cpu: "1"
+            memory: 512Mi
+
+service:
+  main:
+    controller: main
+    type: ClusterIP
+    ports:
+      http:
+        port: 80
+
+persistence:
+  data:
+    type: persistentVolumeClaim
+    accessMode: ReadWriteOnce
+    size: 2Gi
+    storageClass: local-path
+    # Vault attachments / RSA keys: never prune this volume with the app.
+    annotations:
+      argocd.argoproj.io/sync-options: Delete=false,Prune=false
+    globalMounts:
+      - path: /data

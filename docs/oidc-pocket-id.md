@@ -129,6 +129,17 @@ filesystem mirror / `TF_CLI_CONFIG_FILE` required.
    **verified**: Backstage drops the email unless `email_verified` is true,
    and its resolver matches that email to a catalog `User` entity.
 
+9. **Vaultwarden (ADR-041):** with `vaultwarden_enabled=true` (and
+   `argocd_enabled`), the same apply creates group **vaultwarden-users**,
+   client **vaultwarden** (PKCE, confidential, group-restricted) and cluster
+   `Secret/vaultwarden-oidc` in namespace `vaultwarden` (TF-managed, no Git
+   SopsSecret). Callback is `{vaultwarden URL}/identity/connect/oidc-signin`
+   (`local.vaultwarden_url`). Add the human user to **vaultwarden-users** and
+   mark the email **verified**: Vaultwarden rejects a login whose
+   `email_verified` is not true (`SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION=false`).
+   Password login is off (`SSO_ONLY=true`); the first SSO login creates the
+   account and the user sets the master password in the Bitwarden client.
+
 Rotate `STATIC_API_KEY`: put a new UUID in `.env` → `terraform apply` → restart
 the Pocket ID pod.
 

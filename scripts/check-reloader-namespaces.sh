@@ -3,7 +3,7 @@
 # platform-reloader sync (AGENTS.md, ADR-015). Every listed namespace except the two
 # long-standing ones must therefore be guaranteed to exist when Reloader syncs:
 #   atuin             declared in argocd/bootstrap/namespaces.yaml with Prune=false,Delete=false
-#   coder, pocket-id  Terraform kubernetes_namespace_v1 gated on var.argocd_enabled
+#   coder, pocket-id, vaultwarden  Terraform kubernetes_namespace_v1 gated on var.argocd_enabled
 # Usage: check-reloader-namespaces.sh [ROOT]   (default: repo root)
 set -euo pipefail
 
@@ -12,7 +12,7 @@ cd "$root"
 fail=0
 violation() { echo "check-reloader-namespaces: $1: $2" >&2; fail=1; }
 
-declare -A tf=([coder]="terraform/coder.tf:coder" [pocket-id]="terraform/pocket-id.tf:pocket_id")
+declare -A tf=([coder]="terraform/coder.tf:coder" [pocket-id]="terraform/pocket-id.tf:pocket_id" [vaultwarden]="terraform/vaultwarden.tf:vaultwarden")
 
 mapfile -t namespaces < <(yq -r '.reloader.namespaces[]' argocd/platform/reloader/values.yaml)
 for ns in "${namespaces[@]}"; do
@@ -26,7 +26,7 @@ for ns in "${namespaces[@]}"; do
         violation "$ns" "$f must set sync-options Prune=false,Delete=false (root prunes)"
       fi
       ;;
-    coder | pocket-id)
+    coder | pocket-id | vaultwarden)
       file=${tf[$ns]%%:*}; res=${tf[$ns]##*:}
       gate=$(awk -v r="resource \"kubernetes_namespace_v1\" \"$res\"" 'index($0, r) {f=1} f && /count[[:space:]]*=/ {print; exit}' "$file" 2>/dev/null || true)
       [[ $gate == *var.argocd_enabled* ]] || violation "$ns" "$file kubernetes_namespace_v1.$res is not gated on var.argocd_enabled (got: ${gate:-none})"

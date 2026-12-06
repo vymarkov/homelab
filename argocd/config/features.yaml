@@ -182,6 +182,24 @@
   namespace: pocket-id
   wave: "5"
 
+# Vaultwarden (ADR-041). Off in the base; the k3d overlay turns it on. Prod stays
+# off until the owner flips features.prod.yaml (Terraform vaultwarden_enabled and
+# the owner's backup Secret first). No homepage block: the tile is on the
+# Terraform Ingress. Namespace and its Secrets come from Terraform / SopsSecrets.
+- name: app-vaultwarden
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://bjw-s-labs.github.io/helm-charts
+  chart: app-template
+  chartVersion: "4.6.2"
+  valuesPath: argocd/apps/vaultwarden
+  valueFile: values.yaml
+  secretsPath: argocd/apps/vaultwarden/secrets
+  namespace: vaultwarden
+  createNamespace: "false"
+  wave: "10"
+
 # Coder platform (ADR-007). Database + secrets enabled; Helm after ACCESS_URL + OIDC.
 - name: platform-coder-database
   enabled: "true"
