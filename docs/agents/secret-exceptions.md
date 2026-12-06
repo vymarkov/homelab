@@ -46,4 +46,10 @@ Exceptions (document clearly when they apply):
   `hermes.*` in committed `examples/complete/secrets.enc.yaml`. Prod:
   those vars in that cluster’s tfvars (private repo). Workload is Argo
   `hermes-roster`; never Helm values.
+- **Vaultwarden OIDC client** (ADR-041): TF `Secret/vaultwarden-oidc` in
+  `vaultwarden` (keys `client_id`, `client_secret`), same per-cluster pattern as
+  `coder-oidc`: the Pocket ID provider returns the client secret only at create
+  time, so it cannot be a Git SopsSecret. Gated on `pocketid_oidc_enabled`,
+  `vaultwarden_enabled` and `argocd_enabled`. The workload reads it by
+  `secretKeyRef`; never Helm values.
 

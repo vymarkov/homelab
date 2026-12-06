@@ -236,6 +236,49 @@ resource "kubernetes_secret_v1" "onetimesecret_oidc" {
   depends_on = [pocketid_client.onetimesecret]
 }
 
+resource "pocketid_group" "vaultwarden_users" {
+  count = var.pocketid_oidc_enabled && var.vaultwarden_enabled ? 1 : 0
+
+  name          = "vaultwarden-users"
+  friendly_name = "Vaultwarden users"
+
+  depends_on = [pocketid_group.immich_users]
+}
+
+# Confidential client (ADR-041 D8). SSO_ONLY=true and SSO_SIGNUPS_ALLOWED=true,
+# so membership of vaultwarden-users is the only signup gate: keep it small.
+# Members must have a verified email in Pocket ID or Vaultwarden rejects them.
+resource "pocketid_client" "vaultwarden" {
+  count = var.pocketid_oidc_enabled && var.vaultwarden_enabled ? 1 : 0
+
+  name         = "Vaultwarden"
+  client_id    = "vaultwarden"
+  is_public    = false
+  pkce_enabled = true
+
+  callback_urls       = ["${local.vaultwarden_url}/identity/connect/oidc-signin"]
+  allowed_user_groups = [pocketid_group.vaultwarden_users[0].id]
+}
+
+# ADR-005 exception, same as Secret/coder-oidc: the provider returns the client
+# secret only at create time, so Terraform seeds it. The workload reads
+# secretKeyRef vaultwarden-oidc keys client_id / client_secret.
+resource "kubernetes_secret_v1" "vaultwarden_oidc" {
+  count = var.pocketid_oidc_enabled && var.vaultwarden_enabled && var.argocd_enabled ? 1 : 0
+
+  metadata {
+    name      = "vaultwarden-oidc"
+    namespace = kubernetes_namespace_v1.vaultwarden[0].metadata[0].name
+  }
+
+  data = {
+    client_id     = pocketid_client.vaultwarden[0].id
+    client_secret = pocketid_client.vaultwarden[0].client_secret
+  }
+
+  depends_on = [pocketid_client.vaultwarden]
+}
+
 resource "pocketid_group" "hermes_users" {
   count = var.pocketid_oidc_enabled && var.hermes_agent_enabled ? 1 : 0
 

@@ -41,6 +41,10 @@ module "k8s" {
 
   onetimesecret_enabled = var.onetimesecret_enabled
 
+  # ADR-041: namespace, ConfigMap, Tailscale Ingress and Pocket ID client for
+  # Vaultwarden. The workload is the Argo app app-vaultwarden (k3d overlay).
+  vaultwarden_enabled = true
+
   hermes_agent_enabled          = false
   hermes_openrouter_api_key     = try(local.secrets.hermes.openrouter_api_key, "")
   hermes_telegram_bot_token     = try(local.secrets.hermes.telegram_bot_token, "")
