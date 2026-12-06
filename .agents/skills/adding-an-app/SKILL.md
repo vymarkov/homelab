@@ -38,7 +38,9 @@ change. Skip what does not apply (prod/DR files when the app is k3d-only).
 - **CI allowlists.** `scripts/check-features-overlays.sh` fails when k3d or
   prod gains an app that `master` does not have: add the new row names to the
   `allowed.json` / `prod-allowed.json` lists **and** the matching
-  `select(.name != …)` filters next to them.
+  `select(.name != …)` filters next to them. Only the blocks that compare
+  against `master` (`--against`); the earlier base-vs-overlay block must keep
+  a row that is on in the base. The names stay until a later PR removes them.
 - **Homepage tile** goes in the chart values (`ingress.main.annotations`
   `gethomepage.dev/*`, href via `.Values.global.tsSuffix`), not a `homepage:`
   block in `features.yaml` — `check-homepage-appset.sh` allows that block
@@ -56,6 +58,11 @@ change. Skip what does not apply (prod/DR files when the app is k3d-only).
   `cluster.roles`. That values file is shared by prod: a role whose
   `passwordSecret` does not exist there is a prod risk — ask before shipping a
   role for a k3d-only app.
+- **app-template 4.6.2.** Its schema rejects `optional` in
+  `env.valueFrom.secretKeyRef`; read an optional Secret with `envFrom`
+  `secretRef` + `optional: true`. A second controller (e.g. a backup
+  CronJob) renames the first one's objects to `<release>-main`; set
+  `controllers.main.forceRename: <release>` so the Deployment is not replaced.
 - **Reloader.** `secret.reloader.stakater.com/reload` /
   `configmap.reloader.stakater.com/reload` listing every Secret/ConfigMap the
   workload reads, on the **workload** metadata (app-template:

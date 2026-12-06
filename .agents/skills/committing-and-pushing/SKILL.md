@@ -12,6 +12,14 @@ touches more than docs goes to review on a head commit whose CI ran and
 passed. A docs-only change carries `[skip ci]` by default, head included
 (owner rule).
 
+## One task, one PR
+
+A task is one PR (owner rule), even when an ADR or a plan lists several
+tickets. Put the order (Terraform before the Argo row, database before the
+workload) into commits, and test the whole branch on the sandbox. Give a part
+that changes prod its own heading in the PR body so it can be reviewed on its
+own. Split into several PRs only when the owner asks.
+
 ## Commit subject and PR title
 
 `type(scope): description`, Conventional Commits (ADR-032,

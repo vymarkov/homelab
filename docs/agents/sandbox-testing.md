@@ -34,6 +34,16 @@ Pick the cluster by purpose:
   Playwright for those checks is pinned: `@playwright/mcp@0.0.83` and
   `playwright@1.56.1` / image `mcr.microsoft.com/playwright:v1.56.1-noble`.
 
+## Driving a DevPod sandbox from outside
+
+- `devbox run -- bash -c '…'`, not `bash -lc`: a login shell resets `PATH`
+  and loses the devbox tools (`k3d`, `kubectl`, `helm`).
+- Run git that talks to GitHub through `devpod ssh <workspace>`; plain
+  `docker exec` has no DevPod credential helper.
+- A new sandbox without `examples/complete/terraform.tfstate` needs the SOPS
+  age key at `~/.config/sops/age/keys.txt` before `just provision`; the owner
+  decides where it comes from.
+
 ## Procedure: `testing-app-changes` skill
 
 The step-by-step procedure — static checks, locating the state checkout and
