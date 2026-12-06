@@ -155,7 +155,7 @@ Branch `feat/vaultwarden-terraform` from `origin/master`.
 - [ ] `examples/complete/main.tf`: `vaultwarden_enabled = true` (literal) +
   `examples/complete/README.md` "Ready defaults" row. No new example
   variables. `examples/disaster-recovery`: nothing (module default off).
-- [ ] `AGENTS.md`: add `vaultwarden` to the TF-owned namespace exception list.
+- [ ] `docs/best-practices/terraform-k8s.md`: add `vaultwarden` to the TF-owned namespace exception list (AGENTS.md no longer carries that list).
 - [ ] `docs/agents/secret-exceptions.md`: `vaultwarden-oidc` under the existing
   per-cluster OIDC client exception (Coder/OTS pattern).
 - [ ] Spec: owner answers table (Task 0.1).

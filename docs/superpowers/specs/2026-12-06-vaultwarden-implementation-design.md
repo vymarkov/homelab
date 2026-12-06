@@ -1,7 +1,7 @@
 # Vaultwarden implementation (ADR-041) — design
 
-Date: 2026-12-06. Status: **draft, waiting for owner answers to OQ1–OQ6**
-below. Implements [ADR-041](../../decisions/ADR-041-bitwarden-vaultwarden.md)
+Date: 2026-12-06. Status: **draft; OQ1–OQ4 follow the recommendations (owner, in the
+implementation thread, 2026-12-06); OQ5 and OQ6 are still open**. Implements [ADR-041](../../decisions/ADR-041-bitwarden-vaultwarden.md)
 (merged in PR #76, commit `659761c`) for issue #71. Plan:
 [2026-12-06-vaultwarden-implementation.md](../plans/2026-12-06-vaultwarden-implementation.md).
 
@@ -192,3 +192,14 @@ On the k3d sandbox (owner machine, never cloud):
 | OQ4 | If k3d CNPG backups are still broken in Task 0: fix them first, or use a per-app `pg_dump` CronJob | Fix CNPG k3d backups if the cause is small; otherwise `pg_dump` CronJob |
 | OQ5 | `app-vaultwarden-database` enabled in the base features (empty DB + role on prod) | Yes (R7), same as Pocket ID |
 | OQ6 | New Tailscale host `vaultwarden-<env>` on the sandbox costs one Let's Encrypt certificate (testing skill: ask first). Also: which Pocket ID test accounts may the agent use (one verified member, one unverified user, one non-member)? | Approve one host; owner names or creates the three test users |
+
+## Owner answers
+
+| # | Status | Answer |
+| --- | --- | --- |
+| OQ1 | decided | CronJob + S3 tarball, as recommended |
+| OQ2 | decided | Namespace `vaultwarden` present whenever Argo is |
+| OQ3 | decided | `vaultwarden-backup-s3` as a TF-seeded exception, Verdaccio pattern |
+| OQ4 | decided | Check live first; fix k3d CNPG backups if they are broken |
+| OQ5 | **open** | Blocks ticket 2: the role in the shared CNPG values exists on prod too |
+| OQ6 | **open** | Blocks the live apply of ticket 1 (new Tailscale host, test accounts) |
