@@ -30,7 +30,9 @@ including a ` [skip ci]` suffix. The PR title follows the same form
 | Not sure it is docs-only | no |
 
 GitHub skips a whole push when a commit in it carries the marker, and a PR's
-checks when its head commit does.
+checks when its head commit does. It reads the whole commit message, body
+included: a body that merely mentions the marker skips CI too. Write the
+marker only as the subject suffix, and never quote it in a body.
 
 ## Docs-only
 
