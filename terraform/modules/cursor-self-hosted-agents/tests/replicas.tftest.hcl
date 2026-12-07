@@ -12,9 +12,9 @@ variables {
     enabled            = true
     mode               = "my_machines"
     replicas           = 2
-    image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
-    workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
-    dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"
+    image              = "ghcr.io/example/devcontainer:test"
+    workspace_repo_url = "https://github.com/example/homelab.git"
+    dotfiles_repo_url  = "https://github.com/example/dotfiles.git"
   }
 }
 
@@ -53,9 +53,9 @@ run "disabled_creates_nothing" {
       enabled            = false
       mode               = "my_machines"
       replicas           = 1
-      image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
-      workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
-      dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"
+      image              = "ghcr.io/example/devcontainer:test"
+      workspace_repo_url = "https://github.com/example/homelab.git"
+      dotfiles_repo_url  = "https://github.com/example/dotfiles.git"
     }
   }
 
@@ -77,14 +77,88 @@ run "zero_replicas_pauses_workers" {
       enabled            = true
       mode               = "my_machines"
       replicas           = 0
-      image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
-      workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
-      dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"
+      image              = "ghcr.io/example/devcontainer:test"
+      workspace_repo_url = "https://github.com/example/homelab.git"
+      dotfiles_repo_url  = "https://github.com/example/dotfiles.git"
     }
   }
 
   assert {
     condition     = output.deploy && output.replicas == 0 && length(output.machine_names) == 0
     error_message = "replicas = 0 must keep the namespace/StatefulSet (and PVCs) but run no pods."
+  }
+}
+
+run "empty_dotfiles_repo_url_plans" {
+  command = plan
+
+  module {
+    source = "./tests/harness"
+  }
+
+  variables {
+    config = {
+      enabled            = true
+      mode               = "my_machines"
+      replicas           = 1
+      image              = "ghcr.io/example/devcontainer:test"
+      workspace_repo_url = "https://github.com/example/homelab.git"
+      dotfiles_repo_url  = ""
+    }
+  }
+
+  assert {
+    condition     = output.deploy && output.replicas == 1
+    error_message = "An empty dotfiles_repo_url (skip dotfiles) must still deploy."
+  }
+}
+
+run "dotfiles_url_reaches_the_worker" {
+  command = plan
+
+  module {
+    source = "./tests/harness"
+  }
+
+  assert {
+    condition     = contains(output.worker_env_names, "DOTFILES_URL")
+    error_message = "config.dotfiles_repo_url must reach start.sh as DOTFILES_URL (it has no owner default any more)."
+  }
+}
+
+run "workspace_repo_url_reaches_the_worker" {
+  command = plan
+
+  module {
+    source = "./tests/harness"
+  }
+
+  assert {
+    condition     = contains(output.worker_env_names, "WORKER_DIR_URL")
+    error_message = "config.workspace_repo_url must reach start.sh as WORKER_DIR_URL (it has no owner default any more)."
+  }
+}
+
+run "empty_workspace_repo_url_when_disabled" {
+  command = plan
+
+  module {
+    source = "./tests/harness"
+  }
+
+  variables {
+    config = {
+      enabled            = false
+      mode               = "my_machines"
+      replicas           = 1
+      image              = "ghcr.io/example/devcontainer:test"
+      workspace_repo_url = ""
+      dotfiles_repo_url  = ""
+    }
+  }
+
+  assert {
+    condition     = !output.deploy
+    error_message = "enabled = false must plan with an empty workspace_repo_url."
   }
 }

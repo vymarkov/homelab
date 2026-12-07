@@ -13,7 +13,11 @@ locals {
   arc_systems_namespace = "arc-systems"
   arc_runners_namespace = "arc-runners"
 
-  gha_runners_overlay_path = "${path.module}/../argocd/config/features.${var.argocd_features_profile}.yaml"
+  gha_runners_overlay_path = (
+    fileexists("${path.module}/../argocd/config/features.${var.argocd_features_profile}.yaml")
+    ? "${path.module}/../argocd/config/features.${var.argocd_features_profile}.yaml"
+    : "${path.module}/../argocd/config/${var.argocd_features_profile}.yaml"
+  )
   gha_runners_overlay_apps = try(concat(yamldecode(file(local.gha_runners_overlay_path)), []), [])
   gha_runners_overlay_names = [
     for item in local.gha_runners_overlay_apps : item.name
@@ -30,7 +34,7 @@ variable "github_actions_runners_enabled" {
 }
 
 variable "gha_runner_github_token" {
-  description = "Fine-grained GitHub PAT (repository Administration: Read and write on vymarkov/k8s-homelab) for ARC scale-set registration. k3d: YAML gha_runners.github_token in the committed examples/complete/secrets.enc.yaml (mapped in examples/complete/main.tf). Prod: gha_runner_github_token in that cluster's terraform.enc.tfvars. Never Helm values."
+  description = "Fine-grained GitHub PAT (repository Administration: Read and write on vymarkov/k8s-homelab) for ARC scale-set registration. k3d: YAML gha_runners.github_token in the committed examples/complete/secrets.enc.yaml (mapped in examples/complete/main.tf). Prod: gha_runner_github_token in that cluster's tfvars (private homelab-infra repo). Never Helm values."
   type        = string
   sensitive   = true
   default     = ""
@@ -44,7 +48,7 @@ check "gha_runners_profile" {
       var.github_actions_runners_enabled == local.gha_controller_overlay_enabled &&
       var.github_actions_runners_enabled == local.gha_scaleset_overlay_enabled
     )
-    error_message = "github_actions_runners_enabled (${var.github_actions_runners_enabled}) disagrees with overlay features.${var.argocd_features_profile}.yaml enabling platform-gha-runner-scale-set-controller (${local.gha_controller_overlay_enabled}) and/or self-hosted-github-runners (${local.gha_scaleset_overlay_enabled}). Workload is git; namespaces/Secret are Terraform."
+    error_message = "github_actions_runners_enabled (${var.github_actions_runners_enabled}) disagrees with Argo overlay for profile ${var.argocd_features_profile} enabling platform-gha-runner-scale-set-controller (${local.gha_controller_overlay_enabled}) and/or self-hosted-github-runners (${local.gha_scaleset_overlay_enabled}). Workload is git; namespaces/Secret are Terraform."
   }
 }
 
@@ -75,10 +79,10 @@ resource "kubernetes_namespace_v1" "arc_runners" {
   depends_on = [kubernetes_namespace_v1.arc_systems]
 }
 
-# ADR-005 exception: PAT is cluster-bootstrap material (Vitaly chose TF Secret,
+# ADR-005 exception: PAT is cluster-bootstrap material (TF Secret,
 # not a git SopsSecret CR). k3d: committed examples/complete/secrets.enc.yaml
 # key gha_runners.github_token mapped to this variable. Prod:
-# terraform.enc.tfvars gha_runner_github_token. Key name github_token is chart
+# the deployment tfvars gha_runner_github_token. Key name github_token is chart
 # variation C. Reloader is not watching arc-runners; rotate by updating the
 # Secret then bouncing the listener / scale set.
 resource "kubernetes_secret_v1" "gha_runner_github" {
@@ -96,7 +100,7 @@ resource "kubernetes_secret_v1" "gha_runner_github" {
   lifecycle {
     precondition {
       condition     = length(var.gha_runner_github_token) > 0
-      error_message = "github_actions_runners_enabled is true but gha_runner_github_token is empty. k3d: set gha_runners.github_token in the committed examples/complete/secrets.enc.yaml (maps to this variable). Prod: set gha_runner_github_token in that cluster's terraform.enc.tfvars. Workaround: TF_VAR_github_actions_runners_enabled=false (Argo overlay apps stay Degraded without namespaces)."
+      error_message = "github_actions_runners_enabled is true but gha_runner_github_token is empty. k3d: set gha_runners.github_token in the committed examples/complete/secrets.enc.yaml (maps to this variable). Prod: set gha_runner_github_token in that cluster's tfvars (private homelab-infra repo). Workaround: TF_VAR_github_actions_runners_enabled=false (Argo overlay apps stay Degraded without namespaces)."
     }
   }
 }

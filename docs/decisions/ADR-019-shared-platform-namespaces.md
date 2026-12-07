@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-10-24
-- Deciders: Vitaly Markov
+- Deciders: owner
 - Related: ADR-018 (Backstage, PR #47), PR #42 (namespace bootstrap race)
 - Spec: `docs/superpowers/specs/2026-10-24-shared-platform-namespaces-design.md`
 
@@ -16,8 +16,8 @@ Terraform writes the OIDC Secret, the `*-public` ConfigMap and the Tailscale
 Ingress into the app namespace before Argo's first sync. So the namespace must
 exist at apply time. When Argo owned it, we hit the bootstrap race fixed in PR #42.
 
-The prod cluster (`admin@homelab-talos`) runs only flannel, which does not
-enforce NetworkPolicy (confirmed by Vitaly). Versions observed 2026-10-24 via
+The prod cluster runs only flannel, which does not
+enforce NetworkPolicy (confirmed by the owner). Versions observed 2026-10-24 via
 `kubectl get nodes -o wide` / `kubectl get ds -n kube-system -o wide`
 (read-only): Talos v1.14.0, k8s v1.36.0, `ghcr.io/siderolabs/flannel:0.28.9`.
 k3s embeds a NetworkPolicy controller (kube-router). On homelab-sandbox k3d
@@ -69,7 +69,7 @@ flannel).
      `default`, with `automountServiceAccountToken: false` unless the app
      calls the Kubernetes API. Backstage is that exception (ADR-021).
    - No app gets a Role that can `get`/`list`/`watch` Secrets.
-     **Exception (Vitaly 2026-10-25 «Так, робимо виключення для reloader»;
+     **Exception (owner 2026-10-25 «Так, робимо виключення для reloader»;
      2026-10-26 «Даю дозвіл на всі три питання»): Stakater Reloader only.**
      Reloader lives in `reloader` (`watchGlobally: false`). Its Role is bound
      to Reloader's SA (not Backstage's). Chart 2.2.18 namespaced Role (cannot

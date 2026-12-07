@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-10-25
-- Deciders: Vitaly Markov
+- Deciders: owner
 - Related: ADR-018 (Backstage, removed the Kubernetes plugin), ADR-019 (shared `platform-apps`
   namespace rules), ADR-015 (Reloader), ADR-020 (Headlamp read-only viewer SA; separate draft,
   not in the repo yet). Follow-up: [ADR-022](ADR-022-backstage-argocd-plugin.md)
@@ -19,23 +19,23 @@ does not call the Kubernetes API".
 This ADR covers `@backstage/plugin-kubernetes` + `@backstage/plugin-kubernetes-backend`: a
 read-only "Kubernetes" tab with pods, deployments and logs on catalog entities.
 
-Requirements (Vitaly, 2026-10-25):
-1. **Now:** no remote clusters. **But the ability must be left in**: Vitaly will test with several
+Requirements (owner, 2026-10-25):
+1. **Now:** no remote clusters. **But the ability must be left in**: the owner will test with several
    k3d clusters.
 2. **Every cluster runs its own Backstage**, and every Backstage must be able to reach every other
    cluster (any-to-any / full mesh).
-3. **Reach is over the tailnet** (`tailc64409.ts.net`).
+3. **Reach is over the tailnet** (`<tailnet>.ts.net`).
 
 | Env | Root | Lifetime | In scope |
 |---|---|---|---|
-| prod | Talos, `admin@homelab-talos` (ADR-019; flannel) | permanent | yes |
+| prod | Talos (ADR-019; flannel) | permanent | yes |
 | k3d | `examples/complete/` (local state), one cluster per checkout | while the worker is up | yes (test bed, several clusters) |
 | DR | `examples/disaster-recovery/` | ephemeral: `k8s-dr-test-<run_id>`, ≤30 min, then destroyed | **no** (see F9) |
 
 Other constraints:
 - ADR-019 §3: own ServiceAccount, `automountServiceAccountToken: false` "unless the app calls the
   Kubernetes API"; no Role that can read Secrets except Stakater Reloader in `platform-apps`
-  (Vitaly 2026-10-25 «Так, робимо виключення для reloader»; 2026-10-26
+  (owner 2026-10-25 «Так, робимо виключення для reloader»; 2026-10-26
   «Даю дозвіл на всі три питання»: accept chart 2.2.18 Role as rendered,
   including in `homepage` and `reloader`; see ADR-015 Decision 6); names
   `<app>` / `<app>-*`; NetworkPolicy behind `network_policies_enabled`
@@ -132,7 +132,7 @@ name; not checked on a live cluster):
 - Prerequisites: HTTPS enabled on the tailnet (already true: the repo's Tailscale Ingresses serve
   HTTPS), and the ACL must allow `tcp:443` to the proxy.
 
-**F7. Reaching `https://<name>.tailc64409.ts.net` from a pod** (kb/1438 egress, DNSConfig docs
+**F7. Reaching `https://<name>.<tailnet>.ts.net` from a pod** (kb/1438 egress, DNSConfig docs
 "Last validated Oct 8, 2026").
 - Egress: an `ExternalName` Service annotated `tailscale.com/tailnet-fqdn: <fqdn>`. The operator
   creates a one-replica proxy StatefulSet in `tailscale-system` (a tailnet device, default tag
@@ -153,14 +153,9 @@ name; not checked on a live cluster):
 - `terraform/tailscale-dns.tf`: `DNSConfig ts-dns` with a static ClusterIP
   `var.tailscale_nameserver_cluster_ip` (default `10.96.0.20`), gated by
   `tailscale_dnsconfig_enabled` (root default `true`).
-  - **prod:** the CoreDNS `ts.net` stub is in `terraform-talos/coredns.tf` (docs/coder-platform.md).
   - Existing variables in `terraform/variables.tf`: `tailscale_dnsconfig_enabled` (bool, default
     `true`, "in-cluster MagicDNS nameserver") and `tailscale_nameserver_cluster_ip` (default
-    `10.96.0.20`, "Must match CoreDNS ts.net forward target (terraform-talos Corefile)").
-  - **prod (Talos):** `terraform-talos/coredns.tf` disables stock CoreDNS and ships its own via
-    `cluster.inlineManifests` (`coredns-ts-net`); the Corefile has
-    `ts.net:53 { errors; cache 30; forward . ${var.tailscale_nameserver_cluster_ip} }`, with its
-    own copy of the variable ("Must match terraform/ var.tailscale_nameserver_cluster_ip").
+    `10.96.0.20`, "Reserved away from kube-dns").
   - **k3d:** `examples/complete/main.tf` passes `tailscale_dnsconfig_enabled = var.tailscale_dnsconfig_enabled`
     (example default `false`, "Apply Tailscale DNSConfig after the operator Helm release exists")
     and a literal `tailscale_nameserver_cluster_ip = "10.96.0.20"`. `just k3d-up` runs
@@ -178,7 +173,7 @@ name; not checked on a live cluster):
   (git worktree) with its own `K3D_CLUSTER_NAME` and `ENV`.
 
 **F9. Certificates and rate limits.**
-- `ts.net` is on the Public Suffix List, so each tailnet (`tailc64409.ts.net`) is its own
+- `ts.net` is on the Public Suffix List, so each tailnet (`<tailnet>.ts.net`) is its own
   registered domain for Let's Encrypt.
 - Let's Encrypt (rate-limits page, updated Aug 5, 2026): **5 certificates per exact set of names per
   7 days** (refill 1 per 34 h), **50 per registered domain per 7 days**.
@@ -278,14 +273,14 @@ change has to stay small.
   code. Rejected.
 
 ### Stale tailnet devices when a k3d cluster is recreated
-- **E1. Ephemeral operator and proxy devices** (Vitaly's choice). **Not possible with the stock
+- **E1. Ephemeral operator and proxy devices** (owner's choice). **Not possible with the stock
   operator** (F11): neither the operator's own device nor its proxies can be made ephemeral by any
   chart value, `ProxyClass` field or Terraform setting. It would need a patched operator, which
   is out of scope. Re-check if #21341 ships.
 - **E2. Manual deletion in the Tailscale admin console** (Machines) before recreating a cluster.
-  **Chosen** (Vitaly, 2026-10-25; Decision 11): he deletes them himself, by hand.
+  **Chosen** (owner, 2026-10-25; Decision 11): he deletes them himself, by hand.
 - **E2b. A `just` recipe that deletes them via the Tailscale API.** Rejected: it needs its own API
-  credential (`devices:core`) for a step Vitaly does by hand anyway.
+  credential (`devices:core`) for a step the owner does by hand anyway.
 - **E3. A unique hostname per cluster creation** (for example with a run id). Rejected: it breaks
   the stable FQDN other clusters' config points at, and each new name mints a Let's Encrypt cert
   (F9).
@@ -295,7 +290,7 @@ change has to stay small.
 ## Decision
 
 **Target: B + R1 + N1. Build it in two phases. Phase 1 now (local only, with the hook); Phase 2
-only when Vitaly starts the multi-k3d test. DR stays untouched.**
+only when the owner starts the multi-k3d test. DR stays untouched.**
 
 ### Phase 1: now (local only, hook left open)
 
@@ -312,7 +307,7 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
    `common.images.image` renders `repo@sha256:…`). It does **not** take
    `tag: sha-7fabee6@sha256:…` as a values shape. **Primary image publish
    path is `workflow_dispatch`** on `.github/workflows/backstage-image.yml`
-   (Vitaly, 2026-10-27: «Не прибирай workflow dispatch і залиш як основний
+   (owner, 2026-10-27: «Не прибирай workflow dispatch і залиш як основний
    варіант для збору docker image для backstage»): job `publish` pushes
    public `ghcr.io/vymarkov/backstage:sha-<7>` (`packages: write`). Push to
    `master` still publishes the same way. **Do not remove dispatch.** PR job
@@ -324,18 +319,18 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
    Squash or rebase would need a bump to `sha-<merge>` after `publish` on
    master. **Consequence:** any branch with write access can be dispatched
    and push a public `sha-<7>` tag. Restricting that (trusted refs only,
-   environment protection) is an **open follow-up** for Vitaly, not decided.
-   Optional merge-then-pin to `sha-<merge>` still waits for Vitaly's
+   environment protection) is an **open follow-up** for the owner, not decided.
+   Optional merge-then-pin to `sha-<merge>` still waits for the owner's
    «мерджи». This PR does **not** edit `backstage-image.yml`.
 2. **ClusterRole** `backstage-read-only` + ClusterRoleBinding to SA `backstage` in
    `platform-apps`, `count = var.backstage_enabled ? 1 : 0`, in `terraform/backstage.tf`
-   (~152–170). **Local ClusterRoleBinding stays for Phase 1** (Vitaly, 2026-10-27:
+   (~152–170). **Local ClusterRoleBinding stays for Phase 1** (owner, 2026-10-27:
    «Залишити як є»). Do not replace it with namespaced RoleBindings in this PR.
    - get/list/watch on `pods`, `pods/log`, `services`, `deployments`, `replicasets`,
      `statefulsets`, `daemonsets`, `ingresses`, `horizontalpodautoscalers`, `jobs`, `cronjobs`.
    - get/list on `metrics.k8s.io` `pods` (not `nodes`) so the local Kubernetes tab
      can show CPU/MEMORY. Needs APIService `v1beta1.metrics.k8s.io` Available
-     (Vitaly 2026-10-27 on prod: Available; `kubectl top pods -n coder` works).
+     (owner 2026-10-27 on prod: Available; `kubectl top pods -n coder` works).
    - No `configmaps`, `limitranges`, `resourcequotas`; never `secrets`.
    - **`pods/log` stays (decided).** With `permission.enabled: false` every Backstage user can read
      every pod's logs. Today that is one user.
@@ -346,7 +341,7 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
    variable "backstage_remote_clusters" {
      description = "Other clusters this Backstage lists (ADR-021). Key = cluster name shown in the tab."
      type = map(object({
-       fqdn  = string           # e.g. tailscale-operator-sbx-b.tailc64409.ts.net
+       fqdn  = string           # e.g. tailscale-operator-sbx-b.<tailnet>.ts.net
        token = string           # that cluster's backstage-remote-reader token (SOPS tfvars)
        title = optional(string)
      }))
@@ -427,11 +422,11 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
      `argocd_github_token`**. Compromising Reloader's SA is therefore enough to restart
      Backstage and to mint a Job that holds the same GitHub token Argo uses. Narrowing
      that Role is **not** in this PR. Reloader hardening is **deferred**
-     (Vitaly, 2026-10-27: «Потім»).
+     (owner, 2026-10-27: «Потім»).
    - **No `kubernetes:` key in `appConfig`** (F10). The test checks the image's own
      `app-config*.yaml` has none either.
    - **Prod apply-first (before merge).** `app-backstage` has `autoSync: "true"`: **merge
-     deploys to prod via Argo** and needs a **separate go from Vitaly**. Do **not**
+     deploys to prod via Argo** and needs a **separate go from the owner**. Do **not**
      `terraform apply` prod from **`master` before this PR is merged** — those TF
      objects are not on master yet, so that apply cannot create `backstage-kubernetes`.
      **Do not apply `master` after applying this PR and before the merge either.**
@@ -441,8 +436,8 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
      old image (`sha-de44643`, no kubernetes plugin). Merge of this PR also
      switches GitOps from **`sha-de44643` to `sha-7fabee6`** and rolls the
      Reloader annotations / `platform-apps` Reloader watch change.
-     Order after Vitaly says apply:
-     1. Plan from **this PR checkout** against prod (`admin@homelab-talos`). The plan
+     Order after the owner says apply:
+     1. Plan from **this PR checkout** against prod. The plan
         must show **only Backstage additions** (ConfigMap `backstage-kubernetes`,
         ClusterRole/Binding `backstage-read-only`, related Backstage TF). It must
         show **no** change to `helm_release.tailscale_operator` (`backstage_remote_reader_enabled`
@@ -460,7 +455,7 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
    allows it ("unless the app calls the Kubernetes API"). ADR-019 gets a one-line note pointing
    here. Names are `backstage-*`; its own SA; Backstage's Role/ClusterRole does not read
    Secrets. Reloader's Role in `platform-apps` is the ADR-019 exception (Reloader SA
-   only). Vitaly 2026-10-26 «Даю дозвіл на всі три питання»: the exception **is**
+   only). The owner 2026-10-26 «Даю дозвіл на всі три питання»: the exception **is**
    the chart 2.2.18 Role as rendered (ADR-015 Decision 6), including the extra
    `list`/`get` / Events verbs and the same Role in `homepage` and `reloader`.
    That is so Reloader can restart Backstage when config appears or rotates.
@@ -510,7 +505,7 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
        `TF_VAR_backstage_remote_reader_enabled=true` (never print
        `terraform output -json backstage_remote_reader`). This is the same two-step pattern
        `tailscale_dnsconfig_enabled` already needs for the CRDs. On prod the namespaces exist.
-     - **Local SA `backstage` keeps its ClusterRoleBinding** (Decision 2; Vitaly
+     - **Local SA `backstage` keeps its ClusterRoleBinding** (Decision 2; the owner
        2026-10-27 «Залишити як є»). Difference: locally,
        an entity without a namespace annotation still works, and Headlamp-like cluster-wide views
        stay possible. Remotely, only the five namespaces are readable. Local reads use a pod-bound,
@@ -525,7 +520,7 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
      name, and so a stable cert name (F9). Turning the flag on renames a live operator
      that still uses the chart default and mints a new cert. The name only stays free if
      the previous cluster's devices are gone: ephemeral devices are not available
-     (F11, E1), so Vitaly deletes them by hand before a recreate (Decision 11);
+     (F11, E1), so the owner deletes them by hand before a recreate (Decision 11);
    - `output "backstage_remote_reader"` (sensitive) = `{ fqdn = "tailscale-operator${local.ts_suffix}.${var.tailnet_network_name}.ts.net", token = <secret data token> }`.
    - **No new cluster-name variable.** `env` already is the cluster name (`ts_suffix`, F8);
      each k3d cluster gets its own `ENV`.
@@ -543,7 +538,7 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
        `kube-system/coredns-custom` with
        `ts.server = "ts.net:53 {\n  errors\n  cache 30\n  forward . 10.43.0.20\n}"` (the same block
        as the Talos Corefile), `count = var.tailscale_dnsconfig_enabled ? 1 : 0`. It lives in
-       **`examples/complete/`** (the k3d root), like `terraform-talos/` owns the Talos Corefile.
+        **`examples/complete/`** (the k3d root).
        Both the module argument and the ConfigMap use one `local` IP, so they cannot drift.
        Putting it in `terraform/` would also create a useless `coredns-custom` on Talos, where
        CoreDNS doesn't read it. Telling k3s from Talos there would need a new flag, so it doesn't
@@ -562,17 +557,17 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
    **No per-cluster tags for any-to-any.** Then: namespaces `atuin` and `pocket-id`
    exist; `TF_VAR_backstage_remote_reader_enabled=true` on a **second** provision
    (hostname + `apiServerProxyConfig.mode=noauth` mints a cert — prod must keep
-   this flag **false** until Vitaly starts Phase 2); never print
+   this flag **false** until the owner starts Phase 2); never print
    `terraform output -json backstage_remote_reader`. k3d sandbox on
-   `homelab-sandbox-101` already ran this with Vitaly's 2026-10-26 permit.
+   `homelab-sandbox-101` already ran this with the owner's 2026-10-26 permit.
 10. **Token delivery.** B's token goes into A's SOPS tfvars (`backstage_remote_clusters`). For the
     k3d test, both states are on the same worker. A git-ignored, `0600`
     `examples/complete/backstage-remote.auto.tfvars.json` can be written from B's
     `terraform output -json backstage_remote_reader` through `jq`, never printed to the terminal.
     Then re-run `just provision` in A and restart Backstage: config, `$file` and `subPath` mounts
     are read at start.
-11. **Stale tailnet devices: manual deletion (E2), decided by Vitaly on 2026-10-25.** Before he
-    recreates a k3d cluster, Vitaly deletes that cluster's old devices himself in the **Tailscale
+11. **Stale tailnet devices: manual deletion (E2), decided by the owner on 2026-10-25.** Before he
+    recreates a k3d cluster, the owner deletes that cluster's old devices himself in the **Tailscale
     admin console → Machines** (filter by `-<env>` or tags `tag:k8s-operator` / `tag:k8s`): the
     operator (= API proxy) `tailscale-operator-<env>` and its proxy devices. No `just` recipe, no
     Tailscale API credential, nothing in Terraform. Agents never delete devices and never recreate
@@ -604,7 +599,7 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
 - A dead remote shows as an error card for that cluster; the other clusters still render (F5).
 - `just destroy` removes everything. No `prevent_destroy`, no state-rm. Every new resource is
   `count`/`for_each` and is off or empty by default. **We never run `just destroy` /
-  `just k3d-down`**; only Vitaly does (Let's Encrypt limits, F9). Recreating a k3d
+  `just k3d-down`**; only the owner does (Let's Encrypt limits, F9). Recreating a k3d
   cluster is something he does himself.
 
 **Negative / risks: blast radius once Phase 2 is on (be honest)**
@@ -630,21 +625,21 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
 - **Stale tailnet devices:** ephemeral devices are not possible with the stock operator (F11).
   When a k3d cluster is recreated without cleanup, its operator (= API proxy) and proxy devices
   stay. The new operator then registers as `tailscale-operator-<env>-1`, and the other clusters'
-  `fqdn` (and verified TLS) no longer match. Vitaly deletes the old devices by hand first
+  `fqdn` (and verified TLS) no longer match. The owner deletes the old devices by hand first
   (Decision 11); if he forgets, the remote card for that cluster fails until he does.
   The operator recovers when a device is deleted in the console (tailscale#9773, fixed in
   1.53.100).
 - Slow tab when a remote drops packets (F5); first call to a fresh API proxy can time out (F6).
 - Let's Encrypt: frequent k3d recreation can exhaust 5 certs/week for that operator name (F9).
 - `backstage` is an exception to ADR-019's automount default. Reloader is a second,
-  documented exception (Vitaly 2026-10-25 «Так, робимо виключення для reloader»;
+  documented exception (owner 2026-10-25 «Так, робимо виключення для reloader»;
   2026-10-26 «Даю дозвіл на всі три питання»): chart 2.2.18 Role as rendered,
   same Role in `homepage` / `platform-apps` / `reloader` (ADR-015 Decision 6).
   Reloader blast radius in `platform-apps` is accepted for now; **hardening
-  deferred** (Vitaly, 2026-10-27: «Потім»).
+  deferred** (owner, 2026-10-27: «Потім»).
   If ADR-022 is dropped, this ADR is a revert candidate.
 - Local Backstage SA keeps its **ClusterRoleBinding** (`terraform/backstage.tf`
-  ~152–170) for Phase 1 (Vitaly, 2026-10-27: «Залишити як є»).
+  ~152–170) for Phase 1 (owner, 2026-10-27: «Залишити як є»).
 - **Local PodMetrics:** the local cluster entry has `skipMetricsLookup = false`
   and ClusterRole `backstage-read-only` can `get`/`list` `metrics.k8s.io` `pods`
   (not `nodes`). Remote cluster entries stay `skipMetricsLookup = true` until
@@ -659,13 +654,13 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
   this ADR's remote step.
 - **Reloader Role hardening** in `platform-apps` (chart 2.2.18
   `reloader-namespaced-rules` cannot drop the extra verbs). Deferred
-  (Vitaly, 2026-10-27: «Потім»). Not in this PR.
+  (owner, 2026-10-27: «Потім»). Not in this PR.
 - **Replace the local Backstage ClusterRoleBinding** (`backstage-read-only`
   on SA `backstage` in `terraform/backstage.tf` ~152–170) **with namespaced
   RoleBindings** (same shape as Phase 2 remote-reader). Deferred for Phase 1
-  (Vitaly, 2026-10-27: «Залишити як є»).
+  (owner, 2026-10-27: «Залишити як є»).
 - **Restricting Backstage image `workflow_dispatch`** (trusted refs only,
-  GitHub environment protection, or similar): **open for Vitaly**, not
+  GitHub environment protection, or similar): **open for the owner**, not
   decided. Dispatch stays the primary publish path (quote in Decision 1).
 
 ## Open questions
@@ -673,20 +668,20 @@ only when Vitaly starts the multi-k3d test. DR stays untouched.**
 - **Merge method:** #56 must use a **merge commit** (not squash/rebase), or
   bump GitOps to `sha-<merge>` after `publish` on master. `sha-7fabee6`
   exists only on this PR branch. Optional merge-then-pin still waits for
-  Vitaly's «мерджи»; do not merge this PR from the agent.
+  The owner's «мерджи»; do not merge this PR from the agent.
 - **Image `workflow_dispatch` restrictions** (trusted refs only, environment
-  protection): open for Vitaly; not decided. Primary publish path stays
-  dispatch (Vitaly, 2026-10-27).
-- Local ClusterRoleBinding: keep Phase 1 (Vitaly, 2026-10-27 «Залишити як є»).
-- Reloader Role hardening: deferred (Vitaly, 2026-10-27 «Потім»).
-- `backstage-env` on the Reloader secret list: keep (Vitaly, 2026-10-27 «Так»).
+  protection): open for the owner; not decided. Primary publish path stays
+  dispatch (owner, 2026-10-27).
+- Local ClusterRoleBinding: keep Phase 1 (owner, 2026-10-27 «Залишити як є»).
+- Reloader Role hardening: deferred (owner, 2026-10-27 «Потім»).
+- `backstage-env` on the Reloader secret list: keep (owner, 2026-10-27 «Так»).
 - Stale devices were decided on 2026-10-25 (Decision 11).
   (`workflow_dispatch` / local k3d import were done 2026-10-26; GitOps pin
   is `sha-7fabee6`.)
 
 ## Test plan outline
 
-k3d only, via `just provision`; we never run `just destroy` / `just k3d-down` (only Vitaly does,
+k3d only, via `just provision`; we never run `just destroy` / `just k3d-down` (only the owner does,
 when he chooses to recreate a cluster). No secret values printed; no `kubectl get secret -o yaml`.
 
 **Phase 1 (one cluster)**
@@ -712,7 +707,7 @@ when he chooses to recreate a cluster). No secret values printed; no `kubectl ge
 8. **Second checkout:** `git worktree add ../k8s-homelab-b`. Cluster A uses
    `K3D_CLUSTER_NAME=homelab-a ENV=sbx-a`, cluster B uses `K3D_CLUSTER_NAME=homelab-b ENV=sbx-b`.
    Each checkout has its own local state and `kubeconfig`. In each: `just k3d-up` (creates the
-   cluster, so only on Vitaly's go-ahead; he owns cluster lifecycle), then `just provision`.
+   cluster, so only on the owner's go-ahead; he owns cluster lifecycle), then `just provision`.
    Then, after Argo CD synced, a second `just provision` with
    `TF_VAR_tailscale_dnsconfig_enabled=true` and
    `TF_VAR_backstage_remote_reader_enabled=true` (the recipe overwrites
@@ -721,7 +716,7 @@ when he chooses to recreate a cluster). No secret values printed; no `kubectl ge
    export the matching `K3D_CLUSTER_NAME`: `just` recipes default to `homelab-sandbox`.
    - Before the first `k3d-up` of a name used before: in the Tailscale admin → Machines, check
      that no old `tailscale-operator-sbx-a` / `-sbx-b` (or their proxies) remain. If they do,
-     Vitaly deletes them by hand (Decision 11); we only check and report.
+     The owner deletes them by hand (Decision 11); we only check and report.
 9. **Remote reader RBAC** on each cluster,
    `--as=system:serviceaccount:platform-apps:backstage-remote-reader`:
    `list pods -n atuin` / `-n coder` / `-n pocket-id` / `-n argocd` / `-n platform-apps` yes;
@@ -731,7 +726,7 @@ when he chooses to recreate a cluster). No secret values printed; no `kubectl ge
      has ClusterIP `10.43.0.20`.
 10. **Tailnet:** devices `tailscale-operator-sbx-a` and `-sbx-b` exist, with no `-1` suffix. The
    egress Services `backstage-k8s-sbx-b` (in A) and `backstage-k8s-sbx-a` (in B) have ready proxy
-   pods. From a `platform-apps` test pod in A, `nslookup tailscale-operator-sbx-b.tailc64409.ts.net`
+   pods. From a `platform-apps` test pod in A, `nslookup tailscale-operator-sbx-b.<tailnet>.ts.net`
    → the egress pod IP; `curl -sS -o /dev/null -w '%{http_code}' https://…/version` → a status code
    with verified TLS (no `-k`).
 11. **Cross-cluster tab:** write each side's `backstage-remote.auto.tfvars.json` (step 10 of the
@@ -763,7 +758,7 @@ when he chooses to recreate a cluster). No secret values printed; no `kubectl ge
 - letsencrypt.org/docs/rate-limits (updated Aug 5, 2026); publicsuffix.org list (`ts.net`)
 - k3s `manifests/coredns.yaml` (`coredns-custom`, `*.server`); docs.k3s.io (`10.43.0.0/16`)
 - Repo (master): `terraform/{tailscale,tailscale-dns,locals,backstage,variables}.tf`,
-  `terraform-talos/coredns.tf`, `argocd/config/features.yaml`, `argocd/bootstrap/applicationset.yaml`,
+  `argocd/config/features.yaml`, `argocd/bootstrap/applicationset.yaml`,
   `examples/complete/{main,variables,backend}.tf`, `examples/complete/justfile`, `justfile`,
   `docs/coder-platform.md`, `argocd/apps/backstage/values.yaml`, `catalog-info.yaml`, ADR-018,
   ADR-019; offline `helm template` of `argo-cd` 9.3.7, `app-template` 4.6.2, `coder` 2.37.3,

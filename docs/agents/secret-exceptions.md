@@ -1,0 +1,60 @@
+# Agent notes: Day-2 secret exceptions (ADR-005)
+
+Moved verbatim from `AGENTS.md` (loaded lazily; `AGENTS.md` links here).
+
+Exceptions (document clearly when they apply):
+
+- **Age private key** for the operator itself = permanent TF / documented
+  one-shot bootstrap (**never in Git**; bootstrap forever / DR re-seed).
+- **Until the operator is Healthy** (ADR-005 Phase B/C), temporary TF secret
+  seeding remains allowed for **migration only**.
+- **Offline SOPS + age** encrypted tfvars live in the private `homelab-infra`
+  deployment repo (not an in-cluster path).
+- **Backstage GitHub token**: TF `Secret/backstage-github` (`platform-apps`,
+  key `GITHUB_TOKEN`) reuses `argocd_github_token` (read-only repo token),
+  same kind as `coder-github-external-auth`; no `GITHUB_TOKEN` in the
+  Backstage SopsSecret ([ADR-018](../decisions/ADR-018-backstage.md) §5/§6).
+- **Verdaccio S3 + htpasswd** (ADR-026): TF `Secret/verdaccio-s3` and
+  `Secret/verdaccio-htpasswd` in `platform-apps`. Garage/Hetzner values are
+  per-cluster so they cannot live in one git SopsSecret. Shared Garage
+  bootstrap key in v1; no rotation. `verdaccio_htpasswd` is pre-built bcrypt
+  (Terraform does not hash).
+- **Vaultwarden backup S3** (ADR-041, spec OQ3): TF `Secret/vaultwarden-backup-s3`
+  in `vaultwarden` for the nightly `/data` archive CronJob. Same reason and
+  shared Garage key as Verdaccio; only created when Garage is on. Without
+  Garage the owner creates this Secret (keys `AWS_ENDPOINT_URL`,
+  `AWS_DEFAULT_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `BUCKET`).
+- **T3 relay mint key** (ADR-038 on k3d, ADR-039 in the module and prod; owner
+  decisions, 2026-11-30): TF `Secret/t3-relay-mint` in `t3-relay` from
+  `tls_private_key` in `terraform/t3-relay.tf` (flag `t3_relay_enabled`); the
+  key lives in the Terraform state of the consumer's backend. A new key means
+  machines probably have to re-link.
+- **GitHub Actions runner PAT** (ADR-027): TF `Secret/gha-runner-github` in
+  `arc-runners` (key `github_token`) from `gha_runner_github_token`. k3d:
+  YAML `gha_runners.github_token` in the **committed** SOPS file
+  `examples/complete/secrets.enc.yaml` (`examples/complete/main.tf` maps it).
+  Prod: `gha_runner_github_token` in that cluster’s tfvars (private repo).
+  Fixed scale-set name `gha-runners` in Git values. `examples/complete`
+  defaults the TF flag **false** and `features.k3d.yaml` omits ARC apps
+  (shared name; opt-in). Enable on **one** cluster with
+  `TF_VAR_github_actions_runners_enabled=true` plus both ARC entries in
+  that profile overlay. Never Helm values.
+- **Cloudflare API token** (ADR-036): TF `Secret/cloudflare-secrets` in
+  `cloudflare-operator-system` (key `CLOUDFLARE_API_TOKEN`) from
+  `cloudflare_api_token`, only when that var is set. Terraform also uses it
+  (zone lookup, Atuin WAF rule), so it cannot be a SopsSecret. Unset in
+  `examples/*`. Never Helm values.
+- **Hermes Agent keys** (ADR-029): TF `Secret/hermes-leader` in
+  `platform-apps` (`OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN`,
+  `API_SERVER_KEY`) from `hermes_openrouter_api_key` /
+  `hermes_telegram_bot_token` / `hermes_api_server_key`. k3d: YAML
+  `hermes.*` in committed `examples/complete/secrets.enc.yaml`. Prod:
+  those vars in that cluster’s tfvars (private repo). Workload is Argo
+  `hermes-roster`; never Helm values.
+- **Vaultwarden OIDC client** (ADR-041): TF `Secret/vaultwarden-oidc` in
+  `vaultwarden` (keys `client_id`, `client_secret`), same per-cluster pattern as
+  `coder-oidc`: the Pocket ID provider returns the client secret only at create
+  time, so it cannot be a Git SopsSecret. Gated on `pocketid_oidc_enabled`,
+  `vaultwarden_enabled` and `argocd_enabled`. The workload reads it by
+  `secretKeyRef`; never Helm values.
+

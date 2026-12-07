@@ -87,10 +87,10 @@ environment before enabling external auth in tfvars. Upstream:
 3. Fill in:
    - **GitHub App name:** e.g. `Coder external auth (homelab)`
    - **Homepage URL:** `{CODER_ACCESS_URL}`  
-     Example: `https://coder.tailc64409.ts.net`
+     Example: `https://coder.<tailnet>.ts.net`
    - **Callback URL:**  
      `{CODER_ACCESS_URL}/external-auth/primary-github/callback`  
-     Example: `https://coder.tailc64409.ts.net/external-auth/primary-github/callback`  
+     Example: `https://coder.<tailnet>.ts.net/external-auth/primary-github/callback`  
      Path id must match `CODER_EXTERNAL_AUTH_0_ID` (`primary-github`).
    - **Webhook:** inactive / not required for clone-only external auth.
    - **Repository permissions:** Contents **Read** (or **Read and write** if

@@ -1,0 +1,236 @@
+# Local k3d disaster-recovery harness (full GitOps like examples/complete).
+# Isolated from terraform/ (Neon pg) and from the shared sandbox cluster.
+# Destroy recipes (destroy-source / destroy-recovery / destroy-all) run TF
+# destroy while the API is up so Tailscale Ingress proxies free MagicDNS.
+# CI calls them before k3d cluster delete.
+#
+# Loads the committed examples/disaster-recovery/.env (fixed test keys, S3_*).
+
+set dotenv-load := true
+
+dr_dir := justfile_directory()
+dr_root := quote(dr_dir)
+jf := quote(justfile())
+repo := dr_dir + "/../.."
+manifests := dr_dir + "/manifests"
+marker_job := quote(manifests + "/marker-job.yaml")
+backup_cr := quote(manifests + "/backup.yaml")
+restore_check_job := quote(manifests + "/restore-check-job.yaml")
+run_id := quote(env("DR_RUN_ID", "dr-local"))
+source_cluster := env("DR_SOURCE_CLUSTER", "k3d-dr-source")
+recovery_cluster := env("DR_RECOVERY_CLUSTER", "k3d-dr-recovery")
+source_kubeconfig := env("DR_SOURCE_KUBECONFIG", repo + "/kubeconfig-k3d-dr-source")
+recovery_kubeconfig := env("DR_RECOVERY_KUBECONFIG", repo + "/kubeconfig-k3d-dr-recovery")
+source_kubeconfig_q := quote(source_kubeconfig)
+recovery_kubeconfig_q := quote(recovery_kubeconfig)
+source_api_port := env("DR_SOURCE_API_PORT", "6552")
+recovery_api_port := env("DR_RECOVERY_API_PORT", "6553")
+
+export S3_BUCKET := env("S3_BUCKET", "cnpg")
+export S3_REGION := env("S3_REGION", "garage")
+# Must match argocd/platform/cnpg-cluster/values-dr-*.yaml (port 19091).
+export GARAGE_S3_PORT := env("GARAGE_S3_PORT", "19091")
+
+# Shared Terraform arguments for the single root that holds both role modules.
+s3_endpoint := "http://host.k3d.internal:" + GARAGE_S3_PORT
+s3_dest := "s3://" + S3_BUCKET + "/cluster/postgresql"
+
+# S3 backup wiring passed via TF_VAR_* (constant for the run; keeps argv clean).
+export TF_VAR_postgresql_backup_s3_endpoint := s3_endpoint
+export TF_VAR_postgresql_backup_s3_bucket := S3_BUCKET
+export TF_VAR_postgresql_backup_s3_destination_path := s3_dest
+export TF_VAR_postgresql_backup_s3_access_key := env("GARAGE_DEFAULT_ACCESS_KEY", env("AWS_ACCESS_KEY_ID", ""))
+export TF_VAR_postgresql_backup_s3_secret_key := env("GARAGE_DEFAULT_SECRET_KEY", env("AWS_SECRET_ACCESS_KEY", ""))
+
+# Staged per-command toggles stay -var (each apply uses a different value).
+tf_var_argocd_root_off := "-var='argocd_root_app_enabled=false'"
+tf_var_argocd_root_on := "-var='argocd_root_app_enabled=true'"
+tf_var_cnpg_off := "-var='cloudnative_pg_enabled=false'"
+
+k3d := require("k3d")
+docker := require("docker")
+bash := require("bash")
+
+[private]
+default:
+    @just --justfile {{jf}} --list
+
+[private]
+k3d-create name kubeconfig api_port:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    {{k3d}} cluster create {{quote(name)}} \
+      --api-port {{quote(api_port)}} \
+      --kubeconfig-update-default=false \
+      --kubeconfig-switch-context=false \
+      --wait
+    mkdir -p "$(dirname {{quote(kubeconfig)}})"
+    {{k3d}} kubeconfig get {{quote(name)}} >{{quote(kubeconfig)}}
+    chmod 600 {{quote(kubeconfig)}}
+
+[group('dr')]
+k3d-up-source: (k3d-create source_cluster source_kubeconfig source_api_port)
+
+[group('dr')]
+k3d-up-recovery: (k3d-create recovery_cluster recovery_kubeconfig recovery_api_port)
+
+# Insert synthetic marker on the source Cluster (before backup-now).
+[group('dr')]
+marker-insert:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export KUBECONFIG={{source_kubeconfig_q}}
+    kubectl create configmap dr-run -n postgresql \
+      --from-literal=run_id={{run_id}} \
+      --dry-run=client -o yaml | kubectl apply -f -
+    kubectl delete -f {{marker_job}} --ignore-not-found
+    kubectl apply -f {{marker_job}}
+    if ! kubectl wait -n postgresql --for=condition=complete job/dr-marker --timeout=10m; then
+      kubectl -n postgresql describe job/dr-marker >&2 || true
+      kubectl -n postgresql logs job/dr-marker >&2 || true
+      exit 1
+    fi
+
+# Trigger a CNPG Backup CR and wait until completed.
+[group('dr')]
+backup-now:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export KUBECONFIG={{source_kubeconfig_q}}
+    kubectl delete -f {{backup_cr}} --ignore-not-found
+    kubectl apply -f {{backup_cr}}
+    if ! kubectl wait -n postgresql --for=jsonpath='{.status.phase}'=completed backup/dr-backup --timeout=10m; then
+      kubectl -n postgresql describe backup/dr-backup >&2 || true
+      kubectl -n postgresql get backup/dr-backup -o yaml >&2 || true
+      exit 1
+    fi
+
+# Prove the source marker survives backup→restore on the recovery Cluster.
+[group('dr')]
+restore-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export KUBECONFIG={{recovery_kubeconfig_q}}
+    kubectl create configmap dr-run -n postgresql \
+      --from-literal=run_id={{run_id}} \
+      --dry-run=client -o yaml | kubectl apply -f -
+    kubectl delete -f {{restore_check_job}} --ignore-not-found
+    kubectl apply -f {{restore_check_job}}
+    if ! kubectl wait -n postgresql --for=condition=complete job/dr-restore-check --timeout=10m; then
+      kubectl -n postgresql describe job/dr-restore-check >&2 || true
+      kubectl -n postgresql logs job/dr-restore-check >&2 || true
+      exit 1
+    fi
+    kubectl logs -n postgresql job/dr-restore-check
+
+# Provision one DR role on its cluster (one Terraform root; -target the role).
+[private]
+provision role:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "{{role}}" in source|recovery) ;; *) echo "role must be source or recovery" >&2; exit 1 ;; esac
+    export KUBECONFIG={{ if role == "source" { source_kubeconfig_q } else { recovery_kubeconfig_q } }}
+    export KUBE_CONFIG_PATH="$KUBECONFIG"
+    target="-target=module.k8s_{{role}}"
+    terraform -chdir={{dr_root}} init -input=false
+    terraform -chdir={{dr_root}} workspace select default
+    state="$(terraform -chdir={{dr_root}} state list 2>/dev/null || true)"
+    if ! grep -qxF "module.k8s_{{role}}.kubernetes_manifest.argocd_root[0]" <<<"$state"; then
+      terraform -chdir={{dr_root}} apply -auto-approve "$target" \
+        {{tf_var_argocd_root_off}} {{tf_var_cnpg_off}}
+      terraform -chdir={{dr_root}} apply -auto-approve "$target" \
+        {{tf_var_argocd_root_on}} {{tf_var_cnpg_off}}
+    fi
+    kubectl wait -n argocd --for=create application/platform-cnpg-operator --timeout=20m
+    kubectl wait -n argocd --for=jsonpath='{.status.health.status}'=Healthy application/platform-cnpg-operator --timeout=20m
+    kubectl wait --for=condition=Established crd/clusters.postgresql.cnpg.io --timeout=10m
+    kubectl -n cnpg-system wait --for=condition=Available deploy -l app.kubernetes.io/name=cloudnative-pg --timeout=10m
+    terraform -chdir={{dr_root}} apply -auto-approve "$target"
+    kubectl wait -n postgresql --for=condition=Ready cluster.postgresql.cnpg.io/postgresql --timeout=20m
+
+# Provision the source cluster (Argo profile disaster-recovery-test).
+[group('dr')]
+provision-source: (provision "source")
+
+# Provision the recovery cluster (Argo profile disaster-recovery-test).
+[group('dr')]
+provision-recovery: (provision "recovery")
+
+# Terraform destroy for one DR workspace while the API is up.
+# Soft-skips (exit 0) if kubeconfig missing or nodes unreachable.
+[private]
+destroy workspace kubeconfig:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export KUBECONFIG={{quote(kubeconfig)}}
+    export KUBE_CONFIG_PATH={{quote(kubeconfig)}}
+    workspace={{quote(workspace)}}
+    case "$workspace" in
+      source|recovery) ;;
+      *) echo "workspace must be source or recovery" >&2; exit 1 ;;
+    esac
+
+    kc="${KUBECONFIG:-}"
+    if [[ -z "$kc" || ! -f "$kc" ]]; then
+      echo "destroy: soft-skip $workspace (KUBECONFIG missing: ${kc:-unset})" >&2
+      exit 0
+    fi
+    if ! kubectl get nodes >/dev/null 2>&1; then
+      echo "destroy: soft-skip $workspace (kubectl get nodes failed)" >&2
+      exit 0
+    fi
+
+    # One root holds both modules; target this role. S3 wiring is exported
+    # globally as TF_VAR_* so it never appears in process args.
+    terraform -chdir={{dr_root}} init -input=false
+    terraform -chdir={{dr_root}} workspace select default
+
+    echo "destroy: review plan-destroy workspace=$workspace"
+    terraform -chdir={{dr_root}} plan -destroy -target=module.k8s_${workspace}
+    # -auto-approve is acceptable only because this is a disposable non-prod harness.
+    echo "destroy: terraform apply -destroy workspace=$workspace"
+    terraform -chdir={{dr_root}} apply -destroy -auto-approve -target=module.k8s_${workspace}
+
+# TF destroy source workspace while API up (does not k3d delete).
+[group('dr')]
+destroy-source: (destroy "source" source_kubeconfig)
+
+# TF destroy recovery workspace while API up (does not k3d delete).
+[group('dr')]
+destroy-recovery: (destroy "recovery" recovery_kubeconfig)
+
+# Destroy recovery then source. Soft halves: continue on failure.
+[group('dr')]
+destroy-all:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just --justfile {{jf}} destroy-recovery || true
+    just --justfile {{jf}} destroy-source || true
+
+# CI / local two-cluster proof (offline: no Tailscale / MagicDNS / port-forward).
+# Workflow destroy-all then deletes unique k3d names.
+[group('dr')]
+ci-e2e:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    root={{dr_root}}
+    export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-dr-local}"
+    export GARAGE_S3_PORT="${GARAGE_S3_PORT:-19091}"
+    docker compose -f "$root/compose.yml" up -d --wait garage
+    docker compose -f "$root/compose.yml" run --rm garage-init
+    just --justfile {{jf}} k3d-up-source
+    just --justfile {{jf}} provision-source
+    just --justfile {{jf}} marker-insert
+    just --justfile {{jf}} backup-now
+    just --justfile {{jf}} k3d-up-recovery
+    just --justfile {{jf}} provision-recovery
+    just --justfile {{jf}} restore-check
+
+# Isolation / wiring regression tests (no live cluster required).
+[group('dr')]
+test-isolation:
+    {{bash}} {{quote(dr_dir + "/tests/isolation.sh")}}
+    terraform -chdir={{dr_root}} fmt -check
+    terraform -chdir={{dr_root}} init -input=false
+    terraform -chdir={{dr_root}} workspace select default
+    terraform -chdir={{dr_root}} validate

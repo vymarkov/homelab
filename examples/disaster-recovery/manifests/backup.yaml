@@ -1,0 +1,9 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Backup
+metadata:
+  name: dr-backup
+  namespace: postgresql
+spec:
+  cluster:
+    name: postgresql
+  method: barmanObjectStore

@@ -2,6 +2,8 @@
 # Tools: actions/setup-go (no unverified curl), Go-installed yq and kustomize,
 # setup-terraform. Does not use devbox; scripts expect go, yq, kustomize, grep
 # on PATH (check-gha-runners.sh uses grep, not ripgrep).
+# RUNNER_LABEL (repo variable) moves the job off GitHub-hosted minutes;
+# a fork without the variable falls back to ubuntu-24.04.
 name: Homepage checks
 
 on:
@@ -16,6 +18,7 @@ on:
       - scripts/check-backstage.sh
       - scripts/check-features-overlays.sh
       - scripts/check-gha-runners.sh
+      - scripts/check-argocd-code-repo.sh
       - scripts/testdata/features-overlays/**
       - scripts/homepage-appset-render/**
       - .github/workflows/homepage-checks.yaml
@@ -30,6 +33,7 @@ on:
       - scripts/check-backstage.sh
       - scripts/check-features-overlays.sh
       - scripts/check-gha-runners.sh
+      - scripts/check-argocd-code-repo.sh
       - scripts/testdata/features-overlays/**
       - scripts/homepage-appset-render/**
       - .github/workflows/homepage-checks.yaml
@@ -39,7 +43,7 @@ permissions:
 
 jobs:
   check-homepage:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -75,6 +79,8 @@ jobs:
           ./scripts/check-homepage-manifests.sh
           ./scripts/check-features-overlays.sh --against origin/master
           ./scripts/check-gha-runners.sh
+          ./scripts/check-argocd-code-repo.sh
+          ./scripts/check-argocd-overlay-tf.sh
 
       - name: Backstage rollout guards (ADR-018)
         run: ./scripts/check-backstage.sh

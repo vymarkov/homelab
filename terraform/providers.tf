@@ -1,4 +1,7 @@
 terraform {
+  # 1.9+: cross-variable validation (var.base_domain checks other variables).
+  required_version = ">= 1.9.0"
+
   required_providers {
     helm = {
       source  = "hashicorp/helm"
@@ -33,17 +36,21 @@ terraform {
       source  = "argoproj-labs/argocd"
       version = "~> 7.11"
     }
+    cloudflare = {
+      source  = "cloudflare/cloudflare"
+      version = "~> 5.29"
+    }
+    # ADR-039: Ed25519 mint key for the T3 relay (t3-relay.tf).
+    tls = {
+      source  = "hashicorp/tls"
+      version = "~> 4.1"
+    }
   }
 }
 
-provider "helm" {
-  kubernetes = {
-    # config_path  = "/home/brucewayne/k8s-homelab/.kube/config"
-  }
-
-  registries = [
-  ]
-}
+# Empty proxy config: lets callers (e.g. examples/disaster-recovery) pass an
+# aliased helm provider, while the root (prod) uses the default from env.
+provider "helm" {}
 
 provider "tailscale" {
   oauth_client_id     = var.tailscale_oauth_client_id
@@ -66,10 +73,15 @@ provider "aws" {
 }
 
 # ADR-006 Layer 3 — OIDC clients after Pocket IdP is Healthy. base_url matches
-# ConfigMap APP_URL (MagicDNS). api_token = POCKETID_API_TOKEN / var
-# (UUID set before plan; same value as Secret STATIC_API_KEY).
+# ConfigMap APP_URL (MagicDNS) unless pocketid_base_url_override is set (DR CI
+# port-forward). api_token = POCKETID_API_TOKEN / var (UUID set before plan;
+# same value as Secret STATIC_API_KEY).
 provider "pocketid" {
-  base_url  = local.pocket_id_app_url
+  base_url = (
+    var.pocketid_base_url_override != ""
+    ? var.pocketid_base_url_override
+    : local.pocket_id_app_url
+  )
   api_token = var.pocketid_api_token
 }
 
@@ -94,3 +106,8 @@ provider "argocd" {
   insecure                    = true
 }
 
+
+# ADR-036: always configured (a provider cannot be counted); the 40-char placeholder only passes token-shape validation, resources and data are gated on the real token.
+provider "cloudflare" {
+  api_token = local.cloudflare_public_enabled ? var.cloudflare_api_token : "not_configured_0000000000000000000000000"
+}

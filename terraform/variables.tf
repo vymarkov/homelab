@@ -10,6 +10,49 @@ variable "tailnet_network_name" {
   default     = ""
 }
 
+variable "base_domain" {
+  description = "Domain for app hostnames (<app><ts_suffix>.<base_domain>, ADR-035). Null or empty: <tailnet_network_name>.ts.net. Tailscale Ingresses only serve that domain, so override it only together with a different exposure provider."
+  type        = string
+  default     = null
+
+  validation {
+    condition = (
+      !var.tailscale_operator_enabled ||
+      (var.base_domain != null && var.base_domain != "") ||
+      var.tailnet_network_name != ""
+    )
+    error_message = "With tailscale_operator_enabled, set base_domain or tailnet_network_name; otherwise hostnames become https://<app>..ts.net."
+  }
+}
+
+# ADR-036: public Atuin through adyanth/cloudflare-operator. The operator
+# always runs (Argo); everything below acts only when the token is set.
+variable "cloudflare_api_token" {
+  description = "Cloudflare API token for the public edge (ADR-036). Null or empty: no Secret, WAF rule or tunnel. Scopes: Account > Cloudflare Tunnel > Edit, Account > Account Settings > Read, Zone > DNS > Edit, Zone > Zone WAF > Edit (custom rules), on the one account and zone. Unsetting it after an apply destroys the public edge."
+  type        = string
+  sensitive   = true
+  default     = null
+  nullable    = true
+}
+
+variable "cloudflare_account_id" {
+  description = "Cloudflare account ID for the ClusterTunnel (ADR-036). Required when cloudflare_api_token is set."
+  type        = string
+  default     = ""
+}
+
+variable "public_domain" {
+  description = "Public Cloudflare zone, e.g. example.com (ADR-036). Required when cloudflare_api_token is set; the zone is looked up by this name."
+  type        = string
+  default     = ""
+}
+
+variable "atuin_public_subdomain" {
+  description = "Public Atuin host is <atuin_public_subdomain>.<public_domain> (ADR-036)."
+  type        = string
+  default     = "atuin"
+}
+
 variable "tailscale_oauth_client_id" {
   description = "Tailscale OAuth client ID for Terraform provider authentication"
   type        = string
@@ -41,7 +84,7 @@ variable "tailscale_dnsconfig_enabled" {
 }
 
 variable "tailscale_nameserver_cluster_ip" {
-  description = "Static ClusterIP for DNSConfig nameserver Service. Must match CoreDNS ts.net forward target (terraform-talos Corefile). Reserved away from kube-dns 10.96.0.10."
+  description = "Static ClusterIP for DNSConfig nameserver Service. Reserved away from kube-dns 10.96.0.10."
   type        = string
   default     = "10.96.0.20"
 }
@@ -101,6 +144,12 @@ variable "postgresql_backup_s3_secret_key" {
   description = "S3 secret key for PostgreSQL backups"
   type        = string
   sensitive   = true
+  default     = ""
+}
+
+variable "postgresql_backup_s3_destination_path" {
+  description = "Full barman destinationPath (e.g. s3://cnpg/<prefix>). Empty → s3://<bucket>."
+  type        = string
   default     = ""
 }
 
@@ -172,6 +221,15 @@ variable "onetimesecret_enabled" {
   default     = false
 }
 
+# Vaultwarden (ADR-041) — TF owns namespace vaultwarden, ConfigMap vaultwarden-public,
+# the Tailscale Ingress and the Pocket ID OIDC client/group/Secret. The namespace
+# itself follows argocd_enabled (Reloader lists it); everything else follows this flag.
+variable "vaultwarden_enabled" {
+  description = "Enable Vaultwarden TF objects (ConfigMap vaultwarden-public, Tailscale Ingress, OIDC client/group/Secret in namespace vaultwarden). The workload is the Argo app app-vaultwarden."
+  type        = bool
+  default     = false
+}
+
 # Hermes Agent (ADR-029) — TF owns hermes-config ConfigMap, Secret hermes-leader,
 # and public Pocket ID client in platform-apps (ADR-019). Workload is Argo hermes-roster.
 variable "hermes_agent_enabled" {
@@ -181,21 +239,21 @@ variable "hermes_agent_enabled" {
 }
 
 variable "hermes_openrouter_api_key" {
-  description = "OpenRouter API key for Hermes (ADR-029). k3d: hermes.openrouter_api_key in examples/complete/secrets.enc.yaml. Prod: hermes_openrouter_api_key in terraform.enc.tfvars. Never Helm values."
+  description = "OpenRouter API key for Hermes (ADR-029). k3d: hermes.openrouter_api_key in examples/complete/secrets.enc.yaml. Prod: hermes_openrouter_api_key in the deployment tfvars (private homelab-infra repo). Never Helm values."
   type        = string
   sensitive   = true
   default     = ""
 }
 
 variable "hermes_telegram_bot_token" {
-  description = "Telegram bot token for Hermes (ADR-029). k3d: hermes.telegram_bot_token in examples/complete/secrets.enc.yaml. Prod: hermes_telegram_bot_token in terraform.enc.tfvars. Never Helm values."
+  description = "Telegram bot token for Hermes (ADR-029). k3d: hermes.telegram_bot_token in examples/complete/secrets.enc.yaml. Prod: hermes_telegram_bot_token in the deployment tfvars (private homelab-infra repo). Never Helm values."
   type        = string
   sensitive   = true
   default     = ""
 }
 
 variable "hermes_api_server_key" {
-  description = "Bearer key for Hermes OpenAI-compatible API :8642 (ADR-029). k3d: hermes.api_server_key in examples/complete/secrets.enc.yaml. Prod: hermes_api_server_key in terraform.enc.tfvars. Never Helm values."
+  description = "Bearer key for Hermes OpenAI-compatible API :8642 (ADR-029). k3d: hermes.api_server_key in examples/complete/secrets.enc.yaml. Prod: hermes_api_server_key in the deployment tfvars (private homelab-infra repo). Never Helm values."
   type        = string
   sensitive   = true
   default     = ""
@@ -217,7 +275,7 @@ variable "backstage_coder_token" {
 variable "backstage_remote_clusters" {
   description = "Other clusters this Backstage lists (ADR-021). Key = cluster name shown in the tab."
   type = map(object({
-    fqdn  = string # e.g. tailscale-operator-sbx-b.tailc64409.ts.net
+    fqdn  = string # e.g. tailscale-operator-sbx-b.<tailnet>.ts.net
     token = string # that cluster's backstage-remote-reader token (SOPS tfvars)
     title = optional(string)
   }))
@@ -257,13 +315,16 @@ variable "argocd_root_app_enabled" {
 }
 
 variable "argocd_features_profile" {
-  description = "ApplicationSet features overlay profile (ADR-026). prod keeps root path argocd/bootstrap; k3d uses argocd/profiles/k3d."
+  description = "Argo features overlay / profiles/<name> (prod, k3d, disaster-recovery-test)"
   type        = string
   default     = "prod"
 
   validation {
-    condition     = contains(["prod", "k3d"], var.argocd_features_profile)
-    error_message = "argocd_features_profile must be \"prod\" or \"k3d\"."
+    condition = contains(
+      ["prod", "k3d", "disaster-recovery-test"],
+      var.argocd_features_profile
+    )
+    error_message = "argocd_features_profile must be prod, k3d, or disaster-recovery-test."
   }
 }
 
@@ -275,9 +336,92 @@ variable "argocd_github_token" {
 }
 
 variable "argocd_github_repo_url" {
-  description = "Git repo URL for the Argo CD repository credential Secret"
+  description = "Git repo URL of the code repo: Argo CD credential Secret, root source and ApplicationSet generators"
   type        = string
   default     = "https://github.com/vymarkov/k8s-homelab.git"
+
+  validation {
+    condition     = length(trimspace(var.argocd_github_repo_url)) > 0
+    error_message = "argocd_github_repo_url must not be empty (root and ApplicationSets would get an empty repoURL)."
+  }
+}
+
+variable "argocd_code_revision" {
+  description = "Git revision of the code repo for the root Application and ApplicationSets. Empty renders HEAD."
+  type        = string
+  default     = "HEAD"
+  nullable    = false
+}
+
+variable "argocd_app_source_overrides" {
+  description = <<-EOT
+    Per-app source override for directory apps of the homelab ApplicationSet,
+    keyed by Application name (features.yaml `name`). Typical use: a private
+    kustomize overlay that uses this repo's argocd/apps/<app> as a remote base.
+    Argo CD needs read access to repo_url (repository Secret owned by the
+    caller). Empty map = no change.
+  EOT
+  type = map(object({
+    repo_url = string
+    revision = optional(string, "HEAD")
+    path     = string
+  }))
+  default  = {}
+  nullable = false
+
+  validation {
+    condition = alltrue([
+      for o in values(var.argocd_app_source_overrides) :
+      length(trimspace(o.repo_url)) > 0 && length(trimspace(o.path)) > 0 && length(trimspace(o.revision)) > 0
+    ])
+    error_message = "argocd_app_source_overrides entries need non-empty repo_url, path and revision."
+  }
+}
+
+variable "argocd_app_enable_overrides" {
+  description = "Application names (features.yaml `name`) that the homelab ApplicationSet turns on for this cluster only, on top of the profile overlay. For opt-in apps a profile must not enable everywhere (ADR-038). Empty = no change."
+  type        = set(string)
+  default     = []
+  nullable    = false
+}
+
+variable "argocd_overlay_repo_url" {
+  description = "Consumer Git repo with Helm value files layered onto the apps in argocd_overlay_apps (ADR-040). Empty = overlay off; rendered Applications unchanged. Never a module default: each consumer sets its own."
+  type        = string
+  default     = ""
+  nullable    = false
+}
+
+variable "argocd_overlay_revision" {
+  description = "Git revision of argocd_overlay_repo_url (ADR-040), pinned independently of argocd_code_revision. Empty renders HEAD."
+  type        = string
+  default     = "HEAD"
+  nullable    = false
+}
+
+variable "argocd_overlay_path" {
+  description = "Directory in argocd_overlay_repo_url that holds <Application name>.yaml per listed app (ADR-040). Leading and trailing slashes are trimmed."
+  type        = string
+  default     = "overlay"
+  nullable    = false
+}
+
+variable "argocd_overlay_apps" {
+  description = "Application names (features.yaml `name`; Helm apps and directory apps that are a local Helm chart) that get $overlay/<argocd_overlay_path>/<name>.yaml after their module values (ADR-040). The file must exist; a name that matches no app does nothing. Empty = overlay off."
+  type        = set(string)
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = length(var.argocd_overlay_apps) == 0 || length(trimspace(var.argocd_overlay_repo_url)) > 0
+    error_message = "argocd_overlay_apps needs argocd_overlay_repo_url (ADR-040)."
+  }
+}
+
+variable "t3_relay_enabled" {
+  description = "Deploy the self-hosted T3 Connect relay (ADR-039): namespace t3-relay, config, Terraform-generated Ed25519 mint key, Pocket ID client and group (when pocketid_oidc_enabled), and Argo app app-t3-relay. Needs a published relay image and in-cluster ts.net resolution (docs/runbooks/t3-relay-k3d.md). Default false."
+  type        = bool
+  default     = false
 }
 
 # Argo CD backup/recovery (S3) - used by Argo CD Operator ArgoCDExport/import
@@ -364,23 +508,10 @@ variable "pocketid_api_token" {
   }
 }
 
-variable "pocketid_immich_callback_urls" {
-  description = "OIDC redirect URIs for the Immich Pocket ID client (must match how browsers open Immich)"
-  type        = list(string)
-  default = [
-    "http://192.168.8.231:30041/auth/login",
-    "http://192.168.8.231:30041/user-settings",
-    "app.immich:///oauth-callback",
-    "http://192.168.8.231:30041/api/oauth/mobile-redirect",
-  ]
-}
-
-variable "pocketid_coder_callback_urls" {
-  description = "OIDC redirect URIs for the Coder Pocket ID client (must match CODER_ACCESS_URL + /api/v2/users/oidc/callback)"
-  type        = list(string)
-  default = [
-    "https://coder.tailc64409.ts.net/api/v2/users/oidc/callback",
-  ]
+variable "pocketid_base_url_override" {
+  description = "Optional Pocket ID API base URL for the trozz/pocketid provider. Empty uses MagicDNS APP_URL. DR CI sets http://127.0.0.1:1411 via kubectl port-forward when the runner host cannot reach MagicDNS."
+  type        = string
+  default     = ""
 }
 
 # ============================================================================
@@ -409,8 +540,8 @@ variable "cursor_self_hosted_agents_config" {
     mode               = "my_machines"
     replicas           = 1
     image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
-    workspace_repo_url = "https://github.com/vymarkov/k8s-homelab.git"
-    dotfiles_repo_url  = "https://github.com/vymarkov/dotfiles.git"
+    workspace_repo_url = "" # required when enabled; no default
+    dotfiles_repo_url  = "" # empty = skip dotfiles
     pvc = {
       size          = "50Gi"
       storage_class = "local-path"
@@ -421,6 +552,11 @@ variable "cursor_self_hosted_agents_config" {
   validation {
     condition     = var.cursor_self_hosted_agents_config.mode == "my_machines"
     error_message = "v1 only supports mode = \"my_machines\"."
+  }
+
+  validation {
+    condition     = !var.cursor_self_hosted_agents_config.enabled || length(trimspace(var.cursor_self_hosted_agents_config.workspace_repo_url)) > 0
+    error_message = "workspace_repo_url is required when cursor_self_hosted_agents_config.enabled is true."
   }
 }
 
@@ -532,4 +668,23 @@ variable "object_storage_secret_access_key" {
     )
     error_message = "Set both object_storage access-key variables, or leave both null."
   }
+}
+
+# DR: CNPG bootstrap recovery from object store
+variable "postgresql_restore_from_object_store" {
+  description = "Enable CNPG bootstrap recovery from object store"
+  type        = bool
+  default     = false
+}
+
+variable "postgresql_restore_cluster_name" {
+  description = "Source cluster name in the object store for recovery"
+  type        = string
+  default     = ""
+}
+
+variable "postgresql_restore_destination_path" {
+  description = "e.g. s3://cnpg/<prefix> for the recovery destination"
+  type        = string
+  default     = ""
 }

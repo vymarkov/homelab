@@ -1,11 +1,14 @@
 # ADR-027: Self-hosted GitHub Actions runners (ARC `gha-runner-scale-set`) for `vymarkov/k8s-homelab`
 
-- Status: Accepted (Vitaly, 2026-11-01). Naming amended 2026-11-06:
+- Status: Accepted (owner, 2026-11-01). Naming amended 2026-11-06:
   fixed `runnerScaleSetName: gha-runners` in Git values; Terraform
   Helm-parameter patch / `gha-runners-UNSET` removed. Tickets 1–2 landed;
-  remaining follow-ups are PAT confirm and workflow migration.
-- Date: 2026-11-01 (naming amendment 2026-11-06)
-- Deciders: Vitaly Markov
+  remaining follow-ups are PAT confirm and workflow migration. DR host
+  amended 2026-11-13: `dr-test.yaml` runs on the dedicated Proxmox VM
+  runner (vymarkov/homelab-infra ADR-013); the GitHub-hosted exception is
+  withdrawn. Merge is pending the green cutover run.
+- Date: 2026-11-01 (naming amendment 2026-11-06; DR host 2026-11-13)
+- Deciders: owner
 - Related:
   - [issue #73](https://github.com/vymarkov/k8s-homelab/issues/73)
   - [ADR-002](ADR-002-argocd-gitops-minimal-terraform.md) (Argo CD GitOps, minimal Terraform)
@@ -16,23 +19,25 @@
   - [ADR-011](ADR-011-coder-devcontainer-ghcr-prebuild.md) (GHCR image builds)
   - [ADR-019](ADR-019-shared-platform-namespaces.md) (operators, Secret-read Roles, destroy order)
   - [ADR-025](ADR-025-in-cluster-s3.md) (Garage; TF Secret / k3d-first pattern)
-  - [ADR-026](ADR-026-verdaccio-npm-registry.md) (`features.yaml` plus `features.<profile>.yaml` via ApplicationSet merge generator; overlays may only set `enabled`; new apps on k3d first, off on prod/DR until Vitaly enables)
+  - [ADR-026](ADR-026-verdaccio-npm-registry.md) (`features.yaml` plus `features.<profile>.yaml` via ApplicationSet merge generator; overlays may only set `enabled`; new apps on k3d first, off on prod/DR until the owner enables)
   - [PR #44](https://github.com/vymarkov/k8s-homelab/pull/44) (pre-public checklist)
 - Spec: GitHub Actions Runner Controller (ARC) **scale-set** charts only
   (`gha-runner-scale-set-controller` + `gha-runner-scale-set`), not the
   legacy summerwind `actions-runner-controller` chart.
 
-## Recommendation (accepted by Vitaly, 2026-11-01)
+## Recommendation (accepted by the owner, 2026-11-01)
 
 1. Fine-grained PAT, because it is for a **single repository**.
-2. Runners **in the Kubernetes cluster** (official ARC), not VMs.
+2. Runners **in the Kubernetes cluster** (official ARC), not VMs — except
+   the DR test's dedicated Proxmox VM runner (homelab-infra ADR-013),
+   which is not a general VM pool.
 3. Do **not** enable on prod now.
 4. Privileged DinD is an **accepted risk**, confined to `arc-runners`.
 5. Credentials via **Terraform Secret** from SOPS (k3d: committed
    `examples/complete/secrets.enc.yaml`; prod: cluster tfvars).
 6. Migrating `backstage-image` is **not** this ADR’s PR; it stays a
    follow-up ticket (no workflow file changes here).
-7. **Fixed GitHub scale-set name `gha-runners`** (Vitaly, 2026-11-06;
+7. **Fixed GitHub scale-set name `gha-runners`** (owner, 2026-11-06;
    supersedes 2026-11-03 per-`env` names and the fail-closed
    `gha-runners-UNSET` + Terraform Helm-parameter patch).
    `runnerScaleSetName` / `runs-on` is **`gha-runners`** in Git values.
@@ -74,7 +79,7 @@ cluster **`k3d-homelab-sandbox`** (kubecontext `k3d-homelab-sandbox`):
   may only set `enabled`. Each `features.yaml` row has a single
   `valueFile`. Terraform owns bootstrap, namespaces it must write into
   first, and secrets the ADRs say it owns. New apps are **enabled on k3d
-  first**; prod/DR overlays stay off until Vitaly flips them. Platform
+  first**; prod/DR overlays stay off until the owner flips them. Platform
   operators whose CRs carry **finalizers** get their **own** namespace
   (ADR-019), not `platform-apps` / `platform-system`.
 - **F4. Official ARC.** GitHub documents
@@ -107,7 +112,7 @@ cluster **`k3d-homelab-sandbox`** (kubecontext `k3d-homelab-sandbox`):
   TF `Secret` objects for bootstrap (age key) and for **per-cluster**
   material that cannot be one Git ciphertext (Verdaccio S3/htpasswd,
   ADR-026). Helm values in Git must not contain tokens. ARC’s GitHub
-  credential is the same PAT on every cluster, but Vitaly chose the TF
+  credential is the same PAT on every cluster, but the owner chose the TF
   Secret path (Recommendation 5). k3d ciphertext is the committed
   `examples/complete/secrets.enc.yaml` key `gha_runners.github_token`.
 - **F7. DinD today.** Cursor My Machines workers (ADR-010) run **nested
@@ -126,10 +131,11 @@ cluster **`k3d-homelab-sandbox`** (kubecontext `k3d-homelab-sandbox`):
 - **F9. Workflows on `master` (`f4db6cce`, 2026-11-01).** There is **no**
   workflow named `test-cluster`. `TODO.md` item “Setup GitHub Actions
   Workflow to create Kubernetes cluster…” is checked; the closest file is
-  `.github/workflows/dr-test.yaml` (`workflow_dispatch` only; `push:` is
-  commented out). Local k3d is `just k3d-up` / `examples/complete/`, not
-  GHA. `build-verdaccio-image.yml` and `verdaccio-npm.yml` **are on master**
-  (ADR-026).
+  `.github/workflows/dr-test.yaml` (path-filtered `pull_request`/`push` plus
+  `workflow_dispatch`; two-cluster k3d CNPG harness under
+  `examples/disaster-recovery/`). Day-2 local k3d remains `just k3d-up` /
+  `examples/complete/`. `build-verdaccio-image.yml` and `verdaccio-npm.yml`
+  **are on master** (ADR-026).
 
   | File | `on` | `runs-on` | Docker / k3d? |
   | --- | --- | --- | --- |
@@ -140,7 +146,7 @@ cluster **`k3d-homelab-sandbox`** (kubecontext `k3d-homelab-sandbox`):
   | `verdaccio-npm.yml` | `workflow_dispatch` only | `ubuntu-24.04` | No Docker. Tailscale OAuth (`TS_OAUTH_*`, `tag:ci`) plus `VERDACCIO_URL` / `VERDACCIO_NPM_TOKEN`. **Stay GitHub-hosted.** |
   | `devcontainer-prebuild.yml` | `schedule` `30 8 * * *`, `push` `master` (paths), `workflow_dispatch` | matrix: `gha-runners` (amd64) + `ubuntu-24.04-arm`; manifest `gha-runners` | Docker / `devcontainers/ci`; **native arm64 hosted**; free-disk-space only on hosted legs; `GITHUB_TOKEN`. |
   | `devcontainer-build-and-push.yml` | `schedule` `0 8 * * *`, `push` (paths), `workflow_dispatch` | `gha-runners` | Docker Buildx + cosign; native `GITHUB_TOKEN` (`packages: write`); no `free-disk-space` (hosted-VM only). Needs tens of GB DinD ephemeral storage for Nix/devbox bake. |
-  | `dr-test.yaml` | `workflow_dispatch` only | `ubuntu-latest` | Creates a **Hetzner** k3s cluster (`hetzner-k3s`); not k3d. **Stay GitHub-hosted** (never from inside the homelab). |
+  | `dr-test.yaml` | `pull_request`/`push` (paths), `workflow_dispatch` | `k3d-runner` | Proxmox VM runner (homelab-infra ADR-013): path-filtered two-cluster k3d CNPG harness, kernel Tailscale and toolchain preinstalled; not a general host for homelab k3d. Never from inside the homelab cluster. |
 - **F10. Billing / minutes.** GitHub documents self-hosted runners as
   **not consuming GitHub-hosted minutes**. This repo’s workflows do **not**
   record a minutes-quota incident. What **is** in git: GitHub-hosted
@@ -185,13 +191,13 @@ Do **not** write a custom runner Deployment. `runner` and
 
 1. **ARC in the existing Kubernetes cluster, Argo CD from git, Terraform
    only for namespace / PSA / Secret / NetworkPolicy.** **Chosen
-   (Vitaly, 2026-11-01).** Aligns with ADR-002/003/026. Enable via
+   (owner, 2026-11-01).** Aligns with ADR-002/003/026. Enable via
    overlay: k3d first, prod/DR off.
 2. Terraform `helm_release` of the same charts. Rejected for the
    workload: that is a day-2 app with an upstream Helm chart, which Argo
    already deploys (CNPG operator, Backstage, …). TF `helm_release` would
    dual-own if Argo also synced it.
-3. Separate VMs + systemd `actions/runner`. Rejected (Vitaly, 2026-11-01).
+3. Separate VMs + systemd `actions/runner`. Rejected (owner, 2026-11-01).
 4. Cursor My Machines workers (ADR-010) as GHA runners. Rejected:
    different product, Cursor API key, not registered with GitHub Actions.
 5. Only on Talos/prod, skip k3d. Rejected: lab rule is k3d first.
@@ -209,7 +215,7 @@ Placement inside the cluster:
   both when the TF flag is on; Argo `createNamespace: "false"`.
 
 Target cluster: **k3d `homelab-sandbox` first**. Homelab k3s/Talos only
-when Vitaly sets `features.prod.yaml`. DR does not get runners in v1
+when the owner sets `features.prod.yaml`. DR does not get runners in v1
 (`examples/disaster-recovery` does not wire the flag).
 
 ### 2. Scope and `runs-on`
@@ -220,7 +226,7 @@ when Vitaly sets `features.prod.yaml`. DR does not get runners in v1
 
 **Scale-set name:** **`gha-runners`** fixed in Git values
 (`argocd/platform/gha-runner-scale-set/values.yaml`
-`runnerScaleSetName: gha-runners`; Vitaly, 2026-11-06). GitHub
+`runnerScaleSetName: gha-runners`; the owner, 2026-11-06). GitHub
 `runs-on`, chart `runnerScaleSetName`, AutoscalingRunnerSet
 `metadata.name`, and the listener prefix
 `<scale-set>-<hash>-listener` in `arc-systems` all use that string.
@@ -266,8 +272,8 @@ variable is `""`.
 ### 3. Authentication and storage
 
 1. **Fine-grained PAT, one repository, Terraform Secret.** **Chosen
-   (Vitaly, 2026-11-01).** Blast radius: this repo’s Administration
-   permission only. Rotation: Vitaly mints a new token and updates SOPS
+   (owner, 2026-11-01).** Blast radius: this repo’s Administration
+   permission only. Rotation: the owner mints a new token and updates SOPS
    tfvars + apply (Reloader is **not** watching `arc-runners`; rolling
    the listener is an implement detail: annotate or bounce the scale
    set).
@@ -276,9 +282,9 @@ variable is `""`.
    an org. Not v1. Whether a **user-owned** App works for repository-scope
    ARC is **UNVERIFIED**.
 4. Committed encrypted `SopsSecret`. Valid ADR-005 path. **Not chosen**
-   (Vitaly, 2026-11-01).
+   (owner, 2026-11-01).
 
-**Manual (Vitaly):** GitHub → Settings → Developer settings → Fine-grained
+**Manual (owner):** GitHub → Settings → Developer settings → Fine-grained
 PAT:
 
 1. Resource owner `vymarkov`, repository **Only select repositories** →
@@ -296,7 +302,7 @@ PAT:
 
 1. **Ephemeral ARC scale set, `minRunners: 0`, `maxRunners: 3`, DinD
    via a full `template` with `containerMode` unset.** **Chosen**
-   (Vitaly, 2026-11-01: privileged DinD accepted in `arc-runners`; k3d
+   (owner, 2026-11-01: privileged DinD accepted in `arc-runners`; k3d
    max 3). Chart 0.15.1: if DinD is customized (pins, resources),
    **leave `containerMode` empty** and copy the documented spec
    (`init-dind-externals`, native sidecar `dind` with
@@ -391,7 +397,7 @@ Network:
   ghcr.io/actions/actions-runner:<ver>` (not guessed). That digest is
   the Dockerfile `FROM` for the custom image (next bullet). This repo
   has **no** Renovate or Dependabot; do not add a custom bump job
-  unless someone enables one of those later. **Who / when:** Vitaly, or
+  unless someone enables one of those later. **Who / when:** the owner, or
   whoever is implementing a runners change, when GitHub deprecates the
   pin or a new stable runner ships (GitHub asks for an update within
   ~30 days of a new stable release when auto-update is off) — not a
@@ -416,7 +422,7 @@ Network:
 
 ### 6. Impact on existing workflows
 
-No workflow files change in this ADR PR (Vitaly, 2026-11-01).
+No workflow files change in this ADR PR (owner, 2026-11-01).
 
 | Workflow | Status | Notes |
 | --- | --- | --- |
@@ -427,13 +433,14 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
 | `verdaccio-npm.yml` | **Stay GitHub-hosted** | Tailscale OAuth + Verdaccio secrets |
 | `devcontainer-build-and-push.yml` | **`gha-runners`** | Bump DinD `ephemeral-storage` if bake OOMs on disk |
 | `devcontainer-prebuild.yml` | amd64 + manifest on **`gha-runners`**; arm64 **`ubuntu-24.04-arm`** | Never replace the arm hosted runner |
-| `dr-test.yaml` | **Stay GitHub-hosted** | Never run from inside the homelab cluster |
+| `dr-test.yaml` | **`k3d-runner`** (Proxmox VM runner, homelab-infra ADR-013) | Never run from inside the homelab cluster |
 | “test-cluster” / k3d-in-GHA | **Does not exist** on `master` | Do not invent it here |
 
-## Decision (accepted by Vitaly, 2026-11-01)
+## Decision (accepted by the owner, 2026-11-01)
 
 1. **Run ARC on the cluster that already exists**, not on VMs and not on
-   Cursor workers. **Argo CD** deploys the two official OCI charts
+   Cursor workers — except the dedicated DR test VM runner
+   (homelab-infra ADR-013). **Argo CD** deploys the two official OCI charts
    **0.15.1**. **Terraform** owns `arc-systems` + `arc-runners`, PSA
    `privileged` on `arc-runners`, the GitHub credential Secret, and
    ingress-deny NetworkPolicies when that flag is on.
@@ -552,7 +559,7 @@ No workflow files change in this ADR PR (Vitaly, 2026-11-01).
 
 ## Verification
 
-All k3d commands ran on Vitaly’s private worker **`homelab-sandbox-101`**
+All k3d commands ran on the owner’s private worker **`homelab-sandbox-101`**
 (Cursor private worker id `65a84aeb-8012-463b-9453-c16bd5fddbcf`;
 container hostname `2cec80576e94`), cluster **`k3d-homelab-sandbox`**,
 kubecontext `k3d-homelab-sandbox`, node
@@ -560,7 +567,7 @@ kubecontext `k3d-homelab-sandbox`, node
 Helm `v3.19.1`. Argo CD image `quay.io/argoproj/argocd:v3.2.6`.
 **No GitHub App/PAT was present. Registration against GitHub was NOT RUN.**
 
-Machine rule for every implement ticket: **Vitaly’s own machines only**
+Machine rule for every implement ticket: **the owner’s own machines only**
 (`homelab-sandbox-101` or `homelab-cursor-agent-prod-0/1/2`). Never a
 cloud VM. Never prod/DR apply.
 
@@ -575,7 +582,7 @@ delete `actions.github.com` CRDs again.** The later Argo probe
 recreated them (`creationTimestamp` `2026-11-01T17:39:54Z`). **Dated
 live state (2026-11-01, homelab-sandbox-101 / k3d-homelab-sandbox):**
 those four CRDs were left installed with **no** controller. Ticket 2
-may adopt them via SSA. Cleanup is **Vitaly’s** call; this ADR does
+may adopt them via SSA. Cleanup is **the owner’s** call; this ADR does
 not treat that snapshot as forever-true cluster inventory.
 
 | # | Command / check | Host | Result | Date |
@@ -622,7 +629,7 @@ Each ticket is a later PR. This ADR does not implement them and does
      `controllerServiceAccount`, `automountServiceAccountToken: false`,
      `ephemeral-storage`, `createNamespace: "false"`. `chartRepo`
      without `oci://`. CRD upgrade note. SSA may **adopt** the four
-     `actions.github.com` CRDs left by the 2026-11-01 ADR probe (Vitaly
+     `actions.github.com` CRDs left by the 2026-11-01 ADR probe (owner
      decides any cleanup). **Landed** (plus 2026-11-06 fixed-name /
      drop-patch follow-up).
    - Acceptance: `helm template` of the values file renders **exactly
@@ -632,17 +639,17 @@ Each ticket is a later PR. This ADR does not implement them and does
      degraded kind/name is recorded); public OCI, SSA CRDs, no
      repository Secret required on this cluster; no Helm values token;
      prod overlay still false.
-3. **`chore(runners): Vitaly PAT + confirm runner in repo Settings`** (manual)
+3. **`chore(runners): owner PAT + confirm runner in repo Settings`** (manual)
    - Scope: mint fine-grained PAT; put encrypted
      `gha_runners.github_token` in committed
      `examples/complete/secrets.enc.yaml` (k3d) and/or
      `gha_runner_github_token` in that cluster’s SOPS tfvars (prod);
-     apply **only** on Vitaly’s own machines (`homelab-sandbox-101` or
+     apply **only** on the owner’s own machines (`homelab-sandbox-101` or
      `homelab-cursor-agent-prod-0/1/2`), never a cloud VM, never
      prod/DR terraform.
    - Acceptance: Settings → Actions → Runners shows scale set
      `gha-runners`; a `workflow_dispatch` smoke job with
-     `runs-on: gha-runners` completes. **Blocked on Vitaly.**
+     `runs-on: gha-runners` completes. **Blocked on the owner.**
 4. **`ci(runners): migrate Docker image workflows to gha-runners`** (**landed**;
    verdaccio amd64 follow-up landed)
    - Scope: Decision 4 fork-safe `runs-on` (hard-coded `'gha-runners'`,
@@ -663,7 +670,7 @@ Each ticket is a later PR. This ADR does not implement them and does
    - Acceptance: rotation steps without printing secrets; public-repo
      checklist points at PR #44.
 
-## Open questions for Vitaly
+## Open questions for the owner
 
 None remaining. Items 1–8 from the first draft were answered
 2026-11-01 (Recommendation), plus `maxRunners: 3` / `minRunners: 0`,
@@ -682,11 +689,11 @@ k3d-in-DinD; GitHub registration of the scale set.
   GitHub runners remain required for ADR-011.
 - A job on the scale set is **in the cluster network**. Egress
   restriction is **not enforced** on prod flannel or on this k3d.
-  **Accepted risk (Vitaly, 2026-11-01, privileged DinD):** a malicious
+  **Accepted risk (owner, 2026-11-01, privileged DinD):** a malicious
   workflow can use the node kernel via dind and can reach ClusterIPs
   until NP egress exists. Fork PRs must never use the `gha-runners`
   scale set.
-- **Capacity (Vitaly, 2026-11-01, `maxRunners: 3`):** up to three
+- **Capacity (owner, 2026-11-01, `maxRunners: 3`):** up to three
   privileged DinD pods compete with the rest of k3d for CPU, memory and
   disk on `homelab-sandbox-101`. Requests/limits in Options §4 are the
   intended cap. On 2026-11-01 those three **runner-like** pods
@@ -714,7 +721,7 @@ k3d-in-DinD; GitHub registration of the scale set.
 - Chart 0.15.1 defaults to **`:latest` runner and unpinned `docker:dind`**;
   the implement PR must pin digests and **re-pin** when GitHub deprecates
   the runner (Options §5 Security, image provenance).
-- Prod is unchanged until Vitaly edits the overlay and tfvars (and turns
+- Prod is unchanged until the owner edits the overlay and tfvars (and turns
   k3d runners off first).
 - Long-lived `GHCR_TOKEN` stays off self-hosted runners; job-scoped
   `GITHUB_TOKEN` on `gha-runners` is fine for
@@ -722,13 +729,13 @@ k3d-in-DinD; GitHub registration of the scale set.
 
 ## Rollout
 
-1. This docs PR. Decisions already accepted by Vitaly, 2026-11-01.
+1. This docs PR. Decisions already accepted by the owner, 2026-11-01.
 2. Tickets 1–2 **only** on worker `homelab-sandbox-101` (or the listed
    homelab Cursor machines) and cluster `k3d-homelab-sandbox`. Never a
    cloud VM. Never `terraform/` or `examples/disaster-recovery/` apply. **Landed**,
    including fixed `gha-runners` / drop TF patch (2026-11-06).
-3. Ticket 3 is Vitaly (PAT).
+3. Ticket 3 is the owner (PAT).
 4. Ticket 4 Docker-image workflow migration **landed** (hard-coded
    `gha-runners` + fork-safe PR expression; no `vars.RUNNER_LABEL`).
-5. Prod: Vitaly only (`features.prod.yaml` + PAT in prod tfvars). Same
+5. Prod: owner only (`features.prod.yaml` + PAT in prod tfvars). Same
    GitHub name `gha-runners` — disable k3d runners before enabling prod.

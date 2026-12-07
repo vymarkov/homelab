@@ -45,3 +45,7 @@ output "machine_names" {
 output "replicas" {
   value = nonsensitive(module.agents.replicas)
 }
+
+output "worker_env_names" {
+  value = nonsensitive(module.agents.worker_env_names)
+}

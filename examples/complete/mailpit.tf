@@ -1,15 +1,16 @@
 # ADR-023: k3d-only Mailpit (SMTP catcher) + Pocket ID SMTP ConfigMap.
-# Never add these resources to terraform/ (prod) or terraform-talos/.
+# Never add these resources to terraform/ (prod).
 # Namespaces come from module.k8s outputs so apply waits on the real objects.
 
 locals {
-  mailpit_namespace   = module.k8s.platform_system_namespace
-  mailpit_name        = "mailpit"
-  pocket_id_namespace = module.k8s.pocket_id_namespace
-  mailpit_smtp_port   = 1025
-  mailpit_http_port   = 8025
-  mailpit_image       = "axllent/mailpit:v1.32.0@sha256:0790692be935ea4420d085694f7985b1f692ca6a8771ab0e0bd8ba75ac180498"
-  mailpit_smtp_host   = "${local.mailpit_name}.${local.mailpit_namespace}.svc.cluster.local"
+  mailpit_namespace     = module.k8s.platform_system_namespace
+  mailpit_name          = "mailpit"
+  pocket_id_namespace   = module.k8s.pocket_id_namespace
+  vaultwarden_namespace = module.k8s.vaultwarden_namespace
+  mailpit_smtp_port     = 1025
+  mailpit_http_port     = 8025
+  mailpit_image         = "axllent/mailpit:v1.32.0@sha256:0790692be935ea4420d085694f7985b1f692ca6a8771ab0e0bd8ba75ac180498"
+  mailpit_smtp_host     = "${local.mailpit_name}.${local.mailpit_namespace}.svc.cluster.local"
 }
 
 resource "kubernetes_service_account_v1" "mailpit" {
@@ -173,6 +174,23 @@ resource "kubernetes_config_map_v1" "pocket_id_smtp" {
   }
 }
 
+# Optional envFrom in argocd/apps/vaultwarden/values.yaml. Absent in prod.
+resource "kubernetes_config_map_v1" "vaultwarden_smtp" {
+  count = var.mailpit_enabled && local.vaultwarden_namespace != null ? 1 : 0
+
+  metadata {
+    name      = "vaultwarden-smtp"
+    namespace = local.vaultwarden_namespace
+  }
+
+  data = {
+    SMTP_HOST     = local.mailpit_smtp_host
+    SMTP_PORT     = tostring(local.mailpit_smtp_port)
+    SMTP_SECURITY = "off"
+    SMTP_FROM     = "vaultwarden@mailpit.local"
+  }
+}
+
 # Ingress-only allow when the shared default-deny is on (still off by default).
 resource "kubernetes_network_policy_v1" "mailpit_allow_smtp" {
   count = var.mailpit_enabled && var.network_policies_enabled && local.pocket_id_namespace != null ? 1 : 0
@@ -196,6 +214,18 @@ resource "kubernetes_network_policy_v1" "mailpit_allow_smtp" {
         namespace_selector {
           match_labels = {
             "kubernetes.io/metadata.name" = local.pocket_id_namespace
+          }
+        }
+      }
+
+      dynamic "from" {
+        for_each = local.vaultwarden_namespace != null ? [local.vaultwarden_namespace] : []
+
+        content {
+          namespace_selector {
+            match_labels = {
+              "kubernetes.io/metadata.name" = from.value
+            }
           }
         }
       }

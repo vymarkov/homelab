@@ -1,0 +1,91 @@
+# Manual probe for the Proxmox VM runner (homelab-infra ADR-013).
+# Proves the preinstalled toolchain, k3d on the VM's Docker daemon, and
+# MagicDNS from inside a k3d pod. The DR cutover is a separate change.
+name: Runner probe (k3d-runner)
+
+on:
+  push:
+    branches:
+      - refactor/examples-dr
+  workflow_dispatch:
+    inputs:
+      pocket_id_host:
+        description: "MagicDNS host to resolve from a k3d pod (default: repo variable POCKET_ID_HOST)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    # Needs the k3d-runner VM: off unless repository variable ENABLE_RUNNER_PROBE is 'true'.
+    if: vars.ENABLE_RUNNER_PROBE == 'true'
+    runs-on: k3d-runner
+    timeout-minutes: 20
+    env:
+      # No tailnet literal in git: dispatch input, else repo variable.
+      POCKET_ID_HOST: ${{ inputs.pocket_id_host || vars.POCKET_ID_HOST }}
+
+    steps:
+      - name: Require POCKET_ID_HOST
+        run: |
+          if [[ -z "${POCKET_ID_HOST:-}" ]]; then
+            echo "::error::Set input pocket_id_host or repository variable POCKET_ID_HOST" >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      - name: Toolchain is preinstalled
+        run: |
+          set -euo pipefail
+          terraform version | head -1 | grep -F '1.15.0'
+          kubectl version --client | grep -F '1.33.3'
+          helm version --short | grep -F '3.19.1'
+          k3d version | grep -F '5.9.0'
+          just --version
+          docker compose version | grep -F '2.32'
+
+      - name: k3d lifecycle
+        run: |
+          set -euo pipefail
+          k3d cluster create "probe-${GITHUB_RUN_ID}" --wait
+          kubectl get nodes
+          k3d cluster delete "probe-${GITHUB_RUN_ID}"
+
+      - name: MagicDNS from a k3d pod
+        run: |
+          set -euo pipefail
+          cluster="dns-${GITHUB_RUN_ID}"
+          k3d cluster create "$cluster" --wait
+          kubectl wait --for=condition=Ready pod -l k8s-app=kube-dns \
+            -n kube-system --timeout=180s
+          kubectl run dns-probe --image=debian:bookworm-slim --restart=Never \
+            --command -- getent hosts "$POCKET_ID_HOST"
+          phase=""
+          for _ in $(seq 1 60); do
+            phase=$(kubectl get pod dns-probe -o jsonpath='{.status.phase}' 2>/dev/null || true)
+            [[ "$phase" == "Succeeded" || "$phase" == "Failed" ]] && break
+            sleep 2
+          done
+          kubectl get pod dns-probe -o wide || true
+          kubectl logs dns-probe || true
+          if [[ "$phase" != "Succeeded" ]]; then
+            kubectl describe pod dns-probe || true
+            exit 1
+          fi
+          kubectl logs dns-probe | grep -E '^[0-9a-f:.]+[[:space:]]+'
+          k3d cluster delete "$cluster"
+
+      - name: Clean up probe clusters
+        if: always()
+        run: |
+          set -euo pipefail
+          k3d cluster delete "probe-${GITHUB_RUN_ID}" || true
+          k3d cluster delete "dns-${GITHUB_RUN_ID}" || true
+          kubectl delete pod dns-probe --ignore-not-found || true

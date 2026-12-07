@@ -1,0 +1,14 @@
+# Lets a consumer use this directory as a kustomize remote base, e.g. a
+# private overlay that patches the homepage ConfigMap (widgets.yaml) and is
+# wired in through argocd_app_source_overrides (terraform/argocd.tf).
+# Argo CD builds this path with kustomize; the output equals the plain
+# directory manifests.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - configmap.yaml
+  - deployment.yaml
+  - rbac.yaml
+  - service.yaml
+  - serviceaccount.yaml
+  - sopssecret-homepage-auth.enc.yaml

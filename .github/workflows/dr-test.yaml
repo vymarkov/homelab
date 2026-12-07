@@ -1,125 +1,135 @@
-name: DR Test - Kubernetes Cluster from Backups
+# Two-cluster k3d full-GitOps CNPG backup/restore (examples/disaster-recovery).
+# Offline-only path: no MagicDNS / Layer-3 / port-forward.
+# Proxmox VM runner (homelab-infra ADR-013): toolchain preinstalled. SOPS; no Neon.
+# Steps mirror just recipes so Actions UI shows time per phase.
+name: DR Test - two local k3d clusters
 
 on:
-  # push:
-  #   branches: [master]
+  pull_request:
+    paths:
+      - examples/disaster-recovery/**
+      - argocd/config/disaster-recovery-test.yaml
+      - argocd/platform/cnpg-cluster/values-dr-*.yaml
+      - argocd/profiles/disaster-recovery-test/**
+      - terraform/postgresql.tf
+      - terraform/variables.tf
+      - .github/workflows/dr-test.yaml
+  push:
+    branches:
+      - master
+      - refactor/examples-dr
+    paths:
+      - examples/disaster-recovery/**
+      - argocd/config/disaster-recovery-test.yaml
+      - argocd/platform/cnpg-cluster/values-dr-*.yaml
+      - argocd/profiles/disaster-recovery-test/**
+      - terraform/postgresql.tf
+      - terraform/variables.tf
+      - .github/workflows/dr-test.yaml
   workflow_dispatch:
-    inputs:
-      keep_cluster:
-        description: "Keep the cluster running after test (skip cleanup)"
-        type: boolean
-        default: false
 
-env:
-  HCLOUD_TOKEN: ${{ secrets.HETZNER_TOKEN }}
-  CI_CLUSTER_CONFIG: /tmp/ci-cluster.yaml
-  CI_KUBECONFIG: /tmp/ci-kubeconfig
+permissions:
+  contents: read
+
+concurrency:
+  # Fixed cluster names/kubeconfig paths → serialize all DR runs (one runner).
+  group: dr-test-global
+  cancel-in-progress: false
 
 jobs:
   dr-test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Same-repo only (SOPS). The host is the Proxmox VM runner (homelab-infra ADR-013).
+    # Off unless repository variable ENABLE_DR_TEST is 'true' (forks have no k3d-runner or age key).
+    if: vars.ENABLE_DR_TEST == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: k3d-runner
+    timeout-minutes: 90
+    env:
+      JUST_JUSTFILE: ${{ github.workspace }}/examples/disaster-recovery/justfile
+      DR_SOURCE_API_PORT: "6552"
+      DR_RECOVERY_API_PORT: "6553"
+      S3_BUCKET: cnpg
+      S3_REGION: garage
+      GARAGE_S3_PORT: "19091"
+      COMPOSE_PROJECT_NAME: dr-ci-${{ github.run_id }}
+      COMPOSE_FILE: ${{ github.workspace }}/examples/disaster-recovery/compose.yml
+      DR_RUN_ID: dr-${{ github.run_id }}-${{ github.run_attempt }}
+      DR_EVIDENCE_DIR: ${{ github.workspace }}/.dr-ci-evidence
+      DOCKER_CONFIG: /tmp/docker-public
+      DR_RESTORE_CLUSTER_NAME: "postgresql"
+      SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
 
     steps:
       - uses: actions/checkout@v7
 
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v4
-
-      - name: Install tools
+      - name: Clean leftover DR clusters and state
         run: |
-          wget -qO hetzner-k3s https://github.com/vitobotta/hetzner-k3s/releases/latest/download/hetzner-k3s-linux-amd64
-          chmod +x hetzner-k3s
-          sudo mv hetzner-k3s /usr/local/bin/
+          set -euo pipefail
+          k3d cluster delete k3d-dr-source || true
+          k3d cluster delete k3d-dr-recovery || true
+          rm -f kubeconfig-k3d-dr-source kubeconfig-k3d-dr-recovery
+          rm -f examples/disaster-recovery/terraform.tfstate
+          rm -rf examples/disaster-recovery/terraform.tfstate.d
+          echo "cleaned fixed-name DR clusters/kubeconfigs/state"
 
-          wget -qO /usr/local/bin/yq https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
-          chmod +x /usr/local/bin/yq
+      - name: Isolation tests
+        run: just test-isolation
 
-          wget -qO sops.deb https://github.com/getsops/sops/releases/download/v3.9.4/sops_3.9.4_amd64.deb
-          sudo dpkg -i sops.deb
-          rm sops.deb
-
-      - name: Generate ephemeral SSH keys
+      - name: Garage object store
         run: |
-          mkdir -p ~/.ssh
-          ssh-keygen -t ed25519 -f ~/.ssh/ci_key -N "" -q
+          set -euo pipefail
+          docker compose up -d --wait garage
+          docker compose run --rm garage-init
 
-      - name: Prepare CI cluster config
-        run: |
-          cp hetzner/hetzner-cluster.yaml "$CI_CLUSTER_CONFIG"
-          yq e '.cluster_name = "k8s-dr-test-${{ github.run_id }}"' -i "$CI_CLUSTER_CONFIG"
-          yq e '.networking.ssh.public_key_path = "~/.ssh/ci_key.pub"' -i "$CI_CLUSTER_CONFIG"
-          yq e '.networking.ssh.private_key_path = "~/.ssh/ci_key"' -i "$CI_CLUSTER_CONFIG"
-          yq e '.kubeconfig_path = "${{ env.CI_KUBECONFIG }}"' -i "$CI_CLUSTER_CONFIG"
+      - name: k3d up source
+        run: just k3d-up-source
 
-      - name: Create Kubernetes cluster
-        run: hetzner-k3s create --config "$CI_CLUSTER_CONFIG"
+      - name: Provision source
+        run: just provision-source
 
-      - name: Wait for nodes
-        run: |
-          export KUBECONFIG="$CI_KUBECONFIG"
-          for i in $(seq 1 30); do
-            if kubectl get nodes | grep -q " Ready"; then
-              echo "Nodes are ready"
-              kubectl get nodes
-              break
-            fi
-            echo "Waiting for nodes to be ready... ($i/30)"
-            sleep 10
-          done
-          sleep 30
-
-      - name: Decrypt terraform variables
+      - name: Lazy-provider guard (recovery kubeconfig absent)
         env:
-          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
-        run: sops -d examples/disaster-recovery/terraform.enc.tfvars > examples/disaster-recovery/terraform.tfvars
-
-      # irashack/pocketid is not on the public registry yet (Trozz#96 /secrets fix).
-      - name: Install pocketid provider mirror
+          KUBECONFIG: ${{ github.workspace }}/kubeconfig-k3d-dr-source
         run: |
-          ./scripts/install_pocketid_provider.sh linux_amd64
-          echo "TF_CLI_CONFIG_FILE=${HOME}/.config/terraform/pocketid-irashack.tfrc" >> "$GITHUB_ENV"
+          set -euo pipefail
+          test ! -f kubeconfig-k3d-dr-recovery
+          # Offline flags are literals in main.tf, so this plan never
+          # instantiates the recovery provider nor the argocd provider via
+          # backstage. -refresh=false keeps it to provider wiring.
+          terraform -chdir=examples/disaster-recovery plan -target=module.k8s_source -refresh=false
 
-      - name: Terraform init
-        working-directory: examples/disaster-recovery
-        env:
-          PG_CONN_STR: ${{ secrets.TF_DR_PG_CONN_STR }}
-          KUBE_CONFIG_PATH: ${{ env.CI_KUBECONFIG }}
-        run: terraform init
+      - name: Insert marker
+        run: just marker-insert
 
-      - name: Terraform apply
-        working-directory: examples/disaster-recovery
-        env:
-          PG_CONN_STR: ${{ secrets.TF_DR_PG_CONN_STR }}
-          KUBE_CONFIG_PATH: ${{ env.CI_KUBECONFIG }}
-        run: terraform apply -auto-approve -var-file=terraform.tfvars
+      - name: Backup now
+        run: just backup-now
 
-      - name: Validate cluster
-        env:
-          KUBECONFIG: ${{ env.CI_KUBECONFIG }}
+      - name: k3d up recovery
+        run: just k3d-up-recovery
+
+      - name: Provision recovery
+        run: just provision-recovery
+
+      - name: Restore check
+        run: just restore-check
+
+      - name: Upload DR evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dr-ci-evidence-${{ github.run_id }}
+          path: ${{ env.DR_EVIDENCE_DIR }}
+          if-no-files-found: ignore
+
+      - name: Tear down Terraform
+        if: always()
+        run: just destroy-all || true
+
+      - name: Tear down k3d and Garage
+        if: always()
         run: |
-          echo "--- Nodes ---"
-          kubectl get nodes
-          echo "--- Pods (all namespaces) ---"
-          kubectl get pods --all-namespaces
-          echo "--- Helm releases ---"
-          helm list --all-namespaces
-          echo "--- PVCs ---"
-          kubectl get pvc --all-namespaces
-
-      - name: Terraform destroy
-        if: always() && github.event.inputs.keep_cluster != 'true'
-        working-directory: examples/disaster-recovery
-        env:
-          PG_CONN_STR: ${{ secrets.TF_DR_PG_CONN_STR }}
-          KUBE_CONFIG_PATH: ${{ env.CI_KUBECONFIG }}
-          # TF_CLI_CONFIG_FILE from Install pocketid provider mirror (GITHUB_ENV)
-        run: |
-          echo "Destroying Terraform resources"
-          terraform destroy -auto-approve -var-file=terraform.tfvars
-        continue-on-error: true
-
-      - name: Delete Kubernetes cluster
-        if: always() && github.event.inputs.keep_cluster != 'true'
-        run: hetzner-k3s delete --config "$CI_CLUSTER_CONFIG" --force
-        continue-on-error: true
+          set -euo pipefail
+          k3d cluster delete k3d-dr-source || true
+          k3d cluster delete k3d-dr-recovery || true
+          docker compose down -v || true
+          rm -f kubeconfig-k3d-dr-source kubeconfig-k3d-dr-recovery
+          echo "destroyed TF + deleted clusters=k3d-dr-source k3d-dr-recovery garage compose down"

@@ -11,8 +11,9 @@ DOTFILES_DIR="${DOTFILES_DIR:-/dotfiles}"
 HOME_DIR="${HOME:-/home/node}"
 GIT_PAT="${GIT_PAT:?GIT_PAT is required}"
 WORKER_NAME="${WORKER_NAME:-homelab-${HOSTNAME}}"
-WORKER_DIR_URL="${WORKER_DIR_URL:-https://github.com/vymarkov/k8s-homelab.git}"
-DOTFILES_URL="${DOTFILES_URL:-https://github.com/vymarkov/dotfiles.git}"
+WORKER_DIR_URL="${WORKER_DIR_URL:?WORKER_DIR_URL is required (config.workspace_repo_url)}"
+# Empty (default) skips dotfiles: no owner-specific URL in the module.
+DOTFILES_URL="${DOTFILES_URL:-}"
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -94,32 +95,34 @@ if [ -f "${WORKER_DIR}/devbox.json" ] && command -v devbox >/dev/null 2>&1; then
   ) || echo "WARNING: devbox install failed; bare just/k3d/kubectl may be unavailable until a manual 'devbox run' succeeds"
 fi
 
-# ---------------------------------------------------------------------------
-# 3. Clone / fast-forward dotfiles repo (recurse submodules)
-# ---------------------------------------------------------------------------
-mkdir -p "${DOTFILES_DIR}"
-if [ -d "${DOTFILES_DIR}/.git" ]; then
-  echo "Fetching dotfiles (fast-forward)..."
-  cd "${DOTFILES_DIR}"
-  git fetch origin --tags
-  git pull --ff-only --recurse-submodules
-else
-  echo "Cloning dotfiles..."
-  clone_into "${DOTFILES_DIR}" "${DOTFILES_URL}" --recurse-submodules
-fi
-
-# ---------------------------------------------------------------------------
-# 4. Setup dotfiles as the node user (GNU Stow)
-# ---------------------------------------------------------------------------
-if [ -d "${DOTFILES_DIR}" ]; then
-  echo "Restowing dotfiles as node..."
-  cd "${DOTFILES_DIR}"
-  if [ -f "setup.sh" ]; then
-    HOME="${HOME_DIR}" bash setup.sh
-  elif [ -f "install.sh" ]; then
-    HOME="${HOME_DIR}" bash install.sh
+if [ -n "${DOTFILES_URL}" ]; then
+  # ---------------------------------------------------------------------------
+  # 3. Clone / fast-forward dotfiles repo (recurse submodules)
+  # ---------------------------------------------------------------------------
+  mkdir -p "${DOTFILES_DIR}"
+  if [ -d "${DOTFILES_DIR}/.git" ]; then
+    echo "Fetching dotfiles (fast-forward)..."
+    cd "${DOTFILES_DIR}"
+    git fetch origin --tags
+    git pull --ff-only --recurse-submodules
   else
-    HOME="${HOME_DIR}" stow --dir=. --target="${HOME_DIR}" node
+    echo "Cloning dotfiles..."
+    clone_into "${DOTFILES_DIR}" "${DOTFILES_URL}" --recurse-submodules
+  fi
+
+  # ---------------------------------------------------------------------------
+  # 4. Setup dotfiles as the node user (GNU Stow)
+  # ---------------------------------------------------------------------------
+  if [ -d "${DOTFILES_DIR}" ]; then
+    echo "Restowing dotfiles as node..."
+    cd "${DOTFILES_DIR}"
+    if [ -f "setup.sh" ]; then
+      HOME="${HOME_DIR}" bash setup.sh
+    elif [ -f "install.sh" ]; then
+      HOME="${HOME_DIR}" bash install.sh
+    else
+      HOME="${HOME_DIR}" stow --dir=. --target="${HOME_DIR}" node
+    fi
   fi
 fi
 

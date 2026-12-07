@@ -14,16 +14,8 @@ data:
   bookmarks.yaml: |
     []
   widgets.yaml: |
-    # Open-Meteo — no API key (https://gethomepage.dev/widgets/info/openmeteo/).
-    - openmeteo:
-        label: Viseu
-        latitude: 40.6566
-        longitude: -7.9122
-        timezone: Europe/Lisbon
-        units: metric
-        cache: 10
-        format:
-          maximumFractionDigits: 1
+    # A location weather widget (openmeteo) is a consumer overlay, not a
+    # public default (https://gethomepage.dev/widgets/info/openmeteo/).
     # Cluster + per-node CPU/RAM (https://gethomepage.dev/widgets/info/kubernetes/).
     - kubernetes:
         cluster:
@@ -49,8 +41,11 @@ data:
       image: https://cdnb.artstation.com/p/assets/images/images/065/778/947/large/alena-aenami-serenity-1k.jpg
       brightness: 80
   docker.yaml: ""
-  # Skeleton file Homepage copies on boot if missing; empty stub so we do not
-  # need a writable /app/config (and we do not use Proxmox widgets).
+  # Skeleton file Homepage copies into /app/config on boot when it is missing.
+  # The container runs as a non-root user and /app/config is not writable, so the
+  # copy fails with EACCES and the pod crash-loops. This empty stub only exists
+  # to satisfy that startup check; we do not use Proxmox widgets. Do not remove
+  # it when cleaning up Proxmox references.
   proxmox.yaml: ""
   custom.css: ""
   custom.js: ""

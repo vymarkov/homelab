@@ -6,12 +6,12 @@
 locals {
   homepage_namespace = "homepage"
   homepage_ts_host   = "homepage${local.ts_suffix}"
-  homepage_url       = "https://${local.homepage_ts_host}.${var.tailnet_network_name}.ts.net"
+  homepage_url       = "https://${local.homepage_ts_host}.${local.base_domain}"
   homepage_service   = "homepage"
   homepage_port      = 3000
 }
 
-# Was count-gated; always-on now. Keep addresses stable if state has [0].
+# Namespace/ConfigMap were count-gated; always-on now. Keep addresses stable if state has [0].
 moved {
   from = kubernetes_namespace_v1.homepage[0]
   to   = kubernetes_namespace_v1.homepage
@@ -22,9 +22,10 @@ moved {
   to   = kubernetes_config_map_v1.homepage_public
 }
 
+# Count reintroduced (tailscale_operator_enabled). Reverse prior always-on move.
 moved {
-  from = kubernetes_ingress_v1.homepage_tailscale[0]
-  to   = kubernetes_ingress_v1.homepage_tailscale
+  from = kubernetes_ingress_v1.homepage_tailscale
+  to   = kubernetes_ingress_v1.homepage_tailscale[0]
 }
 
 resource "kubernetes_namespace_v1" "homepage" {
@@ -41,12 +42,14 @@ resource "kubernetes_config_map_v1" "homepage_public" {
 
   data = {
     HOMEPAGE_EXTERNAL_URL = local.homepage_url
-    HOMEPAGE_ALLOWED_HOST = "${local.homepage_ts_host}.${var.tailnet_network_name}.ts.net"
+    HOMEPAGE_ALLOWED_HOST = "${local.homepage_ts_host}.${local.base_domain}"
     HOMEPAGE_OIDC_ISSUER  = local.pocket_id_app_url
   }
 }
 
 resource "kubernetes_ingress_v1" "homepage_tailscale" {
+  count = var.tailscale_operator_enabled ? 1 : 0
+
   metadata {
     name        = "homepage"
     namespace   = kubernetes_namespace_v1.homepage.metadata[0].name

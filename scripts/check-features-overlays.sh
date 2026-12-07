@@ -286,6 +286,35 @@ yq -r '.[] | .name' <<<"$prod_after" | sed 's/^/  prod: /'
 k3d_after=$(merge_enabled "$features" argocd/config/features.k3d.yaml)
 yq -r '.[] | .name' <<<"$k3d_after" | sed 's/^/  k3d: /'
 
+k3d_cnpg_vf=$(echo "$k3d_after" | yq -r '.[] | select(.name == "platform-cnpg-cluster-helm") | (.valueFiles // [])[]')
+if [[ "$k3d_cnpg_vf" != *values-k3d.yaml* ]]; then
+  echo "k3d platform-cnpg-cluster-helm must layer values-k3d.yaml; got: ${k3d_cnpg_vf:-<none>}" >&2
+  exit 1
+fi
+prod_cnpg_vf=$(echo "$prod_after" | yq -r '.[] | select(.name == "platform-cnpg-cluster-helm") | (.valueFiles // [])[]')
+if [[ "$prod_cnpg_vf" == *values-k3d.yaml* ]]; then
+  echo "prod platform-cnpg-cluster-helm must not layer values-k3d.yaml" >&2
+  exit 1
+fi
+
+dr_test_after=$(merge_enabled "$features" argocd/config/disaster-recovery-test.yaml)
+# merge_enabled keeps only enabled=="true"; disabled apps are absent.
+for _dr_cnpg_app in platform-cnpg-cluster-helm platform-cnpg-cluster; do
+  _ov_en=$(yq -r \
+    ".[] | select(.name == \"${_dr_cnpg_app}\") | .enabled" \
+    argocd/config/disaster-recovery-test.yaml)
+  if [[ "$_ov_en" != "false" ]]; then
+    echo "disaster-recovery-test.yaml ${_dr_cnpg_app} must be enabled false (TF owns Cluster); got: ${_ov_en:-<none>}" >&2
+    exit 1
+  fi
+  _merged_en=$(echo "$dr_test_after" | yq -r \
+    ".[] | select(.name == \"${_dr_cnpg_app}\") | .enabled")
+  if [[ -n "$_merged_en" ]]; then
+    echo "disaster-recovery-test merged enabled set must omit ${_dr_cnpg_app}; got enabled=${_merged_en}" >&2
+    exit 1
+  fi
+done
+
 # Bootstrap may render multiple ApplicationSets (homelab + hermes-roster).
 # Features-overlay checks apply only to the homelab ApplicationSet.
 appset_from_build() {
@@ -340,6 +369,20 @@ if [[ "$(echo "$prod_build" | base_path_from_build)" != "argocd/config/features.
   exit 1
 fi
 
+dr_test_build_all=$(kustomize_build argocd/profiles/disaster-recovery-test)
+dr_test_build=$(echo "$dr_test_build_all" | appset_from_build homelab)
+dr_test_hermes=$(echo "$dr_test_build_all" | appset_from_build hermes-roster)
+
+dr_test_overlay_path=$(echo "$dr_test_build" | overlay_path_from_build)
+if [[ "$dr_test_overlay_path" != "argocd/config/disaster-recovery-test.yaml" ]]; then
+  echo "disaster-recovery-test kustomize overlay path is $dr_test_overlay_path" >&2
+  exit 1
+fi
+if [[ -n "$(echo "$dr_test_hermes" | yq -r '.metadata.name // ""')" ]]; then
+  echo "disaster-recovery-test must delete ApplicationSet/hermes-roster" >&2
+  exit 1
+fi
+
 prod_hermes_values=$(echo "$prod_hermes" | hermes_profile_values_from_build)
 k3d_hermes_values=$(echo "$k3d_hermes" | hermes_profile_values_from_build)
 if [[ "$prod_hermes_values" != "values-prod.yaml" ]]; then
@@ -359,6 +402,19 @@ if ! diff -u \
   exit 1
 fi
 
+# DR test profile vs prod: overlay path + optional pre-merge git revision pin.
+normalize_dr_appset() {
+  yq -P 'sort_keys(..)' \
+    | sed -e "s#argocd/config/disaster-recovery-test.yaml#argocd/config/features.prod.yaml#" \
+      -e 's#revision: refactor/examples-dr#revision: HEAD#'
+}
+if ! diff -u \
+  <(echo "$prod_build" | yq -P 'sort_keys(..)') \
+  <(echo "$dr_test_build" | normalize_dr_appset); then
+  echo "disaster-recovery-test homelab ApplicationSet must differ from prod only in overlay path / pre-merge revision pin" >&2
+  exit 1
+fi
+
 # k3d vs prod hermes-roster differs only in profileValues.
 if ! diff -u \
   <(echo "$prod_hermes" | yq -P 'sort_keys(..)') \
@@ -375,6 +431,8 @@ vf_tmp=$(mktemp -d)
 echo "$prod_build" | yq -r '.spec.templatePatch' >"$vf_tmp/patch.yaml"
 NAME=app-atuin yq -r '.[] | select(.name == strenv(NAME))' "$features" >"$vf_tmp/item.yaml"
 yq -i '.valueFiles = ["values.yaml"]' "$vf_tmp/item.yaml"
+# Base git generator values (ADR-035), as the controller merges them in.
+yq -i '.values = {"baseDomain": "example.test", "tsSuffix": "-w1", "cloudflarePublicEnabled": "false", "publicDomain": "", "atuinPublicSubdomain": "", "cloudflareAccountId": "", "codeRepoUrl": "https://example.invalid/code.git", "codeRevision": "HEAD"}' "$vf_tmp/item.yaml"
 (cd "$render_pkg" && go run . "$vf_tmp/patch.yaml" "$vf_tmp/item.yaml") >"$vf_tmp/out.yaml"
 vf_paths=$(yq -r '.spec.sources[0].helm.valueFiles[]' "$vf_tmp/out.yaml" | grep -c '^\$values/argocd/apps/atuin/' || true)
 if [[ "$vf_paths" -ne 2 ]]; then
@@ -412,9 +470,10 @@ trap 'rm -rf "$tmpdir"' EXIT
 
 git show "${against}:argocd/config/features.yaml" >"$tmpdir/master-features.yaml"
 git show "${against}:argocd/config/features.prod.yaml" >"$tmpdir/master-prod-overlay.yaml"
+git show "${against}:argocd/config/features.k3d.yaml" >"$tmpdir/master-k3d-overlay.yaml"
 git show "${against}:argocd/bootstrap/applicationset.yaml" >"$tmpdir/master-appset.yaml"
 
-before=$(enabled_from_file "$tmpdir/master-features.yaml")
+before=$(merge_enabled "$tmpdir/master-features.yaml" "$tmpdir/master-k3d-overlay.yaml")
 master_prod=$(merge_enabled "$tmpdir/master-features.yaml" "$tmpdir/master-prod-overlay.yaml")
 after_from_build() {
   local built="$1"
@@ -430,10 +489,23 @@ k3d_items=$(after_from_build "$k3d_build")
 # Prod may add ARC apps (ADR-027) vs ${against} prod merge (Verdaccio already
 # on master prod). Field equality drops those two names on both sides: once
 # they exist on master, filtering only current prod is a false diff.
-echo "$master_prod" >"$tmpdir/master-prod.json"
-echo "$prod_items" >"$tmpdir/prod.json"
+# ADR-035: homepage.href (literal tailnet) became homepage.host. Map the
+# ${against} side the same way; a no-op once ${against} carries host.
+adr035_items='map(with(select(.homepage.href != null); .homepage |= with_entries(select(.key == "href") |= {"key": "host", "value": (.value | sub("^https://"; "") | sub("[.].*$"; ""))})))'
+# #119: the five separate *-secrets Applications moved into their app rows (secretsPath),
+# so ${against} still has them and the current tree does not; drop them from the master side.
+# The current side loses secretsPath (asserted in check-homepage-appset.sh) and app-atuin's
+# createNamespace (its Namespace is now declared in argocd/bootstrap/namespaces.yaml).
+secrets_removed='map(select(.name != "app-atuin-secrets" and .name != "platform-pocket-id-secrets" and .name != "platform-coder-secrets" and .name != "app-backstage-secrets" and .name != "app-onetimesecret-secrets"))'
+adr035_items="$adr035_items | $secrets_removed"
+current_norm='map(del(.secretsPath)) | del(.[] | select(.name == "app-atuin") | .createNamespace)'
+# Normalise ${against} the same way: once #119 is on master it carries secretsPath too,
+# and a one-sided del() turns every secretsPath row into a false "changed" diff.
+adr035_items="$adr035_items | $current_norm"
+echo "$master_prod" | yq -o=json "$adr035_items" >"$tmpdir/master-prod.json"
+echo "$prod_items" | yq -o=json "$current_norm" >"$tmpdir/prod.json"
 cat >"$tmpdir/prod-allowed.json" <<'EOF'
-["app-onetimesecret-database", "app-onetimesecret-secrets", "app-onetimesecret", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners"]
+["app-onetimesecret-database", "app-vaultwarden-database", "app-onetimesecret-secrets", "app-onetimesecret", "app-vaultwarden", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners", "platform-cloudflare-operator", "platform-cloudflare-public-edge"]
 EOF
 yq -n -o=json '
   (load("'"$tmpdir/prod.json"'") | map(.name)) - (load("'"$tmpdir/master-prod.json"'") | map(.name))
@@ -450,17 +522,17 @@ if [[ "$(echo "$prod_missing" | yq 'length')" -ne 0 ]]; then
   exit 1
 fi
 if ! diff -u \
-  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/master-prod.json") \
-  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/prod.json"); then
+  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "app-vaultwarden" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/master-prod.json") \
+  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "app-vaultwarden" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/prod.json"); then
   echo "prod changed existing app fields vs ${against}" >&2
   exit 1
 fi
 
 # k3d may add app-verdaccio (ADR-026) and ARC apps (ADR-027) vs master.
-echo "$before" >"$tmpdir/before.json"
-echo "$k3d_items" >"$tmpdir/k3d.json"
+echo "$before" | yq -o=json "$adr035_items" >"$tmpdir/before.json"
+echo "$k3d_items" | yq -o=json "$current_norm" >"$tmpdir/k3d.json"
 cat >"$tmpdir/allowed.json" <<'EOF'
-["app-verdaccio", "app-onetimesecret-database", "app-onetimesecret-secrets", "app-onetimesecret", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners"]
+["app-verdaccio", "app-onetimesecret-database", "app-vaultwarden-database", "app-onetimesecret-secrets", "app-onetimesecret", "app-vaultwarden", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners", "platform-cloudflare-operator", "platform-cloudflare-public-edge"]
 EOF
 yq -n -o=json '
   (load("'"$tmpdir/k3d.json"'") | map(.name)) - (load("'"$tmpdir/before.json"'") | map(.name))
@@ -477,9 +549,14 @@ if [[ "$(echo "$missing" | yq 'length')" -ne 0 ]]; then
   exit 1
 fi
 # Shared names: k3d minus allowed extras equals master items.
+# Overlay valueFiles on an existing app (ADR-026) is allowed; do not treat
+# that extra key as a field change vs ${against}.
+# Drop the allowed extras on BOTH sides: once an extra exists on ${against}
+# (as onetimesecret, verdaccio, the runners and cloudflare now do), filtering
+# only k3d reports a false diff. Same reasoning as the prod comparison above.
 if ! diff -u \
-  <(yq -P 'sort_by(.name) | map(sort_keys(.))' "$tmpdir/before.json") \
-  <(yq -P 'map(select(.name != "app-verdaccio" and .name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/k3d.json"); then
+  <(yq -P 'map(select(.name != "app-verdaccio" and .name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "app-vaultwarden" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge")) | sort_by(.name) | map(del(.valueFiles) | sort_keys(.))' "$tmpdir/before.json") \
+  <(yq -P 'map(select(.name != "app-verdaccio" and .name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "app-vaultwarden" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge")) | sort_by(.name) | map(del(.valueFiles) | sort_keys(.))' "$tmpdir/k3d.json"); then
   echo "k3d changed existing app fields vs ${against}" >&2
   exit 1
 fi
@@ -492,6 +569,49 @@ without_generators() {
 import json, re, sys
 doc = json.load(sys.stdin)
 tp = doc.get("spec", {}).get("templatePatch") or ""
+# ADR-040: directory (local chart) apps can also take the overlay as a
+# multi-source app (checked by check-homepage-appset.sh). Fold that block back
+# to the master single-source form first: drop the multi-source branch and its
+# extra {{- end }}, and restore the master clusterParams condition.
+tp = re.sub(
+    r"\n[ \t]*\{\{- if \$overlay \}\}\n[ \t]*sources:\n[ \t]*- repoURL: \{\{ \$srcRepo.*?ref: overlay\n[ \t]*\{\{- else \}\}",
+    "",
+    tp,
+    count=1,
+    flags=re.S,
+)
+tp = re.sub(
+    r"(\n {4}\{\{- end \}\})\n {2}\{\{- end \}\}(\n {2}\{\{- end \}\}\n[ \t]*\{\{- if eq \.autoSync)",
+    r"\1\2",
+    tp,
+    count=1,
+)
+tp = re.sub(r"\n[ \t]*\{\{- \$clusterParams := [^\n]*\}\}", "", tp, count=1)
+tp = tp.replace(
+    "{{- if $clusterParams }}",
+    "{{- if and (hasKey . \"clusterParams\") (eq .clusterParams \"true\") }}",
+)
+# ADR-040 consumer hook: listed helm apps get an overlay value file and a
+# third `ref: overlay` source (checked by check-homepage-appset.sh); strip the
+# $overlay flag and both guarded blocks so the zero-diff proof still holds.
+tp = re.sub(r"\n[ \t]*\{\{- \$overlay := [^\n]*\}\}", "", tp, count=1)
+tp = re.sub(r"\n[ \t]*\{\{- if \$overlay \}\}.*?\{\{- end \}\}", "", tp, count=2, flags=re.S)
+# ADR-034 phase 2: the code repo URL/revision are generator values now; map the
+# expressions back to the master literals so the zero-diff proof still holds.
+tp = tp.replace("{{ .values.codeRepoUrl | toJson }}", "https://example.invalid/code.git")
+tp = tp.replace("{{ .values.codeRevision | toJson }}", "HEAD")
+# ADR-034 consumer hooks: per-app sourceRepoUrl/sourceRevision overrides
+# (argocd_app_source_overrides) pick the directory source; drop the override
+# block and map the chosen values back to the master literals.
+tp = re.sub(
+    r"\n[ \t]*\{\{- \$srcRepo := \.values\.codeRepoUrl \}\}.*?\{\{- \$srcRev = \.sourceRevision \}\}\n[ \t]*\{\{- end \}\}",
+    "",
+    tp,
+    count=1,
+    flags=re.S,
+)
+tp = tp.replace("{{ $srcRepo | toJson }}", "https://example.invalid/code.git")
+tp = tp.replace("{{ $srcRev | toJson }}", "HEAD")
 # ADR-026 optional overlay valueFiles range (if + range, two ends). Master has
 # only the base valueFile line, so strip the range from both sides.
 tp = re.sub(
@@ -516,9 +636,40 @@ tp = re.sub(
     count=1,
     flags=re.S,
 )
+# ADR-035: the app-template valuesObject block (homepage-only on master,
+# global cluster parameters + homepage now) is checked by
+# check-homepage-appset.sh; strip it from both sides.
+tp = re.sub(
+    r"\n[ \t]*\{\{- if (?:and \(eq \.chart \"app-template\"\) \(hasKey \. \"homepage\"\)|eq \.chart \"app-template\") \}\}\n"
+    r".*?(?=\n[ \t]*- repoURL: https://[^\n]+\.git\n[ \t]*targetRevision: HEAD\n[ \t]*ref: values)",
+    "",
+    tp,
+    count=1,
+    flags=re.S,
+)
+# ADR-036: the directory-source clusterParams block (local-chart apps get the
+# ApplicationSet values as helm valuesObject.global) is checked by
+# check-homepage-appset.sh; strip it from both sides.
+tp = re.sub(
+    r"\n[ \t]*\{\{- if and \(hasKey \. \"clusterParams\"\) \(eq \.clusterParams \"true\"\) \}\}\n.*?\n[ \t]*\{\{- end \}\}",
+    "",
+    tp,
+    count=1,
+    flags=re.S,
+)
+# #119: optional secretsPath third source (checked by check-homepage-appset.sh).
+tp = re.sub(
+    r"\n[ \t]*\{\{- if and \(hasKey \. \"secretsPath\"\) \.secretsPath \}\}.*?\{\{- end \}\}(?=\n)",
+    "",
+    tp,
+    count=1,
+    flags=re.S,
+)
 if "spec" in doc:
     doc["spec"]["templatePatch"] = tp
-json.dump(doc, sys.stdout)
+# ADR-034 phase 2: annotation keys lost the owner prefix; map back to master.
+out = json.dumps(doc).replace("homelab/gitops-toggle", "example.invalid/gitops-toggle").replace("homelab/source-kind", "example.invalid/source-kind")
+sys.stdout.write(out)
 ' | yq -P 'sort_keys(..)'
 }
 
@@ -532,7 +683,7 @@ fi
 # templatePatch renderer vs origin/master, independently: master prod
 # effective set + master templatePatch vs current prod items + current
 # templatePatch. This is not Argo templatePatch apply (no {{ }} in
-# .spec.template). Live Application equality is k3d rows 16-17 / Vitaly 44-45.
+# .spec.template). Live Application equality is k3d rows 16-17 / owner 44-45.
 yq -r '.spec.templatePatch' "$tmpdir/master-appset.yaml" >"$tmpdir/before.patch"
 echo "$prod_build" | yq -r '.spec.templatePatch' >"$tmpdir/after.patch"
 
@@ -548,7 +699,8 @@ render_patches() {
   fi
   i=0
   while [[ $i -lt $len ]]; do
-    echo "$items_json" | yq -P ".[$i]" >"$tmpdir/item.yaml"
+    # Base git generator values (ADR-035); empty as in Git.
+    echo "$items_json" | yq -P ".[$i] | .values = (.values // {\"baseDomain\": \"\", \"tsSuffix\": \"\", \"cloudflarePublicEnabled\": \"false\", \"publicDomain\": \"\", \"atuinPublicSubdomain\": \"\", \"cloudflareAccountId\": \"\", \"codeRepoUrl\": \"https://example.invalid/code.git\", \"codeRevision\": \"HEAD\"})" >"$tmpdir/item.yaml"
     name=$(yq -r '.name' "$tmpdir/item.yaml")
     (cd "$render_pkg" && go run . "$patch" "$tmpdir/item.yaml") >"$tmpdir/patch.out.yaml"
     NAME="$name" PATCH="$tmpdir/patch.out.yaml" yq -n -o=json '
@@ -556,15 +708,24 @@ render_patches() {
     ' >"$dir/${name}.json"
     i=$((i + 1))
   done
-  yq ea -o=json '[.]' "$dir"/*.json | yq -P 'sort_by(.name) | map(sort_keys(..))' >"$out"
+  # ADR-035: global cluster parameters and the derived Homepage href are
+  # asserted in check-homepage-appset.sh; drop them so the rest must match.
+  yq ea -o=json '[.]' "$dir"/*.json | yq -P '
+    map(
+      del(.patch.spec.sources[2])
+      | with(select(.name == "app-atuin"); .patch.spec.syncPolicy.syncOptions |= map(select(. == "CreateNamespace=false") = "CreateNamespace=true"))
+      | del(.patch.spec.sources[0].helm.valuesObject.global)
+      | del(.patch.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/href"])
+      | with(select((.patch.spec.sources[0].helm.valuesObject // {"x": 1} | length) == 0); del(.patch.spec.sources[0].helm.valuesObject))
+    ) | sort_by(.name) | map(sort_keys(..))' >"$out"
 }
 
-render_patches "$master_prod" "$tmpdir/before.patch" "$tmpdir/apps.before.yaml"
+render_patches "$(echo "$master_prod" | yq -o=json "$secrets_removed")" "$tmpdir/before.patch" "$tmpdir/apps.before.yaml"
 render_patches "$prod_items" "$tmpdir/after.patch" "$tmpdir/apps.after.yaml"
 # Prod may add ARC apps vs ${against}; shared apps must still render identically.
 if ! diff -u \
-  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(..))' "$tmpdir/apps.before.yaml") \
-  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners")) | sort_by(.name) | map(sort_keys(..))' "$tmpdir/apps.after.yaml"); then
+  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "app-vaultwarden" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge")) | sort_by(.name) | map(sort_keys(..))' "$tmpdir/apps.before.yaml") \
+  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "app-vaultwarden" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge")) | sort_by(.name) | map(sort_keys(..))' "$tmpdir/apps.after.yaml"); then
   echo "templatePatch renderer output for shared apps differs vs ${against}" >&2
   exit 1
 fi

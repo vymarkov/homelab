@@ -13,15 +13,15 @@ for Mailpit.
 
 Pattern: `https://<app>-<env>.<tailnet>.ts.net` (prod omits `-<env>`).
 
-This lab’s tailnet is `tailc64409`. Sandbox env `homelab-sandbox-101`:
+This lab’s tailnet is `<tailnet>`. Sandbox env `homelab-sandbox-101`:
 
 | App | Hostname |
 | --- | --- |
-| Homepage | `https://homepage-homelab-sandbox-101.tailc64409.ts.net` |
-| Pocket ID | `https://pocket-id-homelab-sandbox-101.tailc64409.ts.net` |
-| Argo CD | `https://argocd-homelab-sandbox-101.tailc64409.ts.net` |
-| Coder | `https://coder-homelab-sandbox-101.tailc64409.ts.net` |
-| Backstage | `https://backstage-homelab-sandbox-101.tailc64409.ts.net` |
+| Homepage | `https://homepage-homelab-sandbox-101.<tailnet>.ts.net` |
+| Pocket ID | `https://pocket-id-homelab-sandbox-101.<tailnet>.ts.net` |
+| Argo CD | `https://argocd-homelab-sandbox-101.<tailnet>.ts.net` |
+| Coder | `https://coder-homelab-sandbox-101.<tailnet>.ts.net` |
+| Backstage | `https://backstage-homelab-sandbox-101.<tailnet>.ts.net` |
 
 Confirm with `kubectl get ingress -A`. These names are **tailnet-only**. A
 Cursor **cloud** box is not on the tailnet. The **sandbox worker** is (or
@@ -29,7 +29,7 @@ reaches them through the same path as `kubectl`).
 
 Users: Pocket ID is passkey-first; humans are created at `/setup`. See
 [pocket-id-account.md](../pocket-id-account.md). The login email used in this lab
-is `vitaly@lazyorange.xyz`. Mailpit accepts any recipient; the account must
+is `owner@example.com`. Mailpit accepts any recipient; the account must
 already exist in Pocket ID for Email Login to send a code.
 
 ## Mailpit (ADR-023)
@@ -45,7 +45,7 @@ kubectl -n platform-system port-forward svc/mailpit 8025:8025 >/tmp/mailpit-pf.l
 echo $! > /tmp/mailpit-pf.pid
 devbox run just mailpit-otp --purge
 # request a code in the SAME browser session, then:
-devbox run just mailpit-otp vitaly@lazyorange.xyz
+devbox run just mailpit-otp owner@example.com
 # cleanup
 kill "$(cat /tmp/mailpit-pf.pid)" 2>/dev/null || true
 ```
@@ -92,7 +92,7 @@ Confirmed flow (Homepage OIDC). Request the code **once**, in one browser
 session kept open; do not request a second code on failure.
 
 1. Port-forward Mailpit; `devbox run just mailpit-otp --purge`.
-2. Open Homepage (`https://homepage-homelab-sandbox-101.tailc64409.ts.net`).
+2. Open Homepage (`https://homepage-homelab-sandbox-101.<tailnet>.ts.net`).
    It redirects to Pocket ID (`HOMEPAGE_OIDC_AUTO_LOGIN=true`).
 3. **Alternative Sign In Methods** → **Email Login** (not **Login Code**).
 4. Fill `input#Email`, click `button[type=submit]`.
@@ -121,7 +121,14 @@ Do not create users unless that is the agreed minimal step.
 - The user must already exist in **that cluster’s** Pocket ID. Check
   read-only with `GET /api/users` using the static API key; never print the
   key.
-- Each request sends one mail. Keep requests minimal.
+- Each request sends one mail. Keep requests minimal. Pocket ID rate-limits
+  them ("Please try again") after a few tries.
+- Throwaway test users (k3d only, created for a check and deleted after):
+  sign them in with an admin one-time login token instead of mail,
+  `POST /api/users/<id>/one-time-access-token` with `{"expiresAt": …}`
+  (static API key), then open `/lc/<token>` in the browser session. Pass the
+  token through an env var; never print it. The owner's own account keeps
+  the e-mail flow above.
 - `SMTP_FROM` must be a bare address (`noreply@mailpit.local`). Pocket ID
   v2.15.0 rejects `Name <email>`.
 - The Cursor cloud box is not on the tailnet. Run browser checks on the
@@ -142,6 +149,7 @@ screenshot or print tokens, cookies, OTP codes, or SOPS keys.
 | Backstage (ADR-018) | Catalog / Home after “Sign in using Pocket ID” |
 | Argo CD (ADR-012) | Applications list (OIDC or break-glass `admin` is out of scope here) |
 | Coder (ADR-007) | Workspaces after Pocket ID |
+| Vaultwarden (ADR-041) | Login page offers only "Use single sign-on"; a verified `vaultwarden-users` member reaches the vault after the master-password step; an unverified email is rejected; a non-member is refused by Pocket ID |
 
 ## Cleanup
 

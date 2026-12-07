@@ -110,12 +110,14 @@ runner_pin=$(yq -r '.template.spec.containers[] | select(.name == "runner") | .i
 init_pin=$(yq -r '.template.spec.initContainers[] | select(.name == "init-dind-externals") | .image' "$values")
 [[ "$runner_pin" == "$init_pin" ]]
 # Custom ARC image (ADR-027 / images/gha-runner): same digest on init + runner.
-[[ "$runner_pin" == ghcr.io/vymarkov/k8s-homelab/actions-runner:*@sha256:* ]]
+[[ "$runner_pin" == ghcr.io/*/actions-runner:*@sha256:* ]]
 [[ "$(yq -r '.image.tag' "$controller_values")" == 0.15.1@sha256:* ]]
 [[ "$(yq -r '.flags.logLevel' "$controller_values")" == "info" ]]
 
 sa_suffix="-gha-rs-no-permission"
-long_name="gha-runners-homelab-sandbox-101"
+# Scale-set name stays fixed (gha-runners); only the per-env suffix varies.
+# Sample 19-char env (not a real worker) for the override render below.
+long_name="gha-runners-sandbox-example-101"
 [[ ${#long_name} -eq 31 ]]
 [[ ${#long_name} -le 63 ]]
 [[ $((${#long_name} + ${#sa_suffix})) -le 63 ]]

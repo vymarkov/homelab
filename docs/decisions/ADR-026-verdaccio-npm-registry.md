@@ -4,7 +4,7 @@
   `138cf779` (head `91e44b1d`); this docs PR and the Verdaccio
   workload remain Proposed until PR B
 - Date: 2026-10-31
-- Deciders: Vitaly Markov
+- Deciders: owner
 - Related: [ADR-005](ADR-005-sops-in-cluster.md) (secrets / SOPS),
   [ADR-006](ADR-006-pocket-id-oidc-deploy-order.md) (Pocket ID, consumer wave >= 10),
   [ADR-015](ADR-015-stakater-reloader.md) (Reloader),
@@ -17,7 +17,7 @@
   (see F2 and Decision 32). ADR-025 Decision 14 still leaves consumer
   Secret rotation out of Garage; Decision 4 here does not rotate
   `verdaccio-s3` in v1.
-- Trigger: Vitaly, «І починай роботу над npm registry». Revised 2026-10-31
+- Trigger: the owner, «І починай роботу над npm registry». Revised 2026-10-31
   twice: after «Все як рекомендуюєш але деплоїти через argocd» (every open
   question became a decision as recommended; the workload is deployed by
   Argo CD, not a Terraform `helm_release`), and after «1. Реалізовуємо цей
@@ -26,7 +26,7 @@
   `features.yaml` plus a per-profile overlay `features.<profile>.yaml`.
   Revised again 2026-10-31 after PR #63 review
   (`#pullrequestreview-5722885075`): kustomize profile path, finalizer
-  wording, pre-merge Vitaly checks, ADR-025 supersede, Secret/bucket
+  wording, pre-merge the owner checks, ADR-025 supersede, Secret/bucket
   ordering, Garage checksum/ACL citations. Revised again after
   `#pullrequestreview-5722954036`: plugin `init()` wipe risk (Decision 42),
   `argocd app get`/`manifests` for sourceType, branch-rendered appset
@@ -40,7 +40,7 @@
   row 47 scale-garage + write/invalid-JSON controls, PR A row 16 pin
   exception. **#64 (PR A) is merged** into `master` at `138cf779`
   (head `91e44b1d`) at **14:19 WET** on 2026-10-31. Rows 10/11 are
-  **due**, Vitaly-only, UNVERIFIED. Rows 44–45 are historical;
+  **due**, owner-only, UNVERIFIED. Rows 44–45 are historical;
   UNVERIFIED. This ADR does not claim prod or DR state. Revised after
   `#pullrequestreview-5723242296`: restore by `secret` continuity.
   Post-merge k3d run
@@ -79,7 +79,7 @@
 
 ## Context
 
-Vitaly wants a private npm registry in the homelab: a place to publish
+The owner wants a private npm registry in the homelab: a place to publish
 internal packages (`@vymarkov/*`, Backstage plugins, tooling) and a caching
 proxy for `registry.npmjs.org`. ADR-025 added in-cluster S3 (Garage) for dev
 so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
@@ -310,11 +310,11 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
 
 ## Options considered
 
-### Deployment mechanism (Vitaly chose Argo CD, then per-cluster in git)
+### Deployment mechanism (owner chose Argo CD, then per-cluster in git)
 
 1. **Terraform creates one Argo `Application` per cluster, gated by
    `verdaccio_enabled`.** The previous revision of this ADR. Rejected by
-   Vitaly («1. Реалізовуємо цей варіант» picked option 2): it made Terraform
+   The owner («1. Реалізовуємо цей варіант» picked option 2): it made Terraform
    the owner of an Application, a second pattern next to the ApplicationSet.
 2. **`features.yaml` entry plus a per-cluster overlay in the ApplicationSet**
    (chosen). A merge generator: base `features.yaml`, override
@@ -324,7 +324,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
    zero-diff (Decision 31).
 3. **`features.yaml` entry with `enabled: "true"` everywhere** (the
    Backstage way). Rejected: prod has no Garage and no Hetzner values yet.
-4. **Terraform `helm_release`** (first draft). Overridden by Vitaly.
+4. **Terraform `helm_release`** (first draft). Overridden by the owner.
 
 ### How the cluster profile reaches the ApplicationSet
 
@@ -359,7 +359,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
 
 ### Chart source
 
-1. **Own chart from a git path** (chosen, Vitaly Decision 5 kept): the
+1. **Own chart from a git path** (chosen, the owner Decision 5 kept): the
    features entry uses `sourceKind: directory`,
    `sourcePath: helm/charts/verdaccio`, and Argo renders it with Helm. No
    chart repo or OCI publishing is needed.
@@ -409,7 +409,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
 3. **No auth.** Rejected: any tailnet device could publish or unpublish.
 
 
-## Recommendation (accepted by Vitaly)
+## Recommendation (accepted by the owner)
 
 1. Verdaccio **7.0.2** with **`verdaccio-aws-s3-storage` 12.1.3** from our own
    digest-pinned image.
@@ -435,7 +435,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
 
 ## Decisions
 
-### Made by Vitaly earlier (kept)
+### Made by the owner earlier (kept)
 
 1. **Namespace.** Verdaccio runs in `platform-apps`. `verdaccio-s3` lives
    there, so the existing ADR-019 Reloader exception covers it. Garage stays
@@ -457,10 +457,10 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
 7. **Cross-namespace S3 needs `allow-s3-from-platform-apps`.** Deny is not
    enforced on k3d and is not claimed as verified.
 8. **Tests only on `homelab-sandbox` (worker `homelab-sandbox-101`).** Only
-   Vitaly plans or applies prod and DR.
+   The owner plans or applies prod and DR.
 
 
-### Made by Vitaly on 2026-10-31
+### Made by the owner on 2026-10-31
 
 9. **Deploy via Argo CD, enabled per cluster in git** («Все як рекомендуюєш
    але деплоїти через argocd», then «1. Реалізовуємо цей варіант»). The
@@ -488,7 +488,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
     is a chart value to raise if needed.
 18. **Prod later.** This PR ships `verdaccio_enabled = false` everywhere
     except `examples/complete`, and `features.prod.yaml` stays `[]`.
-    Enabling prod is Vitaly's separate step: Hetzner bucket + keys +
+    Enabling prod is the owner's separate step: Hetzner bucket + keys +
     `verdaccio_enabled = true` (Terraform, first), then an `app-verdaccio`
     entry in the prod overlay (git, second). See follow-up 2 for DR.
 19. **90-day JWT** (`security.api.jwt.sign.expiresIn: 90d`) for tokens
@@ -641,10 +641,10 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        ApplicationSet within the poll interval. **#64 is merged** at
        **14:19 WET** on 2026-10-31 as `138cf779` (head `91e44b1d`);
        k3d zero-diff is recorded (rows 12/16/17/18). Rows 10/11 are
-       **due**, Vitaly-only, UNVERIFIED. Rows 44–45 are historical,
+       **due**, owner-only, UNVERIFIED. Rows 44–45 are historical,
        UNVERIFIED. This ADR does not claim prod or DR state.
     3. Prod/DR `terraform plan` after the merge should show no changes
-       (new variables only have defaults). Vitaly runs it, nobody else
+       (new variables only have defaults). The owner runs it, nobody else
        (rows 10/11: **due**, UNVERIFIED).
     4. k3d needs `terraform apply` (the root path changes to
        `argocd/profiles/k3d`, and the Verdaccio Secrets are created).
@@ -654,7 +654,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        `Chart.yaml` `version` does **not** select what Argo deploys.
     2. `check-helm-charts` applies unchanged: lint, template, and a version
        bump for every change to a chart that exists on master.
-    3. The bump stays mandatory (Vitaly Decision 5) but is bookkeeping (Argo
+    3. The bump stays mandatory (owner Decision 5) but is bookkeeping (Argo
        UI `helm.sh/chart` label, review). It does not gate rollout.
 26. **Values and `publicUrl`.**
     1. The chart's own `values.yaml` holds everything: the image digest,
@@ -862,7 +862,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        Secrets, `verdaccio-public`, the Ingress, the NetworkPolicy, the
        `homepage_annotations` use, any `random_*`. `verdaccio_url` is `null`.
        The `check` block creates nothing.
-    6. **Vitaly-only prod/DR checks (rows 10/11, 44–45).** #64 merged
+    6. **owner-only prod/DR checks (rows 10/11, 44–45).** #64 merged
        at **14:19 WET** on 2026-10-31 as `138cf779` (head `91e44b1d`).
        Merge of PR A **is** the intended prod/DR rollout (Decision
        24.2). **This ADR does not claim prod or DR state.** Rows
@@ -870,7 +870,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        `argocd app diff` / `manifests` / `appset generate` against
        the PR-A branch). They were **not recorded as done** before
        the merge; status UNVERIFIED. Rows 10–11 are **now due**,
-       Vitaly-only, UNVERIFIED (`terraform plan`, ApplicationSet
+       owner-only, UNVERIFIED (`terraform plan`, ApplicationSet
        conditions, full Application specs, `argocd app get root`).
        Path stays `argocd/bootstrap`.
 
@@ -1026,7 +1026,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
        sends `X-Forwarded-For`. The chart does **not** set
        `server.trustProxy`. PR B reported that express-rate-limit
        trips on the **login PUT** via that Ingress; in-cluster /
-       port-forward worked. Leave `trustProxy` unset until Vitaly
+       port-forward worked. Leave `trustProxy` unset until the owner
        decides (follow-up 6). Do not assume CI `npm login` over the
        tailnet hostname works.
 39. **NetworkPolicy.**
@@ -1146,7 +1146,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
    Terraform root-app object does not change (path stays
    `argocd/bootstrap`). #64 is on `master`; directory-to-kustomize is
    the intended effect of that merge (Negative 17). Prod/DR live
-   `sourceType` is Vitaly's and **not confirmed**.
+   `sourceType` is the owner's and **not confirmed**.
 4. The pod is stateless, and dependency confusion on `@vymarkov/*` is blocked
    by config.
 
@@ -1155,7 +1155,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
 1. **The generator change hits every app on every cluster at merge time**
    (Decision 24.2). **#64 is on `master`** (`138cf779`). Mitigated on
    k3d by Decision 31 (rows 12/16/17/18). Rows 10/11 are **due**,
-   Vitaly-only, UNVERIFIED. Rows 44–45 are historical, UNVERIFIED.
+   owner-only, UNVERIFIED. Rows 44–45 are historical, UNVERIFIED.
    This ADR does not claim prod or DR state. This is the main risk
    of this ADR.
 2. **Two switches per cluster** for Verdaccio: the git overlay (workload) and
@@ -1194,7 +1194,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
     `kustomization.yaml` is on `master` and `root-app.yaml` has no
     explicit type. `argocd app diff` does **not** show comments or
     source type. Prod/DR confirmation of `status.sourceType`: rows
-    10/11 are **due**, Vitaly-only, UNVERIFIED; rows 44–45 are
+    10/11 are **due**, owner-only, UNVERIFIED; rows 44–45 are
     historical, UNVERIFIED. This ADR does **not** claim prod or DR
     state. **Merge = deploy.**
 18. **Plugin `init()` can wipe `verdaccio-s3-db.json`.** A short S3 error
@@ -1215,7 +1215,7 @@ so that the first consumer, Verdaccio, needs no Hetzner keys on k3d.
     fix. If a wipe happens, tarballs may remain but the package list
     and tokens are gone.
 
-## Consequences / follow-ups for Vitaly
+## Consequences / follow-ups for the owner
 
 Only items that need your decision. Everything else above is decided. The
 earlier three questions are closed: there is no Terraform Application, we
@@ -1229,7 +1229,7 @@ the revision follows the ApplicationSet's `HEAD` (Decision 30).
    `feat(verdaccio): ADR-026 private npm registry on S3` from
    `feat/verdaccio-adr-026` still adds the entry, the k3d overlay line,
    the chart, the image and `verdaccio.tf`. Rows 10/11 are **due**,
-   Vitaly-only, UNVERIFIED. Rows 44–45 are historical, UNVERIFIED.
+   owner-only, UNVERIFIED. Rows 44–45 are historical, UNVERIFIED.
 2. **DR profile, when you enable prod.** DR uses `features.prod.yaml` too, so
    adding `app-verdaccio` to the prod overlay would also start it on DR,
    where `examples/disaster-recovery` has no Verdaccio Secrets (pod fails visibly), and
@@ -1262,7 +1262,7 @@ the revision follows the ApplicationSet's `HEAD` (Decision 30).
 **#64 (PR A) is merged** into `master` at **14:19 WET** on 2026-10-31
 as `138cf779` (head `91e44b1d`), **before** this docs PR, against the
 earlier agreed order (#63 first). This docs PR (#63) is still open.
-Rows 10/11 are **due**, Vitaly-only, UNVERIFIED. Rows 44–45 are
+Rows 10/11 are **due**, owner-only, UNVERIFIED. Rows 44–45 are
 historical and UNVERIFIED (not recorded as done before the merge).
 This ADR does not claim prod or DR state.
 
@@ -1282,11 +1282,11 @@ This ADR does not claim prod or DR state.
    ADR head `17522a2e` with **no pin** (root path patched to
    `argocd/profiles/k3d` then reverted). Row 17: generate CLI v3.2.6
    as row 17. Row 18: **PASS** live `ErrorOccurred=True` (`f0387223`,
-   throwaway) **plus** generate-only exit 20 (`91e44b1d`). Vitaly-only
+   throwaway) **plus** generate-only exit 20 (`91e44b1d`). owner-only
    rows 44–45: historical, UNVERIFIED.
 3. After #64, rows 10–11 are **due** (prod/DR `terraform plan`,
    ApplicationSet conditions, full Application specs, `argocd app
-   get root`): Vitaly-only, UNVERIFIED. This ADR does not claim
+   get root`): owner-only, UNVERIFIED. This ADR does not claim
    prod or DR state.
 4. PR B `feat(verdaccio): ADR-026 private npm registry on S3`, branch
    `feat/verdaccio-adr-026`:
@@ -1311,7 +1311,7 @@ This ADR does not claim prod or DR state.
    JSON `.secret` with Python 2.7 **without** a trailing newline;
    use **only** the table value (do not recompute). After merge, k3d
    is re-provisioned from `master`.
-7. Vitaly decides on prod: Hetzner bucket + keys, `verdaccio_enabled = true`
+7. The owner decides on prod: Hetzner bucket + keys, `verdaccio_enabled = true`
    and apply, the DR profile (follow-up 2), then the prod overlay entry.
    After first prod Healthy: run phase 1 and copy the printed
    `secret_sha256_8` into local notes (same as Rollout 6).
@@ -1322,7 +1322,7 @@ This ADR does not claim prod or DR state.
    ApplicationSet deletes `app-verdaccio` and orphans the workload (Decision
    29). Then
    `kubectl -n platform-apps delete deploy,svc,cm,sa -l app.kubernetes.io/name=verdaccio`
-   (k3d by the tester, prod by Vitaly), then Terraform with
+   (k3d by the tester, prod by the owner), then Terraform with
    `verdaccio_enabled = false` removes the Secrets, ConfigMap, Ingress and
    policy.
 2. The bucket and its objects stay, including
@@ -1620,7 +1620,7 @@ This ADR does not claim prod or DR state.
    `EXPECTED_SECRET_SHA8` from the **phase 1 printed** column (hash
    without newline). **k3d row 49 PASS** (PR B #65, relayed).
 
-   **Delete both prefixes** is destructive, **Vitaly only**:
+   **Delete both prefixes** is destructive, **owner only**:
    `list-objects-v2` for `verdaccio/` and `verdaccio-backup/` first,
    then delete only if the intent is a reset. A **fresh empty bucket**
    (both prefixes empty) is first boot: wait-s3 **seeds** empty
@@ -1646,7 +1646,7 @@ else `$HOSTNAME`; on this worker `homelab-sandbox-101`):
 `TF_CLI_ARGS='-var=env=homelab-sandbox-101' terraform -chdir=examples/complete apply`
 (or `just provision homelab-sandbox-101`, which overwrites
 `TF_CLI_ARGS` to `-var=env=<env>` only). `argocd --core` needs
-kube-context namespace `argocd`. Rows marked "Vitaly only" are
+kube-context namespace `argocd`. Rows marked "owner only" are
 never run by an agent.
 
 | # | Check | Expected | Status |
@@ -1661,8 +1661,8 @@ never run by an agent.
 | 7 | `check-features-overlays.sh --against origin/master` at ADR head `17522a2e` (also `check-backstage.sh`). Worker: `kubectl kustomize` v5.6.0; kustomize 5.7.0 and `go` not on PATH (follow-up 5). PR B: same scripts on #65 | pass (prod extras empty; k3d extra only `app-verdaccio`) | PASS (PR A, relayed). PR B: **PASS** (`check-verdaccio.sh` + overlays); **relayed, not re-run by reviewer** |
 | 8 | `kustomize build argocd/bootstrap` vs `master` `applicationset.yaml`; `kustomize build argocd/profiles/k3d` | equal except `.spec.generators` **and comments**; k3d build differs only in the overlay path; nested `bootstrap/profiles` must **fail** | UNVERIFIED |
 | 9 | Go renderer (`check-homepage-appset.sh` **templatePatch only**), every enabled item, before vs after (prod profile) | empty diff of params; not a full Application render | UNVERIFIED |
-| 10 | Prod after #64 (`138cf779` / `91e44b1d`, 14:19 WET 2026-10-31): **due** — `terraform -chdir=terraform plan`; ApplicationSet conditions; **full** Application specs sorted by name (incl. `metadata.generation`); `argocd app get root` `status.sourceType` | no TF changes; no `ErrorOccurred`; specs unchanged; sourceType=Kustomize | UNVERIFIED (Vitaly only, **due**). This ADR does not claim prod state. |
-| 11 | DR after #64 (`138cf779` / `91e44b1d`, 14:19 WET 2026-10-31): **due** — `examples/disaster-recovery` plan; same Argo checks as row 10 (full specs sorted by name) | no changes | UNVERIFIED (Vitaly only, **due**). This ADR does not claim DR state. |
+| 10 | Prod after #64 (`138cf779` / `91e44b1d`, 14:19 WET 2026-10-31): **due** — `terraform -chdir=terraform plan`; ApplicationSet conditions; **full** Application specs sorted by name (incl. `metadata.generation`); `argocd app get root` `status.sourceType` | no TF changes; no `ErrorOccurred`; specs unchanged; sourceType=Kustomize | UNVERIFIED (owner only, **due**). This ADR does not claim prod state. |
+| 11 | DR after #64 (`138cf779` / `91e44b1d`, 14:19 WET 2026-10-31): **due** — `examples/disaster-recovery` plan; same Argo checks as row 10 (full specs sorted by name) | no changes | UNVERIFIED (owner only, **due**). This ADR does not claim DR state. |
 | 12 | k3d **plan only** at #64 `f0387223` (not re-run post-merge): module argument `argocd_features_profile = "k3d"` in `examples/complete/main.tf` (not `TF_VAR`); `env` must match `just provision` (`ENV`, else `$HOSTNAME`); `eval "$(just k3d-env)"` then `TF_CLI_ARGS='-var=env=homelab-sandbox-101' terraform -chdir=examples/complete plan` (`just provision` overwrites `TF_CLI_ARGS` to `-var=env=<env>` only) | only `kubernetes_manifest.argocd_root` `spec.source.path` → `argocd/profiles/k3d` | PASS (PR A only), relayed, plan only at `f0387223` |
 | 13 | k3d stage 1 greenfield (`argocd_root_app_enabled=false`, `verdaccio_enabled=true`) | plans without Application CRD; Secrets + ConfigMap planned | **PASS** (PR B #65): `Plan: 0 to add, 0 to change, 1 to destroy` (root Application only). **Relayed, not re-run by reviewer** |
 | 14 | Precondition: `verdaccio_enabled=true`, `argocd_enabled=false` | plan error | **PASS** (PR B #65): `verdaccio_enabled requires argocd_enabled`. **Relayed, not re-run by reviewer** |
@@ -1693,10 +1693,10 @@ never run by an agent.
 | 39 | Precondition: Garage on, bucket not in plural `object_storage_buckets` (singular bootstrap bucket does not count) | plan error | **PASS** (PR B #65): `verdaccio_bucket must be in object_storage_buckets`. **Relayed, not re-run by reviewer** |
 | 40 | Precondition: Garage off and Hetzner vars missing | plan error | **PASS** (PR B #65): same precondition, empty `verdaccio_s3_*`. **Relayed, not re-run by reviewer** |
 | 41 | CI scripts + `ci` user: bcrypt line in Terraform `verdaccio-htpasswd` (not `npm adduser`). Workflows in `docs/ci/`. `npm login` over Tailscale hostname **OPEN** (38.6) | scripts OK; no self-registration | **PASS** (PR B #65) for the scripts. Login-via-Ingress **OPEN**. **Relayed, not re-run by reviewer** |
-| 42 | Hetzner Object Storage with the plugin | OK | UNVERIFIED (prod, Vitaly only) |
+| 42 | Hetzner Object Storage with the plugin | OK | UNVERIFIED (prod, owner only) |
 | 43 | `verdaccio-openid` 0.19.0 with 7.0.2 and Pocket ID | — | UNVERIFIED (deferred) |
-| 44 | Historical pre-merge procedure for PR A (now post-merge; #64 `138cf779` / `91e44b1d` at 14:19 WET 2026-10-31): `argocd app diff root --revision` / `manifests --revision`; after merge `argocd app get root`. **Not recorded as done before the merge.** | generator body only in `diff`; sourceType via manifests/`get`; path still `argocd/bootstrap` | UNVERIFIED (Vitaly only, historical). This ADR does not claim prod/DR state. |
-| 45 | Historical pre-merge procedure for PR A (now post-merge; #64 `138cf779` / `91e44b1d` at 14:19 WET 2026-10-31): `argocd appset generate` of the prod ApplicationSet vs live Applications on prod (and DR). **Not recorded as done before the merge.** | full specs equal, sorted by name | UNVERIFIED (Vitaly only, historical). This ADR does not claim prod/DR state. |
+| 44 | Historical pre-merge procedure for PR A (now post-merge; #64 `138cf779` / `91e44b1d` at 14:19 WET 2026-10-31): `argocd app diff root --revision` / `manifests --revision`; after merge `argocd app get root`. **Not recorded as done before the merge.** | generator body only in `diff`; sourceType via manifests/`get`; path still `argocd/bootstrap` | UNVERIFIED (owner only, historical). This ADR does not claim prod/DR state. |
+| 45 | Historical pre-merge procedure for PR A (now post-merge; #64 `138cf779` / `91e44b1d` at 14:19 WET 2026-10-31): `argocd appset generate` of the prod ApplicationSet vs live Applications on prod (and DR). **Not recorded as done before the merge.** | full specs equal, sorted by name | UNVERIFIED (owner only, historical). This ADR does not claim prod/DR state. |
 | 46 | k3d: `garage-ensure-buckets` Job succeeded (`head-bucket verdaccio`) **before** `app-verdaccio` is Healthy | bucket exists first; wait-s3 may **seed** empty `db.json` on first boot | **PASS** (PR B #65): wait-s3 log `first boot (both prefixes empty); seeding empty db.json` after head-bucket. **Relayed, not re-run by reviewer** |
 | 47 | k3d wipe window (`homelab-sandbox-101`). Induce the outage by **scaling `garage` to 0** (do **not** use a NetworkPolicy: ADR-025 row 18). Before: publish `@vymarkov/*` smoke, mint a token, record `db.json` ETag/sha256 and package count. **(a)** Garage scaled to 0 at **pod start**: `Init:CrashLoopBackOff` or init waiting; main never started (`restartCount` of the verdaccio container stays 0); after scale-up **same ETag and token**. **(b)** Garage at 0, `kubectl exec -n platform-apps -c verdaccio <pod> -- kill 1`. If `restartCount` does not increase, Node as PID 1 ignored SIGTERM: fallback `crictl stop <ctr>` of the **main** container only on the k3d node (must not re-run init). Confirm initContainer did not re-run. Scale Garage up **without** deleting the pod. **Recheck `restartCount` immediately before the post-recovery write** — if it increased after Garage came back (`_createData` unhandled rejection / Node 24 exit), the in-memory empty db is gone and the run is **inconclusive**. Else publish `@vymarkov/wipe-probe-<ts>` (new name) or `npm token create`; compare ETag, package count, smoke token. **(c)** Scratch control, **not** prefixes `verdaccio/` or `verdaccio-backup/`: a **separate** Deployment (or Job) in `platform-apps` using the Verdaccio image, **no** `wait-s3`. `keyPrefix` is in the Verdaccio **config**, not the Secret: give the scratch workload its **own ConfigMap** (`config.yaml` with `keyPrefix: verdaccio-scratch47c/`). `envFrom` `verdaccio-s3` only for AWS keys (do not put the prefix there). Keep a copy of the object, `put-object` **invalid JSON** as `verdaccio-scratch47c/verdaccio-s3-db.json`, start that Deployment. Expected: `db.json` becomes **valid JSON** with an **empty `list`** and a **new `secret`**. Cleanup: delete the scratch Deployment/Job/ConfigMap and `delete-objects` under `verdaccio-scratch47c/` | (a) ETag/token unchanged; (b) INCONCLUSIVE if restartCount rose after Garage up; (c) wipe on invalid JSON | **(a) PASS** (Init waiting, smoke/ETag unchanged). **(b) INCONCLUSIVE** (ADR rule: restartCount 0→1 then 2 after garage up; **db ETag unchanged**, smoke still `1.0.0`; no wipe observed). **(c) PASS** (scratch invalid JSON → valid empty list, new secret hash; prod prefix untouched). PR B #65, homelab-sandbox-101. **Relayed, not re-run by reviewer** |
 | 48 | k3d selfHeal (Rollback 2): `kubectl scale deploy/homepage -n homepage --replicas=0` while `app-homepage` has autoSync selfHeal true | Argo reverts replicas; app Synced/Healthy | **PASS** PR A (~13s) and **PASS** PR B #65 (**4s**). homelab-sandbox-101. **Relayed, not re-run by reviewer** |

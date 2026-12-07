@@ -6,6 +6,10 @@
 # Tailscale Ingress is Terraform-owned — do not enable chart ingress here.
 controllers:
   main:
+    # Reloader (ADR-015): every Secret/ConfigMap this workload reads (DB URI swap rolls the pod).
+    annotations:
+      secret.reloader.stakater.com/reload: "pocket-id-db,pocket-id-encryption,pocket-id-static-api"
+      configmap.reloader.stakater.com/reload: "pocket-id-public,pocket-id-smtp"
     containers:
       main:
         image:

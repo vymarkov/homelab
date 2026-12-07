@@ -1,5 +1,5 @@
 # Build image for GitHub Copilot Agent, DevPod, etc.
-# Image: ghcr.io/vymarkov/k8s-homelab (NOT the Coder / Cursor Cloud
+# Image: ghcr.io/<repo> (NOT the Coder / Cursor Cloud
 # …/devcontainer path — see .github/workflows/devcontainer-prebuild.yml,
 # .cursor/environment.json, and ADR-011).
 # Bake source: .devcontainer/devcontainer.build.json (thin default is image-only).
@@ -17,26 +17,38 @@ on:
       - master
     paths:
       - ".devcontainer/**"
+      # Docs inside .devcontainer/ are not image inputs; a README edit must not
+      # rebuild and re-push both architectures. GitHub rejects paths-ignore
+      # next to paths, so exclude with a negated pattern.
+      - "!.devcontainer/*.md"
+      - "!.devcontainer/**/*.md"
       - ".github/workflows/devcontainer-build-and-push.yml"
   pull_request:
     paths:
       - ".devcontainer/**"
+      - "!.devcontainer/*.md"
+      - "!.devcontainer/**/*.md"
       - ".github/workflows/devcontainer-build-and-push.yml"
   workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: vymarkov/k8s-homelab
 
 jobs:
   build:
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'gha-runners' || 'ubuntu-24.04' }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.RUNNER_LABEL || 'ubuntu-24.04') || 'ubuntu-24.04' }}
     permissions:
       contents: read
       packages: write
       id-token: write
 
     steps:
+      - name: Lowercase image owner and repo
+        id: lc
+        run: |
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          echo "repo=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
         uses: actions/checkout@v7
 
@@ -69,15 +81,26 @@ jobs:
         with:
           cosign-release: "v2.2.4"
 
+      # Hosted runners only (no ARC DinD storage tuning); the Nix/devbox bake
+      # needs the disk. Same step as devcontainer-prebuild.yml.
+      - name: Free disk space
+        if: ${{ !startsWith(runner.name, 'gha-runners') }}
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          docker-images: true
+          large-packages: true
+          swap-storage: true
+
       - name: Set up Docker Buildx (ARC nested DinD)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: startsWith(runner.name, 'gha-runners')
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           # Nested DinD: TLS from docker0 to GitHub stalls (curl 28/35).
           driver-opts: network=host
 
       - name: Set up Docker Buildx
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        if: ${{ !startsWith(runner.name, 'gha-runners') }}
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # Native GITHUB_TOKEN (job permissions packages: write). If the package
@@ -97,7 +120,17 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          images: ${{ env.REGISTRY }}/${{ steps.lc.outputs.repo }}
+
+      # Hosted runners have no devpod; the ARC runner image ships it.
+      - name: Install DevPod when missing
+        run: |
+          if ! command -v devpod >/dev/null; then
+            # Keep in sync with ARG DEVPOD_VERSION in images/gha-runner/Dockerfile.
+            curl -fsSL -o devpod https://github.com/loft-sh/devpod/releases/download/v0.6.15/devpod-linux-amd64
+            echo "cc50bce09229d5a6d448ac1d4494327f4b8f7a20321e5fcee3bfec1aef0d20c5  devpod" | sha256sum -c -
+            sudo install -m 0755 devpod /usr/local/bin/devpod
+          fi
 
       - name: Build DevContainer And Push To Registry
         shell: bash
@@ -113,5 +146,5 @@ jobs:
           devpod build . \
             --provider docker \
             --devcontainer-path .devcontainer/devcontainer.build.json \
-            --repository ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }} \
+            --repository ${{ env.REGISTRY }}/${{ steps.lc.outputs.repo }} \
             "${extra[@]}"

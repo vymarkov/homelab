@@ -29,7 +29,7 @@ DOCKERD_BIN="$(command -v dockerd || true)"
 if [[ -z "$DOCKERD_BIN" ]]; then
   log "dockerd is not installed."
   log "  Cloud Agent: dockerd comes from ghcr.io/vymarkov/k8s-homelab/devcontainer (not install.sh)."
-  log "  DevContainer: use docker-outside-of-docker (host sock) and wait-for-docker.sh."
+  log "  DevContainer: use docker-outside-of-docker (host sock) and rebuild the container."
   log "  Host macOS/Windows: start Docker Desktop — this script cannot launch it."
   exit 1
 fi

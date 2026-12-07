@@ -1,5 +1,6 @@
 # OneTimeSecret — Argo app-onetimesecret (ADR-028). Chart: app-template 4.6.2.
-# Profile overlays: values-k3d.yaml / values-prod.yaml (Ingress host + SMTP).
+# Profile overlays: values-k3d.yaml / values-prod.yaml (SMTP). Ingress host and
+# Homepage href derive from global.{baseDomain,tsSuffix} (ADR-035).
 # Release name = Argo app name (app-onetimesecret), so the Valkey Service is
 # app-onetimesecret-valkey (initContainer host; VALKEY_URL in the SopsSecret must match).
 defaultPodOptions:
@@ -9,7 +10,7 @@ controllers:
   ots:
     annotations:
       configmap.reloader.stakater.com/reload: "onetimesecret-config"
-      secret.reloader.stakater.com/reload: "onetimesecret,onetimesecret-oidc"
+      secret.reloader.stakater.com/reload: "onetimesecret,onetimesecret-oidc,onetimesecret-private"
     initContainers:
       wait-valkey:
         image:
@@ -318,21 +319,27 @@ persistence:
             subPath: valkey.conf
             readOnly: true
 
+# Cluster parameters (ADR-035). Empty here; ApplicationSet homelab sets them
+# via helm valuesObject from Terraform (base_domain, ts_suffix).
+# app-template tpl()s ingress hosts and annotations.
+global:
+  baseDomain: ""
+  tsSuffix: ""
+
 ingress:
   main:
     className: tailscale
-    # Homepage tile (ADR-013). href is overridden per profile in
-    # values-k3d.yaml / values-prod.yaml to match onetimesecret${ts_suffix}.
+    # Homepage tile (ADR-013). href follows onetimesecret${ts_suffix} (ADR-035).
     annotations:
       gethomepage.dev/enabled: "true"
       gethomepage.dev/name: OneTimeSecret
       gethomepage.dev/group: Tools
       gethomepage.dev/icon: mdi-key-variant
       gethomepage.dev/description: One-time secret links
-      gethomepage.dev/href: https://onetimesecret.tailc64409.ts.net
+      gethomepage.dev/href: "https://onetimesecret{{ .Values.global.tsSuffix }}.{{ .Values.global.baseDomain }}"
       gethomepage.dev/pod-selector: app.kubernetes.io/instance=app-onetimesecret
     hosts:
-      - host: onetimesecret
+      - host: "onetimesecret{{ .Values.global.tsSuffix }}"
         paths:
           - path: /
             pathType: Prefix
@@ -341,4 +348,4 @@ ingress:
               port: http
     tls:
       - hosts:
-          - onetimesecret
+          - "onetimesecret{{ .Values.global.tsSuffix }}"

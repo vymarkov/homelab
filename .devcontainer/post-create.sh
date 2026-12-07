@@ -17,7 +17,7 @@ bash "$DEVCONTAINER_DIR/repair-nix-profile.sh"
 if [ ! -f .env ]; then
     echo "Creating .env from .env.example..."
     cp .env.example .env
-    echo "Please update .env with your configuration (PG_CONN_STR, GH_TOKEN, etc.)"
+    echo "Please update .env with your configuration (GH_TOKEN, etc.)"
 fi
 
 # https://github.com/direnv/direnv/issues/1418#issuecomment-2820125413
@@ -34,19 +34,11 @@ else
     echo "DEVBOX_ENABLED is not set, skipping devbox installation."
 fi
 
-if [ -n "$SOPS_AGE_KEY" ]; then
-    echo "SOPS_AGE_KEY detected, decrypting secrets..."
-    # scripts/decrypt_secrets.sh
-else
-    echo "SOPS_AGE_KEY is not set, skipping secret decryption."
-    echo "To decrypt secrets, set SOPS_AGE_KEY and run: scripts/decrypt_secrets.sh"
-fi
-
 echo "Post-create setup complete!"
 echo ""
 echo "Next steps:"
-echo "  1. Update .env file with your configuration (PG_CONN_STR, GH_TOKEN, etc.)"
-echo "  2. Run 'cd terraform && terraform init' to initialize Terraform"
-echo "  3. Run 'terraform plan' to preview changes"
+echo "  1. Update .env file with your configuration (GH_TOKEN, etc.)"
+echo "  2. For a local cluster: just k3d-up, then terraform -chdir=examples/complete init"
+echo "  3. terraform/ is a module; see docs/k3d-dev-cluster.md"
 echo ""
 echo "For more information, see .devcontainer/README.md"

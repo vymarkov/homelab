@@ -1,7 +1,8 @@
 # Production config (ADR-018). Every host, URL and secret comes from env:
 # BACKSTAGE_BASE_URL, AUTH_OIDC_METADATA_URL  <- ConfigMap backstage-public (Terraform)
 # AUTH_OIDC_CLIENT_ID, AUTH_OIDC_CLIENT_SECRET <- Secret backstage-oidc (Terraform)
-# POSTGRES_PASSWORD, AUTH_SESSION_SECRET <- SopsSecret backstage-env
+# POSTGRES_URL (one full postgresql:// URI, so the database can be swapped by
+# changing that Secret key only), AUTH_SESSION_SECRET <- SopsSecret backstage-env
 # GITHUB_TOKEN <- Secret backstage-github (Terraform, var.argocd_github_token)
 app:
   # Keep discovery even if this file is loaded without app-config.yaml.
@@ -15,12 +16,9 @@ backend:
     origin: ${BACKSTAGE_BASE_URL}
   database:
     client: pg
-    # connection.database stays unset: each plugin gets backstage_plugin_<id>.
-    connection:
-      host: postgresql-rw.postgresql.svc.cluster.local
-      port: 5432
-      user: backstage
-      password: ${POSTGRES_PASSWORD}
+    # connection.database stays unset (the URI has no /database path): each
+    # plugin gets backstage_plugin_<id>, so the URI's user needs CREATEDB.
+    connection: ${POSTGRES_URL}
     knexConfig:
       pool: { min: 0, max: 3 }
 auth:

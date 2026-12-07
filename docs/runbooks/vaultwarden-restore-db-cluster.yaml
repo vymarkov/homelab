@@ -1,0 +1,45 @@
+# Vaultwarden restore step 1 (ADR-041, docs/runbooks/vaultwarden.md).
+# A throwaway CNPG Cluster recovered from the shared cluster's object store
+# to TARGET_TIME. No `backup` section: it must never write into the source path.
+# Before applying: copy Secret postgresql-s3-backup into this namespace (runbook),
+# replace TARGET_TIME, and keep imageName on the live cluster's major version
+# (kubectl -n postgresql get cluster postgresql -o jsonpath='{.spec.imageName}').
+# Values below match the k3d Garage store (argocd/platform/cnpg-cluster/values-k3d.yaml).
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: vw-restore
+  namespace: vaultwarden-restore
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:16
+  storage:
+    size: 2Gi
+  # Garage's region; barman-cloud defaults to us-east-1 and Garage rejects it.
+  env:
+    - name: AWS_DEFAULT_REGION
+      value: garage
+    - name: AWS_REGION
+      value: garage
+  bootstrap:
+    recovery:
+      source: postgresql
+      recoveryTarget:
+        targetTime: "TARGET_TIME"   # e.g. "2026-12-06 19:30:00+00", the /data archive time
+  externalClusters:
+    - name: postgresql
+      barmanObjectStore:
+        serverName: postgresql
+        destinationPath: s3://cnpg/cluster/postgresql
+        endpointURL: http://garage.garage.svc.cluster.local:3900
+        s3Credentials:
+          accessKeyId:
+            name: postgresql-s3-backup
+            key: ACCESS_KEY_ID
+          secretAccessKey:
+            name: postgresql-s3-backup
+            key: ACCESS_SECRET_KEY
+        wal:
+          compression: gzip
+        data:
+          compression: gzip

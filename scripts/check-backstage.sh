@@ -62,7 +62,7 @@ yq -e '.backstage.extraEnvVarsSecrets[] | select(. == "backstage-github")' "$val
 # Enabled app: role present and a real image tag.
 if enabled app-backstage; then
   [[ "$role" == "1" ]] || { echo "app-backstage enabled without CNPG role backstage" >&2; exit 1; }
-  enabled app-backstage-secrets || { echo "app-backstage enabled without app-backstage-secrets" >&2; exit 1; }
+  [[ "$(yq -r '.[] | select(.name == "app-backstage") | .secretsPath' "$features")" == "argocd/apps/backstage/secrets" ]] || { echo "app-backstage enabled without secretsPath argocd/apps/backstage/secrets" >&2; exit 1; }
   tag=$(yq -r '.backstage.image.tag' "$values")
   [[ "$tag" =~ ^sha-[0-9a-f]{7}$ ]] || { echo "app-backstage enabled with image tag '$tag'" >&2; exit 1; }
   digest=$(yq -r '.backstage.image.digest' "$values")
@@ -76,6 +76,17 @@ if [[ -f "$role_secret" ]] && command -v sops >/dev/null; then
     role_pw=$(sops -d --extract '["spec"]["secretTemplates"][0]["stringData"]["password"]' "$role_secret" 2>/dev/null); then
     if [[ "$app_pw" != "$role_pw" ]]; then
       echo "POSTGRES_PASSWORD in $app_secret != password in $role_secret" >&2
+      exit 1
+    fi
+    # POSTGRES_URL (the key the app now reads) embeds the same password, URL-encoded.
+    if app_url=$(sops -d --extract '["spec"]["secretTemplates"][0]["stringData"]["POSTGRES_URL"]' "$app_secret" 2>/dev/null); then
+      url_pw=$(printf '%s' "$app_url" | python3 -I -c 'import sys,re,urllib.parse; m=re.match(r"^postgresql://backstage:([^@]*)@", sys.stdin.read()); print(urllib.parse.unquote(m.group(1)) if m else "")')
+      if [[ "$url_pw" != "$role_pw" ]]; then
+        echo "POSTGRES_URL in $app_secret does not embed the password in $role_secret" >&2
+        exit 1
+      fi
+    else
+      echo "POSTGRES_URL missing from $app_secret" >&2
       exit 1
     fi
   elif enabled app-backstage; then
@@ -108,13 +119,25 @@ grep -Fq 'COPY plugins plugins' backstage/Dockerfile \
 # Reloader opt-in on Deployment metadata (ADR-015 / ADR-021 / ADR-022). Chart
 # key is backstage.annotations, not podAnnotations.
 yq -e '.backstage.annotations["configmap.reloader.stakater.com/reload"] == "backstage-kubernetes,backstage-argocd,backstage-coder"' "$values" >/dev/null
-yq -e '.backstage.annotations["secret.reloader.stakater.com/reload"] == "backstage-env,backstage-clusters,backstage-github,backstage-oidc,backstage-argocd,backstage-coder"' "$values" >/dev/null
+yq -e '.backstage.annotations["secret.reloader.stakater.com/reload"] == "backstage-env,backstage-clusters,backstage-github,backstage-oidc,backstage-argocd,backstage-coder,backstage-private-catalog"' "$values" >/dev/null
 yq -e '.backstage.extraAppConfig[] | select(.configMapRef == "backstage-kubernetes")' "$values" >/dev/null
 yq -e '.backstage.extraAppConfig[] | select(.configMapRef == "backstage-argocd")' "$values" >/dev/null
 yq -e '.backstage.extraAppConfig[] | select(.configMapRef == "backstage-coder")' "$values" >/dev/null
 yq -e '.backstage.extraEnvVars[] | select(.name == "ARGOCD_AUTH_TOKEN") | .valueFrom.secretKeyRef.optional == true' "$values" >/dev/null
 yq -e '.backstage.extraEnvVars[] | select(.name == "CODER_SESSION_TOKEN") | .valueFrom.secretKeyRef.optional == true' "$values" >/dev/null
 yq -e '.backstage.extraVolumes[] | select(.name == "backstage-clusters") | .secret.optional == true' "$values" >/dev/null
+# Users come only from the consumer-owned Secret (no personal data in git).
+yq -e '.backstage.extraVolumes[] | select(.name == "backstage-private-catalog") | .secret.optional == true' "$values" >/dev/null
+yq -e '.backstage.appConfig.catalog.locations[] | select(.type == "file" and .target == "/var/run/secrets/backstage-private-catalog/users.yaml") | (.rules[0].allow | join(",")) == "User"' "$values" >/dev/null
+# User stays allowed on the url location (a disallowed kind fails the whole
+# location while master still has a User); this file is guarded below instead.
+yq -e '.backstage.appConfig.catalog.locations[] | select(.type == "url") | (.rules[0].allow | join(",")) == "Component,User"' "$values" >/dev/null
+# Stale copies of moved entities must not win the location-key conflict.
+yq -e '.backstage.appConfig.catalog.orphanStrategy == "delete"' "$values" >/dev/null
+if yq -e 'select(.kind == "User")' catalog-info.yaml >/dev/null 2>&1; then
+  echo "catalog-info.yaml must not define User entities (consumer Secret owns them)" >&2
+  exit 1
+fi
 grep -Fq '"accounts.backstage"' terraform/argocd.tf \
   || { echo "terraform/argocd.tf missing accounts.backstage" >&2; exit 1; }
 grep -Fq 'p, role:backstage, applications, get, */*, allow' terraform/argocd.tf \

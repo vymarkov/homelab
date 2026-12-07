@@ -8,12 +8,19 @@ data "sops_file" "secrets" {
 locals {
   secrets                         = yamldecode(data.sops_file.secrets.raw)
   tailscale_nameserver_cluster_ip = "10.43.0.20"
+  # DNSConfig is a cluster singleton (operator). k3d keeps it off until a
+  # consumer needs in-cluster *.ts.net (the T3 relay reaches Pocket ID and its
+  # own origin that way, ADR-039, or an explicit tailscale_dnsconfig_enabled).
+  # Turning t3-relay off drops it again unless that flag stays on.
+  k3d_tailscale_dnsconfig = var.tailscale_dnsconfig_enabled || var.t3_relay_enabled
 }
 
 module "k8s" {
   source = "../../terraform"
 
   env = var.env
+
+  argocd_code_revision = "master"
 
   argocd_github_token  = local.secrets.argocd.github_token
   sops_age_private_key = local.secrets.sops_operator.age_private_key
@@ -34,6 +41,10 @@ module "k8s" {
 
   onetimesecret_enabled = var.onetimesecret_enabled
 
+  # ADR-041: namespace, ConfigMap, Tailscale Ingress and Pocket ID client for
+  # Vaultwarden. The workload is the Argo app app-vaultwarden (k3d overlay).
+  vaultwarden_enabled = true
+
   hermes_agent_enabled          = false
   hermes_openrouter_api_key     = try(local.secrets.hermes.openrouter_api_key, "")
   hermes_telegram_bot_token     = try(local.secrets.hermes.telegram_bot_token, "")
@@ -50,7 +61,7 @@ module "k8s" {
   tailscale_operator_enabled      = true
   tailscale_oauth_client_id       = local.secrets.tailscale.oauth_client_id
   tailscale_oauth_client_secret   = local.secrets.tailscale.oauth_client_secret
-  tailscale_dnsconfig_enabled     = var.tailscale_dnsconfig_enabled
+  tailscale_dnsconfig_enabled     = local.k3d_tailscale_dnsconfig
   tailscale_nameserver_cluster_ip = local.tailscale_nameserver_cluster_ip
   tailscale_nameserver_image_tag  = "unstable"
 
@@ -60,6 +71,13 @@ module "k8s" {
   argocd_root_app_enabled    = var.argocd_root_app_enabled
   argocd_features_profile    = "k3d"
   argocd_github_repo_url     = "https://github.com/vymarkov/k8s-homelab.git"
+  # ADR-040: consumer overlay values, off unless set in a local tfvars.
+  argocd_overlay_repo_url = var.argocd_overlay_repo_url
+  argocd_overlay_revision = var.argocd_overlay_revision
+  argocd_overlay_path     = var.argocd_overlay_path
+  argocd_overlay_apps     = var.argocd_overlay_apps
+  # ADR-039: opt-in T3 relay; the module also turns app-t3-relay on.
+  t3_relay_enabled = var.t3_relay_enabled
 
   argocd_backup_enabled       = false
   argocd_backup_s3_access_key = local.secrets.argocd.backup.s3_access_key
@@ -79,14 +97,20 @@ module "k8s" {
   object_storage_access_key_id     = var.object_storage_access_key_id
   object_storage_secret_access_key = var.object_storage_secret_access_key
 
+  # GitOps Cluster (platform-cnpg-cluster-helm) + k3d values overlay. Empty
+  # postgresql_backup_s3_* so the module fills Garage endpoint/bucket/keys.
+  postgresql_backup_enabled = var.postgresql_backup_enabled
+
   pocketid_oidc_enabled = var.pocketid_oidc_enabled
-  pocketid_immich_callback_urls = [
-    "http://192.168.8.231:30041/auth/login",
-    "app.immich:///oauth-callback",
-  ]
-  pocketid_coder_callback_urls = [
-    "https://coder.tailc64409.ts.net/api/v2/users/oidc/callback",
-  ]
+
+  # Public Atuin edge (ADR-036) is opt-in: off unless a `cloudflare` block
+  # (api_token, account_id, public_domain) exists in secrets.enc.yaml.
+  cloudflare_api_token  = try(local.secrets.cloudflare.api_token, null)
+  cloudflare_account_id = try(local.secrets.cloudflare.account_id, "")
+  public_domain         = try(local.secrets.cloudflare.public_domain, "")
+  # atuin-<env>: one label, so Universal SSL (*.<zone>) covers it; a two-level
+  # atuin.sandbox.<zone> would need Advanced Certificate Manager.
+  atuin_public_subdomain = "atuin-${var.env}"
 
   atuin_enabled           = false
   atuin_open_registration = true
@@ -115,9 +139,9 @@ module "k8s" {
   cursor_self_hosted_agents_github_username = local.secrets.cursor.github_username
 }
 
-# k3s CoreDNS ts.net stub (ADR-021). Talos owns its Corefile in terraform-talos/.
+# k3s CoreDNS ts.net stub (ADR-021).
 resource "kubernetes_config_map_v1" "coredns_custom" {
-  count = var.tailscale_dnsconfig_enabled ? 1 : 0
+  count = local.k3d_tailscale_dnsconfig ? 1 : 0
 
   metadata {
     name      = "coredns-custom"

@@ -6,13 +6,13 @@
 # ADR-005 exception (same class as Verdaccio / GHA runners): OpenRouter,
 # Telegram, and API_SERVER_KEY are per-cluster bootstrap material. k3d:
 # examples/complete/secrets.enc.yaml hermes.* mapped in main.tf. Prod:
-# hermes_* in that cluster's terraform.enc.tfvars. Never Helm values.
+# hermes_* in that cluster's tfvars (private homelab-infra repo). Never Helm values.
 
 locals {
   hermes_dashboard_ts_host = "hermes${local.ts_suffix}"
   hermes_api_ts_host       = "hermes-api${local.ts_suffix}"
-  hermes_dashboard_host    = "${local.hermes_dashboard_ts_host}.${var.tailnet_network_name}.ts.net"
-  hermes_api_host          = "${local.hermes_api_ts_host}.${var.tailnet_network_name}.ts.net"
+  hermes_dashboard_host    = "${local.hermes_dashboard_ts_host}.${local.base_domain}"
+  hermes_api_host          = "${local.hermes_api_ts_host}.${local.base_domain}"
   hermes_dashboard_url     = "https://${local.hermes_dashboard_host}"
   hermes_api_url           = "https://${local.hermes_api_host}"
   hermes_dashboard_port    = 9119
@@ -92,7 +92,7 @@ resource "kubernetes_secret_v1" "hermes_leader" {
         length(var.hermes_telegram_bot_token) > 0 &&
         length(var.hermes_api_server_key) > 0
       )
-      error_message = "hermes_agent_enabled is true but one of hermes_openrouter_api_key, hermes_telegram_bot_token, hermes_api_server_key is empty. k3d: set hermes.* in examples/complete/secrets.enc.yaml. Prod: set hermes_* in that cluster's terraform.enc.tfvars."
+      error_message = "hermes_agent_enabled is true but one of hermes_openrouter_api_key, hermes_telegram_bot_token, hermes_api_server_key is empty. k3d: set hermes.* in examples/complete/secrets.enc.yaml. Prod: set hermes_* in that cluster's tfvars (private homelab-infra repo)."
     }
   }
 }

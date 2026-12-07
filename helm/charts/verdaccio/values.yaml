@@ -44,6 +44,10 @@ reloader:
   secrets: verdaccio-s3,verdaccio-htpasswd
   configmaps: verdaccio-public
 
+# Largest request body (package tarball) Verdaccio accepts. Verdaccio's own
+# default is 10mb. Consumers override it through the ADR-040 overlay file.
+maxBodySize: 512mb
+
 # Plugin names env vars; verdaccio-s3 must supply these keys (Decision 33).
 config: |
   storage: /verdaccio/storage
@@ -79,6 +83,7 @@ config: |
     api:
       jwt:
         sign: { expiresIn: 90d }
+  max_body_size: {{ .Values.maxBodySize }}
   server:
     keepAliveTimeout: 60
     # Tailscale Ingress is the only reverse proxy. Without this, express-rate-limit

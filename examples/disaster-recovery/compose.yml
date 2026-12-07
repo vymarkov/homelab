@@ -1,0 +1,82 @@
+# Start (reliable gate: Garage healthy + bucket ensure succeeded):
+#   docker compose -f examples/disaster-recovery/compose.yml up -d --wait garage
+#   docker compose -f examples/disaster-recovery/compose.yml run --rm garage-init
+# Do not use bare `up -d --wait` on the whole project — one-shot garage-init is not a
+# reliable --wait target; callers must run garage-init explicitly after garage is healthy.
+name: disaster-recovery
+
+services:
+  garage:
+    image: dxflrs/garage:v2.5.0@sha256:677e5b758e4425a325b811c425c026bf35a4bf42f7ddbaa773de3f4fd779a5a5
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    # Secrets come only from env_file (.env). Do not re-interpolate
+    # GARAGE_RPC_SECRET / GARAGE_DEFAULT_* from the host process env into
+    # environment: — empty or wrong host exports would override env_file.
+    env_file: .env
+    ports:
+      - "${GARAGE_S3_PORT:-19091}:3900"
+    configs:
+      - source: garage_toml
+        target: /etc/garage.toml
+    volumes:
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+    healthcheck:
+      test: ["CMD", "/garage", "health"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+
+  garage-init:
+    image: amazon/aws-cli:2.22.35@sha256:6977c83ae3dc99f28fcf8276b9ea5eec33833cd5be40574b34112e98113ec7a2
+    depends_on:
+      garage:
+        condition: service_healthy
+    # Creds from env_file (.env) only — map AWS_* from GARAGE_DEFAULT_* inside
+    # the container so host ${AWS_*}/${GARAGE_*} interpolation cannot win.
+    env_file: .env
+    environment:
+      AWS_DEFAULT_REGION: garage
+      AWS_ENDPOINT_URL: http://garage:3900
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        export AWS_ACCESS_KEY_ID="$${GARAGE_DEFAULT_ACCESS_KEY}"
+        export AWS_SECRET_ACCESS_KEY="$${GARAGE_DEFAULT_SECRET_KEY}"
+        bucket="$${GARAGE_DEFAULT_BUCKET:-$${S3_BUCKET:-cnpg}}"
+        i=0
+        while [ "$$i" -lt 30 ]; do
+          if aws s3api head-bucket --bucket "$$bucket" >/dev/null 2>&1; then
+            echo "bucket $$bucket ready"
+            exit 0
+          fi
+          aws s3api create-bucket --bucket "$$bucket" --region "$${AWS_DEFAULT_REGION}" >/dev/null 2>&1 || true
+          i=$$((i + 1))
+          sleep 2
+        done
+        echo "bucket $$bucket not ready" >&2
+        exit 1
+    restart: "no"
+
+configs:
+  garage_toml:
+    content: |
+      replication_factor = 1
+      metadata_dir = "/var/lib/garage/meta"
+      data_dir = "/var/lib/garage/data"
+      db_engine = "sqlite"
+      metadata_auto_snapshot_interval = "6h"
+      rpc_bind_addr = "[::]:3901"
+
+      [s3_api]
+      api_bind_addr = "[::]:3900"
+      s3_region = "garage"
+
+      [admin]
+      api_bind_addr = "[::]:3903"
+
+volumes:
+  garage-meta:
+  garage-data:

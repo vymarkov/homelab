@@ -1,3 +1,161 @@
+## [0.13.0](https://github.com/vymarkov/k8s-homelab/compare/v0.12.1...v0.13.0) (2026-12-06)
+
+### Features
+
+* **vaultwarden:** add encrypted role and DATABASE_URL SopsSecrets ([95fd4c5](https://github.com/vymarkov/k8s-homelab/commit/95fd4c5e1e08dbf48a7a45457e063ec6498d7c88))
+* **vaultwarden:** app-template values, k3d overlay and Reloader ([e3fd479](https://github.com/vymarkov/k8s-homelab/commit/e3fd479cff93b0db6fbd701e8e0c1a6f886e6c1a)), closes [#71](https://github.com/vymarkov/k8s-homelab/issues/71)
+* **vaultwarden:** CNPG role, database and SopsSecret templates ([c6b01c2](https://github.com/vymarkov/k8s-homelab/commit/c6b01c23309cb8084c743c478c3122265842ddaa)), closes [#71](https://github.com/vymarkov/k8s-homelab/issues/71)
+* **vaultwarden:** nightly /data backup, restore runbook and manifests ([b79b913](https://github.com/vymarkov/k8s-homelab/commit/b79b9130d3fd9b412f83ab6c0092a65e462a08c1)), closes [#71](https://github.com/vymarkov/k8s-homelab/issues/71)
+* **vaultwarden:** terraform namespace, ingress, DOMAIN configmap, OIDC client ([a1a417b](https://github.com/vymarkov/k8s-homelab/commit/a1a417b97d956088ef2f7f3a1fab78cfa1fba581))
+
+### Bug Fixes
+
+* **vaultwarden:** keep the Deployment name with two controllers ([7ec8bb5](https://github.com/vymarkov/k8s-homelab/commit/7ec8bb58541827983bde0500ec3b11f947a3d7bd))
+* **vaultwarden:** read the optional admin token through envFrom ([50fa5f7](https://github.com/vymarkov/k8s-homelab/commit/50fa5f7705239b1eb9f7708c82176268babf42ec))
+
+## [0.12.1](https://github.com/vymarkov/k8s-homelab/compare/v0.12.0...v0.12.1) (2026-12-05)
+
+### Bug Fixes
+
+* **ci:** normalise secretsPath on both sides of the features overlay check ([1e2f304](https://github.com/vymarkov/k8s-homelab/commit/1e2f304b258f326317077666b34e8f103f593a8a)), closes [#134](https://github.com/vymarkov/k8s-homelab/issues/134)
+
+## [0.12.0](https://github.com/vymarkov/k8s-homelab/compare/v0.11.0...v0.12.0) (2026-12-05)
+
+### Features
+
+* **argocd:** create namespaces before Reloader, wire it for atuin, coder, pocket-id ([#119](https://github.com/vymarkov/k8s-homelab/issues/119)) ([1cbe32f](https://github.com/vymarkov/k8s-homelab/commit/1cbe32f3ce061c9326ee88ed67b09de04d017ad0))
+* **argocd:** sync app secrets inside the app Application via secretsPath ([#119](https://github.com/vymarkov/k8s-homelab/issues/119)) ([a5d1304](https://github.com/vymarkov/k8s-homelab/commit/a5d13043bde75509e4234afb5e5a513f69783558))
+* **backstage:** connect to Postgres through POSTGRES_URL ([#119](https://github.com/vymarkov/k8s-homelab/issues/119)) ([a69d2c9](https://github.com/vymarkov/k8s-homelab/commit/a69d2c9d1bb444043de9b45ac8738b96d68d3451))
+* **secrets:** add just secrets-init ([#119](https://github.com/vymarkov/k8s-homelab/issues/119)) ([859b17d](https://github.com/vymarkov/k8s-homelab/commit/859b17da84ba21fcb6ce6eac8c4902b2f89b6750))
+* **secrets:** add yaml.example templates for all SopsSecrets ([#119](https://github.com/vymarkov/k8s-homelab/issues/119)) ([d140a15](https://github.com/vymarkov/k8s-homelab/commit/d140a15a603c4f65758148159dc0cfc6eaa3b2cc))
+
+## [0.11.0](https://github.com/vymarkov/k8s-homelab/compare/v0.10.0...v0.11.0) (2026-12-05)
+
+### Features
+
+* **devcontainer:** add mise via community feature ([88415e1](https://github.com/vymarkov/k8s-homelab/commit/88415e163ebfe5657a1e1322bb52daf00715cacc))
+
+## [0.10.0](https://github.com/vymarkov/k8s-homelab/compare/v0.9.0...v0.10.0) (2026-12-05)
+
+### Features
+
+* **devcontainer:** add Claude Code, OpenCode and Codex CLI features ([c250d22](https://github.com/vymarkov/k8s-homelab/commit/c250d2206af443df64e38e4b07f4bb8d0b5d8c27))
+
+## [0.9.0](https://github.com/vymarkov/k8s-homelab/compare/v0.8.0...v0.9.0) (2026-12-03)
+
+### Features
+
+* **verdaccio:** overlay for directory apps and configurable max_body_size (ADR-040) ([1b59c40](https://github.com/vymarkov/k8s-homelab/commit/1b59c40a9cdf6af5b2469515c5f187e7ee841d0e))
+
+## [0.8.0](https://github.com/vymarkov/k8s-homelab/compare/v0.7.0...v0.8.0) (2026-12-02)
+
+### Features
+
+* **argocd:** ADR-040 overlay values source for listed helm apps [skip ci] ([0ed0dc2](https://github.com/vymarkov/k8s-homelab/commit/0ed0dc299ffd971d049491a75253d742c71bc316))
+* **examples:** ADR-040 overlay passthrough variables, off by default [skip ci] ([d6f57d0](https://github.com/vymarkov/k8s-homelab/commit/d6f57d0944a984f34ed9bc0986ae2a6e08cec4cf))
+* **terraform:** ADR-040 overlay repo inputs and list generator [skip ci] ([8bee05f](https://github.com/vymarkov/k8s-homelab/commit/8bee05f38fcf34b0db764a54d0796e91d400cdf6))
+
+### Bug Fixes
+
+* **terraform:** ADR-040 send the GitHub token only to a GitHub overlay URL ([4732fb9](https://github.com/vymarkov/k8s-homelab/commit/4732fb9d779b5094d89449ed1e13041e8f6bb882))
+
+## [0.7.0](https://github.com/vymarkov/k8s-homelab/compare/v0.6.0...v0.7.0) (2026-12-01)
+
+### Features
+
+* **t3-relay:** ADR-038 add end-to-end environment check to the smoke ([e220321](https://github.com/vymarkov/k8s-homelab/commit/e22032158024ac2021c584dcba984cc337532186))
+* **t3-relay:** ADR-038 add k3d-only T3 Connect relay ([ec5b94d](https://github.com/vymarkov/k8s-homelab/commit/ec5b94d7a3eac4572beedd4d1107c882f39730cf))
+* **t3-relay:** ADR-038 add operator egress and DNSConfig for tailnet hosts ([9c1cad4](https://github.com/vymarkov/k8s-homelab/commit/9c1cad40c4e0f50c6a5aeac3bb0204dc915a859f))
+* **t3-relay:** create the relay objects in the main module [skip ci] ([8426cce](https://github.com/vymarkov/k8s-homelab/commit/8426cce3c7b83a5c851fe87baa148c12fadfd2eb))
+* **t3-relay:** e2e checks the channel endpoint, tag survives slashes [skip ci] ([8bad5d9](https://github.com/vymarkov/k8s-homelab/commit/8bad5d9aa8ffe1b5bc9e0d1a862982471db8328f))
+* **t3-relay:** pin the published relay image by digest ([0db011d](https://github.com/vymarkov/k8s-homelab/commit/0db011d984fe1cf0b946bfb8349d51f747c6cb58))
+* **t3-relay:** run the CI image with channels on [skip ci] ([e2216a1](https://github.com/vymarkov/k8s-homelab/commit/e2216a149a4fe8bfbdf18489f1914639af47b885))
+
+### Bug Fixes
+
+* **t3-relay:** ADR-038 keep Tailscale ingress and cert across disable ([d2ea01a](https://github.com/vymarkov/k8s-homelab/commit/d2ea01a3bae936b64761dc95ab06248c6fb42294))
+* **t3-relay:** ADR-038 restore previous Argo revision and harden smoke ([7e31690](https://github.com/vymarkov/k8s-homelab/commit/7e3169030cd1f6efb115c71085944010e8283f4a))
+* **t3-relay:** ADR-038 ship ffi-rs musl binding in t3-cli image ([cdad24d](https://github.com/vymarkov/k8s-homelab/commit/cdad24df6e32f934685d45e59ec6386d07fca24e))
+* **t3-relay:** pass env-connect when project create/list succeed ([2db9dab](https://github.com/vymarkov/k8s-homelab/commit/2db9dabaed2cbe7286c8d1249347c6b5743a247c))
+
+## [0.6.0](https://github.com/vymarkov/k8s-homelab/compare/v0.5.1...v0.6.0) (2026-11-21)
+
+### ⚠ BREAKING CHANGES
+
+* **adr-034:** callers must stop passing pocketid_immich_callback_urls
+and stop reading the two Immich outputs. The Immich client is no longer
+managed by this module; manage it in the consumer or by hand.
+
+### Features
+
+* **adr-034:** optional consumer hooks for Backstage users, OTS sender and app overlays ([#123](https://github.com/vymarkov/k8s-homelab/issues/123)) ([83130aa](https://github.com/vymarkov/k8s-homelab/commit/83130aa71230985f9e5a6d2dd18aca4c2c08f232))
+
+### Bug Fixes
+
+* **adr-034:** keep User allowed on the GitHub catalog location until master drops it ([#123](https://github.com/vymarkov/k8s-homelab/issues/123)) ([13e3bdc](https://github.com/vymarkov/k8s-homelab/commit/13e3bdcfdf246040cf76292cca26c7fbf20247dc))
+* **adr-034:** set the Backstage catalog orphan strategy to delete explicitly ([#123](https://github.com/vymarkov/k8s-homelab/issues/123)) ([b9b411e](https://github.com/vymarkov/k8s-homelab/commit/b9b411eb505329ca92d45d043c7bc35c2da1614f))
+
+### Code Refactoring
+
+* **adr-034:** drop the Immich Pocket ID client from the module ([#123](https://github.com/vymarkov/k8s-homelab/issues/123)) ([e635dc8](https://github.com/vymarkov/k8s-homelab/commit/e635dc8dd25913d05ade3d3165926f8ce8911c5c))
+
+## [0.5.1](https://github.com/vymarkov/k8s-homelab/compare/v0.5.0...v0.5.1) (2026-11-21)
+
+### Bug Fixes
+
+* **ci:** drop allowed extras on both sides of the k3d overlay diff ([a277915](https://github.com/vymarkov/k8s-homelab/commit/a277915b103312f2874d3b9b312d33e1aeb0bb14))
+
+## [0.5.0](https://github.com/vymarkov/k8s-homelab/compare/v0.4.1...v0.5.0) (2026-11-21)
+
+### Features
+
+* **terraform:** argocd_code_revision and code repo URL for root and ApplicationSets ([dea7ad7](https://github.com/vymarkov/k8s-homelab/commit/dea7ad7ed5c347d1aee996ebe220815ccd185a37))
+
+### Bug Fixes
+
+* **homepage:** restore empty proxmox.yaml stub to stop boot EACCES ([c9a93a8](https://github.com/vymarkov/k8s-homelab/commit/c9a93a8768ce2510b55d1c150f7e46e204265af6))
+* **terraform:** gate Immich client, wire WORKER_DIR_URL, validate Argo inputs, build-check patches ([be6a54b](https://github.com/vymarkov/k8s-homelab/commit/be6a54b9aff6fb419fdd9e07e1896b3063bb69e6))
+* **terraform:** pass dotfiles_repo_url to the cursor worker as DOTFILES_URL ([8416c9a](https://github.com/vymarkov/k8s-homelab/commit/8416c9a064aed39d340d05d5fbc189c92207d82a))
+
+## [0.4.1](https://github.com/vymarkov/k8s-homelab/compare/v0.4.0...v0.4.1) (2026-11-20)
+
+### Bug Fixes
+
+* **check-features-overlays:** merge k3d overlay before comparing vs master ([0b0d2a5](https://github.com/vymarkov/k8s-homelab/commit/0b0d2a56db47ad93371a569c7e4a9790d83444d8))
+
+## [0.4.0](https://github.com/vymarkov/k8s-homelab/compare/v0.3.0...v0.4.0) (2026-11-20)
+
+### Features
+
+* **cloudflare:** ADR-036 cloudflare-operator + token-gated public Atuin ([384a70c](https://github.com/vymarkov/k8s-homelab/commit/384a70ca09fcbe0272de55d1c76be75eabdc0f86))
+
+### Bug Fixes
+
+* **terraform:** validate base_domain and require Terraform 1.9 ([7291974](https://github.com/vymarkov/k8s-homelab/commit/729197425c5014bd46fee4888849a0e6b99237f3))
+
+## [0.3.0](https://github.com/vymarkov/k8s-homelab/compare/v0.2.0...v0.3.0) (2026-11-15)
+
+### Features
+
+* **examples:** add minimal 1Password provider example ([57037d7](https://github.com/vymarkov/k8s-homelab/commit/57037d74acc1922f71a25a0372b2e30b4642fb31))
+* **examples:** add onepassword justfile using the shared provision recipe ([3206bf0](https://github.com/vymarkov/k8s-homelab/commit/3206bf0d7a1f5d3267a1b593e89b7e7a20b90430))
+* **examples:** default onepassword env to 1password-example; env is now an optional recipe arg ([5757d1f](https://github.com/vymarkov/k8s-homelab/commit/5757d1f17268451d96d109d5a4d6c8bf56955f93))
+* **examples:** enable the SOPS Secrets Operator in onepassword (age key from 1Password) ([80cbfa4](https://github.com/vymarkov/k8s-homelab/commit/80cbfa4eb26cab3485c775b05591dc29b6dd8053))
+* **examples:** run onepassword through the shared phased provision flow ([5616892](https://github.com/vymarkov/k8s-homelab/commit/56168926f0b603eb0f71d9bbe00d9a7447e05f8b))
+
+### Bug Fixes
+
+* **examples:** keep tailscale_dnsconfig off for the greenfield onepassword flow ([d8b0292](https://github.com/vymarkov/k8s-homelab/commit/d8b0292617f3852444d1610991f77b9657be8272))
+* **examples:** make complete destroy drift-tolerant (best-effort pocketid, no refresh) ([f706841](https://github.com/vymarkov/k8s-homelab/commit/f706841a56d65d10ba732a3b0ba2dae65bcd144b))
+* **examples:** make destroy cleanup survive an empty pocketid list; doc greenfield + vault name ([50d652f](https://github.com/vymarkov/k8s-homelab/commit/50d652ff9c1c6cf59e6052328b4cc77df6ff6c89))
+* **examples:** trim 1Password field values and expose argocd outputs for the phased flow ([582c903](https://github.com/vymarkov/k8s-homelab/commit/582c903f9d3a63a173dbc8826707505f3726ca30))
+
+## [0.2.0](https://github.com/vymarkov/k8s-homelab/compare/v0.1.3...v0.2.0) (2026-11-14)
+
+### Features
+
+* **dr:** add local k3d disaster recovery example ([4d51d9d](https://github.com/vymarkov/k8s-homelab/commit/4d51d9d15ed2bf202b72fa5894fa9ead9252e00c))
+
 ## [0.1.3](https://github.com/vymarkov/k8s-homelab/compare/v0.1.2...v0.1.3) (2026-11-11)
 
 ### Bug Fixes

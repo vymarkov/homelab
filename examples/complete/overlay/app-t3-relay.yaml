@@ -1,0 +1,14 @@
+# ADR-040 example overlay file: a Homepage tile for the T3 relay. A consumer
+# keeps a file like this in its own repo at <argocd_overlay_path>/app-t3-relay.yaml
+# and lists app-t3-relay in argocd_overlay_apps. Maps merge with the module's
+# argocd/apps/t3-relay/values.yaml, so the Tailscale annotation stays.
+ingress:
+  main:
+    annotations:
+      gethomepage.dev/enabled: "true"
+      gethomepage.dev/name: T3 Relay
+      gethomepage.dev/group: Tools
+      gethomepage.dev/icon: mdi-lan-connect
+      gethomepage.dev/description: T3 Connect relay
+      gethomepage.dev/href: "https://t3-relay{{ .Values.global.tsSuffix }}.{{ .Values.global.baseDomain }}"
+      gethomepage.dev/pod-selector: app.kubernetes.io/instance=app-t3-relay
