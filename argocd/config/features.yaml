@@ -200,6 +200,18 @@
   createNamespace: "false"
   wave: "10"
 
+# Forgejo database + role (ADR-043, spec R8). Enabled in the base on purpose (as
+# app-vaultwarden-database): prod gets an empty `forgejo` database and role, and the
+# role's passwordSecret (postgresql-forgejo-role) ships encrypted in this directory,
+# so the role is never created without its password.
+- name: app-forgejo-database
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/forgejo
+  namespace: postgresql
+  wave: "4"
+
 # Coder platform (ADR-007). Database + secrets enabled; Helm after ACCESS_URL + OIDC.
 - name: platform-coder-database
   enabled: "true"
