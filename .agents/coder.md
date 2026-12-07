@@ -58,9 +58,9 @@ Pick the model in the tool's own model picker or session settings.
   credentials, out of output, logs and commits; log in only with access you
   were given, never with a token you minted or a credential file you read.
   GitHub work uses the access `gh` already has; never ask for a PAT.
-- **Status.** Post a `СТАТУС:` block at each milestone, and
-  `СТАТУС: ЧЕКАЮ НА OWNER` when blocked on the owner, with links (PR,
-  evidence).
+- **Status.** Post a `STATUS:` block at each milestone, and
+  `STATUS: WAITING ON OWNER` when blocked on the owner, with links (PR,
+  evidence). Write the whole block in English, marker included.
 - **Production.** A new feature ships off on production until the owner
   enables it, or as the accepted ADR decides.
 - **Issues.** Reference them as `Refs #N`.
