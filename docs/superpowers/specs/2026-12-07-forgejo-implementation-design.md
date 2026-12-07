@@ -108,7 +108,9 @@ The Argo row: `sourceKind: helm`, `chartRepo: code.forgejo.org/forgejo-helm`
 `valuesPath: argocd/apps/forgejo`, `valueFile: values.yaml`,
 `secretsPath: argocd/apps/forgejo/secrets`, `namespace: platform-apps`,
 `createNamespace: "false"`, `wave: "10"`. k3d overlay:
-`valueFiles: [values-backup.yaml]`.
+`valueFiles: [values-k3d.yaml, values-backup.yaml]`. `values-k3d.yaml` sets
+`migrations.ALLOW_LOCALNETWORKS: true`, which the k3d push-mirror test needs (the mirror target is a
+second repo on the same Forgejo, a private in-cluster address); prod never layers it.
 
 ### Workload contract (chart values)
 
@@ -251,7 +253,7 @@ except OQ1 which stays open: prod is off).
 
 ## Left to the builder
 
-Exact Forgejo image digest; whether the Forgejo 15 OIDC client sends PKCE (sets `pkce_enabled`); the `USERNAME` / `ACCOUNT_LINKING` values valid
-for Forgejo 15; whether `MINIO_BUCKET_LOOKUP_TYPE` exists on 15 (otherwise
-Garage's path-style default is used); restore Job manifest details; Homepage
+Exact Forgejo image digest; whether the Forgejo 15 OIDC client sends PKCE (undocumented: `pkce_enabled = false` is safe either way, builder
+chose it); `USERNAME` / `ACCOUNT_LINKING` stay at the defaults (goth maps `preferred_username` to the nickname);
+`MINIO_BUCKET_LOOKUP_TYPE` is not set (not verified for 15; Garage path-style is the client default); restore Job manifest details; Homepage
 tile group/icon.

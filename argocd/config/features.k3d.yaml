@@ -18,3 +18,8 @@
     - values-k3d.yaml
 - name: app-vaultwarden
   enabled: "true"
+- name: app-forgejo
+  enabled: "true"
+  valueFiles:
+    - values-k3d.yaml
+    - values-backup.yaml

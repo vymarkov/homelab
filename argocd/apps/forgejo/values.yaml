@@ -1,0 +1,186 @@
+# Forgejo (ADR-043). Chart forgejo 17.3.3 (code.forgejo.org/forgejo-helm), release
+# app-forgejo, namespace platform-apps. Terraform owns the Tailscale Ingress, the
+# ConfigMap forgejo-public, Secret/forgejo-oidc, Secret/forgejo-s3 and
+# Secret/forgejo-backup-s3 (terraform/forgejo.tf); the SopsSecrets forgejo-db and
+# forgejo-admin are in ./secrets. Backup CronJob: values-backup.yaml; k3d-only
+# settings: values-k3d.yaml.
+fullnameOverride: forgejo
+
+image:
+  registry: code.forgejo.org
+  repository: forgejo/forgejo
+  tag: "15.0.12"
+  digest: sha256:b670d7724274e1d5c7801b76017b7267e6e5432aa4fe8bed49f781d09476b9dd
+  rootless: true
+
+replicaCount: 1
+strategy:
+  type: Recreate
+
+# Tailscale Ingress is Terraform's (host = per-cluster MagicDNS name).
+ingress:
+  enabled: false
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+
+# Reloader (ADR-015): every Secret and ConfigMap the Deployment reads, on the
+# workload metadata, including the chart's own forgejo, forgejo-init and
+# forgejo-inline-config Secrets (mounted volumes; scripts/check-forgejo.sh derives the
+# list from the render). platform-apps is already watched.
+deployment:
+  annotations:
+    secret.reloader.stakater.com/reload: "forgejo,forgejo-admin,forgejo-db,forgejo-init,forgejo-inline-config,forgejo-oidc,forgejo-s3"
+    configmap.reloader.stakater.com/reload: "forgejo-public"
+  # Reaches the init containers (initPreScript, configure-gitea) and the pod.
+  env:
+    - name: DATABASE_URL
+      valueFrom:
+        secretKeyRef:
+          name: forgejo-db
+          key: DATABASE_URL
+    - name: OIDC_DISCOVERY_URL
+      valueFrom:
+        configMapKeyRef:
+          name: forgejo-public
+          key: OIDC_DISCOVERY_URL
+
+# Repository data (and app.ini) on one RWO claim. Argo ignores Helm's
+# resource-policy: keep, so it is repeated as an Argo sync option: a prune or an app
+# delete must not drop the repositories.
+persistence:
+  enabled: true
+  claimName: forgejo-data
+  size: 10Gi
+  annotations:
+    helm.sh/resource-policy: keep
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+
+gitea:
+  admin:
+    existingSecret: forgejo-admin
+    email: forgejo-admin@localhost.invalid
+    passwordMode: keepUpdated
+
+  oauth:
+    - name: pocket-id
+      provider: openidConnect
+      existingSecret: forgejo-oidc
+      # Expanded by the shell in configure-gitea from the container env (ConfigMap
+      # forgejo-public, one value per cluster).
+      autoDiscoverUrl: "${OIDC_DISCOVERY_URL}"
+      scopes: "openid profile email"
+
+  # Env wins over the chart's inline config in init-app-ini.
+  additionalConfigFromEnvs:
+    - name: FORGEJO__SERVER__ROOT_URL
+      valueFrom:
+        configMapKeyRef:
+          name: forgejo-public
+          key: ROOT_URL
+    - name: FORGEJO__SERVER__DOMAIN
+      valueFrom:
+        configMapKeyRef:
+          name: forgejo-public
+          key: DOMAIN
+    - name: FORGEJO__STORAGE__MINIO_ENDPOINT
+      valueFrom:
+        secretKeyRef:
+          name: forgejo-s3
+          key: MINIO_ENDPOINT
+    - name: FORGEJO__STORAGE__MINIO_LOCATION
+      valueFrom:
+        secretKeyRef:
+          name: forgejo-s3
+          key: MINIO_LOCATION
+    - name: FORGEJO__STORAGE__MINIO_BUCKET
+      valueFrom:
+        secretKeyRef:
+          name: forgejo-s3
+          key: MINIO_BUCKET
+    - name: FORGEJO__STORAGE__MINIO_ACCESS_KEY_ID
+      valueFrom:
+        secretKeyRef:
+          name: forgejo-s3
+          key: MINIO_ACCESS_KEY_ID
+    - name: FORGEJO__STORAGE__MINIO_SECRET_ACCESS_KEY
+      valueFrom:
+        secretKeyRef:
+          name: forgejo-s3
+          key: MINIO_SECRET_ACCESS_KEY
+
+  config:
+    server:
+      # HTTPS only (ADR-043 OQ6); LFS over HTTPS.
+      DISABLE_SSH: true
+      START_SSH_SERVER: false
+      LFS_START_SERVER: true
+      OFFLINE_MODE: true
+    # Host, name, user and password come from the one DATABASE_URL (initPreScript).
+    database:
+      DB_TYPE: postgres
+    # LFS, attachments, avatars and packages in S3 (keys from Secret forgejo-s3).
+    storage:
+      STORAGE_TYPE: minio
+      MINIO_USE_SSL: false
+    service:
+      DISABLE_REGISTRATION: false
+      ALLOW_ONLY_EXTERNAL_REGISTRATION: true
+      SHOW_REGISTRATION_BUTTON: false
+      REQUIRE_SIGNIN_VIEW: true
+    oauth2_client:
+      ENABLE_AUTO_REGISTRATION: true
+    session:
+      COOKIE_SECURE: true
+
+# The chart has no single-URI database setting (only HOST / NAME / USER / PASSWD), so
+# the one URI in Secret forgejo-db is split here, in memory, into an ini fragment that
+# init-app-ini folds into app.ini like any additionalConfigSources entry. The chart's
+# loader only reads symlinks, hence database -> .d/database. Tested by
+# scripts/test-forgejo-db-uri.sh. Runs before the chart's `set -x`; prints no value.
+initPreScript: |
+  forgejo_db_dir="${FORGEJO_DB_INI_DIR:-/env-to-ini-mounts/additionals/zz-db}"
+  forgejo_db_re='^postgres(ql)?://([^:@/]+):([^@]*)@([^:/?#]+)(:([0-9]+))?/([^?#]+)(\?([^#]*))?$'
+  if [[ ! "${DATABASE_URL:-}" =~ $forgejo_db_re ]]; then
+    echo "forgejo-db-uri: DATABASE_URL is empty or not a postgres:// URI" >&2
+    exit 1
+  fi
+  forgejo_db_user=${BASH_REMATCH[2]}
+  forgejo_db_pass=${BASH_REMATCH[3]}
+  forgejo_db_host=${BASH_REMATCH[4]}
+  forgejo_db_port=${BASH_REMATCH[6]:-5432}
+  forgejo_db_name=${BASH_REMATCH[7]}
+  forgejo_db_query=${BASH_REMATCH[9]:-}
+  forgejo_db_ssl=disable
+  if [[ $forgejo_db_query =~ (^|\&)sslmode=([^\&]*) ]]; then
+    forgejo_db_ssl=${BASH_REMATCH[2]}
+  fi
+  forgejo_db_decode() {
+    local s=${1//\\/%5C}
+    printf '%b' "${s//%/\\x}"
+  }
+  umask 077
+  mkdir -p "$forgejo_db_dir/.d"
+  {
+    printf 'HOST = %s:%s\n' "$forgejo_db_host" "$forgejo_db_port"
+    printf 'NAME = %s\n' "$forgejo_db_name"
+    printf 'USER = %s\n' "$(forgejo_db_decode "$forgejo_db_user")"
+    printf 'PASSWD = %s\n' "$(forgejo_db_decode "$forgejo_db_pass")"
+    printf 'SSL_MODE = %s\n' "$forgejo_db_ssl"
+  } > "$forgejo_db_dir/.d/database"
+  ln -sfn .d/database "$forgejo_db_dir/database"
+
+# In-memory only: the split values live for the life of the pod and in app.ini.
+extraVolumes:
+  - name: forgejo-db-ini
+    emptyDir:
+      medium: Memory
+      sizeLimit: 1Mi
+extraInitVolumeMounts:
+  - name: forgejo-db-ini
+    mountPath: /env-to-ini-mounts/additionals/zz-db

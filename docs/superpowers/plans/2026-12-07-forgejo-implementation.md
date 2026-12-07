@@ -47,10 +47,10 @@ v1alpha3), Stakater Reloader, Tailscale operator Ingress, Garage S3, devbox
 | Pinned | Value |
 | --- | --- |
 | Chart | `code.forgejo.org/forgejo-helm` `forgejo` `17.3.3` (appVersion `15.0.12`) |
-| Image | `code.forgejo.org/forgejo/forgejo:15.0.12-rootless@sha256:<Task 0.2>` |
+| Image | `code.forgejo.org/forgejo/forgejo:15.0.12-rootless@sha256:b670d7724274e1d5c7801b76017b7267e6e5432aa4fe8bed49f781d09476b9dd` (pulled 2026-12-07) |
 | Release / names | Argo app `app-forgejo`, `fullnameOverride: forgejo` → Deployment `forgejo`, Service `forgejo-http:3000`, PVC `forgejo-data` |
 | Namespace | `platform-apps` (`createNamespace: "false"`) |
-| Argo rows | `app-forgejo-database` (directory `argocd/forgejo`, ns `postgresql`, wave `4`, base **on**), `app-forgejo` (helm, `argocd/apps/forgejo`, `secretsPath: argocd/apps/forgejo/secrets`, wave `10`, base off, k3d on with `valueFiles: [values-backup.yaml]`) |
+| Argo rows | `app-forgejo-database` (directory `argocd/forgejo`, ns `postgresql`, wave `4`, base **on**), `app-forgejo` (helm, `argocd/apps/forgejo`, `secretsPath: argocd/apps/forgejo/secrets`, wave `10`, base off, k3d on with `valueFiles: [values-k3d.yaml, values-backup.yaml]`) |
 | TF flags | `forgejo_enabled`, `forgejo_backup_enabled` (bool, default `false`); `examples/complete/main.tf` literals `true` |
 | Host | `forgejo${local.ts_suffix}`, `local.forgejo_url = "https://forgejo${local.ts_suffix}.${local.base_domain}"` |
 | OIDC | client id `forgejo`, group `forgejo-users`, auth source `pocket-id`, callback `${local.forgejo_url}/user/oauth2/pocket-id/callback` |
