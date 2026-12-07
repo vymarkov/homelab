@@ -293,6 +293,40 @@ Forgejo docs (`admin/config-cheat-sheet`, `admin/setup/storage`,
    - Something else: <owner's answer>
    - Recommendation: A.
 
+## Implementation notes (k3d, 2026-12-07)
+
+Implemented on the k3d sandbox in the implementation PR (spec
+[2026-12-07](../superpowers/specs/2026-12-07-forgejo-implementation-design.md), runbook
+[forgejo.md](../runbooks/forgejo.md)). The status stays **Proposed**: the owner accepts. What
+the run settled, per open question above:
+
+- **OQ2 (dump vs S3 objects): answered.** `forgejo dump` includes the LFS and attachment
+  objects that live in S3 (`data/lfs/…`, `data/attachments/…` in the archive). No bucket
+  sync is needed.
+- **Open item from Context ("`forgejo dump` covers PostgreSQL or `pg_dump` is needed"):
+  `pg_dump` is needed.** The dump's `forgejo-db.sql` lists tables alphabetically, so a table
+  with a foreign key (`access_token_resource_repo` → `repository`) precedes its parent and
+  `psql` cannot replay it; a two-pass replay silently doubles rows of tables without a
+  unique key. The CronJob therefore also writes a `pg_dump --format=custom` file with the
+  same timestamp, and the restore Job uses `pg_restore`. Decision 4's "CNPG backups cover the
+  database separately" still holds.
+- **OQ4 (backup flag in `examples/complete`):** literal `forgejo_backup_enabled = true`, as
+  recommended. It gates only `Secret/forgejo-backup-s3`; the CronJob is Argo values
+  (`values-backup.yaml`), layered by the k3d overlay.
+- **OQ5 (one URI):** one URI in `Secret/forgejo-db`; the chart's `initPreScript` splits it
+  into `[database]` settings in memory (tested in `scripts/test-forgejo-db-uri.sh`). No split
+  values in Git or Helm values.
+- **OQ6, OQ7:** HTTPS only (SSH off); OIDC auto-registration with registration closed and a
+  local break-glass admin in a SopsSecret.
+- **Deviations from the Decision text:** `Secret/forgejo-oidc` (keys `key`, `secret`) is
+  added to the Terraform-seeded exceptions (D8; the Pocket ID provider returns the client
+  secret only at create time). No SopsSecret for the GitHub mirror token (it is created once
+  through the Forgejo API by the owner and then lives in Forgejo's database). The archive
+  holds `app.ini` with `SECRET_KEY`, the database password and the S3 keys: the backup
+  bucket is secret-bearing.
+- **Not proven here:** R2 on prod (OQ1) and the prod StorageClass (OQ3); both stay owner
+  steps in the runbook.
+
 ## Test plan
 
 On the reused k3d sandbox (`testing-app-changes` skill), evidence in the

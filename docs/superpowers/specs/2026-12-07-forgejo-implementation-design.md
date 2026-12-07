@@ -1,6 +1,6 @@
 # Forgejo implementation (ADR-043) — design
 
-Date: 2026-12-07. Status: **draft for the owner's review**. The owner was not
+Date: 2026-12-07. Status: **implemented on k3d (PR feat/forgejo); open questions below await the owner**. The owner was not
 available live: every question below was answered by the agent's
 recommendation and is listed in "Open questions for the owner" (and in the
 implementation PR) so the owner can overturn it. Implements
@@ -239,7 +239,7 @@ except OQ1 which stays open: prod is off).
 
 | # | Question | Options | Chosen (why) |
 | --- | --- | --- | --- |
-| ADR OQ2 | `forgejo dump` vs S3 objects | A verify on k3d, add bucket sync if missing; B accept no object backup | A (cheap to test) |
+| ADR OQ2 | `forgejo dump` vs S3 objects | A verify on k3d, add bucket sync if missing; B accept no object backup | A (cheap to test). **Result:** the dump includes the S3 objects; no sync. Also found: its SQL cannot be replayed with psql, so the backup adds `pg_dump` (runbook) |
 | ADR OQ4 | Backup on k3d | A literal `forgejo_backup_enabled = true` + overlay `values-backup.yaml`; B off | A (untested backup is not a backup) |
 | ADR OQ5 | DB URI with split-only settings | A `initPreScript` bridge; B split-key exception | A (rule holds, no chart fork) |
 | ADR OQ6 | Git transport | A HTTPS only; B SSH via Tailscale LB | A |

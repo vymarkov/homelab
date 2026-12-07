@@ -307,3 +307,26 @@ v1alpha3), Stakater Reloader, Tailscale operator Ingress, Garage S3, devbox
 Flip `app-forgejo` off in `features.k3d.yaml` and `forgejo_enabled = false`;
 the PVC survives (annotations), the DB row stays; delete PVC / DB only on the
 owner's word.
+
+## Execution log (2026-12-07)
+
+Deviations from the plan above, in the order they happened:
+
+- **Lease.** `devpod-lease` lives in the owner's dotfiles (not in this repo): the only pool
+  workspace `homelab-sandbox-103` was held by the finished Vaultwarden thread (settled, 0 open
+  PRs, verdict `done`); released it with `--force` per the skill and claimed it for #103.
+- **Task 0.3.** Forgejo 15 facts: PKCE is undocumented, so the client is created with
+  `pkce_enabled = false` (safe either way); `USERNAME` / `ACCOUNT_LINKING` left at defaults;
+  `MINIO_BUCKET_LOOKUP_TYPE` not set.
+- **Task 3.** Added `values-k3d.yaml` (`migrations.ALLOW_LOCALNETWORKS`) for the push-mirror test;
+  the Reloader list also names the chart's own `forgejo`, `forgejo-init` and
+  `forgejo-inline-config` Secrets (mounted volumes), derived by `scripts/check-forgejo.sh`.
+- **Task 4.** The restore drill found that `forgejo-db.sql` cannot be replayed with `psql`
+  (foreign-key table before its parent; two passes duplicate rows of tables without a unique
+  key). The CronJob gained a `pg_dump -Fc` step and the restore Job uses `pg_restore`
+  (runbook "Findings"). Re-ran the whole drill on a fresh seed with the final design.
+- **Review Focus 3** (Pocket ID unreachable at pod start) was not exercised: stopping the shared
+  Pocket ID on a shared sandbox is not allowed. `configure-gitea` runs `gitea migrate`, then the
+  admin user, then the OAuth source in one script under `set -e` (read in the chart); so an
+  unreachable Pocket ID at pod start would probably block the pod, local admin included
+  (read, **not tested**). Noted as a risk in the PR.

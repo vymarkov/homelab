@@ -125,9 +125,11 @@ Do not create users unless that is the agreed minimal step.
   them ("Please try again") after a few tries.
 - Throwaway test users (k3d only, created for a check and deleted after):
   sign them in with an admin one-time login token instead of mail,
-  `POST /api/users/<id>/one-time-access-token` with `{"expiresAt": …}`
-  (static API key), then open `/lc/<token>` in the browser session. Pass the
-  token through an env var; never print it. The owner's own account keeps
+  `POST /api/users/<id>/one-time-access-token` with `{"ttl":"15m"}`
+  (static API key; Pocket ID 2.15.0 returns a 6-character code). `/lc/<code>` only
+  reaches the code-entry page: open `/login/alternative/code`, click
+  `input[data-slot="input-otp"]`, type the code and submit. Pass the code
+  through an env var; never print it. The owner's own account keeps
   the e-mail flow above.
 - `SMTP_FROM` must be a bare address (`noreply@mailpit.local`). Pocket ID
   v2.15.0 rejects `Name <email>`.
@@ -149,6 +151,7 @@ screenshot or print tokens, cookies, OTP codes, or SOPS keys.
 | Backstage (ADR-018) | Catalog / Home after “Sign in using Pocket ID” |
 | Argo CD (ADR-012) | Applications list (OIDC or break-glass `admin` is out of scope here) |
 | Coder (ADR-007) | Workspaces after Pocket ID |
+| Forgejo (ADR-043) | Login page offers the `pocket-id` button and no register link; a `forgejo-users` member lands on Forgejo logged in (account auto-created); a non-member gets "You are not allowed to access this service" from Pocket ID |
 | Vaultwarden (ADR-041) | Login page offers only "Use single sign-on"; a verified `vaultwarden-users` member reaches the vault after the master-password step; an unverified email is rejected; a non-member is refused by Pocket ID |
 
 ## Cleanup
