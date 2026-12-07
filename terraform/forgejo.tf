@@ -15,6 +15,22 @@ locals {
   # Chart Service name: fullnameOverride forgejo + "-http".
   forgejo_service = "forgejo-http"
   forgejo_port    = 3000
+
+  # S3 provider: forgejo_s3_endpoint when set (prod: R2), else the in-cluster Garage.
+  forgejo_s3_external     = var.forgejo_s3_endpoint != null
+  forgejo_s3_available    = local.forgejo_s3_external || var.object_storage_enabled
+  forgejo_s3_endpoint_url = local.forgejo_s3_external ? var.forgejo_s3_endpoint : local.object_storage_endpoint
+  forgejo_s3_region       = local.forgejo_s3_external ? coalesce(var.forgejo_s3_region, "auto") : local.object_storage_region
+  forgejo_s3_access_key_id = (
+    local.forgejo_s3_external ? var.forgejo_s3_access_key_id : local.object_storage_access_key_id
+  )
+  forgejo_s3_secret_access_key = (
+    local.forgejo_s3_external ? var.forgejo_s3_secret_access_key : local.object_storage_secret_access_key
+  )
+  # External keys must be given; Garage buckets must be ones the chart Job creates.
+  forgejo_s3_keys_ok = !local.forgejo_s3_external || (
+    var.forgejo_s3_access_key_id != null && var.forgejo_s3_secret_access_key != null
+  )
 }
 
 resource "kubernetes_config_map_v1" "forgejo_public" {
@@ -72,10 +88,10 @@ resource "kubernetes_ingress_v1" "forgejo_tailscale" {
 }
 
 # S3 for LFS, attachments, avatars and packages (app.ini [storage], keys MINIO_*).
-# ADR-005 exception, same reason as verdaccio-s3: Garage values are per cluster, so
-# no Git SopsSecret. Only with Garage; a cluster without it needs an owner-made Secret.
+# ADR-005 exception, same reason as verdaccio-s3: the values are per cluster (Garage
+# keys are generated per cluster, R2 keys per environment), so no Git SopsSecret.
 resource "kubernetes_secret_v1" "forgejo_s3" {
-  count = var.argocd_enabled && var.forgejo_enabled && var.object_storage_enabled ? 1 : 0
+  count = var.argocd_enabled && var.forgejo_enabled && local.forgejo_s3_available ? 1 : 0
 
   metadata {
     name      = "forgejo-s3"
@@ -83,18 +99,23 @@ resource "kubernetes_secret_v1" "forgejo_s3" {
   }
 
   data = {
-    # MINIO_ENDPOINT takes host:port; TLS is the separate MINIO_USE_SSL (false for Garage).
-    MINIO_ENDPOINT          = trimprefix(local.object_storage_endpoint, "http://")
-    MINIO_LOCATION          = local.object_storage_region
+    # MINIO_ENDPOINT takes host[:port]; TLS is the separate MINIO_USE_SSL.
+    MINIO_ENDPOINT          = replace(local.forgejo_s3_endpoint_url, "/^https?:\\/\\//", "")
+    MINIO_USE_SSL           = startswith(local.forgejo_s3_endpoint_url, "https://") ? "true" : "false"
+    MINIO_LOCATION          = local.forgejo_s3_region
     MINIO_BUCKET            = var.forgejo_data_bucket
-    MINIO_ACCESS_KEY_ID     = local.object_storage_access_key_id
-    MINIO_SECRET_ACCESS_KEY = local.object_storage_secret_access_key
+    MINIO_ACCESS_KEY_ID     = local.forgejo_s3_access_key_id
+    MINIO_SECRET_ACCESS_KEY = local.forgejo_s3_secret_access_key
   }
 
   lifecycle {
     precondition {
-      condition     = contains(var.object_storage_buckets, var.forgejo_data_bucket)
-      error_message = "forgejo_data_bucket must be in object_storage_buckets when Garage is on."
+      condition     = local.forgejo_s3_keys_ok
+      error_message = "forgejo_s3_endpoint needs forgejo_s3_access_key_id and forgejo_s3_secret_access_key."
+    }
+    precondition {
+      condition     = local.forgejo_s3_external || contains(var.object_storage_buckets, var.forgejo_data_bucket)
+      error_message = "forgejo_data_bucket must be in object_storage_buckets when Garage is used."
     }
   }
 }
@@ -102,7 +123,7 @@ resource "kubernetes_secret_v1" "forgejo_s3" {
 # Credentials for the dump CronJob (values-backup.yaml), gated apart from the install
 # (ADR-043 D4/D10).
 resource "kubernetes_secret_v1" "forgejo_backup_s3" {
-  count = var.argocd_enabled && var.forgejo_enabled && var.forgejo_backup_enabled && var.object_storage_enabled ? 1 : 0
+  count = var.argocd_enabled && var.forgejo_enabled && var.forgejo_backup_enabled && local.forgejo_s3_available ? 1 : 0
 
   metadata {
     name      = "forgejo-backup-s3"
@@ -110,17 +131,21 @@ resource "kubernetes_secret_v1" "forgejo_backup_s3" {
   }
 
   data = {
-    AWS_ENDPOINT_URL      = local.object_storage_endpoint
-    AWS_DEFAULT_REGION    = local.object_storage_region
-    AWS_ACCESS_KEY_ID     = local.object_storage_access_key_id
-    AWS_SECRET_ACCESS_KEY = local.object_storage_secret_access_key
+    AWS_ENDPOINT_URL      = local.forgejo_s3_endpoint_url
+    AWS_DEFAULT_REGION    = local.forgejo_s3_region
+    AWS_ACCESS_KEY_ID     = local.forgejo_s3_access_key_id
+    AWS_SECRET_ACCESS_KEY = local.forgejo_s3_secret_access_key
     BUCKET                = var.forgejo_backup_bucket
   }
 
   lifecycle {
     precondition {
-      condition     = contains(var.object_storage_buckets, var.forgejo_backup_bucket)
-      error_message = "forgejo_backup_bucket must be in object_storage_buckets when Garage is on."
+      condition     = local.forgejo_s3_keys_ok
+      error_message = "forgejo_s3_endpoint needs forgejo_s3_access_key_id and forgejo_s3_secret_access_key."
+    }
+    precondition {
+      condition     = local.forgejo_s3_external || contains(var.object_storage_buckets, var.forgejo_backup_bucket)
+      error_message = "forgejo_backup_bucket must be in object_storage_buckets when Garage is used."
     }
   }
 }

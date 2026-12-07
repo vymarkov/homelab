@@ -93,6 +93,11 @@ gitea:
         secretKeyRef:
           name: forgejo-s3
           key: MINIO_ENDPOINT
+    - name: FORGEJO__STORAGE__MINIO_USE_SSL
+      valueFrom:
+        secretKeyRef:
+          name: forgejo-s3
+          key: MINIO_USE_SSL
     - name: FORGEJO__STORAGE__MINIO_LOCATION
       valueFrom:
         secretKeyRef:
@@ -124,10 +129,10 @@ gitea:
     # Host, name, user and password come from the one DATABASE_URL (initPreScript).
     database:
       DB_TYPE: postgres
-    # LFS, attachments, avatars and packages in S3 (keys from Secret forgejo-s3).
+    # LFS, attachments, avatars and packages in S3. Endpoint, TLS, region, bucket and
+    # keys come from Secret forgejo-s3 (Garage on k3d, R2 on prod).
     storage:
       STORAGE_TYPE: minio
-      MINIO_USE_SSL: false
     service:
       DISABLE_REGISTRATION: false
       ALLOW_ONLY_EXTERNAL_REGISTRATION: true

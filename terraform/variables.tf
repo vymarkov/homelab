@@ -242,19 +242,52 @@ variable "forgejo_enabled" {
 # Independent of forgejo_enabled (ADR-043 D10). Gates only the backup-bucket Secret; the
 # backup CronJob itself is Argo values (argocd/apps/forgejo/values-backup.yaml).
 variable "forgejo_backup_enabled" {
-  description = "Create Secret/forgejo-backup-s3 (Garage keys + backup bucket) for the Forgejo dump CronJob. Needs forgejo_enabled and Garage."
+  description = "Create Secret/forgejo-backup-s3 (S3 keys + backup bucket) for the Forgejo backup CronJob. Needs forgejo_enabled and Garage or forgejo_s3_endpoint."
   type        = bool
   default     = false
 }
 
+# External S3 for Forgejo (ADR-043 owner decision Q9, 2026-12-07): set on a cluster
+# without Garage (prod: Cloudflare R2). Null = the in-cluster Garage keys.
+variable "forgejo_s3_endpoint" {
+  description = "External S3 endpoint URL for Forgejo data and backups, scheme included (e.g. https://<account>.r2.cloudflarestorage.com). Null = in-cluster Garage (object_storage_enabled). https turns TLS on."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.forgejo_s3_endpoint == null || can(regex("^https?://[^/]+$", var.forgejo_s3_endpoint))
+    error_message = "forgejo_s3_endpoint must be http(s)://host[:port] without a path."
+  }
+}
+
+variable "forgejo_s3_region" {
+  description = "Region for forgejo_s3_endpoint. Null = \"auto\" (what Cloudflare R2 expects). Ignored with Garage."
+  type        = string
+  default     = null
+}
+
+variable "forgejo_s3_access_key_id" {
+  description = "Access key for forgejo_s3_endpoint (both Forgejo buckets). Required when the endpoint is set. Keep it in the cluster's encrypted tfvars."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "forgejo_s3_secret_access_key" {
+  description = "Secret key for forgejo_s3_endpoint. Required when the endpoint is set. Keep it in the cluster's encrypted tfvars."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
 variable "forgejo_data_bucket" {
-  description = "Garage bucket for Forgejo LFS, attachments, avatars and packages (Secret forgejo-s3). Must be in object_storage_buckets when Garage is on."
+  description = "Bucket for Forgejo LFS, attachments, avatars and packages (Secret forgejo-s3). With Garage it must be in object_storage_buckets; with forgejo_s3_endpoint it must already exist there."
   type        = string
   default     = "forgejo-data"
 }
 
 variable "forgejo_backup_bucket" {
-  description = "Garage bucket for the Forgejo dump archives (Secret forgejo-backup-s3). Must be in object_storage_buckets when Garage is on."
+  description = "Bucket for the Forgejo backup sets (Secret forgejo-backup-s3). With Garage it must be in object_storage_buckets; with forgejo_s3_endpoint it must already exist there."
   type        = string
   default     = "forgejo-backup"
 }
