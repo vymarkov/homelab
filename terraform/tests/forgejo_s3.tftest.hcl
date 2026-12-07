@@ -206,7 +206,7 @@ run "garage_bucket_missing_from_the_list_is_rejected" {
     object_storage_buckets = ["argocd", "verdaccio", "forgejo-backup"]
   }
 
-  expect_failures = [kubernetes_secret_v1.forgejo_s3]
+  expect_failures = [kubernetes_config_map_v1.forgejo_s3_config]
 }
 
 run "invalid_bucket_name_is_rejected" {
@@ -253,7 +253,7 @@ run "null_buckets_fall_back_to_defaults" {
 
   assert {
     condition = (
-      kubernetes_secret_v1.forgejo_s3[0].data["MINIO_BUCKET"] == "forgejo-data"
+      kubernetes_config_map_v1.forgejo_s3_config[0].data["MINIO_BUCKET"] == "forgejo-data"
       && kubernetes_secret_v1.forgejo_backup_s3[0].data["BUCKET"] == "forgejo-backup"
     )
     error_message = "null buckets mean the default names."
