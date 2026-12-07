@@ -195,9 +195,9 @@ Forgejo docs (`admin/config-cheat-sheet`, `admin/setup/storage`,
      (backup bucket keys) and `Secret/forgejo-oidc` (`key`, `secret` from the
      Pocket ID client) in `platform-apps`, namespace referenced as
      `kubernetes_namespace_v1.platform_apps.metadata[0].name`. k3d S3 values
-     come from the shared Garage key; prod from that cluster's tfvars in the
-     private repo. The S3 keys being TF-seeded is an owner decision of
-     2026-11-15; the implement PR adds all three to
+     come from the shared Garage key; prod from the `forgejo_s3_*` variables in
+     that cluster's tfvars in the private repo (owner decision Q9). The S3 keys
+     being TF-seeded is an owner decision of 2026-11-15; the implement PR adds all three to
      [docs/agents/secret-exceptions.md](../agents/secret-exceptions.md).
    - **SopsSecret (ADR-005):** the database URI, the CNPG role password, the
      Forgejo admin account, and the GitHub push-mirror token. Never Helm
@@ -238,6 +238,9 @@ Forgejo docs (`admin/config-cheat-sheet`, `admin/setup/storage`,
 - Backstage integration is deferred.
 
 ## Open questions for the owner
+
+Answered by the owner on 2026-12-07: see [Owner decisions](#owner-decisions-2026-12-07).
+The options below are kept as asked.
 
 1. Cloudflare R2 for prod LFS/attachments and backups: R2 is not on Forgejo's
    tested S3 list, and k3d (Garage) cannot prove it.
@@ -310,9 +313,10 @@ the run settled, per open question above:
   unique key. The CronJob therefore also writes a `pg_dump --format=custom` file with the
   same timestamp, and the restore Job uses `pg_restore`. Decision 4's "CNPG backups cover the
   database separately" still holds.
-- **OQ4 (backup flag in `examples/complete`):** literal `forgejo_backup_enabled = true`, as
-  recommended. It gates only `Secret/forgejo-backup-s3`; the CronJob is Argo values
-  (`values-backup.yaml`), layered by the k3d overlay.
+- **OQ4 (backup flag in `examples/complete`):** first shipped on (`true` + `values-backup.yaml`
+  in the k3d overlay) to prove backup and restore; then turned **off** on k3d by the owner
+  (see below). The flag gates only `Secret/forgejo-backup-s3`; the CronJob is Argo values
+  (`values-backup.yaml`), opt-in per overlay.
 - **OQ5 (one URI):** one URI in `Secret/forgejo-db`; the chart's `initPreScript` splits it
   into `[database]` settings in memory (tested in `scripts/test-forgejo-db-uri.sh`). No split
   values in Git or Helm values.
@@ -326,6 +330,27 @@ the run settled, per open question above:
   bucket is secret-bearing.
 - **Not proven here:** R2 on prod (OQ1) and the prod StorageClass (OQ3); both stay owner
   steps in the runbook.
+
+## Owner decisions (2026-12-07)
+
+Asked one at a time after the first implementation; they replace the agent's interim choices.
+
+| # | Question | Owner decision |
+| --- | --- | --- |
+| OQ1 | R2 for prod | Prove R2 with a disposable check before prod is enabled; Decision 3 stands. |
+| OQ2 | S3 objects in the backup | `forgejo dump` only (it includes the objects); no bucket sync. |
+| OQ3 | Prod StorageClass | Check at prod enable time; if the default does not fit, set `persistence.storageClass` in that cluster's overlay values (ADR-040). No namespace-level default exists in Kubernetes. |
+| OQ4 | Backup on k3d | **Off**: `forgejo_backup_enabled = false` in `examples/complete`, `values-backup.yaml` not in the k3d overlay. A restore drill turns both on temporarily (runbook). |
+| OQ5 | One database URI | Keep the `initPreScript` bash parser. `trurl` was considered (decodes and reads `sslmode`, but is not in the Forgejo image, so it needs an own image rebuilt per Forgejo release) and `curl -w '%{url.*}'` (in the image, but no percent-decoding or query lookup). |
+| OQ6 | Git transport | HTTPS only. |
+| OQ7 | Accounts | Pocket ID auto-registration + local break-glass admin, as implemented; the untested "Pocket ID down at pod start" risk stays documented. |
+| Q8 | GitHub mirror credential | Forgejo's built-in push-mirror over HTTPS with a fine-grained token (Contents write on `vymarkov/dotfiles` only), created once by the owner (runbook). Forgejo's SSH push-mirror (generated Ed25519 deploy key, no LFS) is the noted alternative. |
+| Q9 | S3 Secrets without Garage | Terraform variables now: `forgejo_s3_endpoint`, `forgejo_s3_region`, `forgejo_s3_access_key_id`, `forgejo_s3_secret_access_key` (default null = Garage). Proven on k3d by pointing them at Garage; R2 itself stays OQ1. |
+| Q10 | `app-forgejo-database` in the base features | Yes (empty database and role on prod), as Vaultwarden. |
+| Q11 | Sandbox host `forgejo-<env>` | Keep. |
+| Q12 | Pocket ID test users | The agent creates and deletes throwaway users on k3d. |
+| Q13 | Admin e-mail | Neutral `forgejo-admin@localhost.invalid` in Git; a real address goes in the cluster's private overlay (`overlay/app-forgejo.yaml`, ADR-040). |
+| Q14 | Backup consistency | No quiescing: dump and `pg_dump` run back to back. |
 
 ## Test plan
 

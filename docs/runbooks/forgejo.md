@@ -15,15 +15,34 @@ Never print secret values (passwords, tokens, keys, DSNs, dump contents).
 
 ## Enable / disable
 
-- k3d: `forgejo_enabled` and `forgejo_backup_enabled` are literals in
-  `examples/complete/main.tf`; `app-forgejo` is on in `argocd/config/features.k3d.yaml`
-  with `values-k3d.yaml` and `values-backup.yaml`. `app-forgejo-database` is on in the
-  base `features.yaml` (an empty database and role exist on prod too).
-- Prod: Terraform `forgejo_enabled = true` first (and R2, below), then `app-forgejo`
-  `enabled: "true"` in `features.prod.yaml` **without** `values-k3d.yaml`
-  (`ALLOW_LOCALNETWORKS` is a k3d test setting). Without Garage on prod, create Secrets
-  `forgejo-s3` and `forgejo-backup-s3` yourself (keys in
-  [secret-exceptions](../agents/secret-exceptions.md)).
+- k3d: `forgejo_enabled = true` is a literal in `examples/complete/main.tf`; `app-forgejo` is
+  on in `argocd/config/features.k3d.yaml` with `values-k3d.yaml`. The backup is **off** on k3d
+  (owner decision 2026-12-07): `forgejo_backup_enabled = false`, no `values-backup.yaml` in the
+  overlay. `app-forgejo-database` is on in the base `features.yaml` (an empty database and
+  role exist on prod too).
+- Restore drill on k3d: on a branch, add `values-backup.yaml` to the `app-forgejo` entry in
+  `features.k3d.yaml`, and in the sandbox state checkout set the flag with a gitignored
+  override (`examples/complete/forgejo_backup_override.tf`:
+  `module "k8s" { forgejo_backup_enabled = true }`). Remove both afterwards.
+- Prod: S3 comes from the Terraform variables `forgejo_s3_endpoint` (e.g.
+  `https://<account>.r2.cloudflarestorage.com`; `https` turns TLS on), `forgejo_s3_region`
+  (default `auto`), `forgejo_s3_access_key_id`, `forgejo_s3_secret_access_key` (in the
+  cluster's encrypted tfvars); the buckets must already exist. Then `forgejo_enabled = true`,
+  then `app-forgejo` `enabled: "true"` in `features.prod.yaml` **without** `values-k3d.yaml`
+  (`ALLOW_LOCALNETWORKS` is a k3d test setting).
+- Per-cluster values that must not be in this public repo (admin e-mail, StorageClass,
+  resources): the cluster's private overlay (ADR-040), file `overlay/app-forgejo.yaml` with
+  `app-forgejo` in `argocd_overlay_apps`, for example:
+
+  ```yaml
+  gitea:
+    admin:
+      email: <real address>
+  persistence:
+    storageClass: <class>
+  ```
+
+  No secrets there either (ADR-005).
 - Disable: turn the overlay row off (the PVC is kept: `Delete=false,Prune=false`), then
   `forgejo_enabled = false`.
 
@@ -124,11 +143,11 @@ push-mirror still pushes.
 
 ## Mirror to GitHub (owner)
 
-Forgejo pushes `vymarkov/dotfiles` to GitHub with a push-mirror (it **force-pushes**; the
-mirror target must not hold other work). Create a GitHub fine-grained token with
-Contents write on that one repository, read it with `read -rs`, and create the mirror
-once through the API (the token then lives only in Forgejo's database, encrypted with
-`SECRET_KEY`; rotate it by updating the mirror):
+Forgejo's built-in push-mirror (repository → Settings → Mirror settings) pushes
+`vymarkov/dotfiles` to GitHub over HTTPS with a token (owner decision 2026-12-07). It
+**force-pushes**; the mirror target must not hold other work. Create a GitHub fine-grained
+token with Contents write on that one repository, read it with `read -rs`, and create the
+mirror once in the UI (token as the password) or through the API:
 
 ```bash
 read -rs GH_TOKEN
@@ -138,6 +157,13 @@ curl -s -X POST -H "Authorization: token $FORGEJO_TOKEN" -H 'Content-Type: appli
 unset GH_TOKEN
 ```
 
+The token lives only in Forgejo's database (encrypted with `SECRET_KEY`; a restore brings
+the mirror back). Fine-grained tokens expire: before expiry, create a new token and update the
+mirror's password in the UI. Alternative not chosen: an SSH push-mirror ("Use SSH
+authentication"), where Forgejo generates an Ed25519 key to add as a GitHub deploy key; no
+token to rotate, but LFS objects are not mirrored over SSH and it can only be chosen when
+the mirror is created.
+
 ## Prod enablement checklist (owner)
 
 1. **R2** ([ADR-043 OQ1](../decisions/ADR-043-forgejo-deploy.md)): the S3 storage type is
@@ -146,9 +172,12 @@ unset GH_TOKEN
    pointing `forgejo-s3` at it.
 2. **StorageClass** for `forgejo-data` (k3d uses `local-path`, reclaim `Delete`; the PVC
    keeps `helm.sh/resource-policy: keep` and the Argo sync options).
-3. Create `forgejo-s3` and `forgejo-backup-s3` for R2 (no Garage on prod), buckets
-   `forgejo-prod-data` and `forgejo-prod-backup`.
-4. Terraform `forgejo_enabled` (and `forgejo_backup_enabled`), then the `app-forgejo` row
-   in `features.prod.yaml` with `values-backup.yaml` only.
+3. Create the R2 buckets `forgejo-prod-data` and `forgejo-prod-backup` and one R2 token for
+   both; set `forgejo_s3_endpoint`, `forgejo_s3_access_key_id`,
+   `forgejo_s3_secret_access_key`, `forgejo_data_bucket`, `forgejo_backup_bucket` in the
+   prod tfvars (Terraform then writes `forgejo-s3` and `forgejo-backup-s3`).
+4. Terraform `forgejo_enabled` and `forgejo_backup_enabled`, then the `app-forgejo` row in
+   `features.prod.yaml` with `values-backup.yaml` only; admin e-mail and StorageClass in the
+   prod overlay (above).
 5. Run a backup and the restore drill above on prod-like data before importing
    `dotfiles`.

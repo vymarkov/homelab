@@ -62,8 +62,9 @@ Exceptions (document clearly when they apply):
   create time, same as `coder-oidc` / `vaultwarden-oidc`), `Secret/forgejo-s3`
   (`MINIO_*` for app.ini `[storage]`) and `Secret/forgejo-backup-s3` (`AWS_*`,
   `BUCKET`), all in `platform-apps`. Garage keys are per cluster, so they cannot
-  live in one git SopsSecret (Verdaccio / Vaultwarden pattern); S3 Secrets exist
-  only when Garage is on, otherwise the owner creates them. `forgejo-oidc` is gated
+  live in one git SopsSecret (Verdaccio / Vaultwarden pattern). The S3 values come from
+  Garage, or on a cluster without Garage from the `forgejo_s3_*` variables (prod: R2 keys
+  in that cluster's encrypted tfvars). `forgejo-oidc` is gated
   on `pocketid_oidc_enabled`, `forgejo_enabled` and `argocd_enabled`;
   `forgejo-backup-s3` also on `forgejo_backup_enabled`. The workload reads them by
   `secretKeyRef` / `envFrom`; never Helm values. Database URI, admin password and

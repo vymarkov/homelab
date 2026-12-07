@@ -330,3 +330,10 @@ Deviations from the plan above, in the order they happened:
   admin user, then the OAuth source in one script under `set -e` (read in the chart); so an
   unreachable Pocket ID at pod start would probably block the pod, local admin included
   (read, **not tested**). Noted as a risk in the PR.
+- **Owner review (2026-12-07).** The owner answered the open questions one by one (ADR-043
+  "Owner decisions"). Code changes that followed: backup off on k3d (`forgejo_backup_enabled =
+  false`, `values-backup.yaml` out of the k3d overlay) and the `forgejo_s3_*` variables for a
+  cluster without Garage (TLS now from `MINIO_USE_SSL` in `forgejo-s3`). Re-tested on the
+  sandbox: Garage path after the change, then the variable path with temporary local files
+  that fed the Garage keys through the new variables (Secrets, Reloader roll, LFS push and
+  clone, attachment, push-mirror), then reverted; final `terraform plan`: no changes.

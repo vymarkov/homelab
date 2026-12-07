@@ -1,6 +1,6 @@
 # Forgejo implementation (ADR-043) — design
 
-Date: 2026-12-07. Status: **implemented on k3d (PR feat/forgejo); open questions below await the owner**. The owner was not
+Date: 2026-12-07. Status: **implemented on k3d (PR #158); owner answered the open questions on 2026-12-07 (table below; ADR-043 "Owner decisions")**. The owner was not
 available live: every question below was answered by the agent's
 recommendation and is listed in "Open questions for the owner" (and in the
 implementation PR) so the owner can overturn it. Implements
@@ -94,7 +94,7 @@ CronJob forgejo-backup (podAffinity → same node) : forgejo dump ──► Gara
 | Ingress `forgejo` (class `tailscale`, Homepage annotations) | platform-apps | TF | `… && tailscale_operator_enabled` |
 | `pocketid_group.forgejo_users`, `pocketid_client.forgejo` (confidential; `pkce_enabled` only if Forgejo 15 sends PKCE — Task 0; `allowed_user_groups`, callback `${ROOT_URL}user/oauth2/pocket-id/callback`) | — | TF `terraform/pocketid-oidc.tf` | `pocketid_oidc_enabled && forgejo_enabled`; group `depends_on` `pocketid_group.immich_users` |
 | Secret `forgejo-oidc` (`key`, `secret`) | platform-apps | TF (exception, as `vaultwarden-oidc`) | same `&& argocd_enabled` |
-| Secret `forgejo-s3` (`MINIO_*` for app.ini `[storage]`) | platform-apps | TF (exception, as `verdaccio-s3`) | `argocd_enabled && forgejo_enabled && object_storage_enabled` |
+| Secret `forgejo-s3` (`MINIO_*` for app.ini `[storage]`, incl. `MINIO_USE_SSL`) | platform-apps | TF (exception, as `verdaccio-s3`); values from Garage or the `forgejo_s3_*` variables | `argocd_enabled && forgejo_enabled && (object_storage_enabled \|\| forgejo_s3_endpoint != null)` |
 | Secret `forgejo-backup-s3` (`AWS_*`, `BUCKET`) | platform-apps | TF (exception, as `vaultwarden-backup-s3`) | `… && forgejo_backup_enabled` |
 | Garage buckets `forgejo-k3d-data`, `forgejo-k3d-backup` | garage | TF `object_storage_buckets` (examples/complete default list) | Garage on |
 | NetworkPolicy `forgejo-allow-ingress` (from `tailscale-system`, port 3000) | platform-apps | TF `network-policies.tf` | `network_policies_enabled && forgejo_enabled` (existing gate shape) |
@@ -233,23 +233,25 @@ only; Forgejo force-pushes) is an owner runbook step at prod enablement (R5).
 
 ## Open questions for the owner
 
-Recorded, not asked live (owner unavailable); the agent proceeds with the
-recommendation. ADR-043 OQ1–OQ7 are taken as their recommendations (A,
-except OQ1 which stays open: prod is off).
+Recorded during the autonomous run with the agent's interim choice; the owner then answered
+each one on 2026-12-07. Where the answer differs, the code follows the answer.
 
-| # | Question | Options | Chosen (why) |
+| # | Question | Interim choice | Owner answer (2026-12-07) |
 | --- | --- | --- | --- |
-| ADR OQ2 | `forgejo dump` vs S3 objects | A verify on k3d, add bucket sync if missing; B accept no object backup | A (cheap to test). **Result:** the dump includes the S3 objects; no sync. Also found: its SQL cannot be replayed with psql, so the backup adds `pg_dump` (runbook) |
-| ADR OQ4 | Backup on k3d | A literal `forgejo_backup_enabled = true` + overlay `values-backup.yaml`; B off | A (untested backup is not a backup) |
-| ADR OQ5 | DB URI with split-only settings | A `initPreScript` bridge; B split-key exception | A (rule holds, no chart fork) |
-| ADR OQ6 | Git transport | A HTTPS only; B SSH via Tailscale LB | A |
-| ADR OQ7 | Accounts | A OIDC auto-registration + local admin break-glass; B OIDC only | A |
-| Q-A | GitHub mirror token (R5) | A owner creates the mirror once via API, token only in Forgejo DB; B optional SopsSecret + PostSync Job that creates the mirror | A (one place to rotate; no automation for a one-off) |
-| Q-B | Prod S3 Secrets (R6) | A v1 Garage only, R2 wiring at prod enablement; B add R2 vars now | A (prod off, R2 unproven) |
-| Q-C | `app-forgejo-database` in the base (R8) | A base-enabled, empty DB + role on prod; B k3d-only row and role | A (same as Vaultwarden OQ5; no role without its Secret) |
-| Q-D | New Tailscale host `forgejo-<env>` on the sandbox (one Let's Encrypt cert) | A approve one host; B port-forward only | A (SSO needs the HTTPS callback) |
-| Q-E | Pocket ID test users | A agent creates a member and a non-member on k3d via the admin API, deletes them after; B owner creates them | A (Vaultwarden OQ6 precedent) |
-| Q-F | Admin e-mail | A literal `forgejo-admin@localhost.invalid`; B owner's address | A (no personal data in Git) |
+| ADR OQ1 | R2 for prod | left open | prove R2 in a disposable check before prod |
+| ADR OQ2 | `forgejo dump` vs S3 objects | verify; sync if missing | dump only (verified: objects included) |
+| ADR OQ3 | Prod StorageClass | check at enable time | same; set it in the prod overlay if needed |
+| ADR OQ4 | Backup on k3d | on | **off** (flag `false`, no `values-backup.yaml` in the k3d overlay) |
+| ADR OQ5 | DB URI with split-only settings | `initPreScript` bridge | keep the bash parser (`trurl` needs an own image, `curl -w` does not decode) |
+| ADR OQ6 | Git transport | HTTPS only | HTTPS only |
+| ADR OQ7 | Accounts | auto-registration + local admin | same |
+| Q-A | GitHub mirror credential (R5) | owner creates the mirror once via API | built-in push-mirror over HTTPS with a fine-grained token (SSH deploy key noted as alternative) |
+| Q-B | Prod S3 Secrets (R6) | Garage only in v1 | **`forgejo_s3_*` variables now**, proven on k3d against Garage |
+| Q-C | `app-forgejo-database` in the base (R8) | base-enabled | base-enabled |
+| Q-D | Sandbox host `forgejo-<env>` | approve | keep |
+| Q-E | Pocket ID test users | agent creates and deletes | same, as a standing rule on k3d |
+| Q-F | Admin e-mail | `forgejo-admin@localhost.invalid` | same in Git; real address via the private overlay (ADR-040) |
+| Q-G | Backup consistency | no quiescing | no quiescing |
 
 ## Left to the builder
 
