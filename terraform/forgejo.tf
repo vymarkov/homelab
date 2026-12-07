@@ -92,9 +92,35 @@ resource "kubernetes_ingress_v1" "forgejo_tailscale" {
   depends_on = [kubernetes_config_map_v1.forgejo_public]
 }
 
-# S3 for LFS, attachments, avatars and packages (app.ini [storage], keys MINIO_*).
-# ADR-005 exception, same reason as verdaccio-s3: the values are per cluster (Garage
-# keys are generated per cluster, R2 keys per environment), so no Git SopsSecret.
+# Non-secret S3 config (endpoint, TLS flag, region, bucket name) — not a Secret,
+# ADR-005: only actual secrets go into kubernetes_secret_v1.
+resource "kubernetes_config_map_v1" "forgejo_s3_config" {
+  count = var.argocd_enabled && var.forgejo_enabled && local.forgejo_s3_available ? 1 : 0
+
+  metadata {
+    name      = "forgejo-s3-config"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  data = {
+    # MINIO_ENDPOINT takes host[:port]; TLS is the separate MINIO_USE_SSL.
+    MINIO_ENDPOINT = replace(local.forgejo_s3_endpoint_url, "/^https?:\\/\\//", "")
+    MINIO_USE_SSL  = startswith(local.forgejo_s3_endpoint_url, "https://") ? "true" : "false"
+    MINIO_LOCATION = local.forgejo_s3_region
+    MINIO_BUCKET   = var.forgejo_data_bucket
+  }
+
+  lifecycle {
+    precondition {
+      condition     = local.forgejo_s3_external || contains(var.object_storage_buckets, var.forgejo_data_bucket)
+      error_message = "forgejo_data_bucket must be in object_storage_buckets when Garage is used."
+    }
+  }
+}
+
+# S3 credentials for LFS, attachments, avatars and packages (app.ini [storage]).
+# ADR-005 exception, same reason as verdaccio-s3: the values are per cluster
+# (Garage keys are generated per cluster, R2 keys per environment), so no Git SopsSecret.
 resource "kubernetes_secret_v1" "forgejo_s3" {
   count = var.argocd_enabled && var.forgejo_enabled && local.forgejo_s3_available ? 1 : 0
 
@@ -104,21 +130,11 @@ resource "kubernetes_secret_v1" "forgejo_s3" {
   }
 
   data = {
-    # MINIO_ENDPOINT takes host[:port]; TLS is the separate MINIO_USE_SSL.
-    MINIO_ENDPOINT          = replace(local.forgejo_s3_endpoint_url, "/^https?:\\/\\//", "")
-    MINIO_USE_SSL           = startswith(local.forgejo_s3_endpoint_url, "https://") ? "true" : "false"
-    MINIO_LOCATION          = local.forgejo_s3_region
-    MINIO_BUCKET            = var.forgejo_data_bucket
     MINIO_ACCESS_KEY_ID     = local.forgejo_s3_access_key_id
     MINIO_SECRET_ACCESS_KEY = local.forgejo_s3_secret_access_key
   }
 
-  lifecycle {
-    precondition {
-      condition     = local.forgejo_s3_external || contains(var.object_storage_buckets, var.forgejo_data_bucket)
-      error_message = "forgejo_data_bucket must be in object_storage_buckets when Garage is used."
-    }
-  }
+  depends_on = [kubernetes_config_map_v1.forgejo_s3_config]
 }
 
 # Credentials for the dump CronJob (values-backup.yaml), gated apart from the install

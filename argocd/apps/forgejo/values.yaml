@@ -36,7 +36,7 @@ resources:
 deployment:
   annotations:
     secret.reloader.stakater.com/reload: "forgejo,forgejo-admin,forgejo-db,forgejo-init,forgejo-inline-config,forgejo-oidc,forgejo-s3"
-    configmap.reloader.stakater.com/reload: "forgejo-public"
+    configmap.reloader.stakater.com/reload: "forgejo-public,forgejo-s3-config"
   # Reaches the init containers (initPreScript, configure-gitea) and the pod.
   env:
     - name: DATABASE_URL
@@ -90,23 +90,23 @@ gitea:
           key: DOMAIN
     - name: FORGEJO__STORAGE__MINIO_ENDPOINT
       valueFrom:
-        secretKeyRef:
-          name: forgejo-s3
+        configMapKeyRef:
+          name: forgejo-s3-config
           key: MINIO_ENDPOINT
     - name: FORGEJO__STORAGE__MINIO_USE_SSL
       valueFrom:
-        secretKeyRef:
-          name: forgejo-s3
+        configMapKeyRef:
+          name: forgejo-s3-config
           key: MINIO_USE_SSL
     - name: FORGEJO__STORAGE__MINIO_LOCATION
       valueFrom:
-        secretKeyRef:
-          name: forgejo-s3
+        configMapKeyRef:
+          name: forgejo-s3-config
           key: MINIO_LOCATION
     - name: FORGEJO__STORAGE__MINIO_BUCKET
       valueFrom:
-        secretKeyRef:
-          name: forgejo-s3
+        configMapKeyRef:
+          name: forgejo-s3-config
           key: MINIO_BUCKET
     - name: FORGEJO__STORAGE__MINIO_ACCESS_KEY_ID
       valueFrom:

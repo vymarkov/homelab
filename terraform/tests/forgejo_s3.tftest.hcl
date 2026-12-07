@@ -64,15 +64,15 @@ run "garage_default" {
   }
 
   assert {
-    condition     = kubernetes_secret_v1.forgejo_s3[0].data["MINIO_ENDPOINT"] == "garage.garage.svc.cluster.local:3900"
+    condition     = kubernetes_config_map_v1.forgejo_s3_config[0].data["MINIO_ENDPOINT"] == "garage.garage.svc.cluster.local:3900"
     error_message = "Garage endpoint must be host:port without a scheme."
   }
   assert {
-    condition     = kubernetes_secret_v1.forgejo_s3[0].data["MINIO_USE_SSL"] == "false"
+    condition     = kubernetes_config_map_v1.forgejo_s3_config[0].data["MINIO_USE_SSL"] == "false"
     error_message = "Garage is plain HTTP in the cluster: MINIO_USE_SSL must be false."
   }
   assert {
-    condition     = kubernetes_secret_v1.forgejo_s3[0].data["MINIO_LOCATION"] == "garage" && kubernetes_secret_v1.forgejo_s3[0].data["MINIO_BUCKET"] == "forgejo-data"
+    condition     = kubernetes_config_map_v1.forgejo_s3_config[0].data["MINIO_LOCATION"] == "garage" && kubernetes_config_map_v1.forgejo_s3_config[0].data["MINIO_BUCKET"] == "forgejo-data"
     error_message = "Garage region and data bucket."
   }
   assert {
@@ -97,9 +97,9 @@ run "external_https_defaults_region_to_auto" {
 
   assert {
     condition = (
-      kubernetes_secret_v1.forgejo_s3[0].data["MINIO_ENDPOINT"] == "acct.r2.cloudflarestorage.com"
-      && kubernetes_secret_v1.forgejo_s3[0].data["MINIO_USE_SSL"] == "true"
-      && kubernetes_secret_v1.forgejo_s3[0].data["MINIO_LOCATION"] == "auto"
+      kubernetes_config_map_v1.forgejo_s3_config[0].data["MINIO_ENDPOINT"] == "acct.r2.cloudflarestorage.com"
+      && kubernetes_config_map_v1.forgejo_s3_config[0].data["MINIO_USE_SSL"] == "true"
+      && kubernetes_config_map_v1.forgejo_s3_config[0].data["MINIO_LOCATION"] == "auto"
     )
     error_message = "External https endpoint: scheme stripped, TLS on, region auto."
   }
@@ -132,9 +132,9 @@ run "external_http_with_port_and_region" {
 
   assert {
     condition = (
-      kubernetes_secret_v1.forgejo_s3[0].data["MINIO_ENDPOINT"] == "minio.example.internal:9000"
-      && kubernetes_secret_v1.forgejo_s3[0].data["MINIO_USE_SSL"] == "false"
-      && kubernetes_secret_v1.forgejo_s3[0].data["MINIO_LOCATION"] == "eu-test-1"
+      kubernetes_config_map_v1.forgejo_s3_config[0].data["MINIO_ENDPOINT"] == "minio.example.internal:9000"
+      && kubernetes_config_map_v1.forgejo_s3_config[0].data["MINIO_USE_SSL"] == "false"
+      && kubernetes_config_map_v1.forgejo_s3_config[0].data["MINIO_LOCATION"] == "eu-test-1"
     )
     error_message = "http endpoint keeps host:port, TLS off, explicit region wins."
   }
