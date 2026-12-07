@@ -23,8 +23,11 @@ Each step ends on the owner's go or on evidence; the next step starts only then.
 3. **Owner's go.** Wait for the owner's review. Implementation starts when the
    owner says to proceed; a 👍 or "makes sense" is review, not a go.
 4. **Spec, plan, implementation.** Write a spec and a plan (a planning skill
-   when available), then implement test-first; for Terraform use a Terraform
-   skill and the conventions in AGENTS.md. A question the owner left open:
+   when available), then implement test-first, following the Terraform
+   conventions in AGENTS.md. When the PR changes Terraform code (`*.tf`,
+   `*.tfvars`, `.terraform.lock.hcl`), run it through `terraform-skill` at
+   least twice, fixing every finding after each run before the next; it is
+   done when a run reports nothing new. A question the owner left open:
    build on its recommended option, keep it listed in the PR description, and
    get the owner's confirmation before you change the implementation for it.
 5. **Sandbox proof.** An app or platform change is done when
