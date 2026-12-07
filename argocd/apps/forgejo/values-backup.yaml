@@ -4,9 +4,14 @@
 #
 # `forgejo dump` reads /data/gitea/conf/app.ini (database and S3 settings, so LFS,
 # attachments and packages that live in S3 are part of the archive) and writes one
-# tar.gz that holds the repositories, the SQL export and app.ini. app.ini carries
+# tar.gz that holds the repositories, the S3 objects and app.ini. app.ini carries
 # SECRET_KEY, which a restore needs to read 2FA and OIDC secrets, so the archive holds
 # secrets: treat the backup bucket as secret-bearing.
+#
+# The database is also written as a `pg_dump` custom-format file with the same
+# timestamp. The SQL inside the tar.gz is Forgejo's own export; it lists tables
+# alphabetically, so a table with a foreign key precedes its parent and plain psql
+# cannot replay it (verified on k3d). pg_restore can, so restores use the .pgdump.
 #
 # The data PVC is ReadWriteOnce: the pod is pinned to the Forgejo node by podAffinity
 # and mounts the claim read-only.
@@ -58,6 +63,7 @@ extraDeploy:
                         --tempdir /work/tmp --database postgres --type tar.gz --skip-log --skip-index \
                         --skip-repo-archives --file "/work/forgejo-$ts.tar.gz"
                       cd /work && sha256sum "forgejo-$ts.tar.gz" > "forgejo-$ts.tar.gz.sha256"
+                      echo "$ts" > /work/ts
                       echo "dumped forgejo-$ts.tar.gz ($(wc -c < "forgejo-$ts.tar.gz") bytes)"
                   env:
                     - name: HOME
@@ -74,6 +80,29 @@ extraDeploy:
                   volumeMounts:
                     - { name: data, mountPath: /data, readOnly: true }
                     - { name: work, mountPath: /work }
+                - name: pgdump
+                  image: ghcr.io/cloudnative-pg/postgresql:16@sha256:34cd4159d07b3410a1b29da35072e2e927a0905e717a61afa3814624a2e8859a
+                  command: ["/bin/bash", "-ec"]
+                  args:
+                    - |
+                      ts=$(cat /work/ts)
+                      cd /work
+                      pg_dump --format=custom --no-owner --no-privileges --file "forgejo-$ts.pgdump" "$DATABASE_URL"
+                      sha256sum "forgejo-$ts.pgdump" > "forgejo-$ts.pgdump.sha256"
+                      echo "pg_dump forgejo-$ts.pgdump ($(wc -c < "forgejo-$ts.pgdump") bytes)"
+                  env:
+                    - name: HOME
+                      value: /tmp
+                    - name: DATABASE_URL
+                      valueFrom:
+                        secretKeyRef:
+                          name: forgejo-db
+                          key: DATABASE_URL
+                  resources:
+                    requests: { cpu: 50m, memory: 64Mi }
+                    limits: { cpu: 500m, memory: 256Mi }
+                  volumeMounts:
+                    - { name: work, mountPath: /work }
               containers:
                 - name: upload
                   image: amazon/aws-cli:2.22.35@sha256:6977c83ae3dc99f28fcf8276b9ea5eec33833cd5be40574b34112e98113ec7a2
@@ -84,16 +113,19 @@ extraDeploy:
                       # Garage needs path-style addressing (as docs/runbooks/verdaccio-restore-job.yaml).
                       export AWS_CONFIG_FILE=/work/.aws-config
                       printf '[default]\ns3 =\n  addressing_style = path\n' > "$AWS_CONFIG_FILE"
-                      f=$(ls forgejo-*.tar.gz)
-                      aws s3 cp "$f" "s3://$BUCKET/dump/$f" --only-show-errors
-                      aws s3 cp "$f.sha256" "s3://$BUCKET/dump/$f.sha256" --only-show-errors
-                      echo "uploaded s3://$BUCKET/dump/$f"
-                      # Keep the newest 14 archives (and their .sha256).
+                      ts=$(cat ts)
+                      for f in "forgejo-$ts.tar.gz" "forgejo-$ts.tar.gz.sha256" "forgejo-$ts.pgdump" "forgejo-$ts.pgdump.sha256"; do
+                        aws s3 cp "$f" "s3://$BUCKET/dump/$f" --only-show-errors
+                      done
+                      echo "uploaded s3://$BUCKET/dump/forgejo-$ts.{tar.gz,pgdump} (+ .sha256)"
+                      # Keep the newest 14 sets (tar.gz, pgdump and their .sha256).
                       aws s3 ls "s3://$BUCKET/dump/" | awk '{print $4}' | grep '\.tar\.gz$' | sort -r | tail -n +15 \
                         | while read -r old; do
-                            aws s3 rm "s3://$BUCKET/dump/$old" --only-show-errors
-                            aws s3 rm "s3://$BUCKET/dump/$old.sha256" --only-show-errors
-                            echo "pruned $old"
+                            base=${old%%.tar.gz}
+                            for f in "$old" "$old.sha256" "$base.pgdump" "$base.pgdump.sha256"; do
+                              aws s3 rm "s3://$BUCKET/dump/$f" --only-show-errors
+                            done
+                            echo "pruned $base"
                           done
                   envFrom:
                     - secretRef:
