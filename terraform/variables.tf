@@ -230,6 +230,35 @@ variable "vaultwarden_enabled" {
   default     = false
 }
 
+# Forgejo (ADR-043) — TF owns the ConfigMap forgejo-public, the Tailscale Ingress, the
+# Pocket ID OIDC client/group, Secret/forgejo-oidc and Secret/forgejo-s3 in platform-apps
+# (ADR-019). The workload is the Argo app app-forgejo.
+variable "forgejo_enabled" {
+  description = "Enable Forgejo TF objects (ConfigMap forgejo-public, Tailscale Ingress, OIDC client/group/Secret, Secret forgejo-s3 in platform-apps). The workload is the Argo app app-forgejo."
+  type        = bool
+  default     = false
+}
+
+# Independent of forgejo_enabled (ADR-043 D10). Gates only the backup-bucket Secret; the
+# backup CronJob itself is Argo values (argocd/apps/forgejo/values-backup.yaml).
+variable "forgejo_backup_enabled" {
+  description = "Create Secret/forgejo-backup-s3 (Garage keys + backup bucket) for the Forgejo dump CronJob. Needs forgejo_enabled and Garage."
+  type        = bool
+  default     = false
+}
+
+variable "forgejo_data_bucket" {
+  description = "Garage bucket for Forgejo LFS, attachments, avatars and packages (Secret forgejo-s3). Must be in object_storage_buckets when Garage is on."
+  type        = string
+  default     = "forgejo-data"
+}
+
+variable "forgejo_backup_bucket" {
+  description = "Garage bucket for the Forgejo dump archives (Secret forgejo-backup-s3). Must be in object_storage_buckets when Garage is on."
+  type        = string
+  default     = "forgejo-backup"
+}
+
 # Hermes Agent (ADR-029) — TF owns hermes-config ConfigMap, Secret hermes-leader,
 # and public Pocket ID client in platform-apps (ADR-019). Workload is Argo hermes-roster.
 variable "hermes_agent_enabled" {

@@ -45,6 +45,13 @@ module "k8s" {
   # Vaultwarden. The workload is the Argo app app-vaultwarden (k3d overlay).
   vaultwarden_enabled = true
 
+  # ADR-043: ConfigMap, Tailscale Ingress, Pocket ID client and S3 Secrets for Forgejo.
+  # The workload is the Argo app app-forgejo (k3d overlay, with values-backup.yaml).
+  forgejo_enabled        = true
+  forgejo_backup_enabled = true
+  forgejo_data_bucket    = "forgejo-k3d-data"
+  forgejo_backup_bucket  = "forgejo-k3d-backup"
+
   hermes_agent_enabled          = false
   hermes_openrouter_api_key     = try(local.secrets.hermes.openrouter_api_key, "")
   hermes_telegram_bot_token     = try(local.secrets.hermes.telegram_bot_token, "")
