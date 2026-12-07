@@ -27,10 +27,6 @@ locals {
   forgejo_s3_secret_access_key = (
     local.forgejo_s3_external ? var.forgejo_s3_secret_access_key : local.object_storage_secret_access_key
   )
-  # External keys must be given; Garage buckets must be ones the chart Job creates.
-  forgejo_s3_keys_ok = !local.forgejo_s3_external || (
-    var.forgejo_s3_access_key_id != null && var.forgejo_s3_secret_access_key != null
-  )
 }
 
 resource "kubernetes_config_map_v1" "forgejo_public" {
@@ -46,6 +42,15 @@ resource "kubernetes_config_map_v1" "forgejo_public" {
     DOMAIN   = local.forgejo_fqdn
     # The issuer must equal the discovery `issuer` byte for byte (MagicDNS HTTPS URL).
     OIDC_DISCOVERY_URL = "${local.pocket_id_app_url}/.well-known/openid-configuration"
+  }
+
+  # Forgejo reads Secret/forgejo-s3 by secretKeyRef; without an S3 provider the Secret
+  # is not created and the pod stays in CreateContainerConfigError. Fail the plan instead.
+  lifecycle {
+    precondition {
+      condition     = local.forgejo_s3_available
+      error_message = "forgejo_enabled needs S3 for Forgejo: set object_storage_enabled (Garage) or forgejo_s3_endpoint."
+    }
   }
 }
 
@@ -110,10 +115,6 @@ resource "kubernetes_secret_v1" "forgejo_s3" {
 
   lifecycle {
     precondition {
-      condition     = local.forgejo_s3_keys_ok
-      error_message = "forgejo_s3_endpoint needs forgejo_s3_access_key_id and forgejo_s3_secret_access_key."
-    }
-    precondition {
       condition     = local.forgejo_s3_external || contains(var.object_storage_buckets, var.forgejo_data_bucket)
       error_message = "forgejo_data_bucket must be in object_storage_buckets when Garage is used."
     }
@@ -139,10 +140,6 @@ resource "kubernetes_secret_v1" "forgejo_backup_s3" {
   }
 
   lifecycle {
-    precondition {
-      condition     = local.forgejo_s3_keys_ok
-      error_message = "forgejo_s3_endpoint needs forgejo_s3_access_key_id and forgejo_s3_secret_access_key."
-    }
     precondition {
       condition     = local.forgejo_s3_external || contains(var.object_storage_buckets, var.forgejo_backup_bucket)
       error_message = "forgejo_backup_bucket must be in object_storage_buckets when Garage is used."
