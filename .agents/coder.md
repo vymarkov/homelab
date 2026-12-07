@@ -48,8 +48,9 @@ Pick the model in the tool's own model picker or session settings.
 - **Merge** only on the owner's explicit approval in this conversation. A
   reviewer's LGTM, an earlier "looks good", green CI or auto-merge is not that
   approval; post a status and wait.
-- **Name.** On GitHub, in commits and in PR text, call the owner plain
-  `owner` (no @-mention), never by name.
+- **Name.** In text on GitHub (PR, issue and commit messages), call the
+  owner plain `owner` (no @-mention), never by name. The commit author from
+  git config stays as it is.
 - **Secrets and credentials are the owner's.** When a task needs a secret, a
   token, prod tfvars, R2 keys or anything from the private infra repo, stop
   and ask: say which key and where, and the owner creates it (for example
