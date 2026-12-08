@@ -118,7 +118,9 @@ unknown helpers, invalid YAML and hard-coded values.
 | `onetimesecret` (`platform-apps`) | `SECRET`, `SECRET_PREVIOUS`, `AUTH_SECRET`, `ARGON2_SECRET`, `ACCOUNT_ID_SECRET`, `VALKEY_PASSWORD`, `VALKEY_URL`, `valkey.conf`, `AUTH_DATABASE_URL`, `AUTH_DATABASE_URL_MIGRATIONS`, `SMTP_PASSWORD` | `app-onetimesecret` |
 | `homepage-auth` (`homepage`) | `HOMEPAGE_AUTH_SECRET` | `app-homepage` |
 | `vaultwarden-db` (`vaultwarden`) | `DATABASE_URL` | `app-vaultwarden` (ADR-041) |
-| `postgresql-{atuin,pocketid,coder,backstage,onetimesecret,vaultwarden}-role` (`postgresql`) | `username`, `password` (CNPG basic-auth) | `*-database` Applications |
+| `forgejo-db` (`platform-apps`) | `DATABASE_URL` | `app-forgejo` (ADR-043) |
+| `forgejo-admin` (`platform-apps`) | `username`, `password` (local break-glass admin) | `app-forgejo` (ADR-043) |
+| `postgresql-{atuin,pocketid,coder,backstage,onetimesecret,vaultwarden,forgejo}-role` (`postgresql`) | `username`, `password` (CNPG basic-auth) | `*-database` Applications |
 | `postgresql-app`, `postgresql-superuser` (`postgresql`) | `username`, `password` | CNPG cluster |
 
 The app Secrets sync inside the app's own Application (`secretsPath` in

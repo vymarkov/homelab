@@ -69,5 +69,14 @@ locals {
       "gethomepage.dev/href"         = "https://vaultwarden${local.ts_suffix}.${local.base_domain}"
       "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=app-vaultwarden"
     }
+    forgejo = {
+      "gethomepage.dev/enabled"      = "true"
+      "gethomepage.dev/name"         = "Forgejo"
+      "gethomepage.dev/group"        = "Development"
+      "gethomepage.dev/icon"         = "forgejo.png"
+      "gethomepage.dev/description"  = "Git forge"
+      "gethomepage.dev/href"         = "https://forgejo${local.ts_suffix}.${local.base_domain}"
+      "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=app-forgejo"
+    }
   }
 }

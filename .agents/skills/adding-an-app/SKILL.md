@@ -77,6 +77,15 @@ change. Skip what does not apply (prod/DR files when the app is k3d-only).
   `terraform/network-policies.tf` ingress from `tailscale-system` when the
   app has an Ingress. Namespaces: reference
   `kubernetes_namespace_v1.platform_apps.metadata[0].name`, never a literal.
+- **Config vs Secrets in Terraform.** Terraform must only create
+  `kubernetes_secret_v1` for **actual secrets** (passwords, keys, tokens).
+  Non-secret config (hostnames, ports, bucket names, TLS flags, regions,
+  URLs without credentials) goes in Helm values as a literal `value` or via
+  `configMapKeyRef` from a ConfigMap — never in a Terraform-managed Secret.
+  This keeps the number of Kubernetes Secrets minimal and makes the
+  config/secret boundary explicit. Reference: Forgejo S3 config moved from
+  `Secret/forgejo-s3` to `additionalConfigFromEnvs` with `configMapKeyRef`
+  (non-secret) + `secretKeyRef` (credentials only).
 - **Prod overlay size.** `scripts/check-verdaccio.sh` pins the number of rows
   in `features.prod.yaml`; enabling an app in prod means updating that count
   and the prod allowlists in `check-features-overlays.sh`.

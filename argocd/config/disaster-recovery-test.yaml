@@ -34,3 +34,5 @@
   enabled: "false"
 - name: app-vaultwarden
   enabled: "false"
+- name: app-forgejo-database
+  enabled: "false"

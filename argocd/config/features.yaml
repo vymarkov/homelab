@@ -200,6 +200,39 @@
   createNamespace: "false"
   wave: "10"
 
+# Forgejo database + role (ADR-043, spec R8). Enabled in the base on purpose (as
+# app-vaultwarden-database): prod gets an empty `forgejo` database and role, and the
+# role's passwordSecret (postgresql-forgejo-role) ships encrypted in this directory,
+# so the role is never created without its password.
+- name: app-forgejo-database
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/forgejo
+  namespace: postgresql
+  wave: "4"
+
+# Forgejo (ADR-043). Off in the base; the k3d overlay turns it on and layers
+# values-k3d.yaml (ADR-026 valueFiles); values-backup.yaml (CronJob) is opt-in. Prod stays off until
+# the owner flips features.prod.yaml (Terraform forgejo_enabled first). The Forgejo
+# chart is not app-template, so it gets no global.tsSuffix: the per-cluster host
+# comes from ConfigMap forgejo-public (terraform/forgejo.tf). chartRepo has no
+# oci:// prefix (Argo OCI probe, as the ARC rows). SopsSecrets forgejo-db and
+# forgejo-admin sync through secretsPath (#119).
+- name: app-forgejo
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: code.forgejo.org/forgejo-helm
+  chart: forgejo
+  chartVersion: "17.3.3"
+  valuesPath: argocd/apps/forgejo
+  valueFile: values.yaml
+  secretsPath: argocd/apps/forgejo/secrets
+  namespace: platform-apps
+  createNamespace: "false"
+  wave: "10"
+
 # Coder platform (ADR-007). Database + secrets enabled; Helm after ACCESS_URL + OIDC.
 - name: platform-coder-database
   enabled: "true"

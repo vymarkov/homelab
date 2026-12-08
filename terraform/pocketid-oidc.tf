@@ -279,6 +279,52 @@ resource "kubernetes_secret_v1" "vaultwarden_oidc" {
   depends_on = [pocketid_client.vaultwarden]
 }
 
+resource "pocketid_group" "forgejo_users" {
+  count = var.pocketid_oidc_enabled && var.forgejo_enabled ? 1 : 0
+
+  name          = "forgejo-users"
+  friendly_name = "Forgejo users"
+
+  depends_on = [pocketid_group.immich_users]
+}
+
+# Confidential client (ADR-043 D7). Forgejo auto-registers accounts on first login, so
+# membership of forgejo-users is the only signup gate: keep it small. The callback is
+# /user/oauth2/<auth source name>/callback; the source is named "pocket-id" in the chart
+# values, and renaming it breaks both this URL and existing logins. PKCE stays off: the
+# Forgejo OIDC client does not document sending it, and a client that does not require
+# PKCE also accepts requests that carry it.
+resource "pocketid_client" "forgejo" {
+  count = var.pocketid_oidc_enabled && var.forgejo_enabled ? 1 : 0
+
+  name         = "Forgejo"
+  client_id    = "forgejo"
+  is_public    = false
+  pkce_enabled = false
+
+  callback_urls       = ["${local.forgejo_url}/user/oauth2/pocket-id/callback"]
+  allowed_user_groups = [pocketid_group.forgejo_users[0].id]
+}
+
+# ADR-005 exception, same as Secret/coder-oidc and vaultwarden-oidc: the provider returns
+# the client secret only at create time, so Terraform seeds it. The chart reads
+# gitea.oauth[0].existingSecret keys `key` and `secret`.
+resource "kubernetes_secret_v1" "forgejo_oidc" {
+  count = var.pocketid_oidc_enabled && var.forgejo_enabled && var.argocd_enabled ? 1 : 0
+
+  metadata {
+    name      = "forgejo-oidc"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  data = {
+    key    = pocketid_client.forgejo[0].id
+    secret = pocketid_client.forgejo[0].client_secret
+  }
+
+  depends_on = [pocketid_client.forgejo]
+}
+
 resource "pocketid_group" "hermes_users" {
   count = var.pocketid_oidc_enabled && var.hermes_agent_enabled ? 1 : 0
 

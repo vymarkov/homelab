@@ -1,0 +1,130 @@
+# Forgejo restore (ADR-043, docs/runbooks/forgejo.md).
+# Restores one backup set (TS = timestamp in forgejo-<TS>.tar.gz / .pgdump under
+# s3://$BUCKET/dump/):
+#   1. download + sha256 check of both files
+#   2. unpack repositories and the local data dir into the PVC (it is wiped first)
+#   3. pg_restore the .pgdump into the (empty, recreated) database named by the one URI
+#      in Secret forgejo-db
+#   4. put the S3 objects (LFS, attachments, avatars, ...) back into the data bucket
+# Run with app-forgejo at 0 (the PVC is RWO) and the database dropped and recreated
+# (runbook steps 1-3). The archive holds app.ini with SECRET_KEY: without it, 2FA and
+# OIDC secrets in the database cannot be read.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: forgejo-restore
+  namespace: platform-apps
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      initContainers:
+        - name: download
+          image: amazon/aws-cli:2.22.35@sha256:6977c83ae3dc99f28fcf8276b9ea5eec33833cd5be40574b34112e98113ec7a2
+          command: ["/usr/bin/bash", "-ec"]
+          args:
+            - |
+              export AWS_CONFIG_FILE=/work/.aws-config
+              printf '[default]\ns3 =\n  addressing_style = path\n' > "$AWS_CONFIG_FILE"
+              cd /work
+              for f in "forgejo-$TS.tar.gz" "forgejo-$TS.tar.gz.sha256" "forgejo-$TS.pgdump" "forgejo-$TS.pgdump.sha256"; do
+                aws s3 cp "s3://$BUCKET/dump/$f" . --only-show-errors
+              done
+              sha256sum -c "forgejo-$TS.tar.gz.sha256" "forgejo-$TS.pgdump.sha256"
+          env:
+            - name: HOME
+              value: /tmp
+            - name: TS
+              value: "PICK_ME"   # replace with the timestamp of the set to restore, e.g. 20261207T033803Z
+          envFrom:
+            - secretRef:
+                name: forgejo-backup-s3
+          volumeMounts:
+            - { name: work, mountPath: /work }
+        - name: unpack
+          # Same pinned image as the app (Alpine tar, same uid as the files).
+          image: code.forgejo.org/forgejo/forgejo:15.0.12-rootless@sha256:b670d7724274e1d5c7801b76017b7267e6e5432aa4fe8bed49f781d09476b9dd
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              mkdir -p /work/x
+              tar -C /work/x -xzpf "/work/forgejo-$TS.tar.gz"
+              # Local state: everything in the dump's data/ except the S3 prefixes. A
+              # directory under data/ that is not a local one is an S3 prefix (lfs,
+              # attachments, avatars, packages, ...): stage it for step 4.
+              mkdir -p /work/objects
+              for d in /work/x/data/*; do
+                case "$(basename "$d")" in
+                  actions_id_token|f3|git|gitea|home|indexers|jwt|queues|tmp) ;;
+                  *) mv "$d" /work/objects/ ;;
+                esac
+              done
+              find /data -mindepth 1 -delete
+              # Entry by entry: `cp -a dir/. /data/` also tries to chown the mount root.
+              for e in $(ls -A /work/x/data); do cp -a "/work/x/data/$e" /data/; done
+              mkdir -p /data/git/gitea-repositories
+              for e in $(ls -A /work/x/repos); do cp -a "/work/x/repos/$e" /data/git/gitea-repositories/; done
+              echo "restored $(find /data/git/gitea-repositories -type f | wc -l) repository files, $(find /work/objects -type f | wc -l) object files staged"
+          env:
+            - name: TS
+              value: "PICK_ME"
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: work, mountPath: /work }
+        - name: database
+          # Same image as the shared CNPG cluster (pg_restore). Runs as uid 1000 like the
+          # other steps. The database must be empty (runbook step 3).
+          image: ghcr.io/cloudnative-pg/postgresql:16@sha256:34cd4159d07b3410a1b29da35072e2e927a0905e717a61afa3814624a2e8859a
+          command: ["/bin/bash", "-ec"]
+          args:
+            - |
+              pg_restore --no-owner --no-privileges --exit-on-error -d "$DATABASE_URL" "/work/forgejo-$TS.pgdump"
+              echo "database restored: $(psql "$DATABASE_URL" -X -At -c "select count(*) from information_schema.tables where table_schema='public'") tables"
+          env:
+            - name: HOME
+              value: /tmp
+            - name: TS
+              value: "PICK_ME"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: forgejo-db
+                  key: DATABASE_URL
+          volumeMounts:
+            - { name: work, mountPath: /work, readOnly: true }
+      containers:
+        - name: objects
+          image: amazon/aws-cli:2.22.35@sha256:6977c83ae3dc99f28fcf8276b9ea5eec33833cd5be40574b34112e98113ec7a2
+          command: ["/usr/bin/bash", "-ec"]
+          args:
+            - |
+              export AWS_CONFIG_FILE=/work/.aws-config
+              aws s3 sync /work/objects/ "s3://$DATA_BUCKET/" --only-show-errors
+              echo "objects restored to s3://$DATA_BUCKET/"
+          env:
+            - name: HOME
+              value: /tmp
+            - name: DATA_BUCKET
+              valueFrom:
+                secretKeyRef:
+                  name: forgejo-s3
+                  key: MINIO_BUCKET
+          envFrom:
+            - secretRef:
+                name: forgejo-backup-s3
+          volumeMounts:
+            - { name: work, mountPath: /work }
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: forgejo-data
+        - name: work
+          emptyDir:
+            sizeLimit: 3Gi

@@ -230,6 +230,92 @@ variable "vaultwarden_enabled" {
   default     = false
 }
 
+# Forgejo (ADR-043) — TF owns the ConfigMap forgejo-public, the Tailscale Ingress, the
+# Pocket ID OIDC client/group, Secret/forgejo-oidc and Secret/forgejo-s3 in platform-apps
+# (ADR-019). The workload is the Argo app app-forgejo.
+variable "forgejo_enabled" {
+  description = "Enable Forgejo TF objects (ConfigMap forgejo-public, Tailscale Ingress, OIDC client/group/Secret, Secret forgejo-s3 in platform-apps). The workload is the Argo app app-forgejo."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+# Independent of forgejo_enabled (ADR-043 D10). Gates only the backup-bucket Secret; the
+# backup CronJob itself is Argo values (argocd/apps/forgejo/values-backup.yaml).
+variable "forgejo_backup_enabled" {
+  description = "Create Secret/forgejo-backup-s3 (S3 keys + backup bucket) for the Forgejo backup CronJob. Needs forgejo_enabled and Garage or forgejo_s3_endpoint."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+# External S3 for Forgejo (ADR-043 owner decision Q9, 2026-12-07): set on a cluster
+# without Garage (prod: Cloudflare R2). Null = the in-cluster Garage keys.
+variable "forgejo_s3_endpoint" {
+  description = "External S3 endpoint URL for Forgejo data and backups, scheme included (e.g. https://<account>.r2.cloudflarestorage.com). Null = in-cluster Garage (object_storage_enabled). https turns TLS on."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.forgejo_s3_endpoint == null || can(regex("^https?://[^/]+$", var.forgejo_s3_endpoint))
+    error_message = "forgejo_s3_endpoint must be http(s)://host[:port] without a path."
+  }
+}
+
+variable "forgejo_s3_region" {
+  description = "Region for forgejo_s3_endpoint. Null = \"auto\" (what Cloudflare R2 expects). Ignored with Garage."
+  type        = string
+  default     = null
+}
+
+variable "forgejo_s3_access_key_id" {
+  description = "Access key for forgejo_s3_endpoint (both Forgejo buckets). Required when the endpoint is set. Keep it in the cluster's encrypted tfvars."
+  type        = string
+  default     = null
+  sensitive   = true
+
+  validation {
+    condition     = var.forgejo_s3_endpoint == null || var.forgejo_s3_access_key_id != null
+    error_message = "forgejo_s3_endpoint needs forgejo_s3_access_key_id."
+  }
+}
+
+variable "forgejo_s3_secret_access_key" {
+  description = "Secret key for forgejo_s3_endpoint. Required when the endpoint is set. Keep it in the cluster's encrypted tfvars."
+  type        = string
+  default     = null
+  sensitive   = true
+
+  validation {
+    condition     = var.forgejo_s3_endpoint == null || var.forgejo_s3_secret_access_key != null
+    error_message = "forgejo_s3_endpoint needs forgejo_s3_secret_access_key."
+  }
+}
+
+variable "forgejo_data_bucket" {
+  description = "Bucket for Forgejo LFS, attachments, avatars and packages (Secret forgejo-s3). With Garage it must be in object_storage_buckets; with forgejo_s3_endpoint it must already exist there."
+  type        = string
+  default     = "forgejo-data"
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", var.forgejo_data_bucket))
+    error_message = "forgejo_data_bucket must be an S3 bucket name: 3-63 characters, lowercase letters, digits, dots and hyphens."
+  }
+}
+
+variable "forgejo_backup_bucket" {
+  description = "Bucket for the Forgejo backup sets (Secret forgejo-backup-s3). With Garage it must be in object_storage_buckets; with forgejo_s3_endpoint it must already exist there."
+  type        = string
+  default     = "forgejo-backup"
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", var.forgejo_backup_bucket))
+    error_message = "forgejo_backup_bucket must be an S3 bucket name: 3-63 characters, lowercase letters, digits, dots and hyphens."
+  }
+}
+
 # Hermes Agent (ADR-029) — TF owns hermes-config ConfigMap, Secret hermes-leader,
 # and public Pocket ID client in platform-apps (ADR-019). Workload is Argo hermes-roster.
 variable "hermes_agent_enabled" {

@@ -140,6 +140,15 @@ filesystem mirror / `TF_CLI_CONFIG_FILE` required.
    Password login is off (`SSO_ONLY=true`); the first SSO login creates the
    account and the user sets the master password in the Bitwarden client.
 
+10. **Forgejo (ADR-043):** with `forgejo_enabled=true` (and `argocd_enabled`), the
+    same apply creates group **forgejo-users**, client **forgejo** (confidential,
+    group-restricted) and `Secret/forgejo-oidc` (keys `key`, `secret`) in
+    `platform-apps` (TF-managed, no Git SopsSecret). Callback is
+    `{forgejo URL}/user/oauth2/pocket-id/callback` (`local.forgejo_url`); the
+    Forgejo auth source is named `pocket-id`, so renaming it breaks logins. Add
+    the human user to **forgejo-users**; the first login auto-registers the
+    account. Local registration is closed.
+
 Rotate `STATIC_API_KEY`: put a new UUID in `.env` → `terraform apply` → restart
 the Pocket ID pod.
 

@@ -1,0 +1,144 @@
+# Forgejo backup (ADR-043 D4), layered by features.k3d.yaml only. Prod stays off until the
+# owner enables it. Needs Secret/forgejo-backup-s3 (Terraform: forgejo_enabled +
+# forgejo_backup_enabled + Garage). Runbook: docs/runbooks/forgejo.md.
+#
+# `forgejo dump` reads /data/gitea/conf/app.ini (database and S3 settings, so LFS,
+# attachments and packages that live in S3 are part of the archive) and writes one
+# tar.gz that holds the repositories, the S3 objects and app.ini. app.ini carries
+# SECRET_KEY, which a restore needs to read 2FA and OIDC secrets, so the archive holds
+# secrets: treat the backup bucket as secret-bearing.
+#
+# The database is also written as a `pg_dump` custom-format file with the same
+# timestamp. The SQL inside the tar.gz is Forgejo's own export; it lists tables
+# alphabetically, so a table with a foreign key precedes its parent and plain psql
+# cannot replay it (verified on k3d). pg_restore can, so restores use the .pgdump.
+#
+# The data PVC is ReadWriteOnce: the pod is pinned to the Forgejo node by podAffinity
+# and mounts the claim read-only.
+extraDeploy:
+  - apiVersion: batch/v1
+    kind: CronJob
+    metadata:
+      name: forgejo-backup
+      labels:
+        app.kubernetes.io/name: forgejo-backup
+    spec:
+      schedule: "45 3 * * *"
+      concurrencyPolicy: Forbid
+      successfulJobsHistoryLimit: 3
+      failedJobsHistoryLimit: 3
+      jobTemplate:
+        spec:
+          backoffLimit: 2
+          template:
+            metadata:
+              labels:
+                app.kubernetes.io/name: forgejo-backup
+            spec:
+              restartPolicy: Never
+              automountServiceAccountToken: false
+              enableServiceLinks: false
+              securityContext:
+                runAsNonRoot: true
+                runAsUser: 1000
+                runAsGroup: 1000
+                fsGroup: 1000
+              affinity:
+                podAffinity:
+                  requiredDuringSchedulingIgnoredDuringExecution:
+                    - topologyKey: kubernetes.io/hostname
+                      labelSelector:
+                        matchLabels:
+                          app.kubernetes.io/instance: app-forgejo
+                          app.kubernetes.io/name: forgejo
+              initContainers:
+                - name: dump
+                  image: code.forgejo.org/forgejo/forgejo:15.0.12-rootless@sha256:b670d7724274e1d5c7801b76017b7267e6e5432aa4fe8bed49f781d09476b9dd
+                  command: ["/bin/sh", "-ec"]
+                  args:
+                    - |
+                      ts=$(date -u +%Y%m%dT%H%M%SZ)
+                      mkdir -p /work/tmp
+                      forgejo dump --config /data/gitea/conf/app.ini --work-path /data --custom-path /data/gitea \
+                        --tempdir /work/tmp --database postgres --type tar.gz --skip-log --skip-index \
+                        --skip-repo-archives --file "/work/forgejo-$ts.tar.gz"
+                      cd /work && sha256sum "forgejo-$ts.tar.gz" > "forgejo-$ts.tar.gz.sha256"
+                      echo "$ts" > /work/ts
+                      echo "dumped forgejo-$ts.tar.gz ($(wc -c < "forgejo-$ts.tar.gz") bytes)"
+                  env:
+                    - name: HOME
+                      value: /tmp
+                    - name: GITEA_WORK_DIR
+                      value: /data
+                    - name: GITEA_CUSTOM
+                      value: /data/gitea
+                    - name: GITEA_TEMP
+                      value: /work/tmp
+                  resources:
+                    requests: { cpu: 50m, memory: 128Mi }
+                    limits: { cpu: "1", memory: 1Gi }
+                  volumeMounts:
+                    - { name: data, mountPath: /data, readOnly: true }
+                    - { name: work, mountPath: /work }
+                - name: pgdump
+                  image: ghcr.io/cloudnative-pg/postgresql:16@sha256:34cd4159d07b3410a1b29da35072e2e927a0905e717a61afa3814624a2e8859a
+                  command: ["/bin/bash", "-ec"]
+                  args:
+                    - |
+                      ts=$(cat /work/ts)
+                      cd /work
+                      pg_dump --format=custom --no-owner --no-privileges --file "forgejo-$ts.pgdump" "$DATABASE_URL"
+                      sha256sum "forgejo-$ts.pgdump" > "forgejo-$ts.pgdump.sha256"
+                      echo "pg_dump forgejo-$ts.pgdump ($(wc -c < "forgejo-$ts.pgdump") bytes)"
+                  env:
+                    - name: HOME
+                      value: /tmp
+                    - name: DATABASE_URL
+                      valueFrom:
+                        secretKeyRef:
+                          name: forgejo-db
+                          key: DATABASE_URL
+                  resources:
+                    requests: { cpu: 50m, memory: 64Mi }
+                    limits: { cpu: 500m, memory: 256Mi }
+                  volumeMounts:
+                    - { name: work, mountPath: /work }
+              containers:
+                - name: upload
+                  image: amazon/aws-cli:2.22.35@sha256:6977c83ae3dc99f28fcf8276b9ea5eec33833cd5be40574b34112e98113ec7a2
+                  command: ["/usr/bin/bash", "-ec"]
+                  args:
+                    - |
+                      cd /work
+                      # Garage needs path-style addressing (as docs/runbooks/verdaccio-restore-job.yaml).
+                      export AWS_CONFIG_FILE=/work/.aws-config
+                      printf '[default]\ns3 =\n  addressing_style = path\n' > "$AWS_CONFIG_FILE"
+                      ts=$(cat ts)
+                      for f in "forgejo-$ts.tar.gz" "forgejo-$ts.tar.gz.sha256" "forgejo-$ts.pgdump" "forgejo-$ts.pgdump.sha256"; do
+                        aws s3 cp "$f" "s3://$BUCKET/dump/$f" --only-show-errors
+                      done
+                      echo "uploaded s3://$BUCKET/dump/forgejo-$ts.{tar.gz,pgdump} (+ .sha256)"
+                      # Keep the newest 14 sets (tar.gz, pgdump and their .sha256).
+                      aws s3 ls "s3://$BUCKET/dump/" | awk '{print $4}' | grep '\.tar\.gz$' | sort -r | tail -n +15 \
+                        | while read -r old; do
+                            base=${old%%.tar.gz}
+                            for f in "$old" "$old.sha256" "$base.pgdump" "$base.pgdump.sha256"; do
+                              aws s3 rm "s3://$BUCKET/dump/$f" --only-show-errors
+                            done
+                            echo "pruned $base"
+                          done
+                  envFrom:
+                    - secretRef:
+                        name: forgejo-backup-s3
+                  resources:
+                    requests: { cpu: 10m, memory: 64Mi }
+                    limits: { cpu: 500m, memory: 256Mi }
+                  volumeMounts:
+                    - { name: work, mountPath: /work }
+              volumes:
+                - name: data
+                  persistentVolumeClaim:
+                    claimName: forgejo-data
+                - name: work
+                  emptyDir:
+                    sizeLimit: 3Gi

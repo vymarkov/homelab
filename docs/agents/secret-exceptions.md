@@ -57,4 +57,15 @@ Exceptions (document clearly when they apply):
   time, so it cannot be a Git SopsSecret. Gated on `pocketid_oidc_enabled`,
   `vaultwarden_enabled` and `argocd_enabled`. The workload reads it by
   `secretKeyRef`; never Helm values.
-
+- **Forgejo OIDC client, S3 keys and backup keys** (ADR-043): TF `Secret/forgejo-oidc`
+  (keys `key`, `secret`; the Pocket ID provider returns the client secret only at
+  create time, same as `coder-oidc` / `vaultwarden-oidc`), `Secret/forgejo-s3`
+  (`MINIO_*` for app.ini `[storage]`) and `Secret/forgejo-backup-s3` (`AWS_*`,
+  `BUCKET`), all in `platform-apps`. Garage keys are per cluster, so they cannot
+  live in one git SopsSecret (Verdaccio / Vaultwarden pattern). The S3 values come from
+  Garage, or on a cluster without Garage from the `forgejo_s3_*` variables (prod: R2 keys
+  in that cluster's encrypted tfvars). `forgejo-oidc` is gated
+  on `pocketid_oidc_enabled`, `forgejo_enabled` and `argocd_enabled`;
+  `forgejo-backup-s3` also on `forgejo_backup_enabled`. The workload reads them by
+  `secretKeyRef` / `envFrom`; never Helm values. Database URI, admin password and
+  role password stay SopsSecrets.

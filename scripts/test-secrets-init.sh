@@ -27,11 +27,11 @@ enc_count() { find "$1/argocd" -name '*.enc.yaml' | wc -l; }
 t=$work/a; fresh_tree "$t"
 out=$(cd "$t" && AGE_RECIPIENT=$pub bash "$init" "$t" 2>&1)
 
-# (a) all 16 created and decryptable with the throwaway key
+# (a) all 19 created and decryptable with the throwaway key
 n=$(enc_count "$t"); good=0
 while IFS= read -r f; do dec "$f" >/dev/null 2>&1 && good=$((good+1)); done < <(find "$t/argocd" -name '*.enc.yaml')
-[[ $n -eq 16 && $good -eq 16 ]] && ok "creates_and_decrypts_16" || fail "creates_and_decrypts_16 (n=$n good=$good)"
-grep -q 'created 16, skipped 0' <<<"$out" && ok "reports_counts" || fail "reports_counts"
+[[ $n -eq 19 && $good -eq 19 ]] && ok "creates_and_decrypts_19" || fail "creates_and_decrypts_19 (n=$n good=$good)"
+grep -q 'created 19, skipped 0' <<<"$out" && ok "reports_counts" || fail "reports_counts"
 
 # (c) role password equals the password inside the URI
 role=$(val "$t/argocd/pocket-id/sopssecret-postgresql-pocketid-role.enc.yaml" '.spec.secretTemplates[0].stringData.password')
@@ -66,7 +66,7 @@ done < <(find "$t/argocd" -name '*.enc.yaml')
 sum1=$(cd "$t" && find argocd -name '*.enc.yaml' -print0 | sort -z | xargs -0 sha256sum)
 out2=$(cd "$t" && AGE_RECIPIENT=$pub bash "$init" "$t" 2>&1)
 sum2=$(cd "$t" && find argocd -name '*.enc.yaml' -print0 | sort -z | xargs -0 sha256sum)
-[[ $sum1 == "$sum2" ]] && grep -q 'created 0, skipped 16' <<<"$out2" && ok "second_run_changes_nothing" || fail "second_run_changes_nothing"
+[[ $sum1 == "$sum2" ]] && grep -q 'created 0, skipped 19' <<<"$out2" && ok "second_run_changes_nothing" || fail "second_run_changes_nothing"
 
 # (d) override verbatim; special characters survive; role secret still created
 t=$work/d; fresh_tree "$t"
@@ -89,14 +89,14 @@ got=0; (cd "$t" && env -u AGE_RECIPIENT HOME="$work/emptyhome" bash "$init" "$t"
 # recipient derived from ~/.config/sops/age/keys.txt
 t=$work/h; fresh_tree "$t"; mkdir -p "$work/home/.config/sops/age"; cp "$work/key.txt" "$work/home/.config/sops/age/keys.txt"
 (cd "$t" && env -u AGE_RECIPIENT HOME="$work/home" bash "$init" "$t" >/dev/null 2>&1)
-[[ $(enc_count "$t") -eq 16 ]] && ok "recipient_from_keys_file" || fail "recipient_from_keys_file"
+[[ $(enc_count "$t") -eq 19 ]] && ok "recipient_from_keys_file" || fail "recipient_from_keys_file"
 
 # (g) existing .sops.yaml with another recipient: warn, leave untouched, still encrypt to ours
 t=$work/g; fresh_tree "$t"
 other=$(age-keygen 2>/dev/null | grep -o 'age1[a-z0-9]*' | head -1)
 printf 'creation_rules:\n  - path_regex: .*\n    age: %s\n' "$other" >"$t/.sops.yaml"; cp "$t/.sops.yaml" "$work/sops.before"
 w=$(cd "$t" && AGE_RECIPIENT=$pub bash "$init" "$t" 2>&1 >/dev/null || true)
-cmp -s "$t/.sops.yaml" "$work/sops.before" && grep -qi 'sops.yaml' <<<"$w" && [[ $(enc_count "$t") -eq 16 ]] && ok "existing_sops_yaml_warns_and_is_kept" || fail "existing_sops_yaml_warns_and_is_kept"
+cmp -s "$t/.sops.yaml" "$work/sops.before" && grep -qi 'sops.yaml' <<<"$w" && [[ $(enc_count "$t") -eq 19 ]] && ok "existing_sops_yaml_warns_and_is_kept" || fail "existing_sops_yaml_warns_and_is_kept"
 
 # .sops.yaml is created when absent
 t=$work/s; fresh_tree "$t"; (cd "$t" && AGE_RECIPIENT=$pub bash "$init" "$t" >/dev/null 2>&1)
