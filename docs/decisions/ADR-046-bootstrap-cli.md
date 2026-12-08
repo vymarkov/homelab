@@ -113,19 +113,20 @@ For disaster-recovery testing, `examples/disaster-recovery/justfile` adds two is
 
 ### Functional
 
-1. **Cluster selection (owner requirement 1):** If no kubeconfig path, kube context or cluster name is passed explicitly, create a local k3d cluster (`homelab-sandbox`) and use it. If a kubeconfig path, context or cluster name is passed, use that cluster and never create one.
+1. **Cluster selection (owner requirement 1):** If no kubeconfig path, kube context or cluster name is passed explicitly and `KUBECONFIG` is unset, create a local k3d cluster (`atlas`) and use it. If a kubeconfig path, context or cluster name is passed, or `KUBECONFIG` is set, use that cluster and never create one.
 2. **Terraform execution (owner requirement 2):** Run the Terraform code via OpenTofu (`tofu`) in the same order as `just provision` does today: staged bootstrap (platform-only → root Application → full apply) with the same `-var` flags and wait conditions.
-3. **Secrets source:** Support both age-encrypted (`secrets.enc.yaml` + `.sops.yaml`) and 1Password paths. For age, decrypt via `sops` CLI; for 1Password, use `op` CLI.
-4. **Destroy:** `homelab down` — pre-destroy Pocket ID cleanup, `tofu destroy`, k3d cluster delete.
-5. **DR support:** `homelab dr provision-source`, `homelab dr provision-recovery`, `homelab dr ci-e2e` with two isolated k3d clusters.
-6. **Dry-run / plan:** `homelab plan` shows the Terraform plan without applying.
+3. **Secrets source:** Support both age-encrypted (`secrets.enc.yaml` + `.sops.yaml`) and 1Password paths. For age, decrypt via `sops` CLI; for 1Password, use `op` CLI. If `secrets.enc.yaml` is missing, offer to create age-encrypted secrets (`atlas secrets-init`); non-interactive runs exit with the hint instead of failing hard.
+4. **Destroy:** `atlas down` — pre-destroy Pocket ID cleanup, `tofu destroy`, k3d cluster delete.
+5. **Dry-run / plan:** `atlas plan` shows the Terraform plan without applying.
+
+DR subcommands (`atlas dr ...`) are out of scope for this ADR; a separate ADR will cover them.
 
 ### Non-functional
 
-7. **No cluster creation outside dev:** Never provision Hetzner/prod clusters; that remains `hetzner-k3s` or manual.
-8. **Docs-only in this PR:** This ADR and the decision document only. No CLI code in this PR.
-9. **Backward compatibility:** Existing `just` recipes remain as thin wrappers until CLI parity is reached.
-10. **Toolchain:** Go 1.24 (pinned in `devbox.json`); CLI must work inside `devbox shell`.
+6. **No cluster creation outside dev:** Never provision Hetzner/prod clusters; that remains `hetzner-k3s` or manual.
+7. **Docs-only in this PR:** This ADR and the decision document only. No CLI code in this PR.
+8. **Backward compatibility:** Existing `just` recipes remain as thin wrappers until CLI parity is reached.
+9. **Toolchain:** Go 1.24 (pinned in `devbox.json`); CLI must work inside `devbox shell`.
 
 ### Constraints
 
@@ -185,9 +186,12 @@ Use Go's `os/exec` to run `k3d`, `tofu`, and `kubectl` as external processes.
 
 ### 5. Naming
 
+**Decided 2026-12-08 by owner: `atlas`.**
+
 | Name | Pros | Cons |
 | --- | --- | --- |
-| `homelab` (recommended) | Short, memorable, matches "homelab infra" naming | Generic name; may conflict on $PATH |
+| `atlas` (chosen) | Distinctive; no conflict with the repo name; short | Not derived from "homelab" |
+| `homelab` | Short, memorable, matches "homelab infra" naming | Generic name; may conflict on $PATH |
 | `hl` | Very short | Too generic; hard to autocomplete |
 | `k8s-homelab` | Descriptive | Long; redundant with repo name |
 | `hlab` | Short + distinctive | Less intuitive |
@@ -260,11 +264,12 @@ Skipped — Argo CD install on k3d would take >10 min. The ADR's existing assess
 - Go: 1.26.5 (devbox)
 - k3d: 5.9.0 (devbox)
 - kubectl: 1.33.3 (devbox)
+
 ## Decision
 
-### 1. CLI name: `homelab`
+### 1. CLI name: `atlas`
 
-Use `homelab` as the binary name and module path (`github.com/vymarkov/k8s-homelab/cmd/homelab`). Installable via `go install` or `devbox run`.
+Use `atlas` as the binary name and module path (`github.com/vymarkov/k8s-homelab/cmd/atlas`). Installable via `go install` or `devbox run`.
 
 ### 2. Architecture: managed-tool distribution (auto-download + embedded libraries)
 
@@ -272,7 +277,7 @@ Guiding principle (decided 2026-12-08): **error handling is the main criterion.*
 
 Live verification (2026-12-08, homelab-sandbox-101, k3d cluster adr046-exp2) confirmed:
 
-- **k3d**: **auto-download** pinned binary to `~/.cache/homelab/bin/k3d-<version>`, shell-out via `os/exec`. SDK exists (`k3d-io/k3d/v5/pkg/client`) but **cannot be embedded** — moby/moby vs docker/docker client build conflict. **Live evidence:** SDK returns `*errors.errorString` ("No nodes found for given cluster") and `*fmt.wrapError` — few typed errors (`ClusterGetNoNodesFoundError`, `ErrLBConfig*`, `ErrNodeAddPortsExists`, runtime sentinels), no "already exists" sentinel. CLI gives exit code 1 with distinguishable stderr text. **Not recommended for embedding.**
+- **k3d**: **auto-download** pinned binary to `~/.cache/atlas/bin/k3d-<version>`, shell-out via `os/exec`. SDK exists (`k3d-io/k3d/v5/pkg/client`) but **cannot be embedded** — moby/moby vs docker/docker client build conflict. **Live evidence:** SDK returns `*errors.errorString` ("No nodes found for given cluster") and `*fmt.wrapError` — few typed errors (`ClusterGetNoNodesFoundError`, `ErrLBConfig*`, `ErrNodeAddPortsExists`, runtime sentinels), no "already exists" sentinel. CLI gives exit code 1 with distinguishable stderr text. **Not recommended for embedding.**
 - **OpenTofu**: auto-download via `github.com/opentofu/tofudl` (checksum verified), drive via `terraform-exec` with `SetTerraformBinary(path)`. `terraform-exec` typed errors: `*tfexec.ErrNoSuitableBinary`, `*tfexec.ErrVersionMismatch`, `*tfexec.ErrManualEnvVar` (NOT `tfexec.ErrInvalidOutput` — that type does not exist). Non-zero exits return `*exec.ExitError` (from `os/exec`) with stderr included in the error text.
 - **kubectl**: **EMBED client-go** (Decided 2026-12-08 by owner). Typed `apierrors.IsNotFound(err)` and `apierrors.IsAlreadyExists(err)` working correctly on real k3d cluster. client-go watch uses `Until`/`UntilWithSync`/`NewRetryWatcher` (no `watch.WithTimeout`). Measured 77 MB (CGO_ENABLED=0, -ldflags="-s -w", Go 1.26.5, linux/amd64), including client-go.
 - **argocd**: **auto-download** from GitHub releases, shell-out for `login`/`app wait`. Go client has `apiclient.Client.WatchApplicationWithRetry(ctx, appName, revision) chan *v1alpha1.ApplicationWatchEvent` (returns a channel, NOT `watch.WithRetry`). gRPC status via `google.golang.org/grpc/status`. **Login flow:** `SessionService.Create(ctx, &SessionCreateRequest{Username: "...", Password: "..."}) → SessionResponse{Token: "..."}` returns JWT token. **Critical:** The `admin.password` key in `argocd-secret` Secret holds a **bcrypt hash**, not a usable token — it cannot be used as a Bearer token. The correct flow: plaintext admin password (from Terraform output `argocd_admin_password` in `terraform/argocd.tf`, or `argocd-initial-admin-secret` if used) → `SessionService.Create` → JWT token → use as auth. **Note:** Bootstrap does not need OIDC. HTTP via client-go port-forward is fine because `terraform/argocd.tf` runs argocd-server with `--insecure` (line 262). **Not embeddable:** live test showed `k8s.io/*` modules at v0.0.0 dependency conflict.
@@ -282,25 +287,25 @@ Live verification (2026-12-08, homelab-sandbox-101, k3d cluster adr046-exp2) con
 - **gojq/yq**: in-process libraries for JSON/YAML manipulation (~3 MB each). gojq errors: `ValueError` interface (not a named exported type); yq: no named exported error types (returns wrapped `fmt.Errorf` or standard library errors).
 - **gh**: auto-download from GitHub releases. Partial Go API (`go-github` for REST, not CLI ops).
 
-**Rationale:** Users install ONLY the `homelab` binary (plus Docker). All other tools are auto-managed: downloaded on first use, cached, version-pinned, and cleaned by `homelab tools prune`. Embedded pure-Go libraries (sops, age, helm, gojq, yq, client-go) keep the slim binary at **77 MB** (measured: `CGO_ENABLED=0 go build -ldflags="-s -w"` on Linux amd64, Go 1.26.5).
+**Rationale:** Users install ONLY the `atlas` binary (plus Docker). All other tools are auto-managed: downloaded on first use, cached, version-pinned, and cleaned by `atlas tools prune`. Embedded pure-Go libraries (sops, age, helm, gojq, yq, client-go) keep the slim binary at **77 MB** (measured: `CGO_ENABLED=0 go build -ldflags="-s -w"` on Linux amd64, Go 1.26.5).
 
 ### 3. Framework: Cobra
 
-Cobra for command structure, persistent flags, and auto-generated `--help`/`--version`/`--completion`. Subcommands: `up`, `provision`, `down`, `plan`, `dr`, `status`.
+Cobra for command structure, persistent flags, and auto-generated `--help`/`--version`/`--completion`. Subcommands: `up`, `provision`, `down`, `plan`, `status`. (`dr` is deferred to a separate ADR.)
 
 ### 4. Cluster selection logic (owner requirement 1)
 
 ```
-If --kubeconfig is set OR --context is set OR --cluster is set:
+If --kubeconfig is set OR --context is set OR --cluster is set OR KUBECONFIG is set to an existing file:
     Use the specified target; error if it doesn't exist.
     Never create a k3d cluster.
 Else:
-    Check if k3d cluster "homelab-sandbox" exists.
+    Check if k3d cluster "atlas" exists.
     If yes: use it.
     If no: create it (same options as just k3d-up).
 ```
 
-"Set" means the user passed the flag (Cobra `flags.Changed`) or set `KUBECONFIG`/`K3D_KUBECONFIG` to a file that exists. The built-in default `<repo>/kubeconfig` alone does not suppress cluster creation; otherwise `homelab up` on a fresh checkout could never create a cluster.
+"Set" means the user passed the flag (Cobra `flags.Changed`) or set `KUBECONFIG`/`K3D_KUBECONFIG` to a file that exists. The built-in default `<repo>/kubeconfig` alone does not suppress cluster creation; otherwise `atlas up` on a fresh checkout could never create a cluster.
 
 ### 5. Terraform execution order (owner requirement 2)
 
@@ -324,12 +329,13 @@ Mirror the staged bootstrap from `examples/justfile.common`:
 
 - **Phase 1:** CLI `up` + `provision` (core bootstrap for `examples/complete`).
 - **Phase 2:** CLI `down` + `plan` + `status`.
-- **Phase 3:** CLI `dr` subcommands (DR provisioning).
-- **Phase 4:** CLI `secrets-init` (sops secret generation).
-- **Phase 5:** Deprecate `just provision` → forward to CLI.
-- **Phase 6:** Remove `just` wrappers after CLI parity confirmed.
+- **Phase 3:** CLI `secrets-init` (sops secret generation).
+- **Phase 4:** Deprecate `just provision` → forward to CLI.
+- **Phase 5:** Remove `just` wrappers after CLI parity confirmed.
 
-During Phases 1–4, `just provision` remains the primary entry point. The CLI is opt-in. During Phase 5, `just provision` becomes a thin wrapper: `exec homelab provision`. During Phase 6, the justfile is updated to call the CLI directly.
+DR subcommands are not part of this plan; a separate ADR will cover them.
+
+During Phases 1–3, `just provision` remains the primary entry point. The CLI is opt-in. During Phase 4, `just provision` becomes a thin wrapper: `exec atlas provision`. During Phase 5, the justfile is updated to call the CLI directly.
 
 ### 7. Configuration and logging
 
@@ -338,22 +344,22 @@ During Phases 1–4, `just provision` remains the primary entry point. The CLI i
 | Source | Examples |
 | --- | --- |
 | Flag | `--kubeconfig`, `--context`, `--cluster`, `--env`, `--tf-dir` |
-| Environment | `K3D_KUBECONFIG`, `K3D_CLUSTER_NAME` (existing names, kept for parity) |
-| Default | `<repo>/kubeconfig`, cluster `homelab-sandbox` |
+| Environment | `KUBECONFIG` (standard), `K3D_KUBECONFIG`, `K3D_CLUSTER_NAME` (existing names, kept for parity) |
+| Default | `$KUBECONFIG` if set, else `<repo>/kubeconfig`; cluster `atlas` |
 
-- **No config file in v1.** Flags plus the two existing environment variables cover every value `just provision` uses. A `.homelab.yaml` would be a second source of truth next to `.env`, `devbox.json` and the justfile; add it only when a real need appears.
+- **No config file in v1.** Flags plus the existing environment variables cover every value `just provision` uses. A `.atlas.yaml` would be a second source of truth next to `.env`, `devbox.json` and the justfile; add it only when a real need appears.
 - **`--env` becomes an explicit `-var=env=...`** on `plan`/`apply`, not `TF_CLI_ARGS`. The justfile sets `TF_CLI_ARGS` and then has to clear it for `state list` and `output`, because those commands reject `-var` (`examples/justfile.common` lines 31–39, 84–85). Passing the variable only where it belongs removes that trap.
 - **Logging:** `log/slog` from the standard library. Human-readable text on a TTY, `--log-format=json` for CI. `--verbose` sets debug level and echoes full command output; `--quiet` shows errors only. `--log-file` appends for post-mortem when the terminal is gone.
 - **Redaction:** the logger and `--dry-run` never print values of `--password`, `--token`, `SOPS_AGE_KEY`, `OP_SERVICE_ACCOUNT_TOKEN` or secret `TF_VAR_*` values. `argocd login` is logged as `argocd login <host> --username admin --password <redacted>`. Decrypted secrets stay in memory and are never written to logs or temporary files.
 
 ### 8. Resume after failure and concurrency
 
-**Resume is state-driven, not checkpoint-driven.** `just provision` is already re-runnable: every branch checks `tofu state list` for a specific address or asks Argo CD for health, then continues from the furthest completed stage (`examples/justfile.common` lines 31–116). `homelab provision` keeps exactly that logic, so after any failure the operator re-runs the same command. A separate `--resume` flag and a checkpoint file would duplicate state Terraform already owns and could disagree with it.
+**Resume is state-driven, not checkpoint-driven.** `just provision` is already re-runnable: every branch checks `tofu state list` for a specific address or asks Argo CD for health, then continues from the furthest completed stage (`examples/justfile.common` lines 31–116). `atlas provision` keeps exactly that logic, so after any failure the operator re-runs the same command. A separate `--resume` flag and a checkpoint file would duplicate state Terraform already owns and could disagree with it.
 
 | Failure point | Re-run behavior |
 | --- | --- |
 | Secrets, kubeconfig or Docker preflight | Fails before any apply; fix and re-run. |
-| `k3d cluster create` interrupted | `k3d cluster get` decides reuse or create; a half-created cluster is reported with `homelab down` as the recovery path. |
+| `k3d cluster create` interrupted | `k3d cluster get` decides reuse or create; a half-created cluster is reported with `atlas down` as the recovery path. |
 | `tofu init` or provider download | Re-runs; init is idempotent. |
 | Any staged `tofu apply` | State records what was created; the next run skips completed gates and re-plans the rest. |
 | Argo CD or MagicDNS wait timeout | The cluster stays up; re-run continues at the wait stage (the justfile prints "re-run just provision", `examples/justfile.common` line 102). |
@@ -361,10 +367,9 @@ During Phases 1–4, `just provision` remains the primary entry point. The CLI i
 
 **Concurrency:**
 
-- **One writer per state.** Terraform applies against a root module are serialized; two `tofu apply` runs against `examples/complete` must never overlap. The CLI takes an advisory lock file (`.homelab/apply.lock`) and exits with instructions if another run holds it.
+- **One writer per state.** Terraform applies against a root module are serialized; two `tofu apply` runs against `examples/complete` must never overlap. The CLI takes an advisory lock file (`.atlas/apply.lock`) and exits with instructions if another run holds it.
 - **Terraform's own parallelism stays at the default** (`-parallelism=10`); the CLI does not expose or change it in v1. Changing it alters provider rate-limit and k3d resource pressure behavior that the current justfile never exercises.
-- **Read-only fan-out is allowed:** `homelab status` queries nodes, pods and Argo apps concurrently (bounded, for example `errgroup` with limit 4). First-run tool downloads run concurrently with the same bound, each checksum-verified before use.
-- **DR stays sequential in v1:** the two k3d clusters share one Docker daemon, and the e2e flow depends on ordering (source → backup → recovery). Parallelism is a later optimization only if CI time demands it.
+- **Read-only fan-out is allowed:** `atlas status` queries nodes, pods and Argo apps concurrently (bounded, for example `errgroup` with limit 4). First-run tool downloads run concurrently with the same bound, each checksum-verified before use.
 
 ## CLI UX with example commands
 
@@ -372,60 +377,47 @@ During Phases 1–4, `just provision` remains the primary entry point. The CLI i
 
 ```bash
 # Bootstrap: create k3d cluster if needed, run staged tofu bootstrap
-homelab up
+atlas up
 
 # Bootstrap against an existing cluster
-homelab up --kubeconfig ~/.kube/homelab-prod
-homelab up --context homelab-prod
-homelab up --cluster my-cluster
+atlas up --kubeconfig ~/.kube/homelab-prod
+atlas up --context homelab-prod
+atlas up --cluster my-cluster
 
 # Provision (same as up, but requires cluster to already exist)
-homelab provision --kubeconfig ~/.kube/k3d --env k3d
+atlas provision --kubeconfig ~/.kube/k3d --env k3d
 
 # Plan only (show tofu plan without applying)
-homelab plan --kubeconfig ~/.kube/k3d
+atlas plan --kubeconfig ~/.kube/k3d
 
 # Destroy: pre-destroy cleanup, tofu destroy, k3d down
-homelab down
+atlas down
 
 # Status: show cluster and app health
-homelab status
+atlas status
 ```
 
 ### DR commands
 
-```bash
-# Create DR source cluster
-homelab dr up-source
-
-# Create DR recovery cluster
-homelab dr up-recovery
-
-# Provision DR roles
-homelab dr provision-source
-homelab dr provision-recovery
-
-# Run full DR e2e
-homelab dr ci-e2e
-
-# Clean up DR clusters
-homelab dr down-all
-```
+Out of scope for this ADR — a separate ADR will define `atlas dr ...` commands.
 
 ### Secrets
 
 ```bash
 # Generate age-encrypted secrets (replaces `just secrets-init`)
-homelab secrets-init
+atlas secrets-init
+
+# When secrets.enc.yaml is missing, `atlas up`/`provision` offers to run this
+# (non-interactive runs exit with the hint instead)
 ```
 
 ### Flags
 
 | Flag | Description | Default |
 | --- | --- | --- |
-| `--kubeconfig` | Path to kubeconfig | `$REPO_ROOT/kubeconfig` |
+| `--kubeconfig` | Path to kubeconfig | `$KUBECONFIG` if set, else `$REPO_ROOT/kubeconfig` |
 | `--context` | kubeconfig context to use | current context |
-| `--cluster` | k3d cluster name | `homelab-sandbox` |
+| `--cluster` | k3d cluster name | `atlas` |
 | `--env` | TF_VAR_env override | example default |
 | `--secrets-file` | Path to secrets.enc.yaml | `examples/complete/secrets.enc.yaml` |
 | `--tf-dir` | Terraform root directory | `examples/complete` |
@@ -434,14 +426,14 @@ homelab secrets-init
 | `--timeout` | Wait timeout (duration string) | command-specific |
 | `--tofu-bin` | Path to tofu binary (overrides auto-download) | auto-managed |
 | `--offline` | Use embedded binaries (fat binary build) | `false` |
-| `--tools-cache` | Custom tools cache directory | `~/.cache/homelab/bin/` |
+| `--tools-cache` | Custom tools cache directory | `~/.cache/atlas/bin/` |
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    subgraph cli [homelab CLI]
-        cmd["Commands:\nup / provision / down / plan / dr / status / tools"]
+    subgraph cli [atlas CLI]
+        cmd["Commands:\nup / provision / down / plan / status / tools"]
         cfg["Config:\n--kubeconfig, --context, --cluster, --env, --tf-dir"]
         orchestrator["Orchestrator:\nstaged bootstrap logic"]
         tools_sub["Tools subsystem:\nensure / list / path / prune"]
@@ -457,14 +449,14 @@ flowchart TD
     end
 
     subgraph managed [Auto-downloaded binaries]
-        k3d_bin["k3d\n~/.cache/homelab/bin/"]
-        tofu_bin["tofu\n~/.cache/homelab/bin/"]
-        argocd_bin["argocd\n~/.cache/homelab/bin/"]
-        gh_bin["gh\n~/.cache/homelab/bin/"]
+        k3d_bin["k3d\n~/.cache/atlas/bin/"]
+        tofu_bin["tofu\n~/.cache/atlas/bin/"]
+        argocd_bin["argocd\n~/.cache/atlas/bin/"]
+        gh_bin["gh\n~/.cache/atlas/bin/"]
     end
 
     subgraph targets [Targets]
-        k3d_cluster["k3d cluster\nhomelab-sandbox"]
+        k3d_cluster["k3d cluster\natlas"]
         tofu_state["Terraform state\n(pg backend / local)"]
         kube["Kubernetes cluster\n(k3d or remote)"]
         secrets["secrets.enc.yaml\n(age-encrypted)"]
@@ -497,10 +489,10 @@ flowchart TD
 ### Package structure (proposed)
 
 ```
-cmd/homelab/          # main entry point
+cmd/atlas/          # main entry point
 internal/
   config/             # CLI config (flags, env, defaults)
-  tools/              # homelab tools subsystem (list, ensure, path, prune)
+  tools/              # atlas tools subsystem (list, ensure, path, prune)
   tools/pins/         # version pins for auto-download tools (managed by Renovate)
   k3d/                # k3d cluster lifecycle (shell-out)
   tofu/               # tofu execution (terraform-exec wrapper)
@@ -508,13 +500,12 @@ internal/
   argocd/             # argocd CLI operations (shell-out)
   secrets/            # secrets-init (sops + age embedded libs)
   bootstrap/          # staged bootstrap orchestrator
-  dr/                 # DR cluster/recipe management
-  cmd/                # cobra commands (up, down, plan, dr, status, tools)
+  cmd/                # cobra commands (up, down, plan, status, tools, secrets-init)
 ```
 
 ## Phased migration with rollback
 
-### Phase 1: Core bootstrap (`homelab up` / `homelab provision`)
+### Phase 1: Core bootstrap (`atlas up` / `atlas provision`)
 
 - Implement `up` (k3d create if needed + staged tofu bootstrap).
 - Implement `provision` (same as `up` but requires existing cluster).
@@ -529,29 +520,24 @@ internal/
 - Implement `status` (cluster nodes, Argo CD app health).
 - **Parity with:** `just destroy`, `just k3d-status`.
 
-### Phase 3: DR support
+### Phase 3: Secrets
 
-- Implement `homelab dr up-source`, `dr up-recovery`, `dr provision-source`, `dr provision-recovery`, `dr ci-e2e`, `dr down-all`.
-- **Parity with:** `examples/disaster-recovery/justfile`.
-- **Validation:** Run `just dr ci-e2e` and `homelab dr ci-e2e` side by side on k3d.
-
-### Phase 4: Secrets
-
-- Implement `homelab secrets-init` (replaces `just secrets-init`).
+- Implement `atlas secrets-init` (replaces `just secrets-init`).
+- When `secrets.enc.yaml` is missing, `atlas up`/`provision` offers to create age-encrypted secrets; non-interactive runs exit with the hint.
 - **Parity with:** `scripts/secrets-init.sh`.
 
-### Phase 5: Deprecation
+### Phase 4: Deprecation
 
-- `just provision` → thin wrapper: `exec homelab provision`.
-- `just k3d-up/down` → thin wrapper: `exec homelab up/down`.
-- `just destroy` → thin wrapper: `exec homelab down`.
-- Update `devbox.json` to include `homelab` binary (if installed via go install).
+- `just provision` → thin wrapper: `exec atlas provision`.
+- `just k3d-up/down` → thin wrapper: `exec atlas up/down`.
+- `just destroy` → thin wrapper: `exec atlas down`.
+- Update `devbox.json` to include `atlas` binary (if installed via go install).
 - Update `AGENTS.md` and `README.md` to document the CLI.
 
-### Phase 6: Cleanup
+### Phase 5: Cleanup
 
 - Remove `just` recipes that are now thin wrappers (the justfile calls the CLI directly).
-- Keep `just` as a shim for `homelab` only (if needed for justfile compatibility).
+- Keep `just` as a shim for `atlas` only (if needed for justfile compatibility).
 
 ### Rollback strategy
 
@@ -564,8 +550,8 @@ At every phase, the existing `just` recipes continue to work. If a CLI feature i
 | Test | Method |
 | --- | --- |
 | Config parsing | Test flag/env/default precedence for `--kubeconfig`, `--context`, `--cluster`, `--env`, `--tf-dir`. |
-| Bootstrap logic | Mock `tofu`, `kubectl`, `k3d`, `argocd` interfaces; verify staged apply order and `-var` flags. |
-| Secrets source detection | Test age path (verify `secrets.enc.yaml` exists) vs 1Password path (verify `OP_SERVICE_ACCOUNT_TOKEN`). |
+| Bootstrap logic | Mock `tofu`, client-go, `k3d`, `argocd` interfaces; verify staged apply order and `-var` flags. |
+| Secrets source detection | Test age path (verify `secrets.enc.yaml` exists) vs 1Password path (verify `OP_SERVICE_ACCOUNT_TOKEN`); missing age file offers `secrets-init`. |
 | k3d cluster detection | Mock `k3d cluster get` output; test create vs reuse logic. |
 | Error handling | Test missing kubeconfig, missing secrets file, tofu init failure, argocd login failure. |
 
@@ -573,12 +559,11 @@ At every phase, the existing `just` recipes continue to work. If a CLI feature i
 
 | Test | Method | Evidence |
 | --- | --- | --- |
-| `homelab up` on fresh k3d | Run `homelab up` on a clean k3d sandbox; verify cluster exists, all apps Synced/Healthy. | PR screenshot: `kubectl get nodes`, `argocd app list`. |
-| `homelab up --kubeconfig` | Run against an existing k3d cluster; verify no new cluster created. | PR screenshot: `k3d cluster get`. |
-| `homelab plan` | Run `homelab plan` after `up`; verify plan output is empty (no changes). | PR: captured plan output in PR description. |
-| `homelab down` | Run `homelab down`; verify cluster deleted, kubeconfig removed. | PR: `k3d cluster get` fails, `kubeconfig` file missing. |
-| `homelab dr ci-e2e` | Run full DR flow; verify backup/restore. | PR: CI log snippet showing marker survives restore. |
-| Parity with `just provision` | Run `just provision` and `homelab provision` on same k3d; compare outputs. | Side-by-side diff in PR. |
+| `atlas up` on fresh k3d | Run `atlas up` on a clean k3d sandbox; verify cluster exists, all apps Synced/Healthy. | PR screenshot: `kubectl get nodes`, `argocd app list`. |
+| `atlas up --kubeconfig` | Run against an existing k3d cluster; verify no new cluster created. | PR screenshot: `k3d cluster get`. |
+| `atlas plan` | Run `atlas plan` after `up`; verify plan output is empty (no changes). | PR: captured plan output in PR description. |
+| `atlas down` | Run `atlas down`; verify cluster deleted, kubeconfig removed. | PR: `k3d cluster get` fails, `kubeconfig` file missing. |
+| Parity with `just provision` | Run `just provision` and `atlas provision` on same k3d; compare outputs. | Side-by-side diff in PR. |
 
 ### Test rules
 
@@ -588,7 +573,7 @@ At every phase, the existing `just` recipes continue to work. If a CLI feature i
 
 ## Single-binary distribution
 
-Goal: `homelab` as ONE self-contained Go binary so users install only the `homelab` binary (plus Docker, which k3d genuinely needs). No separate k3d, kubectl, OpenTofu, argocd, helm, sops installs — all managed by the CLI.
+Goal: `atlas` as ONE self-contained Go binary so users install only the `atlas` binary (plus Docker, which k3d genuinely needs). No separate k3d, kubectl, OpenTofu, argocd, helm, sops installs — all managed by the CLI.
 
 ### Evaluation framework
 
@@ -597,8 +582,8 @@ For each tool, evaluate four approaches:
 | Approach | Description |
 | --- | --- |
 | **(a) In-process Go library** | Import as a Go dependency; pure Go = static binary, no CGO. |
-| **(b) Bundled binary via `go:embed`** | Ship pre-built binaries per GOOS/GOARCH, extract to `~/.cache/homelab/bin/<tool>-<version>`, exec. Requires size and license review. |
-| **(c) Auto-download on first use** | Download a pinned version with checksum verification, cache in `~/.cache/homelab/bin/`. Uses existing infra (e.g. `opentofu/tofudl`, `dl.k8s.io`). |
+| **(b) Bundled binary via `go:embed`** | Ship pre-built binaries per GOOS/GOARCH, extract to `~/.cache/atlas/bin/<tool>-<version>`, exec. Requires size and license review. |
+| **(c) Auto-download on first use** | Download a pinned version with checksum verification, cache in `~/.cache/atlas/bin/`. Uses existing infra (e.g. `opentofu/tofudl`, `dl.k8s.io`). |
 | **(d) External prerequisite** | Only when (a)–(c) are impossible. User must install separately. |
 
 **Error handling criterion:** Where an SDK gives clearly better error handling than shelling out to a CLI, prefer (a) even if it increases binary size. CLI shell-out yields only exit codes + raw stderr text — impossible to distinguish "Docker not running" from "cluster already exists" without fragile text parsing. SDKs provide typed errors, gRPC status codes, structured diagnostics, retry conditions, context cancellation, and progress events.
@@ -611,7 +596,7 @@ For each tool, evaluate four approaches:
 | --- | --- |
 | (a) In-process library | `github.com/k3d-io/k3d/v5/pkg/client` exists (MIT). Has `ClusterCreate`, `ClusterDelete`, `ClusterGet`, `ClusterList`, `ClusterStart`, `ClusterStop`, `ClusterEditChangesetSimple`, `KubeconfigWrite`, etc. **Live evidence (2026-12-08):** SDK returns `*errors.errorString` ("No nodes found for given cluster") and `*fmt.wrapError` — few typed errors (`ClusterGetNoNodesFoundError`, `ErrLBConfig*`, `ErrNodeAddPortsExists`, runtime sentinels), no "already exists" sentinel. `ClusterGet` panics when called with nil runtime (test-harness bug, not k3d behaviour). Build conflict: `github.com/moby/moby/api/types/container.DeviceRequest` vs `github.com/docker/docker/api/types/container.DeviceRequest` type mismatch; `APIClient.BuildCachePrune` signature mismatch. Not fixable with `replace` directive. **Honest conclusion:** The SDK does **not** provide clearly better error handling than the CLI for cluster-level operations. Plus: cannot be embedded without vendoring/patching. **Recommend: auto-download.** |
 | (b) Bundled binary | Not feasible: k3d requires a running Docker daemon; the binary is tightly coupled to the host's Docker socket and networking. Bundling adds no value over external install. |
-| (c) Auto-download | **Recommended.** Use `k3d-io/k3d` GitHub releases. Pin version, verify checksum, cache in `~/.cache/homelab/bin/k3d-<version>`. |
+| (c) Auto-download | **Recommended.** Use `k3d-io/k3d` GitHub releases. Pin version, verify checksum, cache in `~/.cache/atlas/bin/k3d-<version>`. |
 | (d) External prerequisite | Fallback only. |
 
 #### kubectl
@@ -629,7 +614,7 @@ For each tool, evaluate four approaches:
 | --- | --- |
 | (a) In-process library | `opentofu/opentofu` internal packages are **not stable for embedding** (per ADR-045 draft). Not viable. |
 | (b) Bundled binary | Possible but complex: must ship per-arch binaries, manage licenses (MPL-2.0). `terraform-exec` still needs a path to the binary. |
-| (c) Auto-download | **Recommended.** Use `github.com/opentofu/tofudl` (Go library, minimal deps). Pin version, verify checksum, cache in `~/.cache/homelab/bin/tofu-<version>`. Drive via `terraform-exec` with `SetTerraformBinary(path)`. **Error handling:** `terraform-exec` typed errors are `*tfexec.ErrNoSuitableBinary`, `*tfexec.ErrVersionMismatch`, `*tfexec.ErrManualEnvVar` (NOT `tfexec.ErrInvalidOutput` — that type does not exist). Non-zero exits return `*exec.ExitError` (from `os/exec`) with stderr included in the error text. Structured output is obtained via JSON flags (e.g. `ShowPlanFile -json`). |
+| (c) Auto-download | **Recommended.** Use `github.com/opentofu/tofudl` (Go library, minimal deps). Pin version, verify checksum, cache in `~/.cache/atlas/bin/tofu-<version>`. Drive via `terraform-exec` with `SetTerraformBinary(path)`. **Error handling:** `terraform-exec` typed errors are `*tfexec.ErrNoSuitableBinary`, `*tfexec.ErrVersionMismatch`, `*tfexec.ErrManualEnvVar` (NOT `tfexec.ErrInvalidOutput` — that type does not exist). Non-zero exits return `*exec.ExitError` (from `os/exec`) with stderr included in the error text. Structured output is obtained via JSON flags (e.g. `ShowPlanFile -json`). |
 | (d) External prerequisite | Fallback only. |
 
 #### argocd
@@ -638,7 +623,7 @@ For each tool, evaluate four approaches:
 | --- | --- |
 | (a) In-process library | `argoproj/argo-cd/v3/pkg/apiclient` exists (Apache-2.0, v3.6.4). Has gRPC client for ApplicationService, ClusterService, SessionService. **Live evidence:** `go mod tidy` fails with 15+ `k8s.io/*` modules at v0.0.0 (from `k8s.io/kubernetes` transitive dep). Even with `replace`, `go list -m all` reports 0 modules. **Not embeddable without dependency surgery.** gRPC status via `google.golang.org/grpc/status`. `v1.ApplicationHealth` struct (`Status` string, `Message` string) and `v1.ApplicationSyncStatus` struct (`SyncStatus` string, `Revision` string, `Revisions []string`) for typed health/sync state. **Login flow (CORRECTED):** `SessionService.Create(ctx, &SessionCreateRequest{Username: "...", Password: "..."}) → SessionResponse{Token: "..."}` returns JWT token. **Critical:** The `admin.password` key in `argocd-secret` Secret holds a **bcrypt hash**, not a usable token — it cannot be used as a Bearer token. The correct flow: plaintext admin password (from Terraform output `argocd_admin_password` in `terraform/argocd.tf`, or `argocd-initial-admin-secret` if used) → `SessionService.Create` → JWT token → use as auth. **Note:** Bootstrap does not need OIDC. HTTP via client-go port-forward is fine because `terraform/argocd.tf` runs argocd-server with `--insecure` (line 262). |
 | (b) Bundled binary | Possible (GitHub releases), but (c) is simpler and uses the same infra. |
-| (c) Auto-download | **Recommended.** Use `argoproj/argo-cd` GitHub releases. Pin version, verify checksum, cache in `~/.cache/homelab/bin/argocd-<version>`. |
+| (c) Auto-download | **Recommended.** Use `argoproj/argo-cd` GitHub releases. Pin version, verify checksum, cache in `~/.cache/atlas/bin/argocd-<version>`. |
 | (d) External prerequisite | Fallback only. |
 
 #### sops
@@ -678,7 +663,7 @@ For each tool, evaluate four approaches:
 | Approach | Verdict |
 | --- | --- |
 | (a) In-process library | `github.com/cli/cli/v2/pkg/cmd/repo/edit` — partial API available but no full CLI parity. |
-| (c) Auto-download | **Recommended.** Use `cli/cli` GitHub releases. Pin version, verify checksum, cache in `~/.cache/homelab/bin/gh-<version>`. |
+| (c) Auto-download | **Recommended.** Use `cli/cli` GitHub releases. Pin version, verify checksum, cache in `~/.cache/atlas/bin/gh-<version>`. |
 | (d) External prerequisite | Fallback only. |
 
 #### docker
@@ -711,21 +696,21 @@ For each tool, evaluate four approaches:
 | **docker** | (d) External | System dependency; cannot be eliminated. |
 | **python3, curl** | (d) External | System dependencies. |
 
-### `homelab tools` subsystem
+### `atlas tools` subsystem
 
 Proposed commands for tool management:
 
 ```bash
-homelab tools list          # Show installed tools and versions
-homelab tools ensure        # Download/verify all needed tools
-homelab tools path <tool>   # Print path to a managed tool binary
-homelab tools prune         # Remove cached binaries older than 2 versions
-homelab tools offline       # Build with embedded binaries (fat binary)
+atlas tools list          # Show installed tools and versions
+atlas tools ensure        # Download/verify all needed tools
+atlas tools path <tool>   # Print path to a managed tool binary
+atlas tools prune         # Remove cached binaries older than 2 versions
+atlas tools offline       # Build with embedded binaries (fat binary)
 ```
 
-- **Version pins**: Single file `docs/decisions/tools-pins.md` (or `cmd/homelab/tools/pins.go`) managed by Renovate. Contains pinned versions for **auto-download tools only** (tofu, gh, k3d, argocd). All SDKs (k3d, client-go, argocd) are Go dependencies, not binaries.
+- **Version pins**: Single file `docs/decisions/tools-pins.md` (or `cmd/atlas/tools/pins.go`) managed by Renovate. Contains pinned versions for **auto-download tools only** (tofu, gh, k3d, argocd). All SDKs (k3d, client-go, argocd) are Go dependencies, not binaries.
 - **Offline mode**: Build variant with `go:embed` for all tools. Use build tags: `//go:build offline`. Produces a fat binary (~500-700 MB with all embedded binaries). Useful for air-gapped environments.
-- **Cache directory**: `~/.cache/homelab/bin/<tool>-<version>` — shared across projects, cleaned by `homelab tools prune`.
+- **Cache directory**: `~/.cache/atlas/bin/<tool>-<version>` — shared across projects, cleaned by `atlas tools prune`.
 
 ### Binary size comparison
 
@@ -752,11 +737,11 @@ homelab tools offline       # Build with embedded binaries (fat binary)
 | Concern | Decision |
 | --- | --- |
 | Toolchain | `go.mod` pins the language version; `devbox.json` line 29 pins `go@1.24` for humans and CI. Bump both together. |
-| Build | `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=<tag>" ./cmd/homelab`. The slim variant (77 MB measured) is the default artifact. |
+| Build | `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=<tag>" ./cmd/atlas`. The slim variant (77 MB measured) is the default artifact. |
 | Release trigger | The existing semantic-release workflow (`.github/workflows/release.yaml`, ADR-032) owns tags, `CHANGELOG.md` and the GitHub Release on `master`. Attach binaries from that release, or from a `workflow_run` follow-up, instead of adding a second versioning scheme. |
 | Artifacts | `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64` archives, `checksums.txt`, SBOM; GoReleaser config in `.goreleaser.yaml`. Sign checksums with cosign only if release signing is wanted; it is not required for v1. |
-| Install paths | Release archive (primary), `go install github.com/vymarkov/k8s-homelab/cmd/homelab@<tag>`, and a `devbox.json` package entry in Phase 5. No Homebrew tap in v1. |
-| Tool pins | The single pins file from the `homelab tools` subsystem holds k3d/tofu/argocd/gh versions; Renovate updates it. Keep entries aligned with `devbox.json` where the same tool is pinned there. |
+| Install paths | Release archive (primary), `go install github.com/vymarkov/k8s-homelab/cmd/atlas@<tag>`, and a `devbox.json` package entry in Phase 4. No Homebrew tap in v1. |
+| Tool pins | The single pins file from the `atlas tools` subsystem holds k3d/tofu/argocd/gh versions; Renovate updates it. Keep entries aligned with `devbox.json` where the same tool is pinned there. |
 | Fork safety | A new workflow must follow the repository rule: no hard-coded runner labels or owner names; `scripts/check-fork-safe-workflows.sh` enforces it. |
 | Reproducibility | `-trimpath`, `CGO_ENABLED=0`, no build-time network access; embedded libraries come from `go.sum`. |
 
@@ -771,7 +756,7 @@ All tool errors flow through a single `ToolError` type that captures:
 | `Tool` | `string` | `"k3d"`, `"kubectl"`, `"tofu"`, `"argocd"` |
 | `Operation` | `string` | `"cluster.create"`, `"app.wait"`, `"plan"`, `"login"` |
 | `Cause` | `error` | Wrapped SDK error or `*exec.ExitError` |
-| `Hint` | `string` | User-facing guidance (e.g. "Check that Docker is running", "Run `homelab tools ensure k3d`") |
+| `Hint` | `string` | User-facing guidance (e.g. "Check that Docker is running", "Run `atlas tools ensure k3d`") |
 
 ```go
 type ToolError struct {
@@ -790,7 +775,7 @@ func (e *ToolError) Unwrap() error { return e.Cause }
 
 ### SDK error wrapping
 
-- **k3d SDK**: Most k3d client errors are plain wrapped `fmt.Errorf` (not typed sentinels). For the few runtime-level sentinels in `pkg/runtimes/errors` (`ErrRuntimeNetworkNotEmpty`, `ErrRuntimeVolumeNotExists`, etc.), use `errors.Is(err, runtimeErr.ErrRuntimeVolumeNotExists)`. Docker-daemon-down from `docker/docker/client.IsErrConnectionFailed`. `Hint` set based on error type: `"Docker daemon not reachable"` for connection failures, `"Cluster 'homelab-sandbox' does not exist"` for cluster-not-found errors.
+- **k3d SDK**: Most k3d client errors are plain wrapped `fmt.Errorf` (not typed sentinels). For the few runtime-level sentinels in `pkg/runtimes/errors` (`ErrRuntimeNetworkNotEmpty`, `ErrRuntimeVolumeNotExists`, etc.), use `errors.Is(err, runtimeErr.ErrRuntimeVolumeNotExists)`. Docker-daemon-down from `docker/docker/client.IsErrConnectionFailed`. `Hint` set based on error type: `"Docker daemon not reachable"` for connection failures, `"Cluster 'atlas' does not exist"` for cluster-not-found errors.
 - **client-go**: `apierrors.IsNotFound(err)` → `Hint: "Resource not found — check namespace and resource name"`. `apierrors.IsConflict(err)` → `Hint: "Resource was modified by another process — retry after resolving conflicts"`. Watch errors → `Hint` with specific condition (e.g. `"Application 'platform-pocket-id' health check timed out"`).
 - **argocd SDK**: gRPC `codes` mapped via `grpcstatus.Code(err)`. `NotFound` → `Hint: "Argo CD application not found"`. `Unavailable` → `Hint: "Argo CD API server unreachable — check port-forward or service status"`. `PermissionDenied` → `Hint: "Authentication failed — verify admin token"`.
 - **terraform-exec**: `*exec.ExitError` wrapped with `fmt.Errorf("tofu %s: exit code %d", e.Operation, e.ExitCode)`. Stderr captured in `e.Stderr` for structured diagnostics. `Hint` set based on stderr patterns (e.g. `"Provider registry.terraform.io/hashicorp/kubernetes not available"`).
@@ -806,11 +791,11 @@ func mapCLIErr(tool string, exitErr *exec.ExitError) *ToolError {
     switch tool {
     case "gh":
         if strings.Contains(stderr, "HTTP 401") {
-            hint = "Authentication failed — run `homelab tools ensure gh` and re-login"
+            hint = "Authentication failed — run `atlas tools ensure gh` and re-login"
         }
     case "tofu":
         if strings.Contains(stderr, "no value requested") {
-            hint = "No changes to apply — run `homelab plan` to verify"
+            hint = "No changes to apply — run `atlas plan` to verify"
         }
     }
     return &ToolError{
@@ -847,14 +832,14 @@ Bootstrap flow:
 
 - One entry point replaces the `just` → `examples/complete/justfile` → `examples/justfile.common` indirection; the staged bootstrap becomes testable Go code instead of embedded bash.
 - Cluster selection becomes explicit: no kubeconfig or context means create k3d; an explicit kubeconfig or context means never create one. This removes today's "run `just k3d-up` first" failure mode.
-- Tool versions live in one pins file instead of `devbox.json` + CI + README drift; `homelab tools prune` bounds the cache.
+- Tool versions live in one pins file instead of `devbox.json` + CI + README drift; `atlas tools prune` bounds the cache.
 - The staged order, flags and waits from `just provision` are preserved, so existing runbooks and the k3d sandbox keep working during migration.
 
 ### Negative
 
 - A new Go project to own: dependencies, releases, CVE updates, and a 77 MB binary before any cluster work starts.
 - Embedding client-go, helm, sops and age duplicates functionality the CLIs already provide; library upgrade churn is now the owner's.
-- Two implementations (just and CLI) exist during Phases 1–4; parity tests are mandatory and drift is a real risk.
+- Two implementations (just and CLI) exist during Phases 1–3; parity tests are mandatory and drift is a real risk.
 - Auto-download adds a supply-chain surface: pinned versions and checksums are required, and an air-gapped host needs the fat build.
 
 ### Risks
@@ -866,7 +851,7 @@ Bootstrap flow:
 | Secret leaked in logs or argv | Low | High | Redaction rules in §7; avoid secrets on argv where possible; secret checks in CI. |
 | Auto-download unavailable (air-gapped or proxied host) | Medium | Medium | `--offline` fat build and `--tofu-bin`/`--tools-cache` overrides. |
 | Overlap with ADR-045 (OpenTofu) | Medium | Low | ADR-046 treats `tofu` as the binary name and does not depend on ADR-045; either order works. |
-| Owner cost outweighs the `just` benefit | Medium | Medium | Phases 1–4 are opt-in; stop after Phase 1 if parity is not worth it; rollback is deleting the branch. |
+| Owner cost outweighs the `just` benefit | Medium | Medium | Phases 1–3 are opt-in; stop after Phase 1 if parity is not worth it; rollback is deleting the branch. |
 
 ## Findings (checked 2026-12-08)
 
@@ -885,37 +870,21 @@ Bootstrap flow:
 | devbox toolchain | Go 1.24, terraform 1.15.0, k3d 5.9.0 pinned | `devbox.json` |
 | sops provider | `carlpett/sops` TF provider exists but `sops` CLI is the standard; CLI path is simpler | terraform registry |
 
-## Questions for the PO
+## Decisions (owner, 2026-12-08)
 
-1. **CLI name: `homelab` vs `hlab` vs `k8s-homelab`?**
-   - A: `homelab` — short, memorable, matches repo name. May conflict on `$PATH`. (Recommended)
-   - B: `hlab` — shorter, less collision risk. Less intuitive.
-   - C: `k8s-homelab` — fully descriptive. Long, redundant.
-   - Something else: <owner's answer>
+All open questions resolved by the owner on 2026-12-08:
 
-2. **Default k3d cluster name: `homelab-sandbox` vs configurable?**
-   - A: Keep `homelab-sandbox` as default (current `just` behavior). (Recommended)
-   - B: Make it always configurable via `--cluster` with no default.
-   - Something else: <owner's answer>
+| # | Question | Decision |
+| --- | --- | --- |
+| 1 | CLI name | **`atlas`** |
+| 2 | Default k3d cluster name | **`atlas`** (`--cluster` still overrides) |
+| 3 | DR support | **Out of scope for this ADR** — separate ADR will cover `atlas dr ...` |
+| 4 | Kubeconfig management | **Respect `KUBECONFIG` when set, fallback to `$REPO_ROOT/kubeconfig`**; an explicit kubeconfig/context/cluster or existing `KUBECONFIG` suppresses cluster creation |
+| 5 | Missing `secrets.enc.yaml` | **Offer to create age-encrypted secrets** (`atlas secrets-init`); non-interactive runs exit with the hint |
+| 6 | Single-binary distribution | **A: Slim binary + auto-download**, with one guiding principle — error handling is the main criterion. Where a Go SDK gives clearly better error handling than shelling out to a CLI, use the SDK (even if it costs binary size or dependencies) |
 
-3. **DR support: include in Phase 1 or Phase 3?**
-   - A: Phase 3 (after core bootstrap parity). Less risk per phase. (Recommended)
-   - B: Phase 1 (all-in-one). More work per PR, harder to review.
-   - Something else: <owner's answer>
+Single-binary variant detail (Q6):
 
-4. **State management: CLI-local vs shared kubeconfig?**
-   - A: CLI writes kubeconfig to `$REPO_ROOT/kubeconfig` (same as `just`). (Recommended)
-   - B: CLI uses a temp directory for kubeconfig; user must set `--kubeconfig` for prod.
-   - Something else: <owner's answer>
-
-5. **Error on missing secrets file: hard error vs auto-generate?**
-   - A: Hard error if `secrets.enc.yaml` missing (current `just` behavior). (Recommended)
-   - B: Offer `secrets-init` as a suggestion in the error message.
-   - Something else: <owner's answer>
-
-6. **Single-binary distribution: which variant?**
-   - A: **Slim binary + auto-download (recommended).** Embedded libs: sops, age, gojq, yq, helm, client-go (77 MB measured, CGO_ENABLED=0, -ldflags="-s -w", Go 1.26.5, linux/amd64). Auto-download: tofu, gh via `homelab tools ensure`. First use downloads tools on demand. No CGO needed.
-   - B: **Fat binary with `go:embed`.** All tools embedded per GOOS/GOARCH (~500-700 MB). Useful for air-gapped environments. Build tag: `//go:build offline`.
-   - C: **Hybrid: embedded libs + embedded k3d/tofu, auto-download argocd/gh.** (~200-300 MB). Best compromise if air-gap is a concern but full fat binary is too large.
-   - Something else: <owner's answer>
-   - **Decided (2026-12-08): A, with one guiding principle — error handling is the main criterion. Where a Go SDK gives clearly better error handling than shelling out to a CLI, use the SDK (even if it costs binary size or dependencies).**
+- A: **Slim binary + auto-download.** Embedded libs: sops, age, gojq, yq, helm, client-go (77 MB measured, CGO_ENABLED=0, -ldflags="-s -w", Go 1.26.5, linux/amd64). Auto-download: k3d, tofu, argocd, gh via `atlas tools ensure`. No CGO needed.
+- B: **Fat binary with `go:embed`.** All tools embedded per GOOS/GOARCH (~500-700 MB). Useful for air-gapped environments. Build tag: `//go:build offline`.
+- C: **Hybrid: embedded libs + embedded k3d/tofu, auto-download argocd/gh.** (~200-300 MB).
