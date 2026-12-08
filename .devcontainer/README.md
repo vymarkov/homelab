@@ -122,6 +122,10 @@ Additional Features (baked into the image):
 - **codex** — OpenAI Codex CLI (pinned 0.174.0): the official `@openai/codex`
   npm package via `ghcr.io/devcontainers-extra/features/npm-package`; OpenAI
   publishes no official Feature
+- **agy** (Antigravity CLI) — Google's Antigravity CLI via
+  `ghcr.io/aqua/devcontainer-antigravity-cli/antigravity-cli` (community
+  Feature on containers.dev; Google publishes no official Feature or npm
+  package). Installs to `/usr/bin/agy`.
 
 ## VS Code Extensions
 
