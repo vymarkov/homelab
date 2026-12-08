@@ -148,25 +148,29 @@ Use Go's `os/exec` to run `k3d`, `tofu`, and `kubectl` as external processes.
 
 | Library | Purpose | Status |
 | --- | --- | --- |
-| `k3d` Go packages | Create/delete clusters programmatically | No official Go SDK; k3d is CLI-only |
+| `k3d-io/k3d/v5/pkg/client` | Create/delete clusters programmatically | **Exists** (MIT). Has ClusterCreate, ClusterDelete, ClusterGet, ClusterList, etc. 1331 transitive deps. Requires Docker daemon. Not recommended for embedding due to dependency weight. |
 | `go-cluh/k3d` or forks | k3d API bindings | Unmaintained / no reliable option |
 | `hashicorp/terraform-exec` or `opentofu/opentofu` Go SDK | Run tofu programmatically | `terraform-exec` works with tofu via path override; tofu SDK is not stable for embedding |
-| `kubernetes-client-go` | Cluster creation, kubeconfig management | Overkill; k3d CLI is simpler for cluster lifecycle |
-| `kubernetes-client-go` | kubectl operations (wait, get, login) | Type-safe but heavy; most ops are simple `kubectl get/wait` commands |
+| `kubernetes-client-go` | kubectl operations (wait, get, apply) | Pure Go, measured 32 MB. Overkill for `get`/`wait`/`apply` one-liners |
+| `github.com/getsops/sops/v3/decrypt` | sops decryption | Stable, ~5-10 MB. **Recommended for embedding** |
+| `filippo.io/age` | age encryption/decryption | Clean API, BSD-3-Clause, ~2-5 MB. **Recommended for embedding** |
+| `helm.sh/helm/v3/pkg/action` | helm operations (Pull, Template, etc.) | Pure Go, measured 38 MB (no CGO). Supports `Pull`/`Template`. **Recommended for embedding** |
 
 | Pros | Cons |
 | --- | --- |
-| Type-safe; no YAML parsing | More dependencies, larger binary |
-| Better testability with mocks | `k3d` has no Go SDK — forces shell-out anyway |
+| Type-safe; no YAML parsing | More dependencies, larger binary (helm alone: 38 MB) |
+| Better testability with mocks | k3d SDK has 1331 deps — not worth embedding; use auto-download |
 | Cleaner error handling | `terraform-exec` / tofu embedding has compatibility risks |
 
 ### 3. Hybrid (recommended)
 
-- **k3d**: shell-out via `os/exec` (no Go SDK exists).
-- **OpenTofu**: `hashicorp/terraform-exec` (path override to `tofu`) for init/plan/apply/destroy.
-- **kubectl**: shell-out for `get`, `wait`, `apply` (simple, well-tested).
-- **argocd**: shell-out for `login`, `app wait` (CLI-only tool).
-- **sops**: shell-out for decryption (CLI-only tool).
+- **k3d**: shell-out via `os/exec`. SDK exists (`k3d-io/k3d/v5/pkg/client`) but has 1331 transitive deps; Docker is still required. Auto-download is simpler than embedding.
+- **OpenTofu**: `hashicorp/terraform-exec` (path override to `tofu`) for init/plan/apply/destroy. Auto-download via `tofudl`.
+- **kubectl**: shell-out for `get`, `wait`, `apply` (simple, well-tested). Auto-download from `dl.k8s.io`.
+- **argocd**: shell-out for `login`, `app wait` (CLI-only tool). Auto-download from GitHub releases.
+- **sops**: in-process library (`github.com/getsops/sops/v3/decrypt`). Stable, ~5-10 MB.
+- **age**: in-process library (`filippo.io/age`). Clean API, ~2-5 MB.
+- **helm**: in-process library (`helm.sh/helm/v3/pkg/action`). Pure Go, 38 MB. Supports `Pull`/`Template`.
 
 ### 4. CLI framework
 
@@ -193,15 +197,19 @@ Use Go's `os/exec` to run `k3d`, `tofu`, and `kubectl` as external processes.
 
 Use `homelab` as the binary name and module path (`github.com/vymarkov/k8s-homelab/cmd/homelab`). Installable via `go install` or `devbox run`.
 
-### 2. Architecture: hybrid (shell-out for k3d/tofu/kubectl, Go for orchestration)
+### 2. Architecture: managed-tool distribution (auto-download + embedded libraries)
 
-- **k3d**: shell-out via `os/exec`. No Go SDK exists; k3d cluster lifecycle is inherently CLI-driven (create, delete, kubeconfig export).
-- **OpenTofu**: `hashicorp/terraform-exec` with `terraform-bin` override to `tofu`. This gives us init/plan/apply/destroy with proper stdout streaming, error capture, and working directory management without embedding the tofu binary.
-- **kubectl**: shell-out for `get`, `wait`, `describe` commands. These are simple invocations; the output parsing is straightforward (JSONPath, `--no-headers`).
-- **argocd**: shell-out for `argocd login` and `argocd app wait`. Argo CD has no Go SDK for these operations.
-- **sops**: shell-out for `sops --decrypt`. The CLI is the standard interface.
+- **k3d**: auto-download pinned binary to `~/.cache/homelab/bin/k3d-<version>`, shell-out via `os/exec`. SDK exists (`k3d-io/k3d/v5/pkg/client`) but has 1331 transitive deps; Docker is still required. Auto-download is simpler.
+- **OpenTofu**: auto-download via `github.com/opentofu/tofudl` (checksum verified), drive via `terraform-exec` with `SetTerraformBinary(path)`. No stable Go SDK for embedding.
+- **kubectl**: auto-download from `dl.k8s.io` (official Kubernetes release channel), shell-out for `get`/`wait`/`apply`. client-go exists (pure Go, 32 MB) but is overkill for simple ops.
+- **argocd**: auto-download from GitHub releases, shell-out for `login`/`app wait`. Go client lacks `login`/`app wait` CLI patterns.
+- **sops**: in-process library (`github.com/getsops/sops/v3/decrypt`). Stable, ~5-10 MB.
+- **age**: in-process library (`filippo.io/age`). Clean API, BSD-3-Clause, ~2-5 MB.
+- **helm**: in-process library (`helm.sh/helm/v3/pkg/action`). Pure Go, measured 38 MB (no CGO). Supports `Pull`/`Template` used in justfiles.
+- **gojq/yq**: in-process libraries for JSON/YAML manipulation (~3 MB each).
+- **gh**: auto-download from GitHub releases. Partial Go API.
 
-**Rationale:** The hybrid approach minimizes dependencies while preserving the exact execution order and flags from the `just` recipes. k3d has no Go SDK, so shell-out is required there regardless. `terraform-exec` is battle-tested and works with `tofu` via path override. kubectl/argocd/sops are all CLI-first tools with stable, well-documented interfaces.
+**Rationale:** Users install ONLY the `homelab` binary (plus Docker). All other tools are auto-managed: downloaded on first use, cached, version-pinned, and cleaned by `homelab tools prune`. Embedded pure-Go libraries (sops, age, helm, gojq, yq) keep the slim binary at ~80 MB.
 
 ### 3. Framework: Cobra
 
@@ -312,29 +320,35 @@ homelab secrets-init
 | `--dry-run` | Print commands without executing | `false` |
 | `--verbose` | Print full command output | `false` |
 | `--timeout` | Wait timeout (duration string) | command-specific |
-| `--tofu-bin` | Path to tofu binary | `tofu` in $PATH |
-| `--k3d-bin` | Path to k3d binary | `k3d` in $PATH |
-| `--kubectl-bin` | Path to kubectl binary | `kubectl` in $PATH |
-| `--argocd-bin` | Path to argocd binary | `argocd` in $PATH |
-| `--sops-bin` | Path to sops binary | `sops` in $PATH |
-| `--op-bin` | Path to 1Password CLI | `op` in $PATH |
+| `--tofu-bin` | Path to tofu binary (overrides auto-download) | auto-managed |
+| `--offline` | Use embedded binaries (fat binary build) | `false` |
+| `--tools-cache` | Custom tools cache directory | `~/.cache/homelab/bin/` |
 
 ## Architecture
 
 ```mermaid
 flowchart TD
     subgraph cli [homelab CLI]
-        cmd["Commands:\nup / provision / down / plan / dr / status"]
+        cmd["Commands:\nup / provision / down / plan / dr / status / tools"]
         cfg["Config:\n--kubeconfig, --cluster, --env, --tf-dir"]
         orchestrator["Orchestrator:\nstaged bootstrap logic"]
+        tools_sub["Tools subsystem:\nensure / list / path / prune"]
     end
 
-    subgraph tools [External tools (os/exec)]
-        k3d["k3d\ncluster create/delete/kubeconfig"]
-        tofu["tofu\ninit/plan/apply/destroy\nvia terraform-exec"]
-        kubectl["kubectl\nget/wait/describe"]
-        argocd["argocd\nlogin/app wait"]
-        sops["sops\n--decrypt"]
+    subgraph embedded [Embedded Go libraries]
+        sops_lib["sops/decrypt\n(MPL-2.0)"]
+        age_lib["age\n(BSD-3-Clause)"]
+        helm_lib["helm/pkg/action\n(Apache-2.0)"]
+        gojq_lib["gojq\n(Apache-2.0)"]
+        yq_lib["yq\n(MIT)"]
+    end
+
+    subgraph managed [Auto-downloaded binaries]
+        k3d_bin["k3d\n~/.cache/homelab/bin/"]
+        tofu_bin["tofu\n~/.cache/homelab/bin/"]
+        kubectl_bin["kubectl\n~/.cache/homelab/bin/"]
+        argocd_bin["argocd\n~/.cache/homelab/bin/"]
+        gh_bin["gh\n~/.cache/homelab/bin/"]
     end
 
     subgraph targets [Targets]
@@ -346,18 +360,27 @@ flowchart TD
 
     cmd --> cfg
     cmd --> orchestrator
-    orchestrator --> k3d
-    orchestrator --> tofu
-    orchestrator --> kubectl
-    orchestrator --> argocd
-    orchestrator --> sops
+    cmd --> tools_sub
+    orchestrator --> k3d_bin
+    orchestrator --> tofu_bin
+    orchestrator --> kubectl_bin
+    orchestrator --> argocd_bin
+    orchestrator --> sops_lib
+    orchestrator --> age_lib
+    orchestrator --> helm_lib
+    tools_sub --> k3d_bin
+    tools_sub --> tofu_bin
+    tools_sub --> kubectl_bin
+    tools_sub --> argocd_bin
+    tools_sub --> gh_bin
 
-    k3d --> k3d_cluster
-    tofu --> tofu_state
-    tofu --> kube
-    kubectl --> kube
-    argocd --> kube
-    sops --> secrets
+    k3d_bin --> k3d_cluster
+    tofu_bin --> tofu_state
+    tofu_bin --> kube
+    kubectl_bin --> kube
+    argocd_bin --> kube
+    sops_lib --> secrets
+    age_lib --> secrets
 ```
 
 ### Package structure (proposed)
@@ -366,14 +389,16 @@ flowchart TD
 cmd/homelab/          # main entry point
 internal/
   config/             # CLI config (flags, env, defaults)
+  tools/              # homelab tools subsystem (list, ensure, path, prune)
+  tools/pins/         # version pins for auto-download tools (managed by Renovate)
   k3d/                # k3d cluster lifecycle (shell-out)
   tofu/               # tofu execution (terraform-exec wrapper)
   kubectl/            # kubectl operations (shell-out)
   argocd/             # argocd CLI operations (shell-out)
-  secrets/            # secrets-init (sops + age)
+  secrets/            # secrets-init (sops + age embedded libs)
   bootstrap/          # staged bootstrap orchestrator
   dr/                 # DR cluster/recipe management
-  cmd/                # cobra commands (up, down, plan, dr, status)
+  cmd/                # cobra commands (up, down, plan, dr, status, tools)
 ```
 
 ## Phased migration with rollback
@@ -452,69 +477,171 @@ At every phase, the existing `just` recipes continue to work. If a CLI feature i
 
 ## Single-binary distribution
 
-Goal: `homelab` as ONE self-contained Go binary so users don't install k3d, kubectl, OpenTofu/Terraform, argocd, sops, helm, age, jq/yq separately.
+Goal: `homelab` as ONE self-contained Go binary so users install only the `homelab` binary (plus Docker, which k3d genuinely needs). No separate k3d, kubectl, OpenTofu, argocd, helm, sops installs — all managed by the CLI.
 
-### Tool analysis
+### Evaluation framework
 
-| Tool | Approach | Go module | License | Notes |
-| --- | --- | --- | --- | --- |
-| k3d | Shell-out (os/exec) | — | — | `k3d-io/k3d/v5/pkg/client` exists (MIT, v5.9.0) with 40+ functions (ClusterCreate, ClusterDelete, KubeconfigGet, etc.). However, k3d is inherently Docker-dependent: it creates containers, Docker networks, and mounts volumes. The Go SDK still requires a running Docker daemon. **Keep as external prerequisite.** |
-| kubectl | Shell-out (os/exec) | — | — | `kubernetes/client-go` exists (Apache-2.0, v0.37.3, 21k+ importers) but adds ~100-150 MB to binary. All kubectl ops in the justfiles are simple: `get`, `wait`, `apply`, `describe`, `logs`, `state list`, `output -raw`. Each is a one-liner. **Keep as external prerequisite.** |
-| OpenTofu (tofu) | `terraform-exec` wrapper | `github.com/hashicorp/terraform-exec/tfexec` | MPL-2.0, v0.26.0, 293 importers | `tfexec.NewTerraform(dir, execPath)` with `SetTerraformBinary("tofu")` — battle-tested, works with tofu. Provides Init, Plan, Apply, Destroy, Output, StateList with typed options. **Keep as external prerequisite.** Alternative: `opentofu/opentofu` internal packages are not stable for embedding (ADR-045 draft). `hc-install` supports terraform but not tofu. |
-| argocd | Shell-out (os/exec) | — | — | `argoproj/argo-cd/v3/pkg/apiclient` exists (Apache-2.0, v3.6.4). Has gRPC client for ApplicationService, ClusterService, SessionService. However, `argocd login` (session creation via OIDC) and `app wait` (watch with retry) are CLI-only patterns. The Go client requires TLS/mTLS cert setup, not just `argocd login`. **Keep as external prerequisite.** |
-| sops | In-process library | `github.com/getsops/sops/v3` | MPL-2.0, v3.13.3, 65 importers | Official Go API: `sops.Store` for loading encrypted files, `Tree.Decrypt(key, cipher)` for decryption, `EmitAsMap` for output. The README says: "This package should not be used directly. Instead use the decrypt helper at `github.com/getsops/sops/v3/decrypt`." The `decrypt` sub-package is stable and designed for embedding. **Recommend: in-process library.** Adds ~5-10 MB. |
-| age | In-process library | `filippo.io/age` | BSD-3-Clause, v1.4.0, 716 importers | Clean Go API: `age.Encrypt(dst, recipients)`, `age.Decrypt(src, identities)`, `GenerateHybridIdentity()`, `ParseHybridIdentity()`. Post-quantum keys supported. Small binary impact (~2-5 MB). **Recommend: in-process library.** |
-| helm | Shell-out (os/exec) | — | — | `helm.sh/helm/v3/pkg/action` exists (Apache-2.0, v3.22.2, 859 importers) with Install, Upgrade, Pull, Template, Lint, List, Status, etc. However, it requires CGO (cgo-enabled Go) for crypto operations and adds ~100-200 MB to the binary. The justfiles only use `helm pull` and `helm template`. **Keep as external prerequisite.** |
-| docker | Shell-out (os/exec) | — | — | `docker/docker/client` exists (Apache-2.0, v28.5.2, 7k+ importers) with full Docker API client (ContainerList, NetworkCreate, ImageImport, etc.). Still requires Docker daemon socket. **Keep as external prerequisite.** |
-| jq / yq | In-process library | `github.com/itchyny/gojq` / `github.com/mikefarah/yq/v4` | Apache-2.0 / MIT | `gojq` is a pure-Go jq implementation (~3 MB). `yq/v4` is also pure-Go (~3 MB). Both are well-maintained. **Recommend: in-process library** if the CLI needs JSON/YAML manipulation. |
-| gh | Shell-out (os/exec) | — | — | No official Go library. CLI-only tool. **Keep as external prerequisite.** |
-| python3 | Shell-out (os/exec) | — | — | Used in mailpit-otp for inline JSON processing. **Keep as external prerequisite.** |
-| curl | Shell-out (os/exec) | — | — | Standard HTTP client. **Keep as external prerequisite.** |
+For each tool, evaluate four approaches:
 
-### Recommendations summary
-
-| Category | Tools | Approach |
-| --- | --- | --- |
-| **In-process Go libraries** | sops (decrypt), age, jq/gojq, yq | Embed directly. Small binary impact (~10-20 MB total). High-value for secrets workflow. |
-| **External prerequisites** | k3d, kubectl, tofu, argocd, helm, docker, gh, python3, curl | Shell-out via os/exec. These tools are already required by the existing justfile; the CLI reuses them. |
-
-### Binary size estimate
-
-| Component | Estimated size |
+| Approach | Description |
 | --- | --- |
-| Go stdlib + Cobra | ~8 MB |
-| sops + age libraries | ~10 MB |
-| gojq + yq libraries | ~6 MB |
-| Other Go deps (context, etc.) | ~5 MB |
-| **Total (pure Go, CGO=0)** | **~30 MB** |
-| If helm embedded (CGO=1) | +100-200 MB |
-| If client-go embedded | +100-150 MB |
+| **(a) In-process Go library** | Import as a Go dependency; pure Go = static binary, no CGO. |
+| **(b) Bundled binary via `go:embed`** | Ship pre-built binaries per GOOS/GOARCH, extract to `~/.cache/homelab/bin/<tool>-<version>`, exec. Requires size and license review. |
+| **(c) Auto-download on first use** | Download a pinned version with checksum verification, cache in `~/.cache/homelab/bin/`. Uses existing infra (e.g. `opentofu/tofudl`, `dl.k8s.io`). |
+| **(d) External prerequisite** | Only when (a)–(c) are impossible. User must install separately. |
+
+### Tool-by-tool analysis
+
+#### k3d
+
+| Approach | Verdict |
+| --- | --- |
+| (a) In-process library | `github.com/k3d-io/k3d/v5/pkg/client` exists (MIT). Has `ClusterCreate`, `ClusterDelete`, `ClusterGet`, `ClusterList`, `ClusterStart`, `ClusterStop`, `ClusterEditChangesetSimple`, `KubeconfigWrite`, etc. However, the SDK has **1331 transitive dependencies** and is designed around the CLI's Docker runtime abstraction. It talks to Docker directly (same as the CLI), so Docker is still required. Embedding is technically possible but adds massive dependency weight for what is essentially Docker orchestration. |
+| (b) Bundled binary | Not feasible: k3d requires a running Docker daemon; the binary is tightly coupled to the host's Docker socket and networking. Bundling adds no value over external install. |
+| (c) Auto-download | **Recommended.** Use `k3d-io/k3d` GitHub releases. Pin version, verify checksum, cache in `~/.cache/homelab/bin/k3d-<version>`. |
+| (d) External prerequisite | Fallback only. |
+
+#### kubectl
+
+| Approach | Verdict |
+| --- | --- |
+| (a) In-process library | `k8s.io/client-go` is pure Go; measured **32 MB** for a minimal binary importing `kubernetes/client-go/kubernetes` (CGO_ENABLED=0). However, the justfiles only use `kubectl get`, `kubectl wait`, `kubectl apply`, `kubectl describe`, `kubectl logs` — all one-liners with JSONPath/`--no-headers`. client-go's full clientset is overkill for these simple ops. |
+| (b) Bundled binary | Not needed: (c) is simpler. |
+| (c) Auto-download | **Recommended.** Use `dl.k8s.io` (official Kubernetes release channel). Pin version, verify checksum, cache in `~/.cache/homelab/bin/kubectl-<version>`. |
+| (d) External prerequisite | Fallback only. |
+
+#### OpenTofu (tofu)
+
+| Approach | Verdict |
+| --- | --- |
+| (a) In-process library | `opentofu/opentofu` internal packages are **not stable for embedding** (per ADR-045 draft). Not viable. |
+| (b) Bundled binary | Possible but complex: must ship per-arch binaries, manage licenses (MPL-2.0). `terraform-exec` still needs a path to the binary. |
+| (c) Auto-download | **Recommended.** Use `github.com/opentofu/tofudl` (Go library, minimal deps). Pin version, verify checksum, cache in `~/.cache/homelab/bin/tofu-<version>`. Drive via `terraform-exec` with `SetTerraformBinary(path)`. |
+| (d) External prerequisite | Fallback only. |
+
+#### argocd
+
+| Approach | Verdict |
+| --- | --- |
+| (a) In-process library | `argoproj/argo-cd/v3/pkg/apiclient` exists (Apache-2.0, v3.6.4). Has gRPC client for ApplicationService, ClusterService, SessionService. However, `argocd login` (OIDC session creation) and `app wait` (watch with retry) are CLI-only patterns. The Go client requires manual TLS/mTLS cert setup. |
+| (b) Bundled binary | Possible (GitHub releases), but (c) is simpler and uses the same infra. |
+| (c) Auto-download | **Recommended.** Use `argoproj/argo-cd` GitHub releases. Pin version, verify checksum, cache in `~/.cache/homelab/bin/argocd-<version>`. |
+| (d) External prerequisite | Fallback only. |
+
+#### sops
+
+| Approach | Verdict |
+| --- | --- |
+| (a) In-process library | `github.com/getsops/sops/v3/decrypt` is stable and designed for embedding. API: `decrypt.Data(file, cipher)` or `decrypt.File(file, cipher)`. License: MPL-2.0. **Recommend: in-process library.** ~5-10 MB binary impact. |
+| (b) Bundled binary | Not needed — (a) is cleaner. |
+| (c) Auto-download | Not needed. |
+| (d) External prerequisite | Not needed. |
+
+#### age
+
+| Approach | Verdict |
+| --- | --- |
+| (a) In-process library | `filippo.io/age` (BSD-3-Clause, v1.4.0, 716 importers). Clean API: `age.Encrypt`, `age.Decrypt`, `GenerateHybridIdentity`, `ParseHybridIdentity`. Post-quantum keys supported. ~2-5 MB. **Recommend: in-process library.** |
+| (b-d) | Not needed. |
+
+#### helm
+
+| Approach | Verdict |
+| --- | --- |
+| (a) In-process library | `helm.sh/helm/v3/pkg/action` exists (Apache-2.0). **Measured: 38 MB** for a minimal binary importing `helm.sh/helm/v3/pkg/action` (CGO_ENABLED=0). It is pure Go — the claim that it "requires CGO" is incorrect. Provides `Pull`, `Template`, `Install`, `Upgrade`, `Lint`, etc. The justfiles only use `helm pull` and `helm template`, both supported by the action package. |
+| (b) Bundled binary | Possible (GitHub releases), but (a) is simpler if size is acceptable. |
+| (c) Auto-download | Possible (GitHub releases), but (a) is cleaner. |
+| (d) External prerequisite | Fallback if size is a concern. |
+
+#### jq / yq
+
+| Approach | Verdict |
+| --- | --- |
+| (a) In-process library | `github.com/itchyny/gojq` (Apache-2.0) is a pure-Go jq implementation. `github.com/mikefarah/yq/v4` (MIT) is also pure-Go. Both ~3 MB each. **Recommend: in-process library** if JSON/YAML manipulation is needed in the CLI. |
+| (b-d) | Not needed. |
+
+#### gh
+
+| Approach | Verdict |
+| --- | --- |
+| (a) In-process library | `github.com/cli/cli/v2/pkg/cmd/repo/edit` — partial API available but no full CLI parity. |
+| (c) Auto-download | **Recommended.** Use `cli/cli` GitHub releases. Pin version, verify checksum, cache in `~/.cache/homelab/bin/gh-<version>`. |
+| (d) External prerequisite | Fallback only. |
+
+#### docker
+
+| Approach | Verdict |
+| --- | --- |
+| (a) In-process library | `github.com/docker/docker/client` (Apache-2.0). Full Docker API client. Requires Docker daemon socket. |
+| (d) External prerequisite | **Required.** Docker is a system dependency regardless. The CLI cannot bundle or eliminate it. |
+
+#### python3, curl
+
+| Approach | Verdict |
+| --- | --- |
+| (d) External prerequisite | **Required.** python3 used in mailpit-otp; curl is a universal HTTP client. Neither can be eliminated. |
+
+### Recommended design
+
+| Tool | Approach | Reason |
+| --- | --- | --- |
+| **k3d** | (c) Auto-download | SDK exists but has 1331 deps; Docker is still required. Auto-download is simplest. |
+| **kubectl** | (c) Auto-download | Pure Go client-go is 32 MB but overkill for `get`/`wait`/`apply` one-liners. |
+| **OpenTofu** | (c) Auto-download | No stable Go SDK; `tofudl` handles download + checksum. Drive via `terraform-exec`. |
+| **argocd** | (c) Auto-download | Go client lacks `login`/`app wait` CLI patterns. |
+| **sops** | (a) In-process library | Stable `decrypt` sub-package, ~5-10 MB, high-value for secrets workflow. |
+| **age** | (a) In-process library | Clean API, BSD-3-Clause, ~2-5 MB. |
+| **helm** | (a) In-process library | Pure Go, measured 38 MB (not 100-200 MB, no CGO required). Supports `Pull`/`Template`. |
+| **jq/gojq** | (a) In-process library | Pure-Go jq implementation, ~3 MB. |
+| **yq** | (a) In-process library | Pure-Go YAML processor, ~3 MB. |
+| **gh** | (c) Auto-download | Partial Go API; auto-download via GitHub releases. |
+| **docker** | (d) External | System dependency; cannot be eliminated. |
+| **python3, curl** | (d) External | System dependencies. |
+
+### `homelab tools` subsystem
+
+Proposed commands for tool management:
+
+```bash
+homelab tools list          # Show installed tools and versions
+homelab tools ensure        # Download/verify all needed tools
+homelab tools path <tool>   # Print path to a managed tool binary
+homelab tools prune         # Remove cached binaries older than 2 versions
+homelab tools offline       # Build with embedded binaries (fat binary)
+```
+
+- **Version pins**: Single file `docs/decisions/tools-pins.md` (or `cmd/homelab/tools/pins.go`) managed by Renovate. Contains pinned versions for all auto-download tools (k3d, kubectl, tofu, argocd, gh).
+- **Offline mode**: Build variant with `go:embed` for all tools. Use build tags: `//go:build offline`. Produces a fat binary (~500-700 MB with all embedded binaries). Useful for air-gapped environments.
+- **Cache directory**: `~/.cache/homelab/bin/<tool>-<version>` — shared across projects, cleaned by `homelab tools prune`.
+
+### Binary size comparison
+
+| Variant | Components | Estimated size |
+| --- | --- | --- |
+| **Slim** (auto-download for k3d/kubectl/tofu/argocd/gh, libraries for sops/age/gojq/yq/helm) | Go stdlib + Cobra + sops + age + gojq + yq + helm.sh/helm/v3/pkg/action | ~80 MB |
+| **Fat** (offline build with all binaries embedded) | Slim + k3d + kubectl + tofu + argocd + gh embedded | ~500-700 MB |
+| **Minimal** (all external, no embedded libs) | Go stdlib + Cobra only | ~30 MB |
 
 ### Cross-compile concerns
 
-- **darwin/arm64 → linux/amd64**: Use `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build`. Works for all pure-Go libraries (sops, age, gojq, yq, Cobra).
-- **CGO requirement**: Only helm and docker-client need CGO. Since we keep them as external prerequisites, CGO is not needed for the final binary.
+- **Pure Go libraries** (sops, age, gojq, yq, helm.sh/helm/v3/pkg/action): `CGO_ENABLED=0` works. Statically linked, portable.
+- **CGO requirement**: None for the slim variant. All embedded libraries are pure Go.
 - **Docker dependency**: k3d still requires Docker daemon regardless. The CLI cannot eliminate this requirement.
-- **Static linking**: With `CGO_ENABLED=0`, the binary is statically linked and portable.
-
-### Version pinning and updates
-
-- **Go libraries**: Managed by `go.mod` + `go.sum`. Renovate handles minor/patch updates automatically.
-- **External binaries**: Use `hc-install` for pinned tofu binary download (if needed for CI). For dev, rely on `devbox.json` tool versions.
-- **Renovate config**: Add separate PRs for Go library updates vs. devbox.json tool version updates.
-- **Sops version**: If we embed sops, pin `github.com/getsops/sops/v3` to a specific version. sops CLI version is irrelevant for embedded usage.
+- **Static linking**: With `CGO_ENABLED=0`, the slim binary is statically linked and portable across Linux/macOS.
 
 ## Findings (checked 2026-12-08)
 
 | Item | Finding | Source |
 | --- | --- | --- |
-| k3d Go SDK | No official Go SDK exists; k3d is CLI-only | k3d GitHub (k3d-io/k3d) |
+| k3d Go SDK | `github.com/k3d-io/k3d/v5/pkg/client` exists (MIT). Has `ClusterCreate`, `ClusterDelete`, `ClusterGet`, `ClusterList`, `ClusterStart`, `ClusterStop`, `ClusterEditChangesetSimple`, `KubeconfigWrite`, etc. 1331 transitive deps. Requires Docker daemon. Not recommended for embedding due to dependency weight; use auto-download instead. | k3d-io/k3d pkg/client |
 | terraform-exec + tofu | `terraform-exec` works with `tofu` via `TerraformBinary` override | hashicorp/terraform-exec docs |
-| OpenTofu Go SDK | `opentofu/opentofu` Go API is not stable for embedding; use `terraform-exec` instead | ADR-045 draft PR #162 |
+| OpenTofu Go SDK | `opentofu/opentofu` internal packages are not stable for embedding (ADR-045 draft). Use `terraform-exec` + auto-download. | ADR-045 draft PR #162 |
+| OpenTofu auto-download | `github.com/opentofu/tofudl` provides Go library for downloading pinned tofu binaries with checksum verification. Minimal deps. | opentofu/tofudl |
 | argocd Go client | `argoproj/argo-cd` has a `appclientset` but `argocd login`/`app wait` are CLI-only ops | argocd API docs |
-| sops CLI | `sops --decrypt` is the standard interface; no Go SDK needed | Mozilla/sops docs |
+| sops CLI | `sops --decrypt` is the standard interface; `github.com/getsops/sops/v3/decrypt` sub-package is stable for embedding | Mozilla/sops docs |
 | 1Password CLI | `op` CLI for `OP_SERVICE_ACCOUNT_TOKEN` path; no Go SDK needed | 1Password developer docs |
-| kubectl Go client | `kubernetes/client-go` exists but `kubectl get/wait` is simpler via shell-out | kubernetes/client-go |
+| kubectl Go client | `kubernetes/client-go` exists (pure Go, measured 32 MB) but overkill for `get`/`wait`/`apply` one-liners | kubernetes/client-go |
+| helm.sh/helm/v3/pkg/action | Pure Go, measured **38 MB** (CGO_ENABLED=0). Supports `Pull` and `Template`. Does NOT require CGO. | local build measurement |
 | ADR-045 status | In draft PR #162, branch `docs/adr-opentofu`; not merged. Reference only, do not depend. | `gh pr view 162` |
 | devbox toolchain | Go 1.24, terraform 1.15.0, k3d 5.9.0 pinned | `devbox.json` |
 | sops provider | `carlpett/sops` TF provider exists but `sops` CLI is the standard; CLI path is simpler | terraform registry |
@@ -547,8 +674,8 @@ Goal: `homelab` as ONE self-contained Go binary so users don't install k3d, kube
    - B: Offer `secrets-init` as a suggestion in the error message.
    - Something else: <owner's answer>
 
-6. **Single-binary distribution: how far to go?**
-   - A: Embed only sops + age (secrets workflow). Keep kubectl, helm, argocd as external. (~30 MB binary) (Recommended)
-   - B: Embed sops + age + gojq + yq + helm (+100 MB). Reduces external deps but increases binary size and CGO complexity.
-   - C: Embed everything possible including client-go for kubectl ops. (~250 MB binary, CGO required).
+6. **Single-binary distribution: which variant?**
+   - A: **Slim binary + auto-download (recommended).** Embedded libs: sops, age, gojq, yq, helm (~80 MB). Auto-download: k3d, kubectl, tofu, argocd, gh via `homelab tools ensure`. First use downloads tools on demand. No CGO needed.
+   - B: **Fat binary with `go:embed`.** All tools embedded per GOOS/GOARCH (~500-700 MB). Useful for air-gapped environments. Build tag: `//go:build offline`.
+   - C: **Hybrid: embedded libs + embedded k3d/kubectl/tofu, auto-download argocd/gh.** (~200-300 MB). Best compromise if air-gap is a concern but full fat binary is too large.
    - Something else: <owner's answer>
