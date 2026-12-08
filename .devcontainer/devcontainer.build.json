@@ -8,6 +8,9 @@
     ]
   },
   "features": {
+    "./features/devbox": {
+      "devbox_version": "0.23.0"
+    },
     "ghcr.io/devcontainers/features/git:1": {
       "version": "2.47.1"
     },

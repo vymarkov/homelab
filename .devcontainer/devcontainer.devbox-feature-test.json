@@ -1,0 +1,13 @@
+{
+  "name": "devbox-feature-test",
+  "build": {
+    "dockerfile": "Dockerfile.devbox-test",
+    "context": ".."
+  },
+  "features": {
+    "./features/devbox": {
+      "devbox_version": "0.23.0"
+    }
+  },
+  "remoteUser": "node"
+}

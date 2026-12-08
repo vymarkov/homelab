@@ -1,0 +1,26 @@
+# Minimal image for fast local iteration on the ./features/devbox feature only.
+# Production builds use devcontainer.build.json + the full Dockerfile.
+FROM mcr.microsoft.com/devcontainers/typescript-node:26-bookworm
+
+RUN mkdir -p /etc/nix && printf '%s\n' \
+  'experimental-features = nix-command flakes' \
+  'sandbox = false' \
+  'build-users-group =' \
+  > /etc/nix/nix.conf
+
+USER node
+ENV HOME=/home/node \
+    USER=node \
+    DEVBOX_NO_PROMPT=1
+
+RUN set -eux; \
+  curl -fsSL https://nixos.org/nix/install -o /tmp/nix-install.sh; \
+  sh /tmp/nix-install.sh --no-daemon; \
+  rm -f /tmp/nix-install.sh; \
+  . "$HOME/.nix-profile/etc/profile.d/nix.sh"; \
+  nix --version
+
+ENV PATH="/home/node/.nix-profile/bin:${PATH}"
+
+USER root
+WORKDIR /

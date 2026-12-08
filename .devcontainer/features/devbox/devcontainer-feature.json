@@ -1,0 +1,28 @@
+{
+  "name": "Devbox",
+  "id": "devbox",
+  "version": "0.23.0",
+  "description": "Installs the Jetify Devbox CLI at a pinned version from GitHub releases.",
+  "options": {
+    "devbox_version": {
+      "type": "string",
+      "proposals": [
+        "0.23.0",
+        "0.22.12",
+        "0.21.21"
+      ],
+      "default": "0.23.0",
+      "description": "Devbox version to install. Must match a GitHub release tag (without 'v' prefix). Do not use 'latest' — the version must be pinned."
+    },
+    "sha256_amd64": {
+      "type": "string",
+      "default": "c6a853f6b7b4bb3d575299528459a534d5a70fa5ff84210c39dfc1899c32a108",
+      "description": "SHA-256 of the linux_amd64 release tarball. Update when bumping devbox_version."
+    },
+    "sha256_arm64": {
+      "type": "string",
+      "default": "9428ae5c91292aff8800bc8effa2fb94b51ce0e8a6226ffb61e62431a23aa901",
+      "description": "SHA-256 of the linux_arm64 release tarball. Update when bumping devbox_version."
+    }
+  }
+}

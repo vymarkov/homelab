@@ -4,41 +4,11 @@ FROM mcr.microsoft.com/devcontainers/typescript-node:26-bookworm
 # Existing PAT-created packages still need Manage Actions access.
 LABEL org.opencontainers.image.source=https://github.com/vymarkov/k8s-homelab
 
-# Flakes (github:… packages in devbox.json) + no sandbox (single-user store in build).
-# Empty build-users-group so uid 0 can build; this image has no nixbld group.
-RUN mkdir -p /etc/nix && printf '%s\n' \
-  'experimental-features = nix-command flakes' \
-  'sandbox = false' \
-  'build-users-group =' \
-  > /etc/nix/nix.conf
-
-# trigger rebuild when devbox version is changed
-ENV DEVBOX_USE_VERSION=0.13.6
-
-# GitHub release-asset TLS from nested DinD has stalled ~300s then curl 35.
-# Skip the jetify installer (its curl has no timeout) and retry the tarball.
-
 ENV EGET_VERSION=1.3.4 \
     JUST_VERSION=1.40.0 \
     STARSHIP_VERSION=1.27.0 \
     GH_VERSION=2.92.0 \
     DIRENV_VERSION=2.37.1
-
-# Install Devbox CLI as root; Nix + package bake run as node (single-user store).
-RUN set -eux; \
-  case "$(uname -m)" in \
-    x86_64|amd64) arch=amd64 ;; \
-    aarch64|arm64) arch=arm64 ;; \
-    *) echo "unsupported arch: $(uname -m)" >&2; exit 1 ;; \
-  esac; \
-  curl -fL --retry 8 --retry-all-errors --retry-delay 3 \
-    --connect-timeout 20 --max-time 90 --retry-max-time 240 \
-    -o /tmp/devbox.tgz \
-    "https://github.com/jetify-com/devbox/releases/download/${DEVBOX_USE_VERSION}/devbox_${DEVBOX_USE_VERSION}_linux_${arch}.tar.gz"; \
-  tar -xzf /tmp/devbox.tgz -C /usr/local/bin devbox; \
-  rm -f /tmp/devbox.tgz; \
-  devbox version; \
-  chown -R node:node /usr/local/bin/
 
 USER node
 ENV HOME=/home/node \
@@ -55,19 +25,10 @@ RUN set -eux; \
 
 ENV PATH="/home/node/.nix-profile/bin:${PATH}"
 
-# Materialize the pinned toolchain into /nix/store. Staging is throwaway; the
-# workspace mount at runtime supplies its own devbox.json/lock.
+# Copy devbox source files for the bake step in ./features/devbox install.sh.
 COPY --chown=node:node devbox.json /tmp/devbox-bake/devbox.json
 COPY --chown=node:node devbox.lock /tmp/devbox-bake/devbox.lock
 COPY --chown=node:node .env.example /tmp/devbox-bake/.env.example
-
-WORKDIR /tmp/devbox-bake
-RUN set -eux; \
-  cp .env.example .env; \
-  . "$HOME/.nix-profile/etc/profile.d/nix.sh"; \
-  devbox install; \
-  cd /; \
-  rm -rf /tmp/devbox-bake
 
 USER root
 WORKDIR /
