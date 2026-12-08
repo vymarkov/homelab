@@ -450,6 +450,60 @@ At every phase, the existing `just` recipes continue to work. If a CLI feature i
 - **Evidence in PR:** screenshots of `kubectl get nodes`, Argo CD app health, `k3d cluster get`.
 - **Post-merge:** sandbox resets to `master` (per `testing-app-changes` skill).
 
+## Single-binary distribution
+
+Goal: `homelab` as ONE self-contained Go binary so users don't install k3d, kubectl, OpenTofu/Terraform, argocd, sops, helm, age, jq/yq separately.
+
+### Tool analysis
+
+| Tool | Approach | Go module | License | Notes |
+| --- | --- | --- | --- | --- |
+| k3d | Shell-out (os/exec) | — | — | `k3d-io/k3d/v5/pkg/client` exists (MIT, v5.9.0) with 40+ functions (ClusterCreate, ClusterDelete, KubeconfigGet, etc.). However, k3d is inherently Docker-dependent: it creates containers, Docker networks, and mounts volumes. The Go SDK still requires a running Docker daemon. **Keep as external prerequisite.** |
+| kubectl | Shell-out (os/exec) | — | — | `kubernetes/client-go` exists (Apache-2.0, v0.37.3, 21k+ importers) but adds ~100-150 MB to binary. All kubectl ops in the justfiles are simple: `get`, `wait`, `apply`, `describe`, `logs`, `state list`, `output -raw`. Each is a one-liner. **Keep as external prerequisite.** |
+| OpenTofu (tofu) | `terraform-exec` wrapper | `github.com/hashicorp/terraform-exec/tfexec` | MPL-2.0, v0.26.0, 293 importers | `tfexec.NewTerraform(dir, execPath)` with `SetTerraformBinary("tofu")` — battle-tested, works with tofu. Provides Init, Plan, Apply, Destroy, Output, StateList with typed options. **Keep as external prerequisite.** Alternative: `opentofu/opentofu` internal packages are not stable for embedding (ADR-045 draft). `hc-install` supports terraform but not tofu. |
+| argocd | Shell-out (os/exec) | — | — | `argoproj/argo-cd/v3/pkg/apiclient` exists (Apache-2.0, v3.6.4). Has gRPC client for ApplicationService, ClusterService, SessionService. However, `argocd login` (session creation via OIDC) and `app wait` (watch with retry) are CLI-only patterns. The Go client requires TLS/mTLS cert setup, not just `argocd login`. **Keep as external prerequisite.** |
+| sops | In-process library | `github.com/getsops/sops/v3` | MPL-2.0, v3.13.3, 65 importers | Official Go API: `sops.Store` for loading encrypted files, `Tree.Decrypt(key, cipher)` for decryption, `EmitAsMap` for output. The README says: "This package should not be used directly. Instead use the decrypt helper at `github.com/getsops/sops/v3/decrypt`." The `decrypt` sub-package is stable and designed for embedding. **Recommend: in-process library.** Adds ~5-10 MB. |
+| age | In-process library | `filippo.io/age` | BSD-3-Clause, v1.4.0, 716 importers | Clean Go API: `age.Encrypt(dst, recipients)`, `age.Decrypt(src, identities)`, `GenerateHybridIdentity()`, `ParseHybridIdentity()`. Post-quantum keys supported. Small binary impact (~2-5 MB). **Recommend: in-process library.** |
+| helm | Shell-out (os/exec) | — | — | `helm.sh/helm/v3/pkg/action` exists (Apache-2.0, v3.22.2, 859 importers) with Install, Upgrade, Pull, Template, Lint, List, Status, etc. However, it requires CGO (cgo-enabled Go) for crypto operations and adds ~100-200 MB to the binary. The justfiles only use `helm pull` and `helm template`. **Keep as external prerequisite.** |
+| docker | Shell-out (os/exec) | — | — | `docker/docker/client` exists (Apache-2.0, v28.5.2, 7k+ importers) with full Docker API client (ContainerList, NetworkCreate, ImageImport, etc.). Still requires Docker daemon socket. **Keep as external prerequisite.** |
+| jq / yq | In-process library | `github.com/itchyny/gojq` / `github.com/mikefarah/yq/v4` | Apache-2.0 / MIT | `gojq` is a pure-Go jq implementation (~3 MB). `yq/v4` is also pure-Go (~3 MB). Both are well-maintained. **Recommend: in-process library** if the CLI needs JSON/YAML manipulation. |
+| gh | Shell-out (os/exec) | — | — | No official Go library. CLI-only tool. **Keep as external prerequisite.** |
+| python3 | Shell-out (os/exec) | — | — | Used in mailpit-otp for inline JSON processing. **Keep as external prerequisite.** |
+| curl | Shell-out (os/exec) | — | — | Standard HTTP client. **Keep as external prerequisite.** |
+
+### Recommendations summary
+
+| Category | Tools | Approach |
+| --- | --- | --- |
+| **In-process Go libraries** | sops (decrypt), age, jq/gojq, yq | Embed directly. Small binary impact (~10-20 MB total). High-value for secrets workflow. |
+| **External prerequisites** | k3d, kubectl, tofu, argocd, helm, docker, gh, python3, curl | Shell-out via os/exec. These tools are already required by the existing justfile; the CLI reuses them. |
+
+### Binary size estimate
+
+| Component | Estimated size |
+| --- | --- |
+| Go stdlib + Cobra | ~8 MB |
+| sops + age libraries | ~10 MB |
+| gojq + yq libraries | ~6 MB |
+| Other Go deps (context, etc.) | ~5 MB |
+| **Total (pure Go, CGO=0)** | **~30 MB** |
+| If helm embedded (CGO=1) | +100-200 MB |
+| If client-go embedded | +100-150 MB |
+
+### Cross-compile concerns
+
+- **darwin/arm64 → linux/amd64**: Use `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build`. Works for all pure-Go libraries (sops, age, gojq, yq, Cobra).
+- **CGO requirement**: Only helm and docker-client need CGO. Since we keep them as external prerequisites, CGO is not needed for the final binary.
+- **Docker dependency**: k3d still requires Docker daemon regardless. The CLI cannot eliminate this requirement.
+- **Static linking**: With `CGO_ENABLED=0`, the binary is statically linked and portable.
+
+### Version pinning and updates
+
+- **Go libraries**: Managed by `go.mod` + `go.sum`. Renovate handles minor/patch updates automatically.
+- **External binaries**: Use `hc-install` for pinned tofu binary download (if needed for CI). For dev, rely on `devbox.json` tool versions.
+- **Renovate config**: Add separate PRs for Go library updates vs. devbox.json tool version updates.
+- **Sops version**: If we embed sops, pin `github.com/getsops/sops/v3` to a specific version. sops CLI version is irrelevant for embedded usage.
+
 ## Findings (checked 2026-12-08)
 
 | Item | Finding | Source |
@@ -491,4 +545,10 @@ At every phase, the existing `just` recipes continue to work. If a CLI feature i
 5. **Error on missing secrets file: hard error vs auto-generate?**
    - A: Hard error if `secrets.enc.yaml` missing (current `just` behavior). (Recommended)
    - B: Offer `secrets-init` as a suggestion in the error message.
+   - Something else: <owner's answer>
+
+6. **Single-binary distribution: how far to go?**
+   - A: Embed only sops + age (secrets workflow). Keep kubectl, helm, argocd as external. (~30 MB binary) (Recommended)
+   - B: Embed sops + age + gojq + yq + helm (+100 MB). Reduces external deps but increases binary size and CGO complexity.
+   - C: Embed everything possible including client-go for kubectl ops. (~250 MB binary, CGO required).
    - Something else: <owner's answer>
