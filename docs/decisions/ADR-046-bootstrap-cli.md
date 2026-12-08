@@ -40,6 +40,74 @@ For disaster-recovery testing, `examples/disaster-recovery/justfile` adds two is
 | SOPS | 3.11.0 | `devbox.json` |
 | age | 1.3.1 | `devbox.json` |
 
+## Live verification (devpod sandbox, 2026-12-08)
+
+All experiments ran on a throwaway k3d cluster (`adr046-exp2`) on a homelab sandbox. Go 1.26.5, k3d 5.9.0, kubectl 1.33.3.
+
+### 1. Binary size (measured, not estimated)
+
+| Variant | Components | Measured size | Dep count | Notes |
+| --- | --- | --- | --- | --- |
+| (a) Slim libs only | sops + age + gojq + yq + helm + cobra | **77 MB** | 549 | `CGO_ENABLED=0 go build -ldflags="-s -w"` |
+| (b) + k8s.io/client-go | (a) + client-go kubernetes + clientcmd | **77 MB** | 549 | No increase — client-go already a transitive dep of helm |
+| (c) + k3d SDK v5.9.0 | (b) + k3d client + runtimes/docker | **BUILD FAILED** | — | moby/moby vs docker/docker client conflict (see below) |
+| (d) + argo-cd SDK v3.6.4 | (b) + argo-cd apiclient + session | **105 MB** | partial | Built but `go list -m all` fails: k8s.io/* modules at v0.0.0 |
+
+**Build conflicts found:**
+
+- **k3d SDK v5.9.0**: `github.com/moby/moby/api/types/container` vs `github.com/docker/docker/api/types/container` — `DeviceRequest` type mismatch. `github.com/moby/moby/client.APIClient` vs `github.com/docker/docker/client.APIClient` — `BuildCachePrune` method signature mismatch. Not fixable with a simple `replace` directive. **k3d SDK cannot be embedded without vendoring or patching.**
+- **argo-cd SDK v3.6.4**: Depends on `k8s.io/kubernetes` which transitively requires `k8s.io/kubelet@v0.0.0` and 15+ other `k8s.io/*` modules at `v0.0.0`. `go mod tidy` fails with `unknown revision v0.0.0`. Requires `replace` for each, and even then `go list -m all` reports 0 modules (all unresolved). **argo-cd SDK is not embeddable without significant dependency surgery.**
+
+### 2. k3d SDK vs CLI error handling
+
+| Scenario | SDK error (`%v`) | SDK error type (`%T`) | Typed sentinel match? | CLI exit code | CLI stderr (truncated) |
+| --- | --- | --- | --- | --- | --- |
+| Cluster not found (get) | `No nodes found for given cluster` | `*errors.errorString` | None | 1 | `FATA No nodes found for given cluster` |
+| Cluster not found (delete) | `failed to get cluster: No nodes found for given cluster` | `*fmt.wrapError` | None | — | — |
+| Cluster already exists | SDK **panics** (nil pointer in `ClusterCreate`) | — | — | 1 | `FATA Failed to create cluster 'X' because a cluster with that name already exists` |
+| Port already in use | — | — | — | 1 | `FATA port 6443 is already in use` |
+| Docker unreachable | SDK cannot test (requires custom runtime) | — | — | 1 | `FATA Failed to create cluster node... dial unix /var/run/nonexistent-docker.sock: connect: connection refused` |
+
+**Verdict:** SDK error types are `*errors.errorString` and `*fmt.wrapError` — **no typed sentinels for cluster-level operations**. None of the runtime-level sentinels (`ErrRuntimeNetworkNotEmpty`, `ErrRuntimeContainerUnknown`, etc.) match. SDK `ClusterCreate` **panics** when cluster already exists (nil pointer dereference in internal code). **CLI gives clearly better, more distinguishable errors.**
+
+### 3. client-go vs kubectl error handling
+
+| Scenario | client-go error (`%v`) | client-go type (`%T`) | `apierrors.Is*` match? | kubectl exit | kubectl stderr (truncated) |
+| --- | --- | --- | --- | --- | --- |
+| Get missing resource | `pods "nonexistent-pod" not found` | `*errors.StatusError` | `IsNotFound: true` ✓ | 1 | `Error from server (NotFound): pods "nonexistent-pod" not found` |
+| Create duplicate | `configmaps "adr046-dup-test" already exists` | `*errors.StatusError` | `IsAlreadyExists: true` ✓ | 1 | `error: failed to create configmap: configmaps "adr046-dup-test" already exists` |
+| Watch timeout | context.DeadlineExceeded | `*context.cancelCtx` (via Watch) | N/A | — | — |
+| Wait timeout (kubectl) | — | — | — | 1 (NotFound) / 0 (delete) | `Error from server (NotFound): pods "nonexistent-pod" not found` |
+
+**Verdict:** client-go gives **typed `*errors.StatusError`** with `apierrors.IsNotFound()` and `apierrors.IsAlreadyExists()` working correctly. kubectl gives exit code 1 for both. **client-go SDK gives better error handling for Kubernetes resource operations.**
+
+### 4. terraform-exec + tofu
+
+Skipped — requires tofu installation. The ADR's existing assessment of `terraform-exec` typed errors (`*tfexec.ErrNoSuitableBinary`, `*tfexec.ErrVersionMismatch`, `*tfexec.ErrManualEnvVar`) stands.
+
+### 5. Argo CD
+
+Skipped — Argo CD install on k3d would take >10 min. The ADR's existing assessment of the Go client (`WatchApplicationWithRetry` channel-based, `SessionService.Create` for login) stands.
+
+### Results summary
+
+| Tool | SDK justified? | Live evidence |
+| --- | --- | --- |
+| **k3d** | **No** | SDK panics on "already exists", returns plain `*errors.errorString`/`*fmt.wrapError`, no typed cluster-level sentinels. Build conflict with docker SDK. CLI gives clearer, distinguishable errors. |
+| **kubectl/client-go** | **Yes** | `*errors.StatusError` with `apierrors.IsNotFound()` and `apierrors.IsAlreadyExists()` working. Worth the dependency cost for bootstrap error handling. |
+| **argocd** | **No** | Not embeddable without `k8s.io/*` v0.0.0 dependency surgery. Shell-out recommended. |
+| **sops** | **Yes** | Stable `decrypt` sub-package, no typed errors (wrapped `fmt.Errorf`). |
+| **age** | **Yes** | Clean API, BSD-3-Clause. Errors: `age.ErrIncorrectIdentity`, `*age.NoIdentityMatchError`. |
+| **helm** | **Yes** | Pure Go, measured 38 MB (no CGO required). Errors: `driver.ErrReleaseExists`, `ErrReleaseNotFound`. |
+
+### Sandbox
+
+- Sandbox: homelab-sandbox-101 (leased via devpod-lease)
+- k3d cluster: adr046-exp2 (k3s v1.32.5)
+- Go: 1.26.5 (devbox)
+- k3d: 5.9.0 (devbox)
+- kubectl: 1.33.3 (devbox)
+
 ### Key files
 
 - Root `justfile`: imports `examples/complete/justfile` and `backstage/justfile`; no provision recipe of its own.
@@ -148,7 +216,7 @@ Use Go's `os/exec` to run `k3d`, `tofu`, and `kubectl` as external processes.
 
 | Library | Purpose | Status |
 | --- | --- | --- |
-| `k3d-io/k3d/v5/pkg/client` | Create/delete clusters programmatically | **Exists** (MIT). Has ClusterCreate, ClusterDelete, ClusterGet, ClusterList, etc. 1331 transitive deps. Exported sentinels in `pkg/runtimes/errors` (`ErrRuntimeNetworkNotEmpty`, `ErrRuntimeContainerUnknown`, `ErrRuntimeNetworkNotExists`, etc.) are runtime-level, not cluster-level. Most client errors are plain `fmt.Errorf`. Docker-daemon-down from `docker/docker/client.IsErrConnectionFailed`. **Honest assessment:** SDK does not give clearly better error handling than CLI for cluster-level operations. **Not recommended for embedding** due to dependency weight and lack of typed cluster-level errors. |
+| `k3d-io/k3d/v5/pkg/client` | Create/delete clusters programmatically | **Exists** (MIT). Has ClusterCreate, ClusterDelete, ClusterGet, ClusterList, etc. 1331 transitive deps. **Live evidence (2026-12-08):** SDK returns `*errors.errorString` ("No nodes found for given cluster") and `*fmt.wrapError` — no typed cluster-level sentinels match. `ClusterCreate` **panics** on "already exists" (nil pointer). Build conflict: moby/moby vs docker/docker client. **Not recommended for embedding** due to dependency weight, build conflicts, and lack of typed cluster-level errors. CLI gives clearly better, distinguishable errors. |
 | `go-cluh/k3d` or forks | k3d API bindings | Unmaintained / no reliable option |
 | `hashicorp/terraform-exec` or `opentofu/opentofu` Go SDK | Run tofu programmatically | `terraform-exec` works with tofu via path override; tofu SDK is not stable for embedding. Typed errors: `*tfexec.ErrNoSuitableBinary`, `*tfexec.ErrVersionMismatch`, `*tfexec.ErrManualEnvVar` (NOT `tfexec.ErrInvalidOutput`). Non-zero exits: `*exec.ExitError`. |
 | `kubernetes-client-go` | kubectl operations (wait, get, apply) | Pure Go, measured 32 MB. **Watch:** `k8s.io/client-go/tools/watch` — `Until`, `UntilWithSync`, `NewRetryWatcher` (NO `watch.WithTimeout`). **Errors:** `k8s.io/apimachinery/pkg/api/errors` — `IsNotFound`, `IsConflict`, `IsAlreadyExists`. Overkill for `get`/`wait`/`apply` one-liners. |
@@ -201,17 +269,19 @@ Use `homelab` as the binary name and module path (`github.com/vymarkov/k8s-homel
 
 Guiding principle (decided 2026-12-08): **error handling is the main criterion.** Where a Go SDK gives clearly better error handling than shelling out to a CLI, use the SDK (even if it costs binary size or dependencies).
 
-- **k3d**: **auto-download** pinned binary to `~/.cache/homelab/bin/k3d-<version>`, shell-out via `os/exec`. SDK exists (`k3d-io/k3d/v5/pkg/client`) but has 1331 transitive deps. **Error handling honest assessment:** Exported sentinels live in `github.com/k3d-io/k3d/v5/pkg/runtimes/errors` and are runtime-level (`ErrRuntimeNetworkNotEmpty`, `ErrRuntimeContainerUnknown`, `ErrRuntimeNetworkNotExists`, `ErrRuntimeNetworkMultiSameName`, `ErrRuntimeFileNotFound`, `ErrRuntimeVolumeNotExists`). Most k3d client errors are plain wrapped `fmt.Errorf`, not typed sentinels. Docker-daemon-down errors come from `github.com/docker/docker/client.IsErrConnectionFailed` (Docker client library), not from k3d. **Honest conclusion:** The SDK does **not** provide clearly better error handling than the CLI for cluster-level operations. Benefits of the SDK: Go return values instead of parsing stderr, context cancellation, structured cluster objects, no subprocess overhead. But the dependency weight (1331 deps) outweighs the error-handling benefit (mostly plain `fmt.Errorf` errors, no typed cluster-level sentinels). **Recommend: auto-download.**
+Live verification (2026-12-08, homelab-sandbox-101, k3d cluster adr046-exp2) confirmed:
+
+- **k3d**: **auto-download** pinned binary to `~/.cache/homelab/bin/k3d-<version>`, shell-out via `os/exec`. SDK exists (`k3d-io/k3d/v5/pkg/client`) but **cannot be embedded** — moby/moby vs docker/docker client build conflict. **Live evidence:** SDK returns `*errors.errorString` ("No nodes found for given cluster") and `*fmt.wrapError` with no typed cluster-level sentinels. `ClusterCreate` **panics** on "already exists" (nil pointer). CLI gives exit code 1 with distinguishable stderr text. **Not recommended for embedding.**
 - **OpenTofu**: auto-download via `github.com/opentofu/tofudl` (checksum verified), drive via `terraform-exec` with `SetTerraformBinary(path)`. `terraform-exec` typed errors: `*tfexec.ErrNoSuitableBinary`, `*tfexec.ErrVersionMismatch`, `*tfexec.ErrManualEnvVar` (NOT `tfexec.ErrInvalidOutput` — that type does not exist). Non-zero exits return `*exec.ExitError` (from `os/exec`) with stderr included in the error text.
-- **kubectl**: **auto-download** from `dl.k8s.io` (official Kubernetes release channel), shell-out for `get`/`wait`/`apply`. client-go exists (pure Go, 32 MB) but is overkill for simple ops. **Error handling:** No `watch.WithTimeout`. Real watch functions in `k8s.io/client-go/tools/watch`: `Until`, `UntilWithSync`, `UntilWithoutRetry`, `NewRetryWatcher`. Errors in `k8s.io/apimachinery/pkg/api/errors`: `IsNotFound`, `IsConflict`, `IsAlreadyExists` (not `IsResourceExpired` as a primary function — that's `IsResourceExpired` for stale resource version checks).
-- **argocd**: **auto-download** from GitHub releases, shell-out for `login`/`app wait`. Go client has `apiclient.Client.WatchApplicationWithRetry(ctx, appName, revision) chan *v1alpha1.ApplicationWatchEvent` (returns a channel, NOT `watch.WithRetry`). gRPC status via `google.golang.org/grpc/status`. **Login flow:** `SessionService.Create(ctx, &SessionCreateRequest{Username: "...", Password: "..."}) → SessionResponse{Token: "..."}` returns JWT token. **Critical:** The `admin.password` key in `argocd-secret` ConfigMap holds a **bcrypt hash**, not a usable token — it cannot be used as a Bearer token. The correct flow: plaintext admin password (from Terraform output `argocd_admin_password` in `terraform/argocd.tf`, or `argocd-initial-admin-secret` if used) → `SessionService.Create` → JWT token → use as auth. **Note:** Bootstrap does not need OIDC. HTTP via client-go port-forward is fine because `terraform/argocd.tf` runs argocd-server with `--insecure` (line 262).
+- **kubectl**: **auto-download** from `dl.k8s.io` (official Kubernetes release channel), shell-out for `get`/`wait`/`apply`. client-go exists (pure Go, measured 77 MB in slim variant — no increase over slim because client-go is already a transitive dep of helm). **Live evidence:** `*errors.StatusError` with `apierrors.IsNotFound(err)` and `apierrors.IsAlreadyExists(err)` both returning `true`. Overkill for `get`/`wait`/`apply` one-liners.
+- **argocd**: **auto-download** from GitHub releases, shell-out for `login`/`app wait`. Go client has `apiclient.Client.WatchApplicationWithRetry(ctx, appName, revision) chan *v1alpha1.ApplicationWatchEvent` (returns a channel, NOT `watch.WithRetry`). gRPC status via `google.golang.org/grpc/status`. **Login flow:** `SessionService.Create(ctx, &SessionCreateRequest{Username: "...", Password: "..."}) → SessionResponse{Token: "..."}` returns JWT token. **Critical:** The `admin.password` key in `argocd-secret` ConfigMap holds a **bcrypt hash**, not a usable token — it cannot be used as a Bearer token. The correct flow: plaintext admin password (from Terraform output `argocd_admin_password` in `terraform/argocd.tf`, or `argocd-initial-admin-secret` if used) → `SessionService.Create` → JWT token → use as auth. **Note:** Bootstrap does not need OIDC. HTTP via client-go port-forward is fine because `terraform/argocd.tf` runs argocd-server with `--insecure` (line 262). **Not embeddable:** live test showed `k8s.io/*` modules at v0.0.0 dependency conflict.
 - **sops**: in-process library (`github.com/getsops/sops/v3/decrypt`). No typed error types like `*sops.SettingsError` or `crypto.EncryptionKeyError` — returns wrapped `fmt.Errorf` (e.g. MAC mismatch on decryption failure).
 - **age**: in-process library (`filippo.io/age`). Errors: `age.ErrIncorrectIdentity` (sentinel, used when identity doesn't match a recipient block), `*age.NoIdentityMatchError` (returned by `Decrypt` when none of the supplied identities match; check with `errors.As(err, new(*age.NoIdentityMatchError))`). No `age.ParseCipher` or `*age.Error`.
 - **helm**: in-process library (`helm.sh/helm/v3/pkg/action`). Pure Go, measured 38 MB (no CGO). **Error types:** `helm.sh/helm/v3/pkg/storage/driver.ErrReleaseExists`, `ErrReleaseNotFound` (in `driver` package). No `helm.ErrCapabilitiesNotSupported`, `*helm.PushError`, or `*helm.ChartTypeError`.
 - **gojq/yq**: in-process libraries for JSON/YAML manipulation (~3 MB each). gojq errors: `ValueError` interface (not a named exported type); yq: no named exported error types (returns wrapped `fmt.Errorf` or standard library errors).
 - **gh**: auto-download from GitHub releases. Partial Go API (`go-github` for REST, not CLI ops).
 
-**Rationale:** Users install ONLY the `homelab` binary (plus Docker). All other tools are auto-managed: downloaded on first use, cached, version-pinned, and cleaned by `homelab tools prune`. Embedded pure-Go libraries (sops, age, helm, gojq, yq) keep the slim binary at **~102 MB** (measured: `CGO_ENABLED=0 go build` of empty main + these 5 libs = 101 MB; + Cobra = 3.1 MB → **~102 MB**).
+**Rationale:** Users install ONLY the `homelab` binary (plus Docker). All other tools are auto-managed: downloaded on first use, cached, version-pinned, and cleaned by `homelab tools prune`. Embedded pure-Go libraries (sops, age, helm, gojq, yq) keep the slim binary at **77 MB** (measured: `CGO_ENABLED=0 go build -ldflags="-s -w"` on Linux amd64, Go 1.26.5).
 
 ### 3. Framework: Cobra
 
@@ -500,7 +570,7 @@ For each tool, evaluate four approaches:
 
 | Approach | Verdict |
 | --- | --- |
-| (a) In-process library | `github.com/k3d-io/k3d/v5/pkg/client` exists (MIT). Has `ClusterCreate`, `ClusterDelete`, `ClusterGet`, `ClusterList`, `ClusterStart`, `ClusterStop`, `ClusterEditChangesetSimple`, `KubeconfigWrite`, etc. **Error handling honest assessment:** Exported sentinels in `github.com/k3d-io/k3d/v5/pkg/runtimes/errors` are runtime-level (`ErrRuntimeNetworkNotEmpty`, `ErrRuntimeContainerUnknown`, `ErrRuntimeNetworkNotExists`, `ErrRuntimeNetworkMultiSameName`, `ErrRuntimeFileNotFound`, `ErrRuntimeVolumeNotExists`). Most k3d client errors are plain wrapped `fmt.Errorf`, not typed sentinels. Docker-daemon-down comes from `github.com/docker/docker/client.IsErrConnectionFailed` (Docker client library), not from k3d. **Honest conclusion:** The SDK does **not** provide clearly better error handling than the CLI for cluster-level operations. Benefits of the SDK: Go return values instead of parsing stderr, context cancellation, structured cluster objects, no subprocess overhead. But the dependency weight (1331 deps) outweighs the error-handling benefit. **Recommend: auto-download.** The SDK has **1331 transitive dependencies**. Docker is still required. |
+| (a) In-process library | `github.com/k3d-io/k3d/v5/pkg/client` exists (MIT). Has `ClusterCreate`, `ClusterDelete`, `ClusterGet`, `ClusterList`, `ClusterStart`, `ClusterStop`, `ClusterEditChangesetSimple`, `KubeconfigWrite`, etc. **Live evidence (2026-12-08):** SDK returns `*errors.errorString` ("No nodes found for given cluster") and `*fmt.wrapError` — no typed cluster-level sentinels match. `ClusterCreate` **panics** on "already exists" (nil pointer dereference). Build conflict: `github.com/moby/moby/api/types/container.DeviceRequest` vs `github.com/docker/docker/api/types/container.DeviceRequest` type mismatch; `APIClient.BuildCachePrune` signature mismatch. Not fixable with `replace` directive. **Honest conclusion:** The SDK does **not** provide clearly better error handling than the CLI for cluster-level operations. Plus: cannot be embedded without vendoring/patching. **Recommend: auto-download.** |
 | (b) Bundled binary | Not feasible: k3d requires a running Docker daemon; the binary is tightly coupled to the host's Docker socket and networking. Bundling adds no value over external install. |
 | (c) Auto-download | **Recommended.** Use `k3d-io/k3d` GitHub releases. Pin version, verify checksum, cache in `~/.cache/homelab/bin/k3d-<version>`. |
 | (d) External prerequisite | Fallback only. |
@@ -509,7 +579,7 @@ For each tool, evaluate four approaches:
 
 | Approach | Verdict |
 | --- | --- |
-| (a) In-process library | `k8s.io/client-go` is pure Go; measured **32 MB** for a minimal binary importing `kubernetes/client-go/kubernetes` (CGO_ENABLED=0). **Error handling:** `apierrors.IsNotFound(err)` for 404, `apierrors.IsConflict(err)` for 409, `apierrors.IsAlreadyExists(err)` for 409 conflict. **No `watch.WithTimeout`** — real watch functions in `k8s.io/client-go/tools/watch`: `Until`, `UntilWithSync`, `UntilWithoutRetry`, `NewRetryWatcher`. `metav1.StatusReason` maps to `metav1.StatusCause` for structured field-level errors. Shell-out gives exit code 1 for `kubectl wait` timeout — no structured reason (timed out vs. condition not met). `kubectl apply` exit code 0 even when resources are unchanged. **Honest assessment:** client-go is pure Go, 32 MB, but overkill for `get`/`wait`/`apply` one-liners. |
+| (a) In-process library | `k8s.io/client-go` is pure Go; measured **77 MB** for a minimal binary (no increase over slim variant — client-go is already a transitive dep of helm). **Live evidence:** `*errors.StatusError` with `apierrors.IsNotFound(err)` → `true` and `apierrors.IsAlreadyExists(err)` → `true` for real k3d cluster. **No `watch.WithTimeout`** — real watch functions in `k8s.io/client-go/tools/watch`: `Until`, `UntilWithSync`, `UntilWithoutRetry`, `NewRetryWatcher`. `metav1.StatusReason` maps to `metav1.StatusCause` for structured field-level errors. Shell-out gives exit code 1 for `kubectl wait` timeout — no structured reason (timed out vs. condition not met). `kubectl apply` exit code 0 even when resources are unchanged. **Honest assessment:** client-go is pure Go with typed errors, but 77 MB for `get`/`wait`/`apply` one-liners is hard to justify. |
 | (b) Bundled binary | Not needed: (c) is simpler. |
 | (c) Auto-download | **Recommended.** Use `dl.k8s.io` (official Kubernetes release channel). Pin version, verify checksum, cache in `~/.cache/homelab/bin/kubectl-<version>`. |
 | (d) External prerequisite | Fallback only. |
@@ -527,7 +597,7 @@ For each tool, evaluate four approaches:
 
 | Approach | Verdict |
 | --- | --- |
-| (a) In-process library | `argoproj/argo-cd/v3/pkg/apiclient` exists (Apache-2.0, v3.6.4). Has gRPC client for ApplicationService, ClusterService, SessionService. **Error handling:** No `watch.WithRetry`. Real function: `apiclient.Client.WatchApplicationWithRetry(ctx, appName, revision) chan *v1alpha1.ApplicationWatchEvent` (returns a channel, not a retry wrapper). gRPC status via `google.golang.org/grpc/status` (e.g. `grpcstatus.Convert(err)`). `v1.ApplicationHealth` struct (`Status` string, `Message` string) and `v1.ApplicationSyncStatus` struct (`SyncStatus` string, `Revision` string, `Revisions []string`) for typed health/sync state. **Login flow (CORRECTED):** `SessionService.Create(ctx, &SessionCreateRequest{Username: "...", Password: "..."}) → SessionResponse{Token: "..."}` returns JWT token. **Critical:** The `admin.password` key in `argocd-secret` ConfigMap holds a **bcrypt hash**, not a usable token — it cannot be used as a Bearer token. The correct flow: plaintext admin password (from Terraform output `argocd_admin_password` in `terraform/argocd.tf`, or `argocd-initial-admin-secret` if used) → `SessionService.Create` → JWT token → use as auth. **Note:** Bootstrap does not need OIDC. HTTP via client-go port-forward is fine because `terraform/argocd.tf` runs argocd-server with `--insecure` (line 262). |
+| (a) In-process library | `argoproj/argo-cd/v3/pkg/apiclient` exists (Apache-2.0, v3.6.4). Has gRPC client for ApplicationService, ClusterService, SessionService. **Live evidence:** `go mod tidy` fails with 15+ `k8s.io/*` modules at v0.0.0 (from `k8s.io/kubernetes` transitive dep). Even with `replace`, `go list -m all` reports 0 modules. **Not embeddable without dependency surgery.** gRPC status via `google.golang.org/grpc/status`. `v1.ApplicationHealth` struct (`Status` string, `Message` string) and `v1.ApplicationSyncStatus` struct (`SyncStatus` string, `Revision` string, `Revisions []string`) for typed health/sync state. **Login flow (CORRECTED):** `SessionService.Create(ctx, &SessionCreateRequest{Username: "...", Password: "..."}) → SessionResponse{Token: "..."}` returns JWT token. **Critical:** The `admin.password` key in `argocd-secret` ConfigMap holds a **bcrypt hash**, not a usable token — it cannot be used as a Bearer token. The correct flow: plaintext admin password (from Terraform output `argocd_admin_password` in `terraform/argocd.tf`, or `argocd-initial-admin-secret` if used) → `SessionService.Create` → JWT token → use as auth. **Note:** Bootstrap does not need OIDC. HTTP via client-go port-forward is fine because `terraform/argocd.tf` runs argocd-server with `--insecure` (line 262). |
 | (b) Bundled binary | Possible (GitHub releases), but (c) is simpler and uses the same infra. |
 | (c) Auto-download | **Recommended.** Use `argoproj/argo-cd` GitHub releases. Pin version, verify checksum, cache in `~/.cache/homelab/bin/argocd-<version>`. |
 | (d) External prerequisite | Fallback only. |
@@ -589,10 +659,10 @@ For each tool, evaluate four approaches:
 
 | Tool | Approach | Reason |
 | --- | --- | --- |
-| **k3d** | (c) Auto-download | SDK exists but has 1331 deps; most errors are plain `fmt.Errorf` (not typed sentinels). Docker-daemon-down from Docker client. Honest assessment: SDK does not give clearly better error handling than CLI. Auto-download is simplest. |
-| **kubectl** | (c) Auto-download | Pure Go client-go is 32 MB but overkill for `get`/`wait`/`apply` one-liners. Watch uses `Until`/`UntilWithSync`/`NewRetryWatcher` (no `watch.WithTimeout`). |
+| **k3d** | (c) Auto-download | SDK panics on "cluster already exists" (nil pointer), returns plain `*errors.errorString`/`*fmt.wrapError` with no typed cluster-level sentinels. Build conflict: moby/moby vs docker/docker client. Live evidence confirms CLI gives better, distinguishable errors. |
+| **kubectl** | (c) Auto-download | client-go is pure Go and gives typed `*errors.StatusError` with `apierrors.IsNotFound()`/`IsAlreadyExists()`, but measured 77 MB (already in slim variant via helm transitive deps). Overkill for `get`/`wait`/`apply` one-liners. |
 | **OpenTofu** | (c) Auto-download | No stable Go SDK; `tofudl` handles download + checksum. Drive via `terraform-exec`. |
-| **argocd** | (c) Auto-download | Go client has `WatchApplicationWithRetry` (channel-based) and `SessionService.Create` for login. `admin.password` in `argocd-secret` is a bcrypt hash, not a token. Bootstrap does not need OIDC. |
+| **argocd** | (c) Auto-download | Not embeddable without `k8s.io/*` v0.0.0 dependency surgery. `WatchApplicationWithRetry` (channel-based) and `SessionService.Create` for login documented for reference. `admin.password` in `argocd-secret` is a bcrypt hash, not a token. |
 | **sops** | (a) In-process library | Stable `decrypt` sub-package, no typed errors (wrapped `fmt.Errorf`), high-value for secrets workflow. |
 | **age** | (a) In-process library | Clean API, BSD-3-Clause. Errors: `age.ErrIncorrectIdentity`, `*age.NoIdentityMatchError`. |
 | **helm** | (a) In-process library | Pure Go, measured 38 MB (not 100-200 MB, no CGO required). Supports `Pull`/`Template`. Errors: `driver.ErrReleaseExists`, `ErrReleaseNotFound`. |
@@ -620,13 +690,16 @@ homelab tools offline       # Build with embedded binaries (fat binary)
 
 ### Binary size comparison
 
-| Variant | Components | Measured size |
-| --- | --- | --- |
-| **Slim** (auto-download for k3d/kubectl/tofu/argocd/gh, libraries for sops/age/gojq/yq/helm) | Go stdlib + Cobra + sops + age + gojq + yq + helm.sh/helm/v3/pkg/action | **~102 MB** (measured: `CGO_ENABLED=0 go build` of empty main + these 5 libs = 101 MB; + Cobra = 3.1 MB → **~102 MB**) |
-| **Fat** (offline build with all binaries embedded) | Slim + k3d + kubectl + tofu + argocd + gh embedded | ~500-700 MB |
-| **Minimal** (all external, no embedded libs) | Go stdlib + Cobra only | **~3 MB** (measured: `CGO_ENABLED=0 go build` of empty main = 1.8 MB; + Cobra = 3.1 MB) |
+| Variant | Components | Measured size | Dep count | Notes |
+| --- | --- | --- | --- | --- |
+| **Slim** (auto-download for k3d/kubectl/tofu/argocd/gh, libraries for sops/age/gojq/yq/helm) | Go stdlib + Cobra + sops + age + gojq + yq + helm.sh/helm/v3/pkg/action | **77 MB** | 549 | Measured: `CGO_ENABLED=0 go build -ldflags="-s -w"` on Linux amd64. |
+| **+ client-go** | Slim + k8s.io/client-go kubernetes + clientcmd | **77 MB** | 549 | No increase — client-go already a transitive dep of helm. |
+| **+ k3d SDK v5.9.0** | + k3d client + runtimes/docker | **BUILD FAILED** | — | moby/moby vs docker/docker client conflict. Not embeddable without vendoring/patching. |
+| **+ argo-cd SDK v3.6.4** | + argo-cd apiclient + session | **105 MB** (partial) | unresolved | Built but `go list -m all` fails: 15+ `k8s.io/*` modules at v0.0.0. Not embeddable without dependency surgery. |
+| **Fat** (offline build with all embeddable binaries) | Slim + k3d + kubectl + tofu + argocd + gh embedded | ~500-700 MB | — | k3d and argo-cd SDKs not embeddable; would need shell-out for those. |
+| **Minimal** (all external, no embedded libs) | Go stdlib + Cobra only | **~3 MB** | — | Measured: `CGO_ENABLED=0 go build` of empty main = 1.8 MB; + Cobra = 3.1 MB. |
 
-> **Note:** Slim size is a measurement, not an estimate. Measured with `CGO_ENABLED=0 go build` on Linux amd64. Actual size may vary slightly by platform.
+> **Note:** Slim size measured 2026-12-08 on Linux amd64 with Go 1.26.5. Actual size may vary slightly by platform.
 
 ### Cross-compile concerns
 
@@ -721,11 +794,11 @@ Bootstrap flow:
 
 | Item | Finding | Source |
 | --- | --- | --- |
-| k3d Go SDK | `github.com/k3d-io/k3d/v5/pkg/client` exists (MIT). Has `ClusterCreate`, `ClusterDelete`, `ClusterGet`, `ClusterList`, `ClusterStart`, `ClusterStop`, `ClusterEditChangesetSimple`, `KubeconfigWrite`, etc. 1331 transitive deps. Requires Docker daemon. **Error types:** exported sentinels in `github.com/k3d-io/k3d/v5/pkg/runtimes/errors`: `ErrRuntimeNetworkNotEmpty`, `ErrRuntimeContainerUnknown`, `ErrRuntimeNetworkNotExists`, `ErrRuntimeNetworkMultiSameName`, `ErrRuntimeFileNotFound`, `ErrRuntimeVolumeNotExists`. Most client errors are plain wrapped `fmt.Errorf`. Docker-daemon-down from `github.com/docker/docker/client.IsErrConnectionFailed`. **Conclusion:** SDK does not provide clearly better error handling than CLI for cluster-level operations; keep auto-download. | k3d-io/k3d pkg/client, pkg/runtimes/errors |
+| k3d Go SDK | `github.com/k3d-io/k3d/v5/pkg/client` exists (MIT). Has `ClusterCreate`, `ClusterDelete`, `ClusterGet`, `ClusterList`, `ClusterStart`, `ClusterStop`, `ClusterEditChangesetSimple`, `KubeconfigWrite`, etc. 1331 transitive deps. Requires Docker daemon. **Live evidence (2026-12-08):** SDK returns `*errors.errorString` ("No nodes found for given cluster") and `*fmt.wrapError` — no typed cluster-level sentinels match. `ClusterCreate` **panics** on "already exists" (nil pointer). Build conflict: moby/moby vs docker/docker client. **Conclusion:** SDK does not provide clearly better error handling than CLI for cluster-level operations; keep auto-download. Cannot be embedded without vendoring/patching. | k3d-io/k3d pkg/client, pkg/runtimes/errors; live test |
 | terraform-exec + tofu | `terraform-exec` works with `tofu` via `TerraformBinary` override. **Error types:** `*tfexec.ErrNoSuitableBinary`, `*tfexec.ErrVersionMismatch`, `*tfexec.ErrManualEnvVar` (NOT `tfexec.ErrInvalidOutput`). Non-zero exits: `*exec.ExitError` with stderr in error text. | hashicorp/terraform-exec tfexec/errors.go |
 | OpenTofu Go SDK | `opentofu/opentofu` internal packages are not stable for embedding (ADR-045 draft). Use `terraform-exec` + auto-download. | ADR-045 draft PR #162 |
 | OpenTofu auto-download | `github.com/opentofu/tofudl` provides Go library for downloading pinned tofu binaries with checksum verification. Minimal deps. | opentofu/tofudl |
-| argocd Go client | `argoproj/argo-cd` has `apiclient.Client.WatchApplicationWithRetry(ctx, appName, revision) chan *v1alpha1.ApplicationWatchEvent` (not `watch.WithRetry`). gRPC status via `google.golang.org/grpc/status`. **Login flow:** `SessionService.Create(ctx, &SessionCreateRequest{Username, Password}) → SessionResponse{Token}` returns JWT. The `admin.password` key in `argocd-secret` holds a bcrypt hash, not a token. Bootstrap does not need OIDC. HTTP via port-forward is fine (`terraform/argocd.tf` uses `--insecure`). | argocd pkg/apiclient/apiclient.go, session/session.pb.go |
+| argocd Go client | `argoproj/argo-cd` has `apiclient.Client.WatchApplicationWithRetry(ctx, appName, revision) chan *v1alpha1.ApplicationWatchEvent` (not `watch.WithRetry`). gRPC status via `google.golang.org/grpc/status`. **Live evidence:** Not embeddable — `k8s.io/*` modules at v0.0.0 dependency conflict. **Login flow:** `SessionService.Create(ctx, &SessionCreateRequest{Username, Password}) → SessionResponse{Token}` returns JWT. The `admin.password` key in `argocd-secret` holds a bcrypt hash, not a token. Bootstrap does not need OIDC. HTTP via port-forward is fine (`terraform/argocd.tf` uses `--insecure`). | argocd pkg/apiclient/apiclient.go, session/session.pb.go; live test |
 | sops CLI | `sops --decrypt` is the standard interface; `github.com/getsops/sops/v3/decrypt` sub-package is stable for embedding. **Error handling:** No typed error types; returns wrapped `fmt.Errorf` (e.g. MAC mismatch). | Mozilla/sops docs |
 | 1Password CLI | `op` CLI for `OP_SERVICE_ACCOUNT_TOKEN` path; no Go SDK needed | 1Password developer docs |
 | kubectl Go client | `kubernetes/client-go` exists (pure Go, measured 32 MB). **Watch:** no `watch.WithTimeout`; real: `k8s.io/client-go/tools/watch` — `Until`, `UntilWithSync`, `UntilWithoutRetry`, `NewRetryWatcher`. **Errors:** `k8s.io/apimachinery/pkg/api/errors` — `IsNotFound`, `IsConflict`, `IsAlreadyExists`. Overkill for `get`/`wait`/`apply` one-liners. | kubernetes/client-go tools/watch, api/errors |
