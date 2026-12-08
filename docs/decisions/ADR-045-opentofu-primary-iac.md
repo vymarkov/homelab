@@ -175,6 +175,8 @@ This decision follows the owner's direction that OpenTofu must become the primar
 
 ## Open questions for the owner
 
+> **Update:** questions 1 and 2 were answered by testing, see [Conclusion and updated options for the owner](#conclusion-and-updated-options-for-the-owner). Neither provider blocks OpenTofu.
+
 1. **`carlpett/sops` compatibility**
    - A: Check if `carlpett/sops` supports OpenTofu's plugin protocol and publish to the OpenTofu Registry. — cost: upstream effort, may not happen.
    - B: Replace `sops_file` data source with the `sops` CLI + `file` data source (or a community OpenTofu provider like `carlpett/sops` fork). — cost: rewrite `examples/complete/` and `examples/disaster-recovery/` secret loading.
@@ -211,6 +213,8 @@ This decision follows the owner's direction that OpenTofu must become the primar
 5. **State**: Verify existing unencrypted state files are read correctly (the `unencrypted` fallback method is not needed for read-only plan).
 
 ## Findings (checked 2026-12-08)
+
+> **Update:** rows 1-6 of the table below and the three "Providers ..." lists are superseded by [Provider compatibility (verified on devpod)](#provider-compatibility-verified-on-devpod): all providers, including `carlpett/sops` and `1Password/onepassword`, resolve from the OpenTofu registry. Row 7 is also wrong: OpenTofu keeps `.terraform.lock.hcl`.
 
 ### Incompatibilities
 
@@ -278,3 +282,61 @@ This decision follows the owner's direction that OpenTofu must become the primar
 - [OpenTofu Registry](https://registry.opentofu.org)
 - [Terraform Registry](https://registry.terraform.io)
 - [OpenTofu 1.13.0 release](https://opentofu.org/blog/2025-12-04-opentofu-1-13-0-released)
+
+## Provider compatibility (verified on devpod)
+
+Verified 2026-12-08 on a devpod sandbox workspace (linux/amd64) with **OpenTofu v1.13.11** (latest stable; installed from the GitHub release, SHA256 checked). Method: `git archive` of this branch into a temp dir (repo `.terraform/` and lock files untouched), then per root `tofu init -backend=false` and `tofu validate`, plus `tofu providers lock -platform=linux_amd64 -platform=darwin_arm64` on `terraform/` and `tofu test` (mocked providers only). No `apply`, no `plan` against real infrastructure, no secrets read, no SOPS decryption, no credentials.
+
+**Result: every provider resolves from `registry.opentofu.org`, every root initialises and validates. No provider needs a workaround.** The earlier desk research ("sops is a showstopper", "onepassword is Terraform-only", "argocd/tailscale/pocketid/coderd via a compatibility layer") is wrong on all counts.
+
+| Provider | Source (as declared) | Constraint | tofu result | Notes |
+|---|---|---|---|---|
+| carlpett/sops | `carlpett/sops` | `~> 1.0` | OK, v1.4.1, signed (key 1468AC14E6819667) | Was the assumed blocker. In `examples/complete` and `examples/disaster-recovery` only; `terraform/` does not use it. Same version as the Terraform lock |
+| 1Password/onepassword | `1Password/onepassword` | `~> 3.4` | OK, v3.5.0, signed (key 6681876AE08DC4BF) | Resolves from the OpenTofu registry despite the mixed-case namespace. Lock was 3.4.1 |
+| argoproj-labs/argocd | same | `~> 7.11` | OK, v7.18.0, signature skipped | Lock was 7.17.2 |
+| tailscale/tailscale | same | `~> 0.18` | OK, v0.30.0, signed (key 6B5A366F1FD32BD0) | Lock was 0.29.2 / 0.29.3 |
+| trozz/pocketid | same | `~> 2.4.2` | OK, v2.4.2, signature skipped | Same version as the lock |
+| coder/coderd | same | `~> 0.0.27` | OK, v0.0.31, signature skipped | Lock was 0.0.27 / 0.0.30 |
+| coder/coder (template) | `coder/coder` | none (lock: `>= 0.12.0, >= 0.17.0`) | OK, v2.20.0, signature skipped | `coder/templates/kubernetes`. Lock was 2.19.0 |
+| cloudflare/cloudflare | same | `~> 5.29` | OK, v5.30.0, signed | Lock was 5.29.0 |
+| hashicorp/kubernetes | same | `~> 2.35` (template: none) | OK, v2.38.0; template v3.3.0, signed | Matches lock versions |
+| hashicorp/helm | same | `3.1.1` | OK, v3.1.1, signed | Exact pin satisfied |
+| hashicorp/aws | same | `~> 5.0` | OK, v5.100.0, signed | Matches lock |
+| hashicorp/random | same | `~> 3.6` | OK, v3.9.1, signed | Matches lock |
+| hashicorp/tls | same | `~> 4.1` | OK, v4.4.2, signed | Matches lock |
+
+### Per-root results (OpenTofu v1.13.11)
+
+| Root | `init -backend=false` | `validate` |
+|---|---|---|
+| `terraform/` | OK | OK |
+| `coder/templates/kubernetes/` | OK | OK |
+| `examples/complete/` | OK | OK, 1 warning (see below) |
+| `examples/disaster-recovery/` | OK | OK, warnings (see below) |
+| `examples/onepassword/` | OK | OK, 1 warning (see below) |
+| `terraform/modules/cursor-self-hosted-agents/` (as a root) | OK | Fails: "Output refers to sensitive values" |
+
+Other checks:
+
+- `tofu test` in `terraform/`: 11 passed, 0 failed. In the cursor module: 7 passed, 0 failed. Both use `mock_provider` and `command = plan`, so no real infrastructure is touched.
+- `tofu providers lock -platform=linux_amd64 -platform=darwin_arm64` on `terraform/` succeeds for all 10 providers and both platforms.
+- The cursor-module validate failure is **not** an OpenTofu problem: Terraform 1.15.0 gives the identical error. The module is only valid as a child (the test file already works around this with `override_module`).
+
+### Things the audit found that the ADR did not know
+
+1. **Lock files are rewritten, not reused.** OpenTofu keeps the file name `.terraform.lock.hcl` (not `.tofu.lock.hcl`). On `init` it rewrote the `registry.terraform.io/hashicorp/*` entries to `registry.opentofu.org/hashicorp/*`. Entries for non-hashicorp providers (argocd, tailscale, pocketid, coderd, coder, cloudflare, sops, onepassword) are **not** carried over and resolve fresh, so versions drift to the newest match (argocd 7.17.2 to 7.18.0, cloudflare 5.29.0 to 5.30.0, tailscale 0.29.x to 0.30.0, coderd 0.0.27/0.0.30 to 0.0.31). All still satisfy the constraints. The migration PR must regenerate and commit all five lock files, and should say so.
+2. **No GPG signature check for four providers.** `argoproj-labs/argocd`, `trozz/pocketid`, `coder/coderd`, and `coder/coder` install with "Signature validation was skipped due to the registry not containing GPG keys". Integrity then rests on the lock-file hashes only. Lock files must be committed and reviewed.
+3. **`required_version` is not enforced.** A test config with `required_version = ">= 99.0.0"` passed `init` and `validate` on v1.13.11. This confirms row 9 below. The cursor module's `>= 1.15.0` (Terraform's number) therefore does not block OpenTofu 1.13, but it also means the field gives no protection; do not rely on it.
+4. **New deprecation warning.** `terraform/providers.tf:53` has `provider "helm" {}` (an empty proxy provider block). OpenTofu warns it is redundant; each caller (`module.k8s`, `module.k8s_recovery`, ...) should declare `helm = { source = "hashicorp/helm" }` in `required_providers` instead. Non-blocking; fixable in a follow-up.
+
+### Conclusion and updated options for the owner
+
+Provider compatibility is no longer a blocker for Option C (OpenTofu primary). Updated answers to the open questions:
+
+1. **`carlpett/sops`**: the blocker does not exist. v1.4.1 installs signed from the OpenTofu registry and `validate` passes in both roots that use it. Drop options B and C; keep the provider as is. A rewrite to the `sops` CLI is not needed for compatibility (it may still be wanted for other reasons). **Recommendation: A, no work needed.**
+2. **`1Password/onepassword`**: v3.5.0 installs signed from the OpenTofu registry and `examples/onepassword/` validates. `examples/onepassword/` does not need to stay Terraform-only. **Recommendation: use OpenTofu for it too.**
+3. **argocd, tailscale, pocketid, coderd, coder**: all resolve natively from `registry.opentofu.org` (no "compatibility layer"). The remaining caveat is the missing GPG signature on four of them (argocd, pocketid, coderd, coder); review lock-file hashes in the migration PR.
+4. **Option B (dual support)** is no longer needed to cover provider gaps; its only remaining argument is a gentle rollout.
+5. **Still unverified** (needs a k3d sandbox, not done here because it would run `plan`): behaviour of these provider versions against real clusters, state read/write and the `unencrypted` fallback, and `examples/*` `plan` showing "No changes". Phase 2 of the plan can be reduced to those runtime checks plus regenerating the lock files.
+
+Reproduce: from the repo root, copy a root to a temp dir, then `tofu init -backend=false && tofu validate`.
