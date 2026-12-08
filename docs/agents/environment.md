@@ -60,3 +60,28 @@ opencode --version
 codex --version
 ```
 
+## Google Antigravity CLI (`agy`)
+
+The baked image installs `agy` on the system `PATH` via
+`ghcr.io/aqua/devcontainer-antigravity-cli/antigravity-cli` (community Feature;
+Google has no official devcontainer Feature or npm package for the CLI). Feature
+sources and pins are in [.devcontainer/README.md](../../.devcontainer/README.md)
+("What's Included"). It reaches thin `devcontainer.json` users (DevPod, Coder)
+once the GHCR prebuild image is rebuilt.
+
+```bash
+agy --version
+```
+
+To verify a bake change locally with DevPod (same path as CI
+`devcontainer-build-and-push.yml`):
+
+```bash
+devpod provider add docker   # once per host
+devpod build . --provider docker \
+  --devcontainer-path .devcontainer/devcontainer.build.json \
+  --skip-push --skip-delete
+devpod up <workspace> --devcontainer-path .devcontainer/devcontainer.build.json
+devpod ssh <workspace> --command 'which agy && agy --version'
+```
+
