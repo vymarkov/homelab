@@ -1,3 +1,24 @@
+## [0.14.0](https://github.com/vymarkov/k8s-homelab/compare/v0.13.0...v0.14.0) (2026-12-08)
+
+### Features
+
+* **forgejo:** back up the database with pg_dump and add a restore Job ([3114485](https://github.com/vymarkov/k8s-homelab/commit/311448539cdb4ac8ef982a0105997b5473d39b12))
+* **forgejo:** chart values, URI bridge, k3d overlay and Reloader ([350d880](https://github.com/vymarkov/k8s-homelab/commit/350d880cac39e9bd017246663ff2e850be9bcfff))
+* **forgejo:** CNPG database, role and SopsSecrets ([5ca1209](https://github.com/vymarkov/k8s-homelab/commit/5ca1209c7964730b672accafc0c4b33447248e9c))
+* **forgejo:** configurable external S3 for clusters without Garage ([819f11e](https://github.com/vymarkov/k8s-homelab/commit/819f11ea16724300cc2295d7449cdd6bafe956bf))
+* **forgejo:** dump backup CronJob to the Garage backup bucket ([54b2623](https://github.com/vymarkov/k8s-homelab/commit/54b26236f294df83672d93be60f275a8c3febca7))
+* **forgejo:** keep the backup CronJob off on k3d ([328fbd1](https://github.com/vymarkov/k8s-homelab/commit/328fbd1da844d04e8c3bd14f603b03075be90438))
+* **forgejo:** terraform host, OIDC client, S3 secrets and buckets ([357f926](https://github.com/vymarkov/k8s-homelab/commit/357f92626ddcffc58311fb7ae6efa175d233c6de))
+
+### Bug Fixes
+
+* **check-features-overlays:** add platform-sops-secrets-operator to k3d allowed extras ([9f38ce1](https://github.com/vymarkov/k8s-homelab/commit/9f38ce114f51492e09f775fec8695ac17576fb28))
+* **forgejo:** fail the plan without S3 and validate the Forgejo variables ([6ce548d](https://github.com/vymarkov/k8s-homelab/commit/6ce548d3738a7bd9f93ee7fe6e805fbec143cf02))
+* **forgejo:** update terraform tests for S3 config split ([87b247f](https://github.com/vymarkov/k8s-homelab/commit/87b247fa8518c4f2871de7190c99e66f9328a911))
+* **k3d:** add autoSync to sops-secrets-operator overlay ([ea00ae1](https://github.com/vymarkov/k8s-homelab/commit/ea00ae17cee347d38cd8e7904dd58b1789602ec2))
+* **k3d:** enable sops-secrets-operator for forgejo testing ([e7ccb7c](https://github.com/vymarkov/k8s-homelab/commit/e7ccb7c770fcd1d116d1f6131e9d1d32d3828247))
+* **k3d:** use only allowed overlay keys for sops-secrets-operator ([298083b](https://github.com/vymarkov/k8s-homelab/commit/298083b09ba9aba49005e580b0079258b38a3a34))
+
 ## [0.13.0](https://github.com/vymarkov/k8s-homelab/compare/v0.12.1...v0.13.0) (2026-12-06)
 
 ### Features
