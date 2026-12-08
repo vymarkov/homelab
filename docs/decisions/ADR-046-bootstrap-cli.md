@@ -113,7 +113,7 @@ For disaster-recovery testing, `examples/disaster-recovery/justfile` adds two is
 
 ### Functional
 
-1. **Cluster selection (owner requirement 1):** If no kubeconfig path or cluster name is passed explicitly, create a local k3d cluster (`homelab-sandbox`) and use it. If a kubeconfig path or cluster name is passed, use that cluster and never create one.
+1. **Cluster selection (owner requirement 1):** If no kubeconfig path, kube context or cluster name is passed explicitly, create a local k3d cluster (`homelab-sandbox`) and use it. If a kubeconfig path, context or cluster name is passed, use that cluster and never create one.
 2. **Terraform execution (owner requirement 2):** Run the Terraform code via OpenTofu (`tofu`) in the same order as `just provision` does today: staged bootstrap (platform-only → root Application → full apply) with the same `-var` flags and wait conditions.
 3. **Secrets source:** Support both age-encrypted (`secrets.enc.yaml` + `.sops.yaml`) and 1Password paths. For age, decrypt via `sops` CLI; for 1Password, use `op` CLI.
 4. **Destroy:** `homelab down` — pre-destroy Pocket ID cleanup, `tofu destroy`, k3d cluster delete.
@@ -291,14 +291,16 @@ Cobra for command structure, persistent flags, and auto-generated `--help`/`--ve
 ### 4. Cluster selection logic (owner requirement 1)
 
 ```
-If --kubeconfig is set OR --cluster is set:
-    Use the specified cluster; error if it doesn't exist.
+If --kubeconfig is set OR --context is set OR --cluster is set:
+    Use the specified target; error if it doesn't exist.
     Never create a k3d cluster.
 Else:
     Check if k3d cluster "homelab-sandbox" exists.
     If yes: use it.
     If no: create it (same options as just k3d-up).
 ```
+
+"Set" means the user passed the flag (Cobra `flags.Changed`) or set `KUBECONFIG`/`K3D_KUBECONFIG` to a file that exists. The built-in default `<repo>/kubeconfig` alone does not suppress cluster creation; otherwise `homelab up` on a fresh checkout could never create a cluster.
 
 ### 5. Terraform execution order (owner requirement 2)
 
@@ -329,6 +331,41 @@ Mirror the staged bootstrap from `examples/justfile.common`:
 
 During Phases 1–4, `just provision` remains the primary entry point. The CLI is opt-in. During Phase 5, `just provision` becomes a thin wrapper: `exec homelab provision`. During Phase 6, the justfile is updated to call the CLI directly.
 
+### 7. Configuration and logging
+
+**Configuration precedence:** flags → environment → repository defaults. This matches the current justfile, which reads `K3D_KUBECONFIG` and `K3D_CLUSTER_NAME` with defaults (`examples/justfile.common` line 6; `examples/complete/justfile` line 31).
+
+| Source | Examples |
+| --- | --- |
+| Flag | `--kubeconfig`, `--context`, `--cluster`, `--env`, `--tf-dir` |
+| Environment | `K3D_KUBECONFIG`, `K3D_CLUSTER_NAME` (existing names, kept for parity) |
+| Default | `<repo>/kubeconfig`, cluster `homelab-sandbox` |
+
+- **No config file in v1.** Flags plus the two existing environment variables cover every value `just provision` uses. A `.homelab.yaml` would be a second source of truth next to `.env`, `devbox.json` and the justfile; add it only when a real need appears.
+- **`--env` becomes an explicit `-var=env=...`** on `plan`/`apply`, not `TF_CLI_ARGS`. The justfile sets `TF_CLI_ARGS` and then has to clear it for `state list` and `output`, because those commands reject `-var` (`examples/justfile.common` lines 31–39, 84–85). Passing the variable only where it belongs removes that trap.
+- **Logging:** `log/slog` from the standard library. Human-readable text on a TTY, `--log-format=json` for CI. `--verbose` sets debug level and echoes full command output; `--quiet` shows errors only. `--log-file` appends for post-mortem when the terminal is gone.
+- **Redaction:** the logger and `--dry-run` never print values of `--password`, `--token`, `SOPS_AGE_KEY`, `OP_SERVICE_ACCOUNT_TOKEN` or secret `TF_VAR_*` values. `argocd login` is logged as `argocd login <host> --username admin --password <redacted>`. Decrypted secrets stay in memory and are never written to logs or temporary files.
+
+### 8. Resume after failure and concurrency
+
+**Resume is state-driven, not checkpoint-driven.** `just provision` is already re-runnable: every branch checks `tofu state list` for a specific address or asks Argo CD for health, then continues from the furthest completed stage (`examples/justfile.common` lines 31–116). `homelab provision` keeps exactly that logic, so after any failure the operator re-runs the same command. A separate `--resume` flag and a checkpoint file would duplicate state Terraform already owns and could disagree with it.
+
+| Failure point | Re-run behavior |
+| --- | --- |
+| Secrets, kubeconfig or Docker preflight | Fails before any apply; fix and re-run. |
+| `k3d cluster create` interrupted | `k3d cluster get` decides reuse or create; a half-created cluster is reported with `homelab down` as the recovery path. |
+| `tofu init` or provider download | Re-runs; init is idempotent. |
+| Any staged `tofu apply` | State records what was created; the next run skips completed gates and re-plans the rest. |
+| Argo CD or MagicDNS wait timeout | The cluster stays up; re-run continues at the wait stage (the justfile prints "re-run just provision", `examples/justfile.common` line 102). |
+| `destroy` interrupted | `tofu destroy` and `k3d cluster delete ... || true` are safe to repeat (`examples/complete/justfile` lines 76–81, 99–118). |
+
+**Concurrency:**
+
+- **One writer per state.** Terraform applies against a root module are serialized; two `tofu apply` runs against `examples/complete` must never overlap. The CLI takes an advisory lock file (`.homelab/apply.lock`) and exits with instructions if another run holds it.
+- **Terraform's own parallelism stays at the default** (`-parallelism=10`); the CLI does not expose or change it in v1. Changing it alters provider rate-limit and k3d resource pressure behavior that the current justfile never exercises.
+- **Read-only fan-out is allowed:** `homelab status` queries nodes, pods and Argo apps concurrently (bounded, for example `errgroup` with limit 4). First-run tool downloads run concurrently with the same bound, each checksum-verified before use.
+- **DR stays sequential in v1:** the two k3d clusters share one Docker daemon, and the e2e flow depends on ordering (source → backup → recovery). Parallelism is a later optimization only if CI time demands it.
+
 ## CLI UX with example commands
 
 ### Core commands
@@ -339,6 +376,7 @@ homelab up
 
 # Bootstrap against an existing cluster
 homelab up --kubeconfig ~/.kube/homelab-prod
+homelab up --context homelab-prod
 homelab up --cluster my-cluster
 
 # Provision (same as up, but requires cluster to already exist)
@@ -386,6 +424,7 @@ homelab secrets-init
 | Flag | Description | Default |
 | --- | --- | --- |
 | `--kubeconfig` | Path to kubeconfig | `$REPO_ROOT/kubeconfig` |
+| `--context` | kubeconfig context to use | current context |
 | `--cluster` | k3d cluster name | `homelab-sandbox` |
 | `--env` | TF_VAR_env override | example default |
 | `--secrets-file` | Path to secrets.enc.yaml | `examples/complete/secrets.enc.yaml` |
@@ -403,7 +442,7 @@ homelab secrets-init
 flowchart TD
     subgraph cli [homelab CLI]
         cmd["Commands:\nup / provision / down / plan / dr / status / tools"]
-        cfg["Config:\n--kubeconfig, --cluster, --env, --tf-dir"]
+        cfg["Config:\n--kubeconfig, --context, --cluster, --env, --tf-dir"]
         orchestrator["Orchestrator:\nstaged bootstrap logic"]
         tools_sub["Tools subsystem:\nensure / list / path / prune"]
     end
@@ -524,7 +563,7 @@ At every phase, the existing `just` recipes continue to work. If a CLI feature i
 
 | Test | Method |
 | --- | --- |
-| Config parsing | Test flag/env/default precedence for `--kubeconfig`, `--cluster`, `--env`, `--tf-dir`. |
+| Config parsing | Test flag/env/default precedence for `--kubeconfig`, `--context`, `--cluster`, `--env`, `--tf-dir`. |
 | Bootstrap logic | Mock `tofu`, `kubectl`, `k3d`, `argocd` interfaces; verify staged apply order and `-var` flags. |
 | Secrets source detection | Test age path (verify `secrets.enc.yaml` exists) vs 1Password path (verify `OP_SERVICE_ACCOUNT_TOKEN`). |
 | k3d cluster detection | Mock `k3d cluster get` output; test create vs reuse logic. |
@@ -708,6 +747,19 @@ homelab tools offline       # Build with embedded binaries (fat binary)
 - **Docker dependency**: k3d still requires Docker daemon regardless. The CLI cannot eliminate this requirement.
 - **Static linking**: With `CGO_ENABLED=0`, the slim binary is statically linked and portable across Linux/macOS.
 
+### Build and release
+
+| Concern | Decision |
+| --- | --- |
+| Toolchain | `go.mod` pins the language version; `devbox.json` line 29 pins `go@1.24` for humans and CI. Bump both together. |
+| Build | `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=<tag>" ./cmd/homelab`. The slim variant (77 MB measured) is the default artifact. |
+| Release trigger | The existing semantic-release workflow (`.github/workflows/release.yaml`, ADR-032) owns tags, `CHANGELOG.md` and the GitHub Release on `master`. Attach binaries from that release, or from a `workflow_run` follow-up, instead of adding a second versioning scheme. |
+| Artifacts | `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64` archives, `checksums.txt`, SBOM; GoReleaser config in `.goreleaser.yaml`. Sign checksums with cosign only if release signing is wanted; it is not required for v1. |
+| Install paths | Release archive (primary), `go install github.com/vymarkov/k8s-homelab/cmd/homelab@<tag>`, and a `devbox.json` package entry in Phase 5. No Homebrew tap in v1. |
+| Tool pins | The single pins file from the `homelab tools` subsystem holds k3d/tofu/argocd/gh versions; Renovate updates it. Keep entries aligned with `devbox.json` where the same tool is pinned there. |
+| Fork safety | A new workflow must follow the repository rule: no hard-coded runner labels or owner names; `scripts/check-fork-safe-workflows.sh` enforces it. |
+| Reproducibility | `-trimpath`, `CGO_ENABLED=0`, no build-time network access; embedded libraries come from `go.sum`. |
+
 ## Error handling design
 
 ### Common error type
@@ -789,6 +841,33 @@ Bootstrap flow:
 4. HTTP via client-go port-forward is fine because `terraform/argocd.tf` runs argocd-server with `--insecure` (line 262).
 5. **No OIDC needed:** Bootstrap does not use OIDC. The `argocd login` CLI command handles OIDC for interactive use; the bootstrap flow uses the admin token from TF output.
 
+## Consequences
+
+### Positive
+
+- One entry point replaces the `just` → `examples/complete/justfile` → `examples/justfile.common` indirection; the staged bootstrap becomes testable Go code instead of embedded bash.
+- Cluster selection becomes explicit: no kubeconfig or context means create k3d; an explicit kubeconfig or context means never create one. This removes today's "run `just k3d-up` first" failure mode.
+- Tool versions live in one pins file instead of `devbox.json` + CI + README drift; `homelab tools prune` bounds the cache.
+- The staged order, flags and waits from `just provision` are preserved, so existing runbooks and the k3d sandbox keep working during migration.
+
+### Negative
+
+- A new Go project to own: dependencies, releases, CVE updates, and a 77 MB binary before any cluster work starts.
+- Embedding client-go, helm, sops and age duplicates functionality the CLIs already provide; library upgrade churn is now the owner's.
+- Two implementations (just and CLI) exist during Phases 1–4; parity tests are mandatory and drift is a real risk.
+- Auto-download adds a supply-chain surface: pinned versions and checksums are required, and an air-gapped host needs the fat build.
+
+### Risks
+
+| Risk | Likelihood | Impact | Mitigation |
+| --- | --- | --- | --- |
+| Staged logic drifts from `examples/justfile.common` | Medium | High (broken bootstrap) | Parity integration test runs both on k3d in the same PR; this ADR references exact lines. |
+| `terraform-exec` incompatible with a future tofu release | Low | Medium | Pin tofu; `tofudl` checksums; keep a shell-out fallback behind one interface. |
+| Secret leaked in logs or argv | Low | High | Redaction rules in §7; avoid secrets on argv where possible; secret checks in CI. |
+| Auto-download unavailable (air-gapped or proxied host) | Medium | Medium | `--offline` fat build and `--tofu-bin`/`--tools-cache` overrides. |
+| Overlap with ADR-045 (OpenTofu) | Medium | Low | ADR-046 treats `tofu` as the binary name and does not depend on ADR-045; either order works. |
+| Owner cost outweighs the `just` benefit | Medium | Medium | Phases 1–4 are opt-in; stop after Phase 1 if parity is not worth it; rollback is deleting the branch. |
+
 ## Findings (checked 2026-12-08)
 
 | Item | Finding | Source |
@@ -806,7 +885,7 @@ Bootstrap flow:
 | devbox toolchain | Go 1.24, terraform 1.15.0, k3d 5.9.0 pinned | `devbox.json` |
 | sops provider | `carlpett/sops` TF provider exists but `sops` CLI is the standard; CLI path is simpler | terraform registry |
 
-## Open questions for the owner
+## Questions for the PO
 
 1. **CLI name: `homelab` vs `hlab` vs `k8s-homelab`?**
    - A: `homelab` — short, memorable, matches repo name. May conflict on `$PATH`. (Recommended)
