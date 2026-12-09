@@ -44,7 +44,8 @@ Pick the model in the tool's own model picker or session settings.
 
 - Planning (ADR, spec, plan): the strongest planning-class model (opus-class).
 - Implementation: a mid-tier execution-class model (sonnet-class).
-- Small tasks only: a cheap model (haiku-class).
+- Small tasks only: a cheap model (haiku-class), a local Qwen, or Cursor
+  Composer when the tool offers one of those.
 
 ## Owner rules
 
