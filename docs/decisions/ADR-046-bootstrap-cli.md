@@ -658,13 +658,14 @@ There is **no fat/offline build** in v1: embedding k3d and tofu would re-introdu
 
 | Tool | Why it is not embedded | Pinning |
 | --- | --- | --- |
-| `k3d` | v5.9.0 SDK hit a Docker client type conflict in the prototype build; CLI is supported | GitHub release + checksum |
-| `tofu` | OpenTofu internals are `internal/`; `terraform-exec` needs the binary | `tofudl` + checksum |
+| `k3d` | v5.9.0 SDK hit a Docker client type conflict in the prototype build; CLI is supported | GitHub release; expected SHA-256 pinned in `pins.go` (the release ships only `checksums.txt`, no signature or attestation) |
+| `tofu` | OpenTofu internals are `internal/`; `terraform-exec` needs the binary | `tofudl` (`DownloadVersion` checks SHA-256 against `SHA256SUMS` and `SHA256SUMS` against the bundled OpenTofu GPG key) |
 
 - Cache: `~/.cache/atlas/bin/<tool>-<version>`; `atlas tools prune` removes versions older than the two current pins.
 - Pins live in one Go file (`internal/tools/pins/pins.go`) managed by Renovate, aligned with `devbox.json` where the same tool is pinned there.
 - `atlas tools path <tool>` prints the resolved path; `--tofu-bin` overrides tofu only.
 - Every download is checksum-verified before execution; failures name the tool, version, and expected checksum.
+- k3d publishes no signature, so its `checksums.txt` only guards against corruption. `atlas` therefore never trusts a checksum fetched at runtime from the same release: the per-platform SHA-256 for each pinned k3d version lives in `pins.go`, and a Renovate bump updates it in the same reviewed change.
 
 ### Build, release, and size
 
@@ -738,6 +739,7 @@ Exit codes: `0` success; `1` operational failure; `2` usage/config error (unknow
 | --- | --- | --- | --- |
 | Staged logic drifts from `just provision` | Medium | High | The exact gates and flags are specified in §8; parity integration runs old and new flows on separate clusters in the same PR. |
 | The `terraform/` module is not yet proven on OpenTofu (the repo runs Terraform 1.15.0 today). Provider availability is no longer the open part: all ten providers resolve in the OpenTofu registry (Findings) | Medium | Medium | Phase 1 runs `tofu init`, `validate`, and a full `up --local` on a generated root; `--tofu-bin` accepts `terraform` as a fallback. |
+| `tofudl` is pre-1.0 (`v0.0.1`, one tag) and could stall or change its API | Medium | Low | Keep it behind the tools interface; the fallback is a plain download of the archive, `SHA256SUMS` and `.gpgsig` with the same GPG check, which is all the library does. |
 | `terraform-exec` breaks with a future tofu release | Low | Medium | Pin tofu via `tofudl`; keep the engine behind one interface; `--tofu-bin` as an escape hatch. |
 | Secret leaked in logs or generated files | Low | High | Secrets only via `TF_VAR_*`; redaction rules; golden test asserts `main.tf.json` contains no secret values. |
 | k3d CLI arguments drift from `just k3d-up` | Medium | Medium | Pin k3d 5.9.x; integration test asserts snapshotter, `--disable=servicelb`, and MTU behavior. |
@@ -755,7 +757,9 @@ Exit codes: `0` success; `1` operational failure; `2` usage/config error (unknow
 | client-go | Pure Go; `*errors.StatusError` with working `apierrors.IsNotFound`/`IsAlreadyExists` on a real k3d cluster. Watch: `Until`, `UntilWithSync`, `NewRetryWatcher` (no `watch.WithTimeout`). | client-go live test |
 | terraform-exec + tofu | Works with `tofu` via `SetTerraformBinary`. Typed errors: `*tfexec.ErrNoSuitableBinary`, `*tfexec.ErrVersionMismatch`, `*tfexec.ErrManualEnvVar`. Non-zero exits: `*exec.ExitError` with stderr. | terraform-exec tfexec/errors.go |
 | OpenTofu internals | `internal/` packages; no stable embedding API. Use the binary. | ADR-045 draft PR #162 |
-| `tofudl` | Go library for pinned, checksum-verified OpenTofu downloads. | opentofu/tofudl |
+| `tofudl` (2026-12-09) | `v0.0.1` is the only tag (last commit 2026-09-04). API: `New(...ConfigOpt)`, `Downloader.Download`, `DownloadVersion`, `ListVersions`, `DownloadArtifact`, `VerifyArtifact`. `DownloadVersion` always calls `VerifyArtifact`: SHA-256 against `SHA256SUMS`, then `SHA256SUMS` against a GPG signature (bundled key, `ConfigGPGKey` overrides). Mirror support: `NewMirror`, `NewFilesystemStorage`, `ConfigDownloadMirrorURLTemplate`. No cosign check. | `go doc github.com/opentofu/tofudl@v0.0.1`; `downloader_download_version.go:64` |
+| k3d release assets (2026-12-09) | Latest `v5.9.0`: seven binaries plus `checksums.txt` (`<sha256>  <file>`). No `.sig`, `.pem`, SBOM, or GitHub attestation (attestations API 404). | `gh api repos/k3d-io/k3d/releases/latest` |
+| OpenTofu release assets (2026-12-09) | Latest `v1.13.11`: `tofu_1.13.11_SHA256SUMS` plus `.sig`/`.pem` (cosign) and `.gpgsig` (GPG), and the same triplet per archive. `tofudl` uses the GPG path. | `gh api repos/opentofu/opentofu/releases/latest` |
 | OpenTofu registry providers (2026-12-09) | All ten module providers are published with a version matching the module constraint and a `linux_amd64` build: `hashicorp/helm` 3.1.1, `hashicorp/kubernetes` 2.38.0, `hashicorp/random` 3.9.1, `hashicorp/aws` 5.100.0, `hashicorp/tls` 4.4.2, `tailscale/tailscale` 0.30.0, `trozz/pocketid` 2.4.2, `coder/coderd` 0.0.31, `argoproj-labs/argocd` 7.18.0, `cloudflare/cloudflare` 5.30.0 (newest matching each). This covers registry availability only, not behaviour under OpenTofu. | `registry.opentofu.org/v1/providers/<ns>/<type>/versions` |
 | Argo CD health | `just` reads `.status.health.status` of Application `platform-pocket-id` with kubectl; `argocd app get/wait` read the same status after a login. client-go's dynamic client reads it without a login. | examples/justfile.common |
 | Provider kubeconfig | `helm`/`kubernetes` read `KUBE_CONFIG_PATH`; the `argocd` provider port-forwards via `KUBECONFIG` and its current context. | terraform/providers.tf |
