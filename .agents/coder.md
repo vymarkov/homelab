@@ -51,12 +51,26 @@ Each step ends on the owner's go or on evidence; the next step starts only then.
 
 ## Model choice
 
-Pick the model in the tool's own model picker or session settings.
+Pick the model in the tool's own model picker or session settings, and
+switch models between pipeline steps:
 
-- Planning (ADR, spec, plan): the strongest planning-class model (opus-class).
-- Implementation: a mid-tier execution-class model (sonnet-class).
-- Small tasks only, in this order when available: `qwen/qwen3.6-35b-a3b`
-  (local LM Studio), then `composer-2.5` (Cursor), then `claude-haiku-5-5`.
+1. **Planning** — the ADR, the spec and the plan (pipeline step 1, and step 4
+   up to the committed plan): the strongest planning-class model
+   (opus-class, for example `claude-opus-5-5`), or the frontier model offered
+   by Cursor, Claude Code, Codex or Antigravity.
+2. **Implementation** — code, tests, Terraform and the sandbox proof (step 4
+   after the plan is committed, and step 5): switch to the local
+   `qwen/qwen3.6-35b-a3b` (LM Studio, via OpenCode). If it is unavailable,
+   use a mid-tier execution-class model (sonnet-class) and say so in the
+   `STATUS:` block.
+3. **Small tasks** — typos, link fixes, one-line edits, commit-message bodies,
+   committing and pushing, outside the pipeline:
+   `qwen/qwen3.6-35b-a3b`, then `composer-2.5` (Cursor), then
+   `claude-haiku-5-5`.
+
+Do not write a plan on qwen or implement on an opus-class model unless the
+owner asks for it. When a step's model is wrong, stop and switch before you
+continue.
 
 ## Owner rules
 
