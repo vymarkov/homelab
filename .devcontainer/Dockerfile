@@ -4,6 +4,14 @@ FROM mcr.microsoft.com/devcontainers/typescript-node:26-bookworm
 # Existing PAT-created packages still need Manage Actions access.
 LABEL org.opencontainers.image.source=https://github.com/vymarkov/k8s-homelab
 
+# Flakes (github:… packages in devbox.json) + no sandbox (single-user store).
+# Empty build-users-group so uid 0 can build; this image has no nixbld group.
+RUN mkdir -p /etc/nix && printf '%s\n' \
+  'experimental-features = nix-command flakes' \
+  'sandbox = false' \
+  'build-users-group =' \
+  > /etc/nix/nix.conf
+
 ENV EGET_VERSION=1.3.4 \
     JUST_VERSION=1.40.0 \
     STARSHIP_VERSION=1.27.0 \

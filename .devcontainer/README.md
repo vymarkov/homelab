@@ -171,13 +171,6 @@ devcontainer build \
   --image-name ghcr.io/vymarkov/k8s-homelab/devcontainer:local-test
 ```
 
-Optional quick pin test (minimal image, no other features):
-
-```bash
-devpod build . --provider docker \
-  --devcontainer-path .devcontainer/devcontainer.devbox-feature-test.json --skip-push
-```
-
 Verify inside the container:
 
 ```bash
