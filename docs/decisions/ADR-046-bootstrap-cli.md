@@ -1,6 +1,6 @@
 # ADR-046: `atlas` — native Go bootstrap for the homelab cluster
 
-- Status: Proposed
+- Status: Accepted (2026-12-09, owner)
 - Date: 2026-12-08
 - Deciders: owner
 - Related:
