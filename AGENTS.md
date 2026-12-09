@@ -23,7 +23,7 @@ Secrets are encrypted with SOPS + age.
 | PostgreSQL backup work: paths to verify before calling it done | [docs/agents/postgresql-backups.md](docs/agents/postgresql-backups.md) |
 | Proving an app change on k3d, PR evidence, post-merge sandbox reset (skill) | [.agents/skills/testing-app-changes/SKILL.md](.agents/skills/testing-app-changes/SKILL.md) |
 | Commit subjects, `[skip ci]`, pushing and asking for review (skill) | [.agents/skills/committing-and-pushing/SKILL.md](.agents/skills/committing-and-pushing/SKILL.md) |
-| Owner process: ADR-first pipeline, owner's go, merge approval, secrets, `STATUS:` reports, model choice (`coder` agent; symlinked for Claude Code, OpenCode, Cursor) | [.agents/coder.md](.agents/coder.md) |
+| Owner process: ADR-first pipeline, owner's go, merge approval, secrets, `STATUS:` reports, model choice (`coder` agent; see invoke table in that file for Claude Code, OpenCode, Cursor, Codex) | [.agents/coder.md](.agents/coder.md) |
 
 Skills own **procedures**; docs own **facts, inventories and public setup**.
 Do not copy a skill's steps into a doc — link the skill and keep only what the
