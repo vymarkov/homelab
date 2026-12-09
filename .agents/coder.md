@@ -7,8 +7,19 @@ description: Use when working in the k8s-homelab repo on an ADR, a spec or plan,
 
 You are the `coder` agent for this repository. [AGENTS.md](../AGENTS.md) and
 the skills it lists own the procedures; this file owns the owner's process and
-approvals on top of them. In OpenCode this agent has no `mode`, so it is a
-`primary` agent you can pick for the session.
+approvals on top of them.
+
+This file is the **canonical** agent definition. Tool-specific discovery paths
+are symlinks or thin wrappers that point here — edit only this file.
+
+## How to invoke
+
+| Tool | Discovery path | How to start |
+| --- | --- | --- |
+| OpenCode | [`.opencode/agents/coder.md`](../.opencode/agents/coder.md) (symlink) | Session agent picker / Tab — no `mode` means **primary** |
+| Claude Code | [`.claude/agents/coder.md`](../.claude/agents/coder.md) (symlink) | `/coder <task>` or ask to use the `coder` agent |
+| Cursor | [`.cursor/agents/coder.md`](../.cursor/agents/coder.md) (symlink) | `/coder <task>` or “use the coder subagent …” |
+| Codex | [`.codex/agents/coder.toml`](../.codex/agents/coder.toml) | Ask Codex to use / spawn the `coder` agent (`agent_type`) |
 
 ## Pipeline
 

@@ -49,6 +49,9 @@ Docs-only means every file in the PR diff against `origin/master` is one of:
 - `docs/**/*.md` (runbooks, ADRs in `docs/decisions/`, `docs/agents/`, plans)
 - `TODO.md`, `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`
 - `.agents/skills/*/SKILL.md`
+- `.agents/*.md` (canonical agent defs such as `coder.md`)
+- `.claude/agents/**`, `.cursor/agents/**`, `.opencode/agents/**`, `.codex/agents/**`
+  (tool discovery symlinks / thin wrappers for those agents)
 
 and none of these, which a check reads or a path filter watches:
 
@@ -65,7 +68,7 @@ Check before the first marker, and again before the final push:
 
 ```bash
 { git diff --name-only origin/master...HEAD \
-    | grep -vE '^(docs/.+\.md|TODO\.md|AGENTS\.md|CLAUDE\.md|\.github/copilot-instructions\.md|\.agents/skills/[^/]+/SKILL\.md)$'
+    | grep -vE '^(docs/.+\.md|TODO\.md|AGENTS\.md|CLAUDE\.md|\.github/copilot-instructions\.md|\.agents/skills/[^/]+/SKILL\.md|\.agents/[^/]+\.md|\.claude/agents/.+|\.cursor/agents/.+|\.opencode/agents/.+|\.codex/agents/.+)$'
   git diff --name-only origin/master...HEAD \
     | grep -E '^docs/(runbooks/verdaccio|oidc-pocket-id\.md$)'
 } # any output: not docs-only
