@@ -1,4 +1,4 @@
-# Minimal image for fast local iteration on the ./features/devbox feature only.
+# Minimal image for fast local iteration on the devbox Feature only.
 # Production builds use devcontainer.build.json + the full Dockerfile.
 FROM mcr.microsoft.com/devcontainers/typescript-node:26-bookworm
 

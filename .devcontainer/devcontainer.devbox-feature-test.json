@@ -5,8 +5,8 @@
     "context": ".."
   },
   "features": {
-    "./features/devbox": {
-      "devbox_version": "0.23.0"
+    "ghcr.io/vymarkov/devcontainer-features/devbox:1": {
+      "version": "0.23.0"
     }
   },
   "remoteUser": "node"

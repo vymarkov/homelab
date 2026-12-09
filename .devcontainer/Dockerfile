@@ -25,11 +25,6 @@ RUN set -eux; \
 
 ENV PATH="/home/node/.nix-profile/bin:${PATH}"
 
-# Copy devbox source files for the bake step in ./features/devbox install.sh.
-COPY --chown=node:node devbox.json /tmp/devbox-bake/devbox.json
-COPY --chown=node:node devbox.lock /tmp/devbox-bake/devbox.lock
-COPY --chown=node:node .env.example /tmp/devbox-bake/.env.example
-
 USER root
 WORKDIR /
 

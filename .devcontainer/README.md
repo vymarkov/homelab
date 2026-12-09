@@ -129,75 +129,69 @@ Additional Features (baked into the image):
 
 ## Devbox
 
-Devbox is installed by a local devcontainer feature at `.devcontainer/features/devbox/`.
+Devbox is installed by the published Feature
+`ghcr.io/vymarkov/devcontainer-features/devbox:1`
+([source](https://github.com/vymarkov/devcontainer-features/tree/main/src/devbox)).
 
 ### Why not `ghcr.io/dlouwers/devcontainer-features/devbox`?
 
 The community feature runs `nix profile install nixpkgs#devbox` from nixpkgs-unstable,
 so its version is **not pinned** — it drifts with whatever Nix happens to provide.
 We reject that for reproducibility: builds must use the same Devbox version everywhere.
-Our local feature downloads the exact GitHub release tarball and verifies its SHA-256.
+Our Feature downloads the exact GitHub release tarball and verifies it against
+that release's `checksums.txt`.
+
+### Why not the upstream install script?
+
+Since Devbox 0.19.0 the release binary is a **launcher**: it picks the runtime
+version from `DEVBOX_USE_VERSION`, then `~/.cache/devbox/current-version`, then
+the latest release. The upstream script pins only the user that ran it (root
+during an image build), so a `remoteUser: node` container would fall through to
+`latest`. Our Feature writes `current-version` for the container user (`node`)
+and for root, so the pin holds — and no extra runtime download happens because
+the pinned version equals the launcher version.
 
 ### Bumping Devbox
 
-Change **one value** and update the checksums, then rebuild:
+Change one value in `.devcontainer/devcontainer.build.json`:
 
-1. **Pick the new version** (must be a GitHub release tag, without `v` prefix).
-   Check <https://github.com/jetify-com/devbox/releases>.
+```json
+"ghcr.io/vymarkov/devcontainer-features/devbox:1": {
+  "version": "0.23.0"
+}
+```
 
-2. **Update the version** in both places:
+The Feature resolves the SHA-256 from the release's `checksums.txt`, so there are
+no checksums to update here. Then rebuild:
 
-   ```bash
-   # .devcontainer/features/devbox/devcontainer-feature.json
-   #   "version": "0.13.6"          ← line 4
-   #   "default": "0.13.6"          ← line 14
-   #   "0.13.6" in proposals array  ← line 10
+```bash
+devcontainer build \
+  --workspace-folder . \
+  --config .devcontainer/devcontainer.build.json \
+  --image-name ghcr.io/vymarkov/k8s-homelab/devcontainer:local-test
+```
 
-   # .devcontainer/devcontainer.build.json
-   #   "devbox_version": "0.13.6"   ← feature option
+Optional quick pin test (minimal image, no other features):
 
-   # Optional quick pin test (minimal image, no other features):
-   #   devpod build . --provider docker \
-   #     --devcontainer-path .devcontainer/devcontainer.devbox-feature-test.json --skip-push
-   ```
+```bash
+devpod build . --provider docker \
+  --devcontainer-path .devcontainer/devcontainer.devbox-feature-test.json --skip-push
+```
 
-3. **Update the checksums** in `devcontainer-feature.json`:
+Verify inside the container:
 
-   ```bash
-   # amd64
-   curl -fsSL https://github.com/jetify-com/devbox/releases/download/0.X.Y/devbox_0.X.Y_linux_amd64.tar.gz \
-     | sha256sum
-   # arm64
-   curl -fsSL https://github.com/jetify-com/devbox/releases/download/0.X.Y/devbox_0.X.Y_linux_arm64.tar.gz \
-     | sha256sum
-   ```
-
-   Replace `sha256_amd64` and `sha256_arm64` defaults in
-   `.devcontainer/features/devbox/devcontainer-feature.json`.
-
-4. **Rebuild**:
-
-   ```bash
-   devcontainer build \
-     --workspace-folder . \
-     --config .devcontainer/devcontainer.build.json \
-     --image-name ghcr.io/vymarkov/k8s-homelab/devcontainer:local-test
-   ```
-
-5. **Verify** inside the container:
-
-   ```bash
-   docker run --rm ghcr.io/vymarkov/k8s-homelab/devcontainer:local-test devbox version
-   # Should print the new version (e.g. "0.14.0")
-   ```
+```bash
+docker run --rm ghcr.io/vymarkov/k8s-homelab/devcontainer:local-test devbox version
+# Should print the pinned version (e.g. "0.23.0")
+```
 
 ### Ordering: Dockerfile vs Feature
 
 The Dockerfile installs **Nix only** (global config + single-user install for `node`).
-Devbox is installed by the devcontainer feature **after** the Docker build completes.
-The `devbox install` bake runs at the end of the local devbox feature's `install.sh`
-(after the Dockerfile `COPY` of `devbox.json` / `devbox.lock` and after the devbox
-binary is installed). `postInstall` is not a devcontainer.json lifecycle property.
+Devbox is installed by the published Feature **after** the Docker build completes.
+Nothing is baked during the image build: `post-create.sh` runs `devbox install` as
+the real container user (`node`) when `DEVBOX_ENABLED` is set, so packages land in
+that user's Nix profile. `postInstall` is not a devcontainer.json lifecycle property.
 
 ## VS Code Extensions
 

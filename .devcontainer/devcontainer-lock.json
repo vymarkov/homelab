@@ -76,6 +76,11 @@
       "resolved": "ghcr.io/vymarkov/devcontainer-features/cursor-agent@sha256:1ceacdbe829d232f0d1a4acce45854177f92490813388e39d8551f91048ca0cd",
       "integrity": "sha256:1ceacdbe829d232f0d1a4acce45854177f92490813388e39d8551f91048ca0cd"
     },
+    "ghcr.io/vymarkov/devcontainer-features/devbox:1": {
+      "version": "1.0.0",
+      "resolved": "ghcr.io/vymarkov/devcontainer-features/devbox@sha256:69ea35076a74172132529dea8229db0f35a3199a8acfe9e7d77fe8f99b751582",
+      "integrity": "sha256:69ea35076a74172132529dea8229db0f35a3199a8acfe9e7d77fe8f99b751582"
+    },
     "ghcr.io/vymarkov/devcontainer-features/pmx-cli:1": {
       "version": "1.0.0",
       "resolved": "ghcr.io/vymarkov/devcontainer-features/pmx-cli@sha256:c9d3d12497e7b4f9a3c546eb69beed415a49959501d91e6fd193aef78bcf1f32",
