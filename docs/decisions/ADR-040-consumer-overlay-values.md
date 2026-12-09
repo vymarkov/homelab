@@ -1,7 +1,10 @@
 # ADR-040: Consumer overlay values for Argo CD helm apps
 
-- Status: Proposed
-- Date: 2026-12-01
+- Status: Proposed — implemented on `master` (ADR #141, mechanism #142,
+  directory apps #143); see
+  [Implementation notes](#implementation-notes-2026-12-09). Owner accept still
+  required per `.agents/skills/writing-an-adr`.
+- Date: 2026-12-01 (implementation notes 2026-12-09)
 - Deciders: owner
 - Related:
   - [ADR-002](ADR-002-argocd-gitops-minimal-terraform.md) / [ADR-003](ADR-003-two-command-platform-bootstrap.md) (Argo CD owns day-2 apps; `root` is the only Terraform-owned Application)
@@ -310,6 +313,27 @@ Pages under `argo-cd.readthedocs.io/en/stable/` and `release-3.1/`. The
     `argocd_github_token` can read `homelab-infra` (the run used the public code
     repo URL); the Homepage tile in the UI (Homepage answers 307 behind Pocket ID
     login; the annotations it reads were checked on the Ingress).
+
+## Implementation notes (2026-12-09)
+
+*(Status above stays **Proposed** until the owner accepts the ADR.)*
+
+| PR | What landed |
+| --- | --- |
+| [#141](https://github.com/vymarkov/k8s-homelab/pull/141) | ADR text (consumer-neutral, opt-in per app, missing file is an error). |
+| [#142](https://github.com/vymarkov/k8s-homelab/pull/142) | `argocd_overlay_*` variables, ApplicationSet third `ref: overlay` source, `overlayValues` list generator, GitHub-only `repo-overlay` Secret, `examples/complete` passthrough (off by default), `overlay/app-t3-relay.yaml`, `scripts/check-argocd-overlay-tf.sh` and `check-homepage-appset.sh` cases. |
+| [#143](https://github.com/vymarkov/k8s-homelab/pull/143) | Directory apps whose `sourcePath` is a local Helm chart (e.g. `app-verdaccio`): chart path + overlay `valueFiles`; `maxBodySize` in chart; example `overlay/app-verdaccio.yaml`. |
+
+**Live k3d proof** for the helm path (`app-t3-relay`, three sources, Homepage
+annotations on the Ingress) is under **Consequences** (2026-12-01,
+`feat/adr-040-overlay-values`). A 2026-12-09 re-run on `master` was not repeated
+here: CI covers renders (`check-homepage-appset.sh`,
+`check-argocd-overlay-tf.sh`, `homepage-checks` workflow).
+
+**Owner follow-ups (unchanged):** separate private overlay repo and whether
+`argocd_github_token` can read it; BYO Argo `repository` Secret (Decision 6);
+Homepage UI click-through (Ingress annotations were checked; Pocket ID blocks
+the automated UI path).
 
 ## Test plan
 
