@@ -45,8 +45,7 @@ Pick the model in the tool's own model picker or session settings.
 - Planning (ADR, spec, plan): the strongest planning-class model (opus-class).
 - Implementation: a mid-tier execution-class model (sonnet-class).
 - Small tasks only, in this order when available: `qwen/qwen3.6-35b-a3b`
-  (local LM Studio), then `composer-2.5` (Cursor), then a cheap cloud
-  model (haiku-class).
+  (local LM Studio), then `composer-2.5` (Cursor), then `claude-haiku-5-5`.
 
 ## Owner rules
 
