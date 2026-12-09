@@ -1,3 +1,10 @@
+## [0.15.0](https://github.com/vymarkov/k8s-homelab/compare/v0.14.0...v0.15.0) (2026-12-09)
+
+### Features
+
+* **devcontainer:** pin Devbox 0.23.0 via local devcontainer feature ([be888e3](https://github.com/vymarkov/k8s-homelab/commit/be888e33874beadbbbab1d163afd0786669340d4))
+* **devcontainer:** use the published devbox feature ([fea2fc0](https://github.com/vymarkov/k8s-homelab/commit/fea2fc050571c5a27362b8ea7ae990a0c7f1db17))
+
 ## [0.14.0](https://github.com/vymarkov/k8s-homelab/compare/v0.13.0...v0.14.0) (2026-12-08)
 
 ### Features
