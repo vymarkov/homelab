@@ -119,7 +119,7 @@ DR subcommands (`atlas dr ...`) are out of scope for this ADR; a separate ADR wi
 9. **No prod cluster creation.** `atlas` never creates Hetzner/prod clusters. Provisioning an existing cluster is allowed; creating a cluster is local-only.
 10. **Docs-only in this PR.** This ADR only; no CLI code in this PR.
 11. **Backward compatibility.** `just` recipes keep working unchanged until the Phase 4 cutover; after that, operators use `atlas` for the new targets (see Rollback for the state caveat).
-12. **Toolchain.** The CLI must build and run inside `devbox shell`. `devbox.json` pins Go 1.24 today, which is too old: `k8s.io/client-go` and `k8s.io/apimachinery` v0.37.4 declare `go 1.26.0` (Findings). Phase 1 sets `go.mod` to at least 1.26 and raises the `devbox.json` Go pin in the same PR.
+12. **Toolchain.** The CLI must build and run inside `devbox shell`. `devbox.json` pins Go 1.24 today, which is too old: `k8s.io/client-go` and `k8s.io/apimachinery` v0.37.4 declare `go 1.26.0` (Findings). Phase 1 sets `cli/atlas/go.mod` to at least 1.26 and raises the `devbox.json` Go pin in the same PR.
 
 ### Constraints
 
@@ -174,7 +174,7 @@ Native Go for everything that can be embedded; managed binaries for k3d and Open
 
 ### 5. Naming
 
-**Chosen: `atlas`.** Distinctive, short, no conflict with the repo name. The command lives in `cmd/atlas` of the repository's Go module (`github.com/<owner>/k8s-homelab`, the repository path of the fork that builds it).
+**Chosen: `atlas`.** Distinctive, short, no conflict with the repo name. The code lives in `cli/atlas/`, a separate Go module with its own `go.mod` (`github.com/<owner>/k8s-homelab/cli/atlas`, under the repository path of the fork that builds it); the entry point is `cli/atlas/cmd/atlas`. The repo root gets no `go.mod`, the same layout as the existing `scripts/homepage-appset-render/` module (Decision #17).
 
 ## Live verification (omarchy host via devbox, 2026-12-08)
 
@@ -228,7 +228,7 @@ These had no live run, so nothing here is evidence:
 
 ### 1. Name and shape
 
-The binary is `atlas` (`cmd/atlas` in the repository's Go module), built with Cobra. Commands: `up`, `provision`, `plan`, `status`, `down`, `secrets-init`, `tools`.
+The binary is `atlas` (`cli/atlas/cmd/atlas`), built with Cobra. Commands: `up`, `provision`, `plan`, `status`, `down`, `secrets-init`, `tools`.
 
 ### 2. Native Go, with two managed binaries
 
@@ -521,22 +521,24 @@ flowchart TD
 ### Package structure (proposed)
 
 ```
-cmd/atlas/              # main entry point
-internal/
-  config/               # atlas.yaml schema, flags, precedence, validation
-  render/               # atlas.yaml -> .atlas/clusters/<id>/main.tf.json
-  bootstrap/            # staged orchestrator (state gates, waits, full apply)
-  cluster/
-    k3d/                # managed k3d binary: create/get/delete/kubeconfig
-    docker/             # Docker client: driver, k3d-<name> network, host MTU
-    target/             # target resolution, IDs, target.json, flattened kubeconfig
-  tofu/                 # terraform-exec wrapper (init/plan/apply/state/output)
-  kube/                 # client-go: flattened kubeconfig, ConfigMap reads, Deployment waits, nodes
-  argocd/               # client-go: argocd-server readiness, Application CR health
-  secrets/              # sops, age, 1Password; secrets-init
-  tools/                # ensure/list/path/prune for k3d + tofu
-  lock/                 # per-target advisory lock
-  cmd/                  # Cobra commands and wiring
+cli/atlas/               # separate Go module; the repo root has no go.mod
+  go.mod                 # module github.com/<owner>/k8s-homelab/cli/atlas
+  cmd/atlas/             # main entry point
+  internal/
+    config/              # atlas.yaml schema, flags, precedence, validation
+    render/              # atlas.yaml -> .atlas/clusters/<id>/main.tf.json
+    bootstrap/           # staged orchestrator (state gates, waits, full apply)
+    cluster/
+      k3d/               # managed k3d binary: create/get/delete/kubeconfig
+      docker/            # Docker client: driver, k3d-<name> network, host MTU
+      target/            # target resolution, IDs, target.json, flattened kubeconfig
+    tofu/                # terraform-exec wrapper (init/plan/apply/state/output)
+    kube/                # client-go: flattened kubeconfig, ConfigMap reads, Deployment waits, nodes
+    argocd/              # client-go: argocd-server readiness, Application CR health
+    secrets/             # sops, age, 1Password; secrets-init
+    tools/               # ensure/list/path/prune for k3d + tofu
+    lock/                # per-target advisory lock
+    cmd/                 # Cobra commands and wiring
 ```
 
 The orchestrator depends on narrow interfaces (`Cluster`, `Engine`, `Kube`, `ArgoCD`, `Secrets`) so unit tests can run the exact order without a cluster. `ArgoCD` is a read-only view over the Application CR, not an API client.
@@ -570,7 +572,7 @@ The orchestrator depends on narrow interfaces (`Cluster`, `Engine`, `Kube`, `Arg
 
 ### Phase 1: Native `up` / `provision`
 
-- Config schema, renderer, target resolution, local k3d lifecycle, secrets, staged orchestrator, `up`/`provision`; add `.atlas/` to `.gitignore`. Until Phase 3 ships `secrets-init`, a missing secrets file only prints how to create it by hand (`age-keygen`, `sops --encrypt`) and which keys the active `secrets.map` needs.
+- Config schema, renderer, target resolution, local k3d lifecycle, secrets, staged orchestrator, `up`/`provision`; create the `cli/atlas/` module and its CI workflow; add `.atlas/` to `.gitignore`. Until Phase 3 ships `secrets-init`, a missing secrets file only prints how to create it by hand (`age-keygen`, `sops --encrypt`) and which keys the active `secrets.map` needs.
 - Module changes from Decision §4 (atuin subdomain default, sensitive `extra_env` input, DNSConfig with the relay), with `examples/complete` switched to them in the same commit and `just provision` re-run on a fresh k3d cluster.
 - Add a `dev.yaml` derived from `examples/complete` (without Mailpit) and the repo-root `atlas.yaml` prod profile. Before the first prod apply, review `atlas plan` and check the no-footprint precondition with `atlas status` (Decision §4).
 - **Parity target:** the behaviour of `just k3d-up` + `just provision` for `examples/complete`, minus the deviations in Decision §10; the example is the test fixture, not a runtime input.
@@ -662,7 +664,7 @@ There is **no fat/offline build** in v1: embedding k3d and tofu would re-introdu
 | `tofu` | OpenTofu internals are `internal/`; `terraform-exec` needs the binary | `tofudl` (`DownloadVersion` checks SHA-256 against `SHA256SUMS` and `SHA256SUMS` against the bundled OpenTofu GPG key) |
 
 - Cache: `~/.cache/atlas/bin/<tool>-<version>`; `atlas tools prune` removes versions older than the two current pins.
-- Pins live in one Go file (`internal/tools/pins/pins.go`) managed by Renovate, aligned with `devbox.json` where the same tool is pinned there.
+- Pins live in one Go file (`cli/atlas/internal/tools/pins/pins.go`) managed by Renovate, aligned with `devbox.json` where the same tool is pinned there.
 - `atlas tools path <tool>` prints the resolved path; `--tofu-bin` overrides tofu only.
 - Every download is checksum-verified before execution; failures name the tool, version, and expected checksum.
 - k3d publishes no signature, so its `checksums.txt` only guards against corruption. `atlas` therefore never trusts a checksum fetched at runtime from the same release: the per-platform SHA-256 for each pinned k3d version lives in `pins.go`, and a Renovate bump updates it in the same reviewed change.
@@ -671,12 +673,13 @@ There is **no fat/offline build** in v1: embedding k3d and tofu would re-introdu
 
 | Concern | Decision |
 | --- | --- |
-| Toolchain | `go.mod` language version, set by the dependency floor (see Requirement 12); `devbox.json` Go pin is kept equal to it for humans and CI. |
-| Build | `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=<tag>" ./cmd/atlas` |
+| Toolchain | `cli/atlas/go.mod` language version, set by the dependency floor (see Requirement 12); `devbox.json` Go pin is kept equal to it for humans and CI. |
+| Build | `CGO_ENABLED=0 go -C cli/atlas build -trimpath -ldflags="-s -w -X main.version=<version>" ./cmd/atlas` |
+| CI | A workflow filtered on `cli/atlas/**` with `go-version-file: cli/atlas/go.mod`, like `homepage-checks.yaml` does for its module. |
 | Size | Not promised in this ADR. The dependency probe of 2026-12-09 gives about 81 MiB as a lower bound, most of it client-go plus the 1Password SDK's embedded WASM core (Findings). Phase 1 records the measured size in the PR. |
-| Release | Existing semantic-release workflow owns tags and the GitHub Release; GoReleaser attaches archives from that release. No second versioning scheme. |
+| Release | Existing semantic-release workflow owns tags and the GitHub Release; GoReleaser attaches archives from that release. No second versioning scheme: Go resolves versions of a module in a subdirectory only from tags prefixed with that directory, so the release job also pushes `cli/atlas/v<version>` on the same commit as `v<version>`. |
 | Artifacts | `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`, `checksums.txt`, SBOM. |
-| Install | Release archive, `go install github.com/<owner>/k8s-homelab/cmd/atlas@<tag>`, and a `devbox.json` entry in Phase 4. No Homebrew tap in v1. |
+| Install | Release archive, `go install github.com/<owner>/k8s-homelab/cli/atlas/cmd/atlas@v<version>` (resolved through the `cli/atlas/v<version>` tag), and a `devbox.json` entry in Phase 4. No Homebrew tap in v1. |
 | Fork safety | No hard-coded runner labels or owner names; `scripts/check-fork-safe-workflows.sh` enforces it. |
 | Reproducibility | `-trimpath`, no build-time network access; libraries come from `go.sum`. |
 
@@ -796,6 +799,7 @@ Exit codes: `0` success; `1` operational failure; `2` usage/config error (unknow
 | 14 | Mailpit (2026-12-09) | **Not reproduced by `atlas`.** Pocket ID email login codes are unavailable on `atlas` k3d clusters. |
 | 15 | Wiring expressions (2026-12-09) | **Moved into the module** in Phase 1; `atlas.yaml` holds literals and secret references only. |
 | 16 | Prod state (2026-12-09) | The platform has **not** been applied to the prod cluster yet; the prod profile's first apply starts from an empty `.atlas` state. |
+| 17 | Code location (2026-12-09) | **`cli/atlas/` with its own `go.mod`**, not a root module: the repo root stays free of Go files, and releases add a `cli/atlas/v<version>` tag for `go install`. The runtime directory `.atlas/` stays at the repo root. |
 
 ### Out of scope / deferred
 
