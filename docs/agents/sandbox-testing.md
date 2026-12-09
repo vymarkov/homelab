@@ -38,8 +38,18 @@ Pick the cluster by purpose:
 
 - `devbox run -- bash -c '…'`, not `bash -lc`: a login shell resets `PATH`
   and loses the devbox tools (`k3d`, `kubectl`, `helm`).
-- Run git that talks to GitHub through `devpod ssh <workspace>`; plain
-  `docker exec` has no DevPod credential helper.
+- **SSH host alias** (not positional `devpod ssh`): DevPod writes
+  `# DevPod Start <workspace>.devpod` … `# DevPod End` to
+  `${SSH_CONFIG_PATH:-~/.ssh/config}` on `devpod up` (`--configure-ssh`,
+  default true). Before remote work:
+  `devpod status <ws>` is `Running`, the block exists, and
+  `ssh -G <ws>.devpod` shows a `proxycommand`. Then run commands as
+  `ssh <ws>.devpod 'bash -c "cd /workspaces/<ws> && …"'`.
+  Details and lease rules: the `devpod-lease` agent skill.
+- GitHub **git** / **gh** from the sandbox checkout must use that SSH path so
+  the DevPod credentials server (`localhost:12049`) starts. Plain
+  `docker exec` has no credential helper; avoid `devpod ssh <ws> -- cmd`
+  (broken tunnel / no helper).
 - A new sandbox without `examples/complete/terraform.tfstate` needs the SOPS
   age key at `~/.config/sops/age/keys.txt` before `just provision`; the owner
   decides where it comes from.
