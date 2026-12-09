@@ -11,14 +11,14 @@
 - [x] Deploy [Coder](https://coder.com/) (workspaces) via ArgoCD (OIDC UI login;
       external auth / private clone — ADR-009)
 - [x] Deploy [Pocket ID](https://pocket-id.org/) (OIDC IdP) via ArgoCD on shared CNPG PostgreSQL (ADR-006)
-- [ ] Deploy Redis via ArgoCD
+- [ ] Deploy Redis via ArgoCD ([issue #70](https://github.com/vymarkov/k8s-homelab/issues/70); Immich ADR-049 uses dedicated Valkey)
 - [x] Setup S3 backup for PostgreSQL database
 - [x] Create s3.tf to upload a file directly from Terraform to ensure that S3 credentials are valid
 - [x] Setup Kubernetes cluster via [hetzner-k3s](https://github.com/vitobotta/hetzner-k3s) cli with 1 master and 3 worker nodes (for new accounts 5 VM can be created due to limits)
 - [x] Setup GitHub Actions Workflow to create Kubernetes cluster for testing terraform configuration, we want to make sure that it will be possible to setup Kubernetes cluster from scratch on every push to main branch
 - [ ] Deploy [BitWarden](https://bitwarden.com/) ([ADR-041](docs/decisions/ADR-041-bitwarden-vaultwarden.md), issue #71): done and restore-tested on k3d; prod enablement is the owner's ([runbook](docs/runbooks/vaultwarden.md))
-<<<<<<< HEAD
 - [ ] Deploy [Forgejo](https://forgejo.org/) ([ADR-043](docs/decisions/ADR-043-forgejo-deploy.md), issue #103): `vymarkov/dotfiles` primary on Forgejo, push-mirror to GitHub; k3d first, prod off until the owner enables it
-- [ ] Deploy [Gatus](https://github.com/TwiN/gatus) + [Uptime Kuma](https://github.com/louislam/uptime-kuma) ([ADR-044](docs/decisions/ADR-044-gatus-uptime-kuma.md), issue #105): Gatus for checks and Telegram alerts, Uptime Kuma as a Terraform-managed mirror of Gatus (status page + Homepage widget); owner answers recorded 2026-12-07
+- [ ] Deploy [Gatus](https://github.com/TwiN/gatus) ([ADR-044](docs/decisions/ADR-044-gatus-uptime-kuma.md), issue #105): checks and alerts; Uptime Kuma split to a follow-up ADR; implement PR #160
+- [ ] Move [Immich](https://immich.app/) from TrueNAS into Kubernetes ([ADR-049](docs/decisions/ADR-049-immich-kubernetes.md) Accepted 2026-12-09, issue #106) — implement pending owner go
 - [ ] Deploy [Hermes Agents](https://hermes-agent.nousresearch.com/) team ([ADR-029](docs/decisions/ADR-029-hermes-agent.md); [`jyje/hermes-agent-helm`](https://github.com/jyje/hermes-agent-helm) `1.23.0`; design [2026-11-07](docs/superpowers/specs/2026-11-07-hermes-agent-team-design.md); Postgres follow-up [ADR-030](docs/decisions/ADR-030-hermes-postgres-state-follow-up.md))
 - [ ] Migrate from Terraform to OpenTofu as primary IaC tool ([ADR-045](docs/decisions/ADR-045-opentofu-primary-iac.md))
