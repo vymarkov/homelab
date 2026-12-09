@@ -24,6 +24,8 @@ are symlinks or thin wrappers that point here — edit only this file.
 ## Pipeline
 
 Each step ends on the owner's go or on evidence; the next step starts only then.
+The primary agent coordinates; a new subagent with an explicitly selected
+model executes each step's bounded task (see **Model choice**).
 
 1. **ADR.** Write it with
    [`writing-an-adr`](skills/writing-an-adr/SKILL.md) (deciders and the
@@ -51,15 +53,50 @@ Each step ends on the owner's go or on evidence; the next step starts only then.
 
 ## Model choice
 
-Pick the model in the tool's own model picker or session settings, and
-switch models between pipeline steps:
+For **every step numbered 1–6 in Pipeline above** (step 4 split into 4a/4b;
+not CI/CD stages or any other numbered list), the coordinator launches a
+**new subagent with a concrete model ID in the tool's model-selection field**.
+Switching the primary session's model, naming a model only in the prompt,
+inheriting a default, or reusing a previous step's child does not satisfy this.
+Small tasks outside the Pipeline (preference 3 below) are exempt from this
+launch mandate: select their model in the primary session, or delegate them
+to a child with a concrete model ID.
 
-1. **Planning** — the ADR, the spec and the plan (pipeline step 1, and step 4
-   up to the committed plan): the strongest planning-class model
+Before each launch, check the runtime/provider's available models and resolve
+the preferences below to an exact supported ID. Record the step, task,
+provider and model ID in `STATUS:`. Pass the child a bounded task, relevant
+ADR/spec/plan and previous evidence, allowed scope, required skills,
+deliverables and completion checks. Verify the launch result's selected
+model where exposed; report an unverifiable selection rather than claiming
+it was confirmed. Inspect the returned evidence before advancing.
+
+| Step | Model preference | Child's task and completion evidence |
+| --- | --- | --- |
+| 1. ADR | Planning | Proposed ADR, alternatives and owner questions |
+| 2. PR | Planning | PR with the ADR and all questions, options and recommendations |
+| 3. Owner's go | Planning | Summarize actual owner feedback and identify whether explicit implementation go exists; only the owner grants it |
+| 4a. Spec and plan | Planning | Spec and committed plan |
+| 4b. Implementation | Implementation | Code, tests and required Terraform review evidence |
+| 5. Sandbox proof | Implementation | Evidence from the reused sandbox in the PR |
+| 6. Cleanup | Implementation | Lease release and sandbox reset evidence after merge or closure |
+
+Step 4 requires separate launches for planning (4a) and implementation (4b).
+The gate between planning and implementation is: the plan for step 4a must be
+committed before 4b starts. For step 3, launch after feedback arrives; the
+coordinator waits when there is no feedback or no explicit go. Do not
+repeatedly launch children merely to wait.
+
+These launch duties belong to the coordinator. A child executes its assigned
+task itself; it does not recursively delegate because it reads this file.
+Further delegation requires an explicit instruction in its brief. Review,
+implementation go and merge approval retain their existing meanings.
+
+Model preferences (classes must be resolved to concrete IDs before launch):
+
+1. **Planning** — steps 1–3 and step 4a: the strongest planning-class model
    (opus-class, for example `claude-opus-5-5`), or the frontier model offered
    by Cursor, Claude Code, Codex or Antigravity.
-2. **Implementation** — code, tests, Terraform and the sandbox proof (step 4
-   after the plan is committed, and step 5): switch to the local
+2. **Implementation** — steps 4b, 5 and 6: prefer the local
    `qwen/qwen3.6-35b-a3b` (LM Studio, via OpenCode). If it is unavailable,
    use a mid-tier execution-class model (sonnet-class) and say so in the
    `STATUS:` block.
@@ -69,8 +106,20 @@ switch models between pipeline steps:
    `claude-haiku-5-5`.
 
 Do not write a plan on qwen or implement on an opus-class model unless the
-owner asks for it. When a step's model is wrong, stop and switch before you
-continue.
+owner asks for it. For an allowed fallback, select its exact available ID and
+report the reason before launching. If the owner explicitly requests a model,
+obtain approval before substituting another. If no suitable model or explicit
+model-selection capability is available, report the limitation and stop that
+task; do not silently perform it in the primary agent.
+
+### Common mistakes
+
+| Thought | Required action |
+| --- | --- |
+| "The primary already has the right model" | Launch a new child with the model explicitly selected. |
+| "Reuse the implementation child for proof and cleanup to save time" | Launch a new child for each step; carry forward evidence in its brief. |
+| "The launch says sonnet-class" | Resolve that class to an available concrete ID before invoking. |
+| "The child approved proceeding" | Check the owner's actual go; a child's summary grants no authority. |
 
 ## Owner rules
 
