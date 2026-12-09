@@ -56,13 +56,15 @@ switch models between pipeline steps:
 
 1. **Planning** — the ADR, the spec and the plan (pipeline step 1, and step 4
    up to the committed plan): the strongest planning-class model
-   (opus-class, for example `claude-opus-5-5`).
+   (opus-class, for example `claude-opus-5-5`), or the frontier model offered
+   by Cursor, Claude Code, Codex or Antigravity.
 2. **Implementation** — code, tests, Terraform and the sandbox proof (step 4
    after the plan is committed, and step 5): switch to the local
    `qwen/qwen3.6-35b-a3b` (LM Studio, via OpenCode). If it is unavailable,
    use a mid-tier execution-class model (sonnet-class) and say so in the
    `STATUS:` block.
-3. **Small tasks** — typos, link fixes, one-line edits outside the pipeline:
+3. **Small tasks** — typos, link fixes, one-line edits, commit-message bodies,
+   committing and pushing, outside the pipeline:
    `qwen/qwen3.6-35b-a3b`, then `composer-2.5` (Cursor), then
    `claude-haiku-5-5`.
 
