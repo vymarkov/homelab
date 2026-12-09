@@ -572,7 +572,7 @@ The orchestrator depends on narrow interfaces (`Cluster`, `Engine`, `Kube`, `Arg
 
 ### Phase 1: Native `up` / `provision`
 
-- Config schema, renderer, target resolution, local k3d lifecycle, secrets, staged orchestrator, `up`/`provision`; create the `cli/atlas/` module and its CI workflow; add `.atlas/` to `.gitignore`. Until Phase 3 ships `secrets-init`, a missing secrets file only prints how to create it by hand (`age-keygen`, `sops --encrypt`) and which keys the active `secrets.map` needs.
+- Config schema, renderer, target resolution, local k3d lifecycle, secrets, staged orchestrator, `up`/`provision`; create the `cli/atlas/` module, its CI workflow, the Dependabot `gomod` entry and `atlas-pins.yaml`; add `.atlas/` to `.gitignore`. Until Phase 3 ships `secrets-init`, a missing secrets file only prints how to create it by hand (`age-keygen`, `sops --encrypt`) and which keys the active `secrets.map` needs.
 - Module changes from Decision §4 (atuin subdomain default, sensitive `extra_env` input, DNSConfig with the relay), with `examples/complete` switched to them in the same commit and `just provision` re-run on a fresh k3d cluster.
 - Add a `dev.yaml` derived from `examples/complete` (without Mailpit) and the repo-root `atlas.yaml` prod profile. Before the first prod apply, review `atlas plan` and check the no-footprint precondition with `atlas status` (Decision §4).
 - **Parity target:** the behaviour of `just k3d-up` + `just provision` for `examples/complete`, minus the deviations in Decision §10; the example is the test fixture, not a runtime input.
@@ -664,10 +664,10 @@ There is **no fat/offline build** in v1: embedding k3d and tofu would re-introdu
 | `tofu` | OpenTofu internals are `internal/`; `terraform-exec` needs the binary | `tofudl` (`DownloadVersion` checks SHA-256 against `SHA256SUMS` and `SHA256SUMS` against the bundled OpenTofu GPG key) |
 
 - Cache: `~/.cache/atlas/bin/<tool>-<version>`; `atlas tools prune` removes versions older than the two current pins.
-- Pins live in one Go file (`cli/atlas/internal/tools/pins/pins.go`) managed by Renovate, aligned with `devbox.json` where the same tool is pinned there.
+- Pins live in one Go file (`cli/atlas/internal/tools/pins/pins.go`), aligned with `devbox.json` where the same tool is pinned there. Dependabot cannot update this file: its `gomod` ecosystem bumps only module requirements, and it has no regex or custom manager. A scheduled workflow, `.github/workflows/atlas-pins.yaml` (weekly and `workflow_dispatch`), reads the latest k3d and OpenTofu releases, rewrites `pins.go` and opens a PR. For k3d it writes the version and the per-platform SHA-256 from that release's `checksums.txt`; for tofu only the version, because `tofudl` checks GPG at download time.
 - `atlas tools path <tool>` prints the resolved path; `--tofu-bin` overrides tofu only.
 - Every download is checksum-verified before execution; failures name the tool, version, and expected checksum.
-- k3d publishes no signature, so its `checksums.txt` only guards against corruption. `atlas` therefore never trusts a checksum fetched at runtime from the same release: the per-platform SHA-256 for each pinned k3d version lives in `pins.go`, and a Renovate bump updates it in the same reviewed change.
+- k3d publishes no signature, so its `checksums.txt` only guards against corruption. `atlas` therefore never trusts a checksum fetched at runtime from the same release: the per-platform SHA-256 for each pinned k3d version lives in `pins.go`, and the `atlas-pins` PR updates it in the same reviewed change. The hash is fixed when that PR merges, so a release asset replaced later fails verification.
 
 ### Build, release, and size
 
@@ -676,6 +676,7 @@ There is **no fat/offline build** in v1: embedding k3d and tofu would re-introdu
 | Toolchain | `cli/atlas/go.mod` language version, set by the dependency floor (see Requirement 12); `devbox.json` Go pin is kept equal to it for humans and CI. |
 | Build | `CGO_ENABLED=0 go -C cli/atlas build -trimpath -ldflags="-s -w -X main.version=<version>" ./cmd/atlas` |
 | CI | A workflow filtered on `cli/atlas/**` with `go-version-file: cli/atlas/go.mod`, like `homepage-checks.yaml` does for its module. |
+| Dependencies | `.github/dependabot.yml` (new) with a `gomod` entry for `/cli/atlas`: weekly, minor and patch grouped, `k8s.io/*` in one group so client-go and apimachinery move together. Managed tool pins go through `atlas-pins.yaml` (above). The `go` directive and the `devbox.json` Go pin are raised by hand (Requirement 12). |
 | Size | Not promised in this ADR. The dependency probe of 2026-12-09 gives about 81 MiB as a lower bound, most of it client-go plus the 1Password SDK's embedded WASM core (Findings). Phase 1 records the measured size in the PR. |
 | Release | Existing semantic-release workflow owns tags and the GitHub Release; GoReleaser attaches archives from that release. No second versioning scheme: Go resolves versions of a module in a subdirectory only from tags prefixed with that directory, so the release job also pushes `cli/atlas/v<version>` on the same commit as `v<version>`. |
 | Artifacts | `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`, `checksums.txt`, SBOM. |
@@ -800,6 +801,7 @@ Exit codes: `0` success; `1` operational failure; `2` usage/config error (unknow
 | 15 | Wiring expressions (2026-12-09) | **Moved into the module** in Phase 1; `atlas.yaml` holds literals and secret references only. |
 | 16 | Prod state (2026-12-09) | The platform has **not** been applied to the prod cluster yet; the prod profile's first apply starts from an empty `.atlas` state. |
 | 17 | Code location (2026-12-09) | **`cli/atlas/` with its own `go.mod`**, not a root module: the repo root stays free of Go files, and releases add a `cli/atlas/v<version>` tag for `go install`. The runtime directory `.atlas/` stays at the repo root. |
+| 18 | Dependency updates (2026-12-09) | **Dependabot** while the repo is on GitHub: `gomod` for `/cli/atlas`. Dependabot cannot edit `pins.go`, so a scheduled `atlas-pins` workflow opens PRs for the k3d and tofu pins. No Renovate. |
 
 ### Out of scope / deferred
 
