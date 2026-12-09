@@ -119,7 +119,7 @@ DR subcommands (`atlas dr ...`) are out of scope for this ADR; a separate ADR wi
 9. **No prod cluster creation.** `atlas` never creates Hetzner/prod clusters. Provisioning an existing cluster is allowed; creating a cluster is local-only.
 10. **Docs-only in this PR.** This ADR only; no CLI code in this PR.
 11. **Backward compatibility.** `just` recipes keep working unchanged until the Phase 4 cutover; after that, operators use `atlas` for the new targets (see Rollback for the state caveat).
-12. **Toolchain.** The CLI must build and run inside `devbox shell`. `devbox.json` pins Go 1.24 today, but the prototype built with Go 1.26.5 and current client-go/sops releases may require a newer `go` directive than 1.24. Phase 1 sets the `go.mod` version to whatever the pinned dependencies need and updates the `devbox.json` Go pin in the same PR.
+12. **Toolchain.** The CLI must build and run inside `devbox shell`. `devbox.json` pins Go 1.24 today, which is too old: `k8s.io/client-go` and `k8s.io/apimachinery` v0.37.4 declare `go 1.26.0` (Findings). Phase 1 sets `go.mod` to at least 1.26 and raises the `devbox.json` Go pin in the same PR.
 
 ### Constraints
 
@@ -154,7 +154,7 @@ Use `os/exec` for `k3d`, `tofu`, `kubectl`, `argocd`, `sops`, `op`, and `curl`.
 | age keys | `filippo.io/age` | **Embed** |
 | 1Password | `github.com/1password/onepassword-sdk-go` for service accounts; Connect REST for `OP_CONNECT_*` | **Embed** |
 | Argo CD readiness/health | client-go: `argocd-server` Deployment status and the `applications.argoproj.io` CR (dynamic client) | **Embed** (no Argo CD SDK, no login) |
-| Docker driver/network/MTU | `github.com/docker/docker/client` | **Embed** (daemon remains external) |
+| Docker driver/network/MTU | `github.com/moby/moby/client` | **Embed** (daemon remains external) |
 | Kubernetes cluster creation | k3d SDK `k3d-io/k3d/v5/pkg/client` | **Not embedded** — v5.9.0 build conflict (moby/moby vs docker/docker client types) with the helm/client-go tree; managed CLI instead |
 | Terraform engine | OpenTofu internals | **Cannot embed** — `internal/` packages, no stable API |
 
@@ -241,7 +241,7 @@ Everything in the bootstrap path is Go:
 | `sops` CLI | `getsops/sops/v3/decrypt` |
 | `op` CLI | `1password-sdk-go` for service accounts; Connect REST for `OP_CONNECT_HOST` + `OP_CONNECT_TOKEN` |
 | `argocd` CLI | client-go: `argocd-server` Deployment status and the Application CR (no login) |
-| Docker CLI (`docker info`, `docker network`) | `github.com/docker/docker/client` for driver detection, network inspect/create, and MTU |
+| Docker CLI (`docker info`, `docker network`) | `github.com/moby/moby/client` for driver detection, network inspect/create, and MTU |
 | `helm` | not needed — the Terraform helm provider runs inside the engine |
 | `jq`, `yq`, `gh` | not needed for bootstrap → not in v1 |
 
@@ -673,7 +673,7 @@ There is **no fat/offline build** in v1: embedding k3d and tofu would re-introdu
 | --- | --- |
 | Toolchain | `go.mod` language version, set by the dependency floor (see Requirement 12); `devbox.json` Go pin is kept equal to it for humans and CI. |
 | Build | `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=<tag>" ./cmd/atlas` |
-| Size | Not promised in this ADR. The 77 MB prototype included helm/gojq/yq, now removed; Phase 1 records the measured size in the PR. |
+| Size | Not promised in this ADR. The dependency probe of 2026-12-09 gives about 81 MiB as a lower bound, most of it client-go plus the 1Password SDK's embedded WASM core (Findings). Phase 1 records the measured size in the PR. |
 | Release | Existing semantic-release workflow owns tags and the GitHub Release; GoReleaser attaches archives from that release. No second versioning scheme. |
 | Artifacts | `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`, `checksums.txt`, SBOM. |
 | Install | Release archive, `go install github.com/<owner>/k8s-homelab/cmd/atlas@<tag>`, and a `devbox.json` entry in Phase 4. No Homebrew tap in v1. |
@@ -769,10 +769,11 @@ Exit codes: `0` success; `1` operational failure; `2` usage/config error (unknow
 | Argo CD Go SDK | `apiclient` pulls `k8s.io/kubernetes` and 15+ `k8s.io/*` modules at `v0.0.0`; `go mod tidy` fails. Not embeddable. | live build |
 | sops library | `github.com/getsops/sops/v3/decrypt` is stable; no typed errors (wrapped `fmt.Errorf`, e.g. MAC mismatch). | sops source |
 | age library | `filippo.io/age`; `age.ErrIncorrectIdentity` sentinel and `*age.NoIdentityMatchError` via `errors.As`. | age docs |
-| 1Password Go SDK | `github.com/1password/onepassword-sdk-go` supports service-account tokens (and desktop auth); no `op` CLI required. The SDK does not document Connect support, so `OP_CONNECT_HOST`/`OP_CONNECT_TOKEN` use the Connect REST API directly. | 1Password developer docs |
+| 1Password Go SDK (v0.5.0, rechecked 2026-12-09) | Service-account tokens work with `CGO_ENABLED=0`: the SDK runs an embedded 13.4 MB `core.wasm` through Extism, so it needs no C toolchain. Desktop-app auth needs CGO (`shared_lib_core_no_cgo.go` returns an error), so a static `atlas` cannot use it. Connect is not supported; the README roadmap points to `github.com/1Password/connect-sdk-go`. `atlas` keeps calling the Connect REST API directly. | SDK source and README at v0.5.0 |
+| Dependency probe (2026-12-09) | One `main.go` importing client-go (`kubernetes`, `clientcmd`, `dynamic`), `sops/v3/decrypt`, `age`, the 1Password SDK, `moby/moby/client`, cobra and `tfexec` builds with `CGO_ENABLED=0 -trimpath -ldflags="-s -w"` on Go 1.26.5 for linux/amd64. Versions: client-go v0.37.4, sops v3.13.3, age v1.4.0, 1Password SDK v0.5.0, moby client v0.6.3, cobra v1.10.2, terraform-exec v0.26.0. Size: 64.5 MiB without the 1Password SDK, 80.9 MiB with a reachable service-account call (the WASM core and its runtime add about 16 MiB). The probe only references most packages, so the real binary will be somewhat larger. Go floor: `go 1.26.0`, set by client-go and apimachinery. | local build in a scratch module; `go.mod` of each dependency |
 | helm/gojq/yq/gh | Not used by the bootstrap path: the helm provider runs inside Terraform, and JSON/YAML handling is standard-library or typed. Removed from v1. | examples/justfile.common, examples/complete/justfile |
 | ADR-045 status | Draft PR #162, branch `docs/adr-opentofu`; not merged. This ADR treats `tofu` as the engine name and does not depend on it. | `gh pr view 162` |
-| devbox toolchain | Go 1.24, terraform 1.15.0, k3d 5.9.0, kubectl 1.33.3, sops 3.11.0, age 1.3.1. | `devbox.json` |
+| devbox toolchain | Go 1.24 (below the 1.26 floor, see Requirement 12), terraform 1.15.0, k3d 5.9.0, kubectl 1.33.3, sops 3.11.0, age 1.3.1. | `devbox.json` |
 
 ## Decisions (owner, 2026-12-08 and 2026-12-09)
 
