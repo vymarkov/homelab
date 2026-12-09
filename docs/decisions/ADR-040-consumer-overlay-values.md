@@ -1,10 +1,8 @@
 # ADR-040: Consumer overlay values for Argo CD helm apps
 
-- Status: Proposed — implemented on `master` (ADR #141, mechanism #142,
-  directory apps #143); see
-  [Implementation notes](#implementation-notes-2026-12-09). Owner accept still
-  required per `.agents/skills/writing-an-adr`.
-- Date: 2026-12-01 (implementation notes 2026-12-09)
+- Status: Accepted (owner, 2026-12-09) — implemented on `master` (#141–#143);
+  see [Implementation notes](#implementation-notes-2026-12-09).
+- Date: 2026-12-01 (accepted 2026-12-09)
 - Deciders: owner
 - Related:
   - [ADR-002](ADR-002-argocd-gitops-minimal-terraform.md) / [ADR-003](ADR-003-two-command-platform-bootstrap.md) (Argo CD owns day-2 apps; `root` is the only Terraform-owned Application)
@@ -315,8 +313,6 @@ Pages under `argo-cd.readthedocs.io/en/stable/` and `release-3.1/`. The
     login; the annotations it reads were checked on the Ingress).
 
 ## Implementation notes (2026-12-09)
-
-*(Status above stays **Proposed** until the owner accepts the ADR.)*
 
 | PR | What landed |
 | --- | --- |
