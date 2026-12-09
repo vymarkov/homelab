@@ -11,7 +11,7 @@
 - [x] Deploy [Coder](https://coder.com/) (workspaces) via ArgoCD (OIDC UI login;
       external auth / private clone — ADR-009)
 - [x] Deploy [Pocket ID](https://pocket-id.org/) (OIDC IdP) via ArgoCD on shared CNPG PostgreSQL (ADR-006)
-- [ ] Deploy Redis via ArgoCD ([issue #70](https://github.com/vymarkov/k8s-homelab/issues/70); Immich ADR-049 may use a dedicated Valkey instead)
+- [ ] Deploy Redis via ArgoCD ([issue #70](https://github.com/vymarkov/k8s-homelab/issues/70); Immich ADR-049 uses dedicated Valkey)
 - [x] Setup S3 backup for PostgreSQL database
 - [x] Create s3.tf to upload a file directly from Terraform to ensure that S3 credentials are valid
 - [x] Setup Kubernetes cluster via [hetzner-k3s](https://github.com/vitobotta/hetzner-k3s) cli with 1 master and 3 worker nodes (for new accounts 5 VM can be created due to limits)
