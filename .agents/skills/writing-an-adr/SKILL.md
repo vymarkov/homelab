@@ -1,6 +1,6 @@
 ---
 name: writing-an-adr
-description: Use when writing, drafting, amending or reviewing an Architecture Decision Record in k8s-homelab (docs/decisions/ADR-NNN-*.md) — choosing the next ADR number, deciding on a new app or tool, recording an owner decision, or when an ADR number collides with another branch or open PR.
+description: Use when drafting, amending or reviewing a k8s-homelab ADR, resolving ADR number collisions, assessing an ADR implementation for merge, or preparing a GitHub release containing ADR implementations.
 ---
 
 # Writing an ADR
@@ -10,6 +10,9 @@ description: Use when writing, drafting, amending or reviewing an Architecture D
 ADRs live in `docs/decisions/ADR-NNN-<slug>.md`. The owner accepts them; an
 agent proposes. Write the ADR on a branch from `origin/master`, not on top of
 another feature branch.
+
+An implementation is merge-ready only with consumer upgrade instructions;
+its release is complete only when consumers can retrieve those instructions.
 
 ## 1. Number
 
@@ -107,6 +110,38 @@ When the decision needs the owner, ask in the session instead of assuming:
    - Recommendation: <A/B> because <reason>
 ```
 
+## 5. Rollout plan — required after implementation, before merge
+
+After implementation and required checks (including sandbox proof where
+applicable), commit `docs/rollouts/ADR-NNN-<slug>.md` in the implementation PR.
+Base it on the final code. A consumer or their agent must be able to upgrade
+their Terraform deployment without this conversation or private lab access.
+
+### Required plan sections
+
+| Section | Required content |
+|---|---|
+| Scope | ADR/PR links, supported starting versions, target release, affected components, breaking changes and downtime. An unassigned tag stays explicitly pending until publication. |
+| Prerequisites | Tools, cluster dependencies, access, backups and recovery checks; placeholders for consumer-specific values, never secrets. |
+| Upgrade | Ordered steps and concrete commands with working directory, target context and expected results: module source/version, inputs/outputs, secrets, feature flags, state/data migrations and Terraform/Argo CD ordering. Run Terraform from the consumer's root module, never this repository's reusable `terraform/`. |
+| Verification | Plan review before apply, health checks, success and stop criteria per stage; links to test evidence, distinguishing verified steps from untested consumer-specific steps. |
+| Recovery | Rollback procedure, state/data restoration and irreversible actions. Downgrading the module is not proof that a data migration can be reversed. |
+
+If no manual migration is needed, say so and include the normal version
+upgrade and verification steps. The plan is still required.
+
+### Required delivery artifacts
+
+| Gate | Required artifacts |
+|---|---|
+| Merge readiness | Committed Markdown plan; **Rollout plan** section in the PR description linking it and summarizing consumer actions. Update both whenever implementation changes. Missing or stale guidance blocks readiness. |
+| GitHub release publication | Final Markdown plan attached as a **release asset**; **Rollout plans** section in the release description linking the asset and file at the release tag, with a short upgrade summary. Resolve pending versions and verify links and asset downloads. |
+
+For a release containing multiple ADR implementations, include every plan
+and state their execution order or independence, including migration-free
+changes. A link to an ADR or PR alone does not supply these artifacts.
+Preparing them does not authorize merging, publishing or upgrading a deployment.
+
 ## Red flags
 
 | Thought | Reality |
@@ -117,3 +152,5 @@ When the decision needs the owner, ask in the session instead of assuming:
 | "OIDC later, no need to mention it" | Record that it was evaluated and why it is deferred. |
 | "Mark it Accepted, the owner asked for it" | Asking for an ADR is not accepting its decision. Proposed. |
 | "The owner is busy — pick a sensible default" | Ask with options (step 4); an unanswered question stays open, not decided. |
+| "CI and k3d passed; an optional output needs no delivery document" | Every completed ADR implementation needs the plan and PR section, including migration-free changes (step 5). |
+| "The release already links the ADR and PR; no assets are needed" | Publish the Markdown plan as a release asset and link it from the release description (step 5). |
