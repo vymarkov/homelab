@@ -375,7 +375,11 @@ Setup: the reused k3d `homelab-sandbox` with the Argo root pointed at
 `feat/adr-050-homepage-mcp-component`; a gitignored `app-homepage` source
 override then synced `test/homepage-mcp-overlay` from the throwaway branch
 `test/adr-050-sandbox`, which consumes the remote base and the remote component
-with the `repo//path` form and its own token Secret.
+with the `repo//path` form and its own token Secret. Note: the sandbox
+operator could not decrypt a SopsSecret encrypted with the repo age key, so
+that run delivered the throwaway token as a plain (non-SOPS) Secret — the
+SOPS delivery path itself was not exercised there; it is covered by the
+consumer prerequisite in the rollout plan.
 
 | Step | Result |
 | --- | --- |

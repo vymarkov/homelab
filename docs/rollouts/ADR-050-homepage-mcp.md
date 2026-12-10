@@ -143,7 +143,10 @@ base 404, remote component through Argo CD, 401/405/200, wrong Host 400,
 "Writing is disabled", placeholders not expanded, token rotation and ConfigMap
 reload, short token 500, missing Secret `CreateContainerConfigError`, and the
 rollback drill back to 404. The consumer-side Pocket ID/tailnet path is not
-exercised in that run.
+exercised in that run, and neither is SOPS delivery: the sandbox operator
+could not decrypt the repo-encrypted SopsSecret, so the run used a throwaway
+plain Secret (deleted with its test branch afterwards). The SOPS path is a
+prerequisite above, not something that run proved.
 
 ## Recovery
 
