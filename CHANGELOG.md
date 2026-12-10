@@ -1,3 +1,9 @@
+## [0.16.1](https://github.com/vymarkov/k8s-homelab/compare/v0.16.0...v0.16.1) (2026-12-10)
+
+### Bug Fixes
+
+* **just:** fall back to the machine hostname when HOSTNAME is not exported ([#119](https://github.com/vymarkov/k8s-homelab/issues/119)) ([cd7c44f](https://github.com/vymarkov/k8s-homelab/commit/cd7c44f533ef8ef865458df469c1699f9331edfb))
+
 ## [0.16.0](https://github.com/vymarkov/k8s-homelab/compare/v0.15.0...v0.16.0) (2026-12-10)
 
 ### Features
