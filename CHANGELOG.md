@@ -1,3 +1,13 @@
+## [0.16.0](https://github.com/vymarkov/k8s-homelab/compare/v0.15.0...v0.16.0) (2026-12-10)
+
+### Features
+
+* **homepage:** opt-in MCP kustomize component (ADR-050) ([f02c6a5](https://github.com/vymarkov/k8s-homelab/commit/f02c6a571735daaa16c3fa3a35204444134a7df8))
+
+### Bug Fixes
+
+* **scripts:** add initContainers to Reloader coverage and use diff -u (2026-12-10 code-review) ([cb2692a](https://github.com/vymarkov/k8s-homelab/commit/cb2692a3a21f59f463fc9c69f32dc95f75be9391))
+
 ## [0.15.0](https://github.com/vymarkov/k8s-homelab/compare/v0.14.0...v0.15.0) (2026-12-09)
 
 ### Features
