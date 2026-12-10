@@ -1,6 +1,6 @@
 # ADR-050: Homepage MCP as an opt-in kustomize component, off in the base
 
-- Status: Proposed (owner answered the open questions 2026-12-10; acceptance waits for the k3d checks)
+- Status: Accepted (owner, 2026-12-10) — k3d checks steps 1/6/7 passed; implementation tracked separately (PR #184)
 - Date: 2026-12-10
 - Deciders: owner
 - Related:
