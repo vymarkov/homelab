@@ -77,15 +77,39 @@ change. Skip what does not apply (prod/DR files when the app is k3d-only).
   `terraform/network-policies.tf` ingress from `tailscale-system` when the
   app has an Ingress. Namespaces: reference
   `kubernetes_namespace_v1.platform_apps.metadata[0].name`, never a literal.
-- **Config vs Secrets in Terraform.** Terraform must only create
-  `kubernetes_secret_v1` for **actual secrets** (passwords, keys, tokens).
-  Non-secret config (hostnames, ports, bucket names, TLS flags, regions,
-  URLs without credentials) goes in Helm values as a literal `value` or via
-  `configMapKeyRef` from a ConfigMap — never in a Terraform-managed Secret.
-  This keeps the number of Kubernetes Secrets minimal and makes the
-  config/secret boundary explicit. Reference: Forgejo S3 config moved from
-  `Secret/forgejo-s3` to `additionalConfigFromEnvs` with `configMapKeyRef`
-  (non-secret) + `secretKeyRef` (credentials only).
+- **Config vs Secrets (required).** Every setting the app reads must be
+  settable from Kubernetes objects in Git, never baked into the image
+  (container `args` in values are fine, as OTS's oauth2-proxy does). Sort each
+  env var before writing values:
+
+  | Kind | Example | Where it goes |
+  |---|---|---|
+  | Non-secret config | `PORT=3000`, hostnames, issuer URLs, bucket names, regions, TLS flags | Through Argo CD first: literal `env` value in `argocd/apps/<app>/values.yaml`, per-cluster in `values-k3d.yaml` / `values-prod.yaml` or a templated `env` value built from `global.*` (`tsSuffix`, `baseDomain`; app-template `tpl`s env values), or a ConfigMap the chart renders (app-template `configMaps:`; else `rawResources:` like `t3-relay`) read by `configMapKeyRef` / `envFrom.configMapRef`. A loose ConfigMap file in `argocd/apps/<app>/` is **not** synced: a helm row applies only the chart, values and `secretsPath` |
+  | Secret | `PG_CONN_URL`, passwords, API keys, tokens, OIDC client secrets | Secret key read by `secretKeyRef` / `envFrom.secretRef`; the Secret comes from a SopsSecret (or a TF-seeded Secret per ADR-006) |
+
+  ```yaml
+  env:
+    PORT: "3000"                      # config: plain value
+    OIDC_ISSUER: "https://pocket-id{{ .Values.global.tsSuffix }}.{{ .Values.global.baseDomain }}"  # per-cluster config
+    PG_CONN_URL:
+      valueFrom:
+        secretKeyRef: {name: <app>, key: PG_CONN_URL}
+  ```
+
+  A non-secret never goes in a Secret (Terraform creates
+  `kubernetes_secret_v1` only for real secrets); a secret never goes in a
+  ConfigMap, values or Terraform.
+
+  **Argo CD first, Terraform last.** Config lives in Git under the app's
+  Argo CD source (ADR-033). `global.{tsSuffix,baseDomain}` reach only
+  app-template apps and directory rows with `clusterParams: "true"`
+  (ADR-035). A Terraform ConfigMap `<app>-config` is for a value Argo CD
+  cannot express — e.g. a per-cluster host for a chart that gets no
+  `global.*` (`forgejo-public`, ADR-043), or one that exists only in
+  Terraform state. **Ask the human before adding one**, with that reason.
+  List any ConfigMap in the Reloader annotation. If the upstream app cannot
+  read a setting from env or a mounted file, stop and ask before working
+  around it.
 - **Prod overlay size.** `scripts/check-verdaccio.sh` pins the number of rows
   in `features.prod.yaml`; enabling an app in prod means updating that count
   and the prod allowlists in `check-features-overlays.sh`.
@@ -128,5 +152,8 @@ verify, PR evidence, post-merge sandbox reset.
 | "Put the operator in `platform-system`" | Finalizers / cluster-wide Secret RBAC → own `<operator>-system`. |
 | "Separate `app-<x>-secrets` Application" | `secretsPath` on the app row (#119). |
 | "`DB_HOST` + `DB_PASSWORD` env vars" | One URI in one Secret key. |
+| "`PORT` / the URI is fine hard-coded in the image" | Config from values/ConfigMap, secrets from a Secret; every setting must be settable from Kubernetes. |
+| "A Terraform ConfigMap is quicker for this setting" | Values / overlay / committed ConfigMap via Argo CD; Terraform only after asking. |
+| "Put `PORT` in the app Secret too, it is simpler" | Non-secrets go in values or a ConfigMap; Secrets hold only secrets. |
 | "Inline the password in values / Terraform" | SopsSecret only; exceptions are listed in [secret-exceptions.md](../../../docs/agents/secret-exceptions.md) — ask before adding one. |
 | "CI will tell me what I missed" | Only for the allowlists. Reloader, Pocket ID gating and prod roles fail at runtime. |
