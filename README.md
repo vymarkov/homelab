@@ -1,73 +1,77 @@
-# K8s Homelab Terraform
+# K8s Homelab
 
-Terraform configuration for deploying applications to the k3s homelab cluster.
+Infrastructure-as-code for a small Kubernetes homelab: k3s, Argo CD (GitOps),
+Terraform, and SOPS-encrypted secrets. It runs on Hetzner Cloud nodes joined
+over Tailscale.
+
+It is a working reference, not a turnkey product. Expect to adapt names,
+domains and secrets to your own setup.
+
+## What is in the box
+
+- **Terraform** (`terraform/`): a reusable, backend-free module that installs
+  the platform and apps through Helm and Kubernetes providers.
+- **Argo CD** (`argocd/`): app-of-apps GitOps; day-2 apps are toggled in
+  `argocd/config/features.yaml`.
+- **Helm charts** (`helm/charts/`): charts that are not published elsewhere.
+- **SOPS + age** for secrets, with in-cluster decryption via
+  `sops-secrets-operator`.
+- **Docs and ADRs** (`docs/`, `docs/decisions/`): the reasoning behind the
+  design.
 
 ## Prerequisites
 
-Before applying the Terraform configuration, ensure the following prerequisites are met:
+- Linux or macOS with Docker, and [devbox](https://www.jetify.com/devbox) for
+  pinned tools (`devbox.json`). See
+  [docs/development-environment.md](docs/development-environment.md).
+- An age key for SOPS. Secrets are not included; you create your own.
+- For the production-style setup: a Kubernetes cluster (k3s), Tailscale, and
+  S3-compatible storage for backups. See
+  [docs/k3s-node-setup.md](docs/k3s-node-setup.md) and
+  [docs/hetzner-object-storage.md](docs/hetzner-object-storage.md).
 
-- **Development environment** — pinned CLI tools (`devbox`) and the Docker
-  engine per environment: [docs/development-environment.md](docs/development-environment.md).
-- **Secrets** — create your own with `just secrets-init` (SOPS + age):
-  [docs/sops-age-secrets.md](docs/sops-age-secrets.md#create-your-own-secrets-kubernetes-apps).
-- **Backups (S3 / Hetzner Object Storage)** — PostgreSQL (CNPG) and Argo CD back up to an S3-compatible bucket. See
-  [docs/hetzner-object-storage.md](docs/hetzner-object-storage.md) for creating the bucket,
-  generating S3 credentials, and wiring them into the encrypted tfvars.
+## Quick start (local k3d)
 
-## Quick start
+The fastest way to see it work is a local k3d cluster with
+[`examples/complete/`](examples/complete/README.md).
 
 ```bash
-# Initialize Terraform
-terraform init
-
-# Plan changes
-terraform plan
-
-# Apply changes
-terraform apply
+devbox shell            # pinned tools
+just k3d-up             # local k3s-in-Docker cluster
+eval "$(just k3d-env)"  # point kubectl at it
 ```
 
-These commands target the **homelab** (`terraform/` + Neon `pg` backend).
-Local Kubernetes and Terraform iteration use the
-[k3d cluster](docs/k3d-dev-cluster.md): `k3d` runs k3s in Docker (same distro
-as the homelab) for `kubectl`, Helm, Argo CD checks, and `examples/complete/`
-(local state). `terraform/` (production Neon backend) must not target that cluster.
+`examples/complete/` reads encrypted inputs from `secrets.enc.yaml`, so you
+need your own age key and secrets first. Create them with your own key:
+`just secrets-init` renders the `*.yaml.example` templates into encrypted
+files. See [docs/sops-age-secrets.md](docs/sops-age-secrets.md).
+
+Then run Terraform from that root module, not from `terraform/` itself:
+
+```bash
+devbox run -- terraform -chdir=examples/complete init
+devbox run -- terraform -chdir=examples/complete plan
+```
+
+Details: [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md).
 
 ## Documentation
 
-Setup and how-to:
-
 | Topic | Page |
 | --- | --- |
-| Development environment (devbox, Docker engine) | [docs/development-environment.md](docs/development-environment.md) |
-| Secrets management with SOPS and age | [docs/sops-age-secrets.md](docs/sops-age-secrets.md) |
+| Development environment | [docs/development-environment.md](docs/development-environment.md) |
+| Secrets with SOPS and age | [docs/sops-age-secrets.md](docs/sops-age-secrets.md) |
 | Local k3d cluster | [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md) |
-| k3d bootstrap with SOPS secrets (`examples/complete/`) | [examples/complete/README.md](examples/complete/README.md) |
-| Adding k3s server and worker nodes (Ubuntu 24.04, Tailscale) | [docs/k3s-node-setup.md](docs/k3s-node-setup.md) |
-| Hetzner Object Storage (S3) for backups | [docs/hetzner-object-storage.md](docs/hetzner-object-storage.md) |
-| Bootstrap age private key for sops-secrets-operator | [docs/sops-age-key-bootstrap.md](docs/sops-age-key-bootstrap.md) |
-| Development Container | [.devcontainer/README.md](.devcontainer/README.md) |
-
-Platform and apps:
-
-| Topic | Page |
-| --- | --- |
-| Pocket ID (lab OIDC IdP) | [docs/oidc-pocket-id.md](docs/oidc-pocket-id.md) |
-| Create a Pocket ID account | [docs/pocket-id-account.md](docs/pocket-id-account.md) |
-| Log in to Argo CD with the CLI | [docs/argocd-cli-login.md](docs/argocd-cli-login.md) |
-| Argo CD MCP for Cursor | [docs/argocd-mcp-cursor.md](docs/argocd-mcp-cursor.md) |
-| Coder (self-hosted workspaces) | [docs/coder-platform.md](docs/coder-platform.md) |
-
-Conventions and decisions:
-
-| Topic | Page |
-| --- | --- |
-| Agent guidance and repo conventions | [AGENTS.md](AGENTS.md) |
+| Adding k3s server and worker nodes | [docs/k3s-node-setup.md](docs/k3s-node-setup.md) |
+| Object storage for backups | [docs/hetzner-object-storage.md](docs/hetzner-object-storage.md) |
+| Architecture decisions | [docs/decisions/](docs/decisions/) |
 | Terraform Kubernetes best practices | [docs/best-practices/terraform-k8s.md](docs/best-practices/terraform-k8s.md) |
-| Pod Security Admission (PSA) | [docs/rsa/pod-security-admission.md](docs/rsa/pod-security-admission.md) |
-| Architecture Decision Records | [docs/decisions/](docs/decisions/) |
 
-## Components
+## Contributing and security
 
-- **Tailscale** - Private network access via Tailscale operator
-- **local-path** - k3s default StorageClass for persistent volumes
+- Contribution workflow and commit conventions: [AGENTS.md](AGENTS.md).
+- Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

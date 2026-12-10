@@ -217,7 +217,7 @@ semantic-release per ADR-032 in the new repo, seeded at `v0.1.0` (existing
 
 | Phase | Work | Done when | Issue |
 | --- | --- | --- | --- |
-| 0 | LICENSE, README for strangers, SECURITY.md | Files reviewed | [#117](https://github.com/vymarkov/k8s-homelab/issues/117) |
+| 0 | LICENSE, README for strangers, SECURITY.md | Files reviewed. **Outcome (implemented, pending owner review):** MIT `LICENSE`, `SECURITY.md` (GitHub private vulnerability reporting, which must be enabled before the repo goes public), README rewritten for outside users | [#117](https://github.com/vymarkov/k8s-homelab/issues/117) |
 | 1 | Create `vymarkov/homelab`; copy reusable parts with fresh history; `gitleaks` on the copied tree | Clean scan, no `*.enc.*` files in the public copy (examples' `secrets.enc.yaml` stay in `k8s-homelab`; templates arrive in Phase 3 / #119) | [#122](https://github.com/vymarkov/k8s-homelab/issues/122) |
 | 2 | Parameterize repo URLs/revisions and owner values (Context §4); strip owner names and emails | `rg` finds owner identifiers only in repo self-references. **Outcome (implemented):** code repo URL and revision are parameters (generator `values` `codeRepoUrl`/`codeRevision`; Terraform `argocd_github_repo_url`, `argocd_code_revision`), module defaults for Immich callbacks and dotfiles removed, Application annotation prefix `homelab/` instead of `k8s-homelab.vymarkov/`. Values repo/revision stay for Phase 5 | [#123](https://github.com/vymarkov/k8s-homelab/issues/123) |
 | 3 | `*.yaml.example` templates + `just secrets-init`; per-app Secret contract in `docs/sops-age-secrets.md` | Recipe produces decryptable files with a fresh key | [#119](https://github.com/vymarkov/k8s-homelab/issues/119) |
