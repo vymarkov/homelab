@@ -46,8 +46,9 @@ returns 404, i.e. MCP is off. The pod has `HOMEPAGE_AUTH_ENABLED`,
 v2.4.0 has it and a fix to it ("Fix: prevent mcp operations losing var
 placeholders (#7144)", [releases](https://github.com/gethomepage/homepage/releases)).
 **No image bump is needed.** Latest upstream is v2.9.1 (2026-12-02); this ADR
-does not change the pin. Homepage has one edition (open source, GPL-3.0); no
-tier gate.
+does not change the pin. **Edition:** Homepage has a single open-source
+edition (GPL-3.0, [repository](https://github.com/gethomepage/homepage)); MCP
+is part of it, so there is no tier gate.
 
 **Variables** ([docs: configs/mcp](https://gethomepage.dev/configs/mcp/),
 confirmed in source at tag v2.4.0,
@@ -92,11 +93,14 @@ ConfigMap, which Kubernetes mounts read-only. A write tool would fail on the
 filesystem, and a successful write would be undone by Argo CD anyway
 (ADR-033). Write mode has no use here.
 
-**Reloader.** The base Deployment annotation is
-`secret.reloader.stakater.com/reload: "homepage-oidc"`. It omits
-`homepage-auth`, which the pod also reads, a pre-existing ADR-015 gap that
-this ADR does not fix (see Open questions). `homepage` is in Reloader's
-watched namespaces (ADR-015).
+**Reloader.** The base Deployment reads Secrets `homepage-auth` and
+`homepage-oidc` and ConfigMaps `homepage` (subPath mounts) and
+`homepage-public` (env). Its only annotation is
+`secret.reloader.stakater.com/reload: "homepage-oidc"`: `homepage-auth` and
+both ConfigMaps are missing, a pre-existing ADR-015 gap that this ADR does not
+fix (open question 3). The gap matters to the consumer: its overlay patches
+ConfigMap `homepage`, and subPath mounts never pick up a ConfigMap change
+without a rollout. `homepage` is in Reloader's watched namespaces (ADR-015).
 
 **Exposure.** The Ingress is the Terraform-owned Tailscale Ingress
 (`terraform/homepage.tf`), tailnet-only; there is no public route.
@@ -128,13 +132,13 @@ Add the three variables and a `homepage-mcp` SopsSecret to
 2. A strategic-merge patch on Deployment `homepage`: env
    `HOMEPAGE_MCP_ENABLED="true"`, `HOMEPAGE_MCP_TOKEN` from
    `secretKeyRef homepage-mcp/HOMEPAGE_MCP_TOKEN` (not optional), and the
-   Reloader annotation set to the base list plus `homepage-mcp`.
+   Reloader annotations set to every Secret and ConfigMap the pod reads, `homepage-mcp` included.
 
 - Benefit: no change and no release of this repo; works on `ref=v0.15.0`
   today. The token never leaves the consumer repo. Other consumers are
   untouched.
 - Cost: the consumer's annotation patch **replaces** the base value, so it
-  copies the base list (`homepage-oidc`) and silently drops anything the base
+  copies the full lists of Secrets and ConfigMaps and silently drops anything the base
   adds later. Each `ref` bump must re-check it (rollout step 6). The env
   names and the patch are knowledge the consumer keeps in sync with
   upstream on its own.
@@ -174,24 +178,30 @@ the same `ref`) plus its own `homepage-mcp` SopsSecret.
 
 ## Decision
 
-Proposed: **B** now; revisit **C2** if a second consumer wants MCP or the
-Reloader-list copy bites at a `ref` bump.
+**Pending the owner's answers** to the open questions below. Nothing here is
+decided until then. The agent recommends:
 
-- The base `argocd/apps/homepage/` stays without MCP. This ADR changes no
-  manifest in this repo.
-- The consumer (`homelab-infra`) enables MCP in its overlay as in option B.
-- **Read-only.** `HOMEPAGE_MCP_ALLOW_WRITE` stays unset: the mounts are
-  read-only, and config changes go through Git (ADR-033).
+- **Where (question 1): B** now; revisit **C2** if a second consumer wants
+  MCP or the Reloader-list copy bites at a `ref` bump. The base
+  `argocd/apps/homepage/` stays without MCP; the consumer (`homelab-infra`)
+  enables it in its overlay. This ADR changes no manifest in this repo.
+- **Writes (question 2): read-only.** `HOMEPAGE_MCP_ALLOW_WRITE` stays unset:
+  the mounts are read-only, and config changes go through Git (ADR-033).
+
+Whichever option is chosen, these hold:
+
 - **Token** (ADR-005): one key `HOMEPAGE_MCP_TOKEN` in SopsSecret
   `homepage-mcp` in the consumer repo, ≥ 32 characters
   (`openssl rand -base64 32` gives 44). Never in a ConfigMap, a patch literal
   or Terraform. Clients hold it in their own secret store (e.g. the LiteLLM
   gateway's, if ADR-047 lands).
-- **Reloader** (ADR-015): the Deployment's
-  `secret.reloader.stakater.com/reload` lists every Secret the pod reads. In
-  B the consumer patch sets it to `homepage-oidc,homepage-mcp`, plus
-  `homepage-auth` if the open question below is answered yes. `homepage` is
-  already watched; no Reloader change.
+- **Reloader** (ADR-015): the Deployment's annotations list every Secret and
+  ConfigMap the pod reads:
+  `secret.reloader.stakater.com/reload: "homepage-auth,homepage-oidc,homepage-mcp"`
+  and `configmap.reloader.stakater.com/reload: "homepage,homepage-public"`.
+  In B the consumer patch sets both values (it replaces the base value, so it
+  carries the whole list). `homepage` is already watched; no Reloader change.
+- **Database:** none; MCP reads only the config files.
 - **Access path.** Tailnet-only Ingress; `HOMEPAGE_ALLOWED_HOSTS` Host check
   applies; token or OIDC session required. No public route and no new
   Ingress.
@@ -243,7 +253,8 @@ B there is none, so the steps live here and in the `homelab-infra` PR.
          name: homepage
          namespace: homepage
          annotations:
-           secret.reloader.stakater.com/reload: "homepage-oidc,homepage-mcp"
+           secret.reloader.stakater.com/reload: "homepage-auth,homepage-oidc,homepage-mcp"
+           configmap.reloader.stakater.com/reload: "homepage,homepage-public"
        spec:
          template:
            spec:
@@ -260,7 +271,7 @@ B there is none, so the steps live here and in the `homelab-infra` PR.
    ```
 
 4. Before the PR: `kustomize build terraform-k8s/overlay/homepage` shows both
-   env entries, the annotation and the SopsSecret, and no
+   env entries, both annotations and the SopsSecret, and no
    `HOMEPAGE_MCP_ALLOW_WRITE`.
 5. Merge; Argo CD syncs `app-homepage` from the overlay (the
    `argocd_app_source_overrides` wiring already exists, no Terraform change).
@@ -291,21 +302,35 @@ B there is none, so the steps live here and in the `homelab-infra` PR.
      `v0.15.0`, and the module stays untouched; move to C2 when a second
      consumer appears.
 2. Read-only or allow writes?
-   - Read-only (`HOMEPAGE_MCP_ALLOW_WRITE` unset) — agents propose config
-     changes as Git PRs.
-   - Allow writes — fails anyway on the read-only ConfigMap mounts; making it
-     work needs a writable volume, which Argo would overwrite (ADR-033).
+   - A: read-only (`HOMEPAGE_MCP_ALLOW_WRITE` unset) — agents cannot add a
+     tile themselves; every config change is a Git PR the owner merges.
+   - B: allow writes — fails anyway on the read-only ConfigMap mounts; making
+     it work needs a writable volume, which Argo would overwrite (ADR-033),
+     and lets a token holder change `custom.js` (script in every visitor's
+     browser).
    - Something else: <owner's answer>
-   - Recommendation: read-only.
-3. The base Reloader annotation omits `homepage-auth` (ADR-015 gap, separate
-   from MCP).
-   - Fix it in this repo in a separate small PR, then the consumer patch
-     lists `homepage-auth,homepage-oidc,homepage-mcp` — a release and a
-     `ref` bump.
-   - Leave it; the consumer patch lists all three already now.
+   - Recommendation: A, because writes cannot work with GitOps-owned config.
+3. The base Deployment's Reloader annotations omit `homepage-auth` and both
+   ConfigMaps (`homepage`, `homepage-public`) — an ADR-015 gap, separate from
+   MCP.
+   - A: fix it in this repo in a separate small PR — costs a release and a
+     `ref` bump for the consumer; then the consumer patch only repeats the
+     fixed list.
+   - B: leave the base as is; only the consumer patch carries the full lists
+     — other consumers keep the gap.
    - Something else: <owner's answer>
-   - Recommendation: separate fix PR; meanwhile the consumer patch lists all
-     three.
+   - Recommendation: A, because every consumer has the gap; the consumer
+     patch carries the full lists in the meantime.
+4. Facts not yet verified (to be proven in the test plan, or the owner
+   accepts the risk):
+   - A: verify both on k3d before acceptance — the time of a sandbox run.
+   - B: accept the ADR now, verify during implementation — a surprise may
+     reopen it.
+   - Something else: <owner's answer>
+   - Recommendation: A. The facts: `{{HOMEPAGE_VAR_*}}` placeholders stay
+     unexpanded in `read_config_file` (read from source only); Argo CD's
+     bundled kustomize resolves a remote `components:` URL (matters only for
+     C2).
 
 ## Test plan
 
@@ -322,7 +347,10 @@ the way `homelab-infra` does (`testing-app-changes`):
 3. Token shorter than 32 characters → `500` and the log line (guards the
    SopsSecret value).
 4. Rotate the token in the SopsSecret → Reloader rolls the pod; the old token
-   gets `401`.
-5. If C2 is chosen instead: same steps with `components:` pointing at the
+   gets `401`. Change the overlay's ConfigMap patch → Reloader rolls the pod.
+5. With a `{{HOMEPAGE_VAR_TEST}}` placeholder in `services.yaml` and
+   `HOMEPAGE_VAR_TEST` set: `read_config_file services.yaml` returns the
+   placeholder, not the value.
+6. If C2 is chosen instead: same steps with `components:` pointing at the
    remote URL on the branch, proving Argo CD's kustomize resolves a remote
    component.
