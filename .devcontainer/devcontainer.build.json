@@ -1,0 +1,52 @@
+{
+  "name": "k8s-homelab-build",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": "..",
+    "cacheFrom": [
+      "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
+    ]
+  },
+  "features": {
+    "ghcr.io/vymarkov/devcontainer-features/devbox:1": {
+      "version": "0.23.0"
+    },
+    "ghcr.io/devcontainers/features/git:1": {
+      "version": "2.47.1"
+    },
+    "ghcr.io/devcontainers/features/terraform:1": {
+      "version": "1.15.0"
+    },
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {
+      "version": "27.4.1",
+      "dockerDashComposeVersion": "v2",
+      "iptablesSwitchAtRuntime": true
+    },
+    "ghcr.io/devcontainers/features/sshd:1": {},
+    "ghcr.io/duduribeiro/devcontainer-features/tmux:1": {
+      "version": "3.5"
+    },
+    "ghcr.io/devcontainer-community/devcontainer-features/zyedidia-eget:1": {
+      "version": "latest"
+    },
+    "ghcr.io/devcontainers-extra/features/mise:1": {},
+    "ghcr.io/vymarkov/devcontainer-features/pmx-cli:1": {
+      "version": "v0.6.1"
+    },
+    "ghcr.io/vymarkov/devcontainer-features/cursor-agent:1": {
+      "version": "2026.09.08-6caf4ff"
+    },
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1": {},
+    "ghcr.io/devcontainer-community/devcontainer-features/opencode.ai:1": {
+      "version": "2.4.4"
+    },
+    "ghcr.io/devcontainers-extra/features/npm-package:1": {
+      "package": "@openai/codex",
+      "version": "0.174.0"
+    },
+    "ghcr.io/aqua/devcontainer-antigravity-cli/antigravity-cli:1": {}
+  },
+  "containerEnv": {
+    "DOCKER_BUILDKIT": "1"
+  }
+}

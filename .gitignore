@@ -1,0 +1,57 @@
+# Vagrant
+.vagrant/
+
+# Nix
+result
+
+# Environment variables
+.env
+
+# Devbox local state
+.devbox/
+
+# Terraform
+# Local .terraform directories
+**/.terraform/*
+
+# .tfstate files
+*.tfstate
+*.tfstate.*
+
+# Crash log files
+crash.log
+crash.*.log
+
+# Exclude all .tfvars files, which may contain sensitive data
+*.tfvars
+*.tfvars.json
+# ADR-021 k3d remote-token handoff (also matched by *.tfvars.json)
+examples/complete/backstage-remote.auto.tfvars.json
+
+# Cluster credentials (written by terraform apply)
+kubeconfig
+kubeconfig-k3d
+kubeconfig-k3d-dr-*
+kubeconfig-talos
+talosconfig
+
+# Override files as they are usually used for local overrides
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Ignore CLI configuration files
+.terraformrc
+terraform.rc
+
+*.tfplan
+
+# Local git worktrees (superpowers / agent isolation)
+.worktrees/
+
+# Root Node toolchain for commitlint / semantic-release (ADR-032)
+node_modules/
+
+# t3-relay: argocd_code_revision saved by just t3-relay-k3d-enable (ADR-038)
+examples/complete/.t3-relay-prev-revision

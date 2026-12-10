@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "argocd-mcp": {
+      "command": "npx",
+      "args": ["-y", "argocd-mcp@latest", "stdio"],
+      "envFile": "${workspaceFolder}/.env"
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@0.0.83", "--headless", "--isolated"]
+    }
+  }
+}

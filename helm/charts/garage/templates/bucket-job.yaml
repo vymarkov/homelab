@@ -1,0 +1,82 @@
+{{- if .Values.buckets }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: garage-ensure-buckets
+  labels:
+    {{- include "garage.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ensure-buckets
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.bucketJob.backoffLimit }}
+  ttlSecondsAfterFinished: {{ .Values.bucketJob.ttlSecondsAfterFinished }}
+  template:
+    metadata:
+      labels:
+        {{- include "garage.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: ensure-buckets
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      containers:
+        - name: ensure-buckets
+          image: {{ include "garage.bucketJobImage" . }}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.credentials | quote }}
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.credentials | quote }}
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_DEFAULT_REGION
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.credentials | quote }}
+                  key: AWS_REGION
+            - name: AWS_ENDPOINT_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.credentials | quote }}
+                  key: AWS_ENDPOINT_URL
+            - name: AWS_EC2_METADATA_DISABLED
+              value: "true"
+            - name: BUCKETS
+              value: {{ join " " .Values.buckets | quote }}
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              mkdir -p "${HOME}/.aws"
+              printf '%s\n' '[default]' 's3 =' '  addressing_style = path' > "${HOME}/.aws/config"
+              echo "waiting for Garage S3 at ${AWS_ENDPOINT_URL}"
+              i=0
+              while [ "$i" -lt 90 ]; do
+                if aws s3api list-buckets >/dev/null 2>&1; then
+                  break
+                fi
+                i=$((i + 1))
+                sleep 2
+              done
+              aws s3api list-buckets >/dev/null
+              for name in ${BUCKETS}; do
+                if aws s3api head-bucket --bucket "${name}" >/dev/null 2>&1; then
+                  echo "bucket ${name} already exists"
+                  continue
+                fi
+                echo "creating bucket ${name}"
+                if ! aws s3api create-bucket --bucket "${name}" --region "${AWS_DEFAULT_REGION}"; then
+                  aws s3api head-bucket --bucket "${name}" >/dev/null
+                fi
+                echo "bucket ${name} ready"
+              done
+          resources:
+            {{- toYaml .Values.bucketJob.resources | nindent 12 }}
+{{- end }}

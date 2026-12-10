@@ -1,0 +1,86 @@
+# CNPG cluster chart (Argo: platform-cnpg-cluster-helm).
+# Bootstrap Secrets come from SopsSecrets in argocd/postgresql/ (not Terraform).
+# Lab/Talos: local-path. Prod can switch storageClass later.
+#
+# Chart 0.8.1+ omits empty externalClusters in standalone mode (0.5.0 emitted null
+# and failed CRD validation). Cluster metadata name = fullnameOverride.
+fullnameOverride: postgresql
+mode: standalone
+type: postgresql
+
+backups:
+  enabled: false
+
+cluster:
+  instances: 1
+
+  storage:
+    size: 10Gi
+    storageClass: local-path
+
+  # Single-instance lab: do not require zone topology.
+  affinity: {}
+
+  enableSuperuserAccess: true
+  superuserSecret: postgresql-superuser
+
+  initdb:
+    database: app
+    owner: app
+    secret:
+      name: postgresql-app
+
+  # atuin / pocket-id / coder / vaultwarden / forgejo Database CRs live under argocd/*/ — do not duplicate here.
+  # backstage has none (CREATEDB, ADR-018).
+  # inherit / connectionLimit match CNPG defaults so desired ≈ live.
+  roles:
+    - name: atuin
+      ensure: present
+      login: true
+      inherit: true
+      connectionLimit: -1
+      passwordSecret:
+        name: postgresql-atuin-role
+    - name: onetimesecret
+      ensure: present
+      login: true
+      inherit: true
+      connectionLimit: -1
+      passwordSecret:
+        name: postgresql-onetimesecret-role
+    - name: pocketid
+      ensure: present
+      login: true
+      inherit: true
+      connectionLimit: -1
+      passwordSecret:
+        name: postgresql-pocketid-role
+    - name: coder
+      ensure: present
+      login: true
+      inherit: true
+      connectionLimit: -1
+      passwordSecret:
+        name: postgresql-coder-role
+    - name: vaultwarden
+      ensure: present
+      login: true
+      inherit: true
+      connectionLimit: -1
+      passwordSecret:
+        name: postgresql-vaultwarden-role
+    - name: forgejo
+      ensure: present
+      login: true
+      inherit: true
+      connectionLimit: -1
+      passwordSecret:
+        name: postgresql-forgejo-role
+    - name: backstage
+      ensure: present
+      login: true
+      createdb: true        # ADR-018: Backstage creates backstage_plugin_* itself
+      inherit: true
+      connectionLimit: 40   # pool 3 x 3 plugin DBs = 9; hard cap on the shared cluster
+      passwordSecret:
+        name: postgresql-backstage-role

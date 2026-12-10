@@ -1,0 +1,95 @@
+# Backstage catalog for this repo (ADR-018 Decision 5). Read by the
+# static location in argocd/apps/backstage/values.yaml.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: k8s-homelab
+  description: Homelab Kubernetes infrastructure (Terraform, Argo CD, Talos, k3s)
+  annotations:
+    # ADR-024: explicit clone URL so the Coder card does not use the
+    # auto source-location shared by every Component in this file.
+    coder.com/git-repo: https://github.com/vymarkov/k8s-homelab.git
+  links:
+    # A Coder deep link is cluster-specific (host + git_repo). The consumer
+    # puts it on its private User entity (see the file location in
+    # argocd/apps/backstage/values.yaml); this file stays host-agnostic.
+    - title: Open in Codespaces
+      icon: github
+      url: https://codespaces.new/vymarkov/k8s-homelab
+spec:
+  type: service
+  lifecycle: production
+  owner: user:default/vymarkov
+---
+# Workload entities for the Kubernetes plugin (ADR-021) and Argo CD
+# plugin (ADR-022). Kubernetes labels match Helm release names. Argo
+# annotations only on Components that match an ApplicationSet app
+# (features.yaml). Component argocd is the TF Helm release, not an
+# Application — no argocd/app-name.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: argocd
+  annotations:
+    backstage.io/kubernetes-label-selector: app.kubernetes.io/instance=argocd
+    backstage.io/kubernetes-namespace: argocd
+spec:
+  type: service
+  lifecycle: production
+  owner: user:default/vymarkov
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: atuin
+  annotations:
+    backstage.io/kubernetes-label-selector: app.kubernetes.io/instance=app-atuin
+    backstage.io/kubernetes-namespace: atuin
+    argocd/app-name: app-atuin
+    argocd/instance-name: local
+spec:
+  type: service
+  lifecycle: production
+  owner: user:default/vymarkov
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: coder
+  annotations:
+    backstage.io/kubernetes-label-selector: app.kubernetes.io/instance=platform-coder
+    backstage.io/kubernetes-namespace: coder
+    argocd/app-name: platform-coder
+    argocd/instance-name: local
+spec:
+  type: service
+  lifecycle: production
+  owner: user:default/vymarkov
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: pocket-id
+  annotations:
+    backstage.io/kubernetes-label-selector: app.kubernetes.io/instance=platform-pocket-id
+    backstage.io/kubernetes-namespace: pocket-id
+    argocd/app-name: platform-pocket-id
+    argocd/instance-name: local
+spec:
+  type: service
+  lifecycle: production
+  owner: user:default/vymarkov
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: backstage
+  annotations:
+    backstage.io/kubernetes-label-selector: app.kubernetes.io/instance=app-backstage
+    backstage.io/kubernetes-namespace: platform-apps
+    argocd/app-name: app-backstage
+    argocd/instance-name: local
+spec:
+  type: service
+  lifecycle: production
+  owner: user:default/vymarkov

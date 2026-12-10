@@ -1,0 +1,5 @@
+# .env is committed on purpose: fixed, non-production DR test keys.
+!.env
+evidence/
+.terraform/
+.terraform.lock.hcl

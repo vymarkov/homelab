@@ -1,0 +1,51 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: homepage
+  namespace: homepage
+  labels:
+    app.kubernetes.io/name: homepage
+data:
+  kubernetes.yaml: |
+    mode: cluster
+    ingress: true
+  services.yaml: |
+    []
+  bookmarks.yaml: |
+    []
+  widgets.yaml: |
+    # A location weather widget (openmeteo) is a consumer overlay, not a
+    # public default (https://gethomepage.dev/widgets/info/openmeteo/).
+    # Cluster + per-node CPU/RAM (https://gethomepage.dev/widgets/info/kubernetes/).
+    - kubernetes:
+        cluster:
+          show: true
+          cpu: true
+          memory: true
+          showLabel: true
+          label: "cluster"
+        nodes:
+          show: true
+          cpu: true
+          memory: true
+          showLabel: true
+  settings.yaml: |
+    title: Homelab
+    theme: dark
+    color: slate
+    headerStyle: boxed
+    # Same art as Homepage demo screenshots: Alena Aenami — "Serenity"
+    # (ArtStation CDN; identified in gethomepage/homepage#2039). Light dim;
+    # no cardBlur (incompatible with background brightness). Inventory empty (ADR-013).
+    background:
+      image: https://cdnb.artstation.com/p/assets/images/images/065/778/947/large/alena-aenami-serenity-1k.jpg
+      brightness: 80
+  docker.yaml: ""
+  # Skeleton file Homepage copies into /app/config on boot when it is missing.
+  # The container runs as a non-root user and /app/config is not writable, so the
+  # copy fails with EACCES and the pod crash-loops. This empty stub only exists
+  # to satisfy that startup check; we do not use Proxmox widgets. Do not remove
+  # it when cleaning up Proxmox references.
+  proxmox.yaml: ""
+  custom.css: ""
+  custom.js: ""

@@ -1,0 +1,38 @@
+# Single DR test overlay (source + recovery). No Tailscale/OIDC apps.
+# CNPG Cluster is Terraform-owned (cloudnative_pg_enabled); keep Argo Cluster
+# paths off (Helm app + directory SopsSecrets/ScheduledBackup would dual-write).
+- name: platform-cnpg-cluster-helm
+  enabled: "false"
+- name: platform-cnpg-cluster
+  enabled: "false"
+- name: app-verdaccio
+  enabled: "true"
+# Atuin Database/roles expect Cluster roles TF chart does not define on DR.
+- name: app-atuin
+  enabled: "false"
+- name: app-atuin-database
+  enabled: "false"
+- name: platform-pocket-id
+  enabled: "false"
+- name: platform-pocket-id-database
+  enabled: "false"
+- name: app-homepage
+  enabled: "false"
+- name: platform-coder
+  enabled: "false"
+- name: platform-coder-database
+  enabled: "false"
+- name: app-backstage
+  enabled: "false"
+- name: app-backstage-db-role
+  enabled: "false"
+- name: app-onetimesecret
+  enabled: "false"
+- name: app-onetimesecret-database
+  enabled: "false"
+- name: app-vaultwarden-database
+  enabled: "false"
+- name: app-vaultwarden
+  enabled: "false"
+- name: app-forgejo-database
+  enabled: "false"

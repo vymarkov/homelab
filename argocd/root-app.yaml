@@ -1,0 +1,36 @@
+# Bootstrap Application: syncs ApplicationSet only (not features.yaml).
+# Preferred: Terraform kubernetes_manifest.argocd_root (argocd_root_app_enabled).
+# Break-glass / flag false:
+#   kubectl apply -f argocd/root-app.yaml
+# This file is the prod profile (path argocd/bootstrap). On k3d,
+# kubectl apply -f resets the root app to prod; re-run just provision
+# (or patch spec.source.path to argocd/profiles/k3d) instead.
+#
+# Cluster parameters (ADR-035): Terraform adds spec.source.kustomize.patches
+# with base_domain + ts_suffix for the ApplicationSets. A plain
+# kubectl apply of this file drops them: apps still sync, but derived
+# hostnames lose the suffix and URLs read https://<app>. until the
+# next terraform apply.
+#
+# No resources-finalizer: cascade finalizer hangs TF destroy after Helm
+# removes the Argo controller. Soft-stop apps via features.yaml instead.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/vymarkov/k8s-homelab.git
+    targetRevision: HEAD
+    path: argocd/bootstrap
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -1,0 +1,6 @@
+# ADR-040 example overlay file for a directory app that is a local Helm chart.
+# A consumer keeps a file like this in its own repo at
+# <argocd_overlay_path>/app-verdaccio.yaml and lists app-verdaccio in
+# argocd_overlay_apps. It layers over helm/charts/verdaccio/values.yaml.
+# Verdaccio's own default is 10mb and the chart's is 512mb; allow 1gb tarballs.
+maxBodySize: 1gb

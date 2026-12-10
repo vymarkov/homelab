@@ -1,0 +1,392 @@
+# GitOps enable/disable flags (ADR-002, overlays ADR-026).
+# Base list for the ApplicationSet merge generator — not applied as a K8s object.
+# Per-cluster enabled: features.<profile>.yaml (name + enabled only).
+# Global unless a profile overlay sets enabled.
+#
+# Common fields (all string for selector / templates):
+#   enabled, autoSync, namespace, wave, sourceKind (directory|helm)
+# directory: sourcePath
+# helm: chartRepo, chart, chartVersion (optional ""), valuesPath, valueFile
+# optional secretsPath (helm): repo directory with the app's SopsSecrets, synced as a
+#   third source of the same Application (no separate *-secrets row; #119)
+# optional homepage on chart app-template: name, group, icon, description, href, podSelector
+#   -> ingress.main.annotations (ADR-013). Ignored on other charts and on directory apps.
+# optional createNamespace: "false" when Terraform owns the namespace (default: create)
+# optional clusterParams: "true" on a directory app whose sourcePath is a local
+#   Helm chart -> helm valuesObject.global = ApplicationSet values (ADR-035/036)
+#
+# Keep helm apps enabled: "false" until values.yaml exists and operators
+# have validated argocd app diff (no prune of live TF releases).
+
+# --- directory sources (already real YAML in Git) ---
+
+- name: platform-cnpg-cluster
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/postgresql
+  namespace: postgresql
+  wave: "0"
+
+- name: app-atuin-database
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/atuin
+  namespace: postgresql
+  wave: "5"
+
+# Pocket ID identity data (ADR-006). Enable after role SopsSecret exists;
+# keep IdP app disabled until Database Applied + secrets + HTTPS ready.
+- name: platform-pocket-id-database
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/pocket-id
+  namespace: postgresql
+  wave: "4"
+
+# Vaultwarden database + role (ADR-041, spec R7). Enabled in the base on
+# purpose (owner decision OQ5): prod gets an empty `vaultwarden` database and
+# role. The role's passwordSecret (postgresql-vaultwarden-role) ships encrypted
+# in this directory, so the role is never created without its password.
+- name: app-vaultwarden-database
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/vaultwarden
+  namespace: postgresql
+  wave: "4"
+
+# --- helm sources (values under valuesPath; secrets stay in Terraform / age) ---
+#
+# ADR-003: platform Helm below is REFERENCE ONLY while Terraform owns the
+# release. Do NOT set enabled: "true" (dual ownership). Prefer removing these
+# entries once TF charts are the sole source of truth.
+
+# SOPS operator → terraform/ (ADR-003). Chart pin ref 0.22.0 for k8s 1.33.
+- name: platform-sops-secrets-operator
+  enabled: "false"
+  autoSync: "false"
+  sourceKind: helm
+  chartRepo: https://isindir.github.io/sops-secrets-operator/
+  chart: sops-secrets-operator
+  chartVersion: "0.22.0"
+  valuesPath: argocd/platform/sops-secrets-operator
+  valueFile: values.yaml
+  namespace: sops
+  wave: "-15"
+
+# CNPG operator — Argo CD (GitOps). Do not also enable terraform helm_release.cloudnative_pg.
+- name: platform-cnpg-operator
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://cloudnative-pg.github.io/charts
+  chart: cloudnative-pg
+  chartVersion: "0.29.0"
+  valuesPath: argocd/platform/cnpg-operator
+  valueFile: values.yaml
+  namespace: cnpg-system
+  wave: "-5"
+
+# Stakater Reloader (ADR-015). Opt-in restarts on Secret/ConfigMap create/update.
+# No CRDs; Argo-owned. Annotation strategy so selfHeal does not revert reloads.
+# Wave is for readability only: ApplicationSet has no Progressive Syncs, so
+# waves do not order generated Applications.
+- name: platform-reloader
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://stakater.github.io/stakater-charts
+  chart: reloader
+  chartVersion: "2.2.18"
+  valuesPath: argocd/platform/reloader
+  valueFile: values.yaml
+  namespace: reloader
+  wave: "-5"
+
+# CNPG Cluster chart — Argo owns this release. Do not also enable
+# terraform helm_release.postgresql_cluster (cloudnative_pg_enabled).
+- name: platform-cnpg-cluster-helm
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://cloudnative-pg.github.io/charts
+  chart: cluster
+  chartVersion: "0.8.1"
+  valuesPath: argocd/platform/cnpg-cluster
+  valueFile: values.yaml
+  namespace: postgresql
+  wave: "0"
+
+- name: app-atuin
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://bjw-s-labs.github.io/helm-charts
+  chart: app-template
+  chartVersion: "4.6.2"
+  valuesPath: argocd/apps/atuin
+  valueFile: values.yaml
+  secretsPath: argocd/apps/atuin/secrets
+  namespace: atuin
+  createNamespace: "false"
+  wave: "10"
+  homepage:
+    name: Atuin
+    group: Tools
+    icon: atuin.png
+    description: Shell history sync
+    # Short Tailscale name; ApplicationSet builds https://<host><tsSuffix>.<baseDomain> (ADR-035).
+    host: atuin
+    podSelector: app.kubernetes.io/instance=app-atuin
+
+# Cloudflare Tunnel operator (ADR-036): always on, idle without CRs.
+# Custom Kustomize overlay (no conversion webhook / cert-manager); see its
+# README before an upgrade. Terraform owns cloudflare-operator-system.
+- name: platform-cloudflare-operator
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/platform/cloudflare-operator
+  namespace: cloudflare-operator-system
+  createNamespace: "false"
+  wave: "0"
+
+# Public edge (ADR-036): ClusterTunnel + Atuin TunnelBinding. Renders nothing
+# until Terraform sets cloudflare_api_token (cloudflarePublicEnabled in the
+# ApplicationSet values). Unsetting the token tears down the Cloudflare tunnel
+# and DNS via the operator finalizer.
+- name: platform-cloudflare-public-edge
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: helm/charts/cloudflare-public-edge
+  clusterParams: "true"
+  namespace: cloudflare-operator-system
+  createNamespace: "false"
+  wave: "10"
+
+# Pocket ID IdP (ADR-006). Keep disabled until Database Applied + secrets + HTTPS.
+- name: platform-pocket-id
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://bjw-s-labs.github.io/helm-charts
+  chart: app-template
+  chartVersion: "4.6.2"
+  valuesPath: argocd/apps/pocket-id
+  valueFile: values.yaml
+  secretsPath: argocd/apps/pocket-id/secrets
+  namespace: pocket-id
+  wave: "5"
+
+# Vaultwarden (ADR-041). Off in the base; the k3d overlay turns it on. Prod stays
+# off until the owner flips features.prod.yaml (Terraform vaultwarden_enabled and
+# the owner's backup Secret first). No homepage block: the tile is on the
+# Terraform Ingress. Namespace and its Secrets come from Terraform / SopsSecrets.
+- name: app-vaultwarden
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://bjw-s-labs.github.io/helm-charts
+  chart: app-template
+  chartVersion: "4.6.2"
+  valuesPath: argocd/apps/vaultwarden
+  valueFile: values.yaml
+  secretsPath: argocd/apps/vaultwarden/secrets
+  namespace: vaultwarden
+  createNamespace: "false"
+  wave: "10"
+
+# Forgejo database + role (ADR-043, spec R8). Enabled in the base on purpose (as
+# app-vaultwarden-database): prod gets an empty `forgejo` database and role, and the
+# role's passwordSecret (postgresql-forgejo-role) ships encrypted in this directory,
+# so the role is never created without its password.
+- name: app-forgejo-database
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/forgejo
+  namespace: postgresql
+  wave: "4"
+
+# Forgejo (ADR-043). Off in the base; the k3d overlay turns it on and layers
+# values-k3d.yaml (ADR-026 valueFiles); values-backup.yaml (CronJob) is opt-in. Prod stays off until
+# the owner flips features.prod.yaml (Terraform forgejo_enabled first). The Forgejo
+# chart is not app-template, so it gets no global.tsSuffix: the per-cluster host
+# comes from ConfigMap forgejo-public (terraform/forgejo.tf). chartRepo has no
+# oci:// prefix (Argo OCI probe, as the ARC rows). SopsSecrets forgejo-db and
+# forgejo-admin sync through secretsPath (#119).
+- name: app-forgejo
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: code.forgejo.org/forgejo-helm
+  chart: forgejo
+  chartVersion: "17.3.3"
+  valuesPath: argocd/apps/forgejo
+  valueFile: values.yaml
+  secretsPath: argocd/apps/forgejo/secrets
+  namespace: platform-apps
+  createNamespace: "false"
+  wave: "10"
+
+# Coder platform (ADR-007). Database + secrets enabled; Helm after ACCESS_URL + OIDC.
+- name: platform-coder-database
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/coder
+  namespace: postgresql
+  wave: "4"
+
+- name: platform-coder
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://helm.coder.com/v2
+  chart: coder
+  chartVersion: "2.37.3"
+  valuesPath: argocd/apps/coder
+  valueFile: values.yaml
+  secretsPath: argocd/apps/coder/secrets
+  namespace: coder
+  createNamespace: "false"
+  wave: "10"
+
+# Homepage dashboard (ADR-013). Terraform owns ns + Tailscale Ingress +
+# homepage-public. homepage-oidc is created later with pocketid_oidc_enabled;
+# OIDC env refs are optional so the pod starts without that Secret (wave 10).
+- name: app-homepage
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/apps/homepage
+  namespace: homepage
+  createNamespace: "false"
+  wave: "10"
+
+# Backstage (ADR-018). Namespace platform-apps (ADR-019, Terraform-owned).
+# Terraform owns backstage-public + Tailscale Ingress + Secret/backstage-oidc
+# (backstage_enabled). app-backstage-db-role is the CNPG role SopsSecret
+# (no Database CR: the role has CREATEDB). Role file lands in a follow-up.
+- name: app-backstage-db-role
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/backstage
+  namespace: postgresql
+  createNamespace: "false"
+  wave: "4"
+
+- name: app-backstage
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://backstage.github.io/charts
+  chart: backstage
+  chartVersion: "2.10.2"
+  valuesPath: argocd/apps/backstage
+  valueFile: values.yaml
+  secretsPath: argocd/apps/backstage/secrets
+  namespace: platform-apps
+  createNamespace: "false"
+  wave: "10"
+
+# Verdaccio (ADR-026). Off in the base; k3d overlay turns it on. Prod/DR stay
+# off until Hetzner values + verdaccio_enabled (Terraform first, overlay second).
+# sourceKind directory: chart hard-codes ServiceAccount verdaccio (AGENTS.md).
+- name: app-verdaccio
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: helm/charts/verdaccio
+  namespace: platform-apps
+  createNamespace: "false"
+  wave: "10"
+
+# ARC (ADR-027). Off in the base; k3d overlay turns both on. Prod/DR stay off
+# until the owner flips the overlay and github_actions_runners_enabled (Terraform first).
+# chartRepo has no oci:// prefix (Argo OCI probe). createNamespace false:
+# Terraform owns arc-systems / arc-runners + Secret/gha-runner-github.
+# wave is a convention only: ApplicationSet children autoSync independently
+# (ADR-006); it does not order controller before the scale set. Automatic
+# sync does not retry a failed sync for the same commit (no syncPolicy.retry).
+# If the scale set syncs before CRDs exist, the app recovers on a later
+# refresh once CRDs are there (the comparison error clears), not because of
+# selfHeal. GitHub runs-on is runnerScaleSetName gha-runners in values,
+# not this ApplicationSet name. Enable on one cluster at a time.
+- name: platform-gha-runner-scale-set-controller
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: ghcr.io/actions/actions-runner-controller-charts
+  chart: gha-runner-scale-set-controller
+  chartVersion: "0.15.1"
+  valuesPath: argocd/platform/gha-runner-scale-set-controller
+  valueFile: values.yaml
+  namespace: arc-systems
+  createNamespace: "false"
+  wave: "-5"
+
+- name: self-hosted-github-runners
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: ghcr.io/actions/actions-runner-controller-charts
+  chart: gha-runner-scale-set
+  chartVersion: "0.15.1"
+  valuesPath: argocd/platform/gha-runner-scale-set
+  valueFile: values.yaml
+  namespace: arc-runners
+  createNamespace: "false"
+  wave: "0"
+
+# OneTimeSecret (ADR-028). Off in the base; k3d + prod overlays turn on and
+# layer values-<profile>.yaml via valueFiles (ADR-026). Role SopsSecret lives
+# in argocd/onetimesecret next to the CNPG Database CR.
+- name: app-onetimesecret-database
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/onetimesecret
+  namespace: postgresql
+  createNamespace: "false"
+  wave: "5"
+
+# Homepage tile annotations live in values.yaml (href tpl()s
+# global.{baseDomain,tsSuffix}, ADR-035), not in a features homepage block.
+- name: app-onetimesecret
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://bjw-s-labs.github.io/helm-charts
+  chart: app-template
+  chartVersion: "4.6.2"
+  valuesPath: argocd/apps/onetimesecret
+  valueFile: values.yaml
+  secretsPath: argocd/apps/onetimesecret/secrets
+  namespace: platform-apps
+  createNamespace: "false"
+  wave: "10"
+
+# T3 Connect relay (ADR-038): k3d-only opt-in. Off here and in every overlay;
+# examples/complete turns it on per cluster via argocd_app_enable_overrides
+# when t3_relay_enabled. Image is built locally (docs/runbooks/t3-relay-k3d.md).
+- name: app-t3-relay
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://bjw-s-labs.github.io/helm-charts
+  chart: app-template
+  chartVersion: "4.6.2"
+  valuesPath: argocd/apps/t3-relay
+  valueFile: values.yaml
+  namespace: t3-relay
+  createNamespace: "false"
+  wave: "10"
+
+# Hermes Agent (ADR-029): Helm release from hermes-roster ApplicationSet.
+# Secret hermes-leader is Terraform-owned (ADR-005 exception), not a features row.

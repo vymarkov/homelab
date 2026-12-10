@@ -1,0 +1,28 @@
+{
+  "name": "k8s-homelab",
+  "image": "ghcr.io/vymarkov/k8s-homelab/devcontainer:master",
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "hashicorp.terraform",
+        "pinage404.nix-extension-pack",
+        "ms-azuretools.vscode-azureterraform",
+        "redhat.vscode-yaml",
+        "editorconfig.editorconfig",
+        "Anthropic.claude-code"
+      ],
+      "settings": {
+        "editor.formatOnSave": true
+      }
+    }
+  },
+
+  "containerEnv": {
+    "DIRENV_LOG_FORMAT": "",
+    "DIRENV_SKIP_WORKDIR_CHECK": "1",
+    "DOCKER_BUILDKIT": "1"
+  },
+
+  "postCreateCommand": "bash .devcontainer/post-create.sh"
+}

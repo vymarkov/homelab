@@ -1,0 +1,23 @@
+# Stakater Reloader (ADR-015). Chart 2.2.18 / app v1.4.22.
+# Opt-in Secret and ConfigMap reloads; scoped to homepage + platform-apps
+# (no ClusterRole). ADR-019 exception: Reloader Roles in those namespaces
+# list/watch Secrets so Backstage can restart on config create/rotate.
+#
+# Chart 2.2.18 has no values knob to shrink the namespaced Role
+# (`reloader-namespaced-rules`). The rendered Role was accepted on
+# 2026-10-26 (ADR-015 Decision 6). ignoreJobs / ignoreCronJobs only affect the
+# ClusterRole path; do not set them here.
+reloader:
+  autoReloadAll: false          # opt-in only; no reloader.stakater.com/auto everywhere
+  reloadOnCreate: true          # homepage-oidc / backstage-clusters created after first apply
+  reloadOnDelete: false
+  syncAfterRestart: true        # see ADR-015 Decision 4
+  reloadStrategy: annotations   # GitOps-safe; see ADR-015 Decision 5
+  ignoreConfigMaps: false       # Backstage watches ConfigMap backstage-kubernetes
+  watchGlobally: false
+  namespaces: ["homepage", "platform-apps", "atuin", "coder", "pocket-id", "vaultwarden"]  # Role+RoleBinding per ns, no ClusterRole; every one must always exist (scripts/check-reloader-namespaces.sh)
+  readOnlyRootFileSystem: true
+  deployment:
+    resources:
+      requests: { cpu: 10m, memory: 64Mi }
+      limits:   { memory: 128Mi }

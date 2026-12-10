@@ -1,0 +1,62 @@
+# Atuin shell history sync — Argo Application app-atuin (app-template 4.6.2).
+# ATUIN_DB_URI from Secret atuin-db (SopsSecret argocd/apps/atuin/secrets/).
+# Prefer app-atuin in features.yaml; keep terraform atuin_enabled=false.
+controllers:
+  main:
+    # Reloader (ADR-015): roll the pod when the DB URI Secret changes (swap the database by editing it).
+    annotations:
+      secret.reloader.stakater.com/reload: "atuin-db"
+    containers:
+      main:
+        image:
+          repository: ghcr.io/atuinsh/atuin
+          tag: 18.24.2
+        # Entrypoint is atuin-server (since v18.12); use start, not server start.
+        args:
+          - start
+        env:
+          ATUIN_HOST: "0.0.0.0"
+          ATUIN_PORT: "8888"
+          ATUIN_OPEN_REGISTRATION: "true"
+          ATUIN_DB_URI:
+            valueFrom:
+              secretKeyRef:
+                name: atuin-db
+                key: ATUIN_DB_URI
+        resources:
+          requests:
+            memory: 64Mi
+            cpu: 50m
+          limits:
+            memory: 256Mi
+            cpu: 200m
+
+service:
+  main:
+    controller: main
+    type: ClusterIP
+    ports:
+      http:
+        port: 8888
+
+# Cluster parameters (ADR-035). Empty here; ApplicationSet homelab sets them
+# via helm valuesObject from Terraform (base_domain, ts_suffix).
+# app-template tpl()s ingress hosts and annotations.
+global:
+  baseDomain: ""
+  tsSuffix: ""
+
+ingress:
+  main:
+    className: tailscale
+    hosts:
+      - host: "atuin{{ .Values.global.tsSuffix }}"
+        paths:
+          - path: /
+            pathType: Prefix
+            service:
+              identifier: main
+              port: http
+    tls:
+      - hosts:
+          - "atuin{{ .Values.global.tsSuffix }}"

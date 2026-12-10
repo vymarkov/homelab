@@ -1,0 +1,18 @@
+# ADR-050: opt-in Homepage MCP server (/api/mcp, read-only). Off by default:
+# argocd/apps/homepage/kustomization.yaml does not list this component.
+# A consumer opts in from its own overlay, with the SAME ref as the base:
+#   components:
+#     - https://github.com/vymarkov/k8s-homelab//argocd/apps/homepage/components/mcp?ref=<tag>
+# and its own SopsSecret: Secret homepage-mcp, key HOMEPAGE_MCP_TOKEN
+# (>= 32 characters; ADR-005). Name and key are a public contract.
+# Requires a healthy homepage-oidc Secret (else /api/mcp answers 500).
+# Never add HOMEPAGE_MCP_ALLOW_WRITE: config is read-only Git (ADR-033).
+# The Reloader lists replace the base value, so they name EVERY Secret and
+# ConfigMap the pod reads (ADR-015; scripts/check-homepage-manifests.sh).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - path: deployment-patch.yaml
+    target:
+      kind: Deployment
+      name: homepage

@@ -1,0 +1,38 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: dr-marker
+  namespace: postgresql
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: marker
+          image: postgres:16.4
+          env:
+            - { name: PGHOST, value: postgresql-rw.postgresql.svc.cluster.local }
+            - { name: PGPORT, value: "5432" }
+            - { name: PGDATABASE, value: app }
+            - name: PGUSER
+              valueFrom: { secretKeyRef: { name: postgresql-app, key: username } }
+            - name: PGPASSWORD
+              valueFrom: { secretKeyRef: { name: postgresql-app, key: password } }
+            - name: RUN_ID
+              valueFrom: { configMapKeyRef: { name: dr-run, key: run_id } }
+          command: ["bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              psql -v ON_ERROR_STOP=1 -v run_id="$RUN_ID" <<'SQL'
+              CREATE TABLE IF NOT EXISTS dr_marker (
+                run_id      text PRIMARY KEY,
+                payload     text NOT NULL,
+                inserted_at timestamptz NOT NULL DEFAULT now()
+              );
+              INSERT INTO dr_marker (run_id, payload)
+              VALUES (:'run_id', 'marker-' || :'run_id')
+              ON CONFLICT (run_id) DO NOTHING;
+              SQL

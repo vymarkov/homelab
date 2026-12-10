@@ -1,0 +1,12 @@
+controllers:
+  ots:
+    containers:
+      ots:
+        env:
+          SMTP_HOST: mailpit.platform-system.svc.cluster.local
+          SMTP_PORT: "1025"
+          SMTP_TLS: "false"
+          SMTP_SSL: "false"
+          SMTP_AUTH: "none"
+          FROM_EMAIL: noreply@mailpit.local
+          FROM_NAME: OneTimeSecret k3d

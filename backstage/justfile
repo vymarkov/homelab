@@ -1,0 +1,46 @@
+# Backstage image recipes (ADR-018). Imported by the repo-root justfile.
+# Local builds use the same tag rule as CI: sha-<7-char commit>. Build from a
+# clean checkout of the commit you test, so the tag names what is inside.
+
+backstage_image := "ghcr.io/vymarkov/backstage"
+backstage_tag := "sha-" + `git rev-parse --short=7 HEAD`
+
+# Build the Backstage image locally (multi-stage; needs only Docker).
+[group('backstage')]
+backstage-image tag=(backstage_tag):
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd {{quote(justfile_directory())}}
+    if [[ -n "$(git status --porcelain -- backstage)" ]]; then
+      echo "backstage/ has uncommitted changes; commit first so {{tag}} matches the content" >&2
+      exit 1
+    fi
+    {{docker}} build --platform linux/amd64 -t {{backstage_image}}:{{tag}} backstage
+
+# Load the local image into the k3d cluster (no registry push).
+[group('backstage')]
+backstage-k3d-import tag=(backstage_tag):
+    #!/usr/bin/env bash
+    set -euo pipefail
+    name={{quote(env("K3D_CLUSTER_NAME", "homelab-sandbox"))}}
+    {{k3d}} image import {{backstage_image}}:{{tag}} -c "$name"
+
+# Required before merging the enable PR while GitHub Actions does not run
+# jobs (ADR-018 Deploy order).
+# Run the offline ADR-018 rollout guards (scripts/check-backstage.sh).
+[group('backstage')]
+backstage-check:
+    {{bash}} {{quote(justfile_directory() / "scripts/check-backstage.sh")}}
+
+# Render Argo values against upstream chart 2.10.2. Pulls to a temp dir:
+# a local folder named `backstage/` is the app, not the Helm chart.
+[group('backstage')]
+backstage-helm-template:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    root={{quote(justfile_directory())}}
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    helm pull backstage --repo https://backstage.github.io/charts --version 2.10.2 -d "$tmp"
+    helm template app-backstage "$tmp"/backstage-2.10.2.tgz \
+      -f "$root"/argocd/apps/backstage/values.yaml

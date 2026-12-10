@@ -1,0 +1,6 @@
+apiVersion: v2
+name: cloudflare-public-edge
+description: Token-gated ClusterTunnel + TunnelBindings for adyanth/cloudflare-operator (ADR-036)
+type: application
+version: 0.1.1
+appVersion: "0.14.0"

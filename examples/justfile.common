@@ -1,0 +1,116 @@
+# Paths are recipe arguments: an imported file cannot see the importer's
+# variables, and source_directory() here is examples/ (the repo root is one up).
+
+common_dir := source_directory()
+repo_root := parent_directory(common_dir)
+kubeconfig := env("K3D_KUBECONFIG", repo_root / "kubeconfig")
+k3d := require("k3d")
+kubectl := require("kubectl")
+
+# Provision one example's Terraform root against the local k3d cluster.
+# tf_dir        terraform root, relative to the repo root
+# secrets_file  age-encrypted secrets to require; "" selects the 1Password path
+# env           override the module `env` var; "" uses the example's own default
+[group('k3d')]
+provision tf_dir secrets_file="" env="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd {{quote(repo_root)}}
+    if [[ -n {{quote(secrets_file)}} ]]; then
+      [[ -f {{quote(secrets_file)}} ]] || { echo "Missing {{secrets_file}} (age-encrypted secrets)" >&2; exit 1; }
+    else
+      if [[ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]]; then
+        [[ -n "${OP_CONNECT_HOST:-}" && -n "${OP_CONNECT_TOKEN:-}" ]] || { echo "Set OP_SERVICE_ACCOUNT_TOKEN, or OP_CONNECT_HOST + OP_CONNECT_TOKEN" >&2; exit 1; }
+      fi
+    fi
+    [[ -f {{quote(kubeconfig)}} ]] || { echo "Run just k3d-up first" >&2; exit 1; }
+    export KUBECONFIG={{quote(kubeconfig)}}
+    export KUBE_CONFIG_PATH={{quote(kubeconfig)}}
+
+    terraform -chdir={{tf_dir}} init -input=false
+    # state list rejects -var, which TF_CLI_ARGS would otherwise inject.
+    state="$(TF_CLI_ARGS= terraform -chdir={{tf_dir}} state list 2>/dev/null || true)"
+    # This overwrites TF_CLI_ARGS: extra -var flags on the just command are
+    # not forwarded. For ADR-021 Phase 2 on k3d use
+    # TF_VAR_backstage_remote_reader_enabled=true (default remains false).
+    if [[ -n "{{env}}" ]]; then
+      export TF_CLI_ARGS='-var=env={{env}}'
+    else
+      export TF_CLI_ARGS=
+    fi
+    in_state() { grep -qxF "$1" <<<"$state"; }
+    apply_all() {
+      terraform -chdir={{tf_dir}} apply -auto-approve
+    }
+    # trozz/pocketid uses MagicDNS APP_URL, not the in-cluster Service.
+    # Argo Application Healthy is not enough: Layer 3 502s until the
+    # Tailscale Ingress hostname answers.
+    wait_pocket_id_magicdns() {
+      local pid_url code
+      pid_url="$({{kubectl}} get cm pocket-id-public -n pocket-id -o jsonpath='{.data.APP_URL}' 2>/dev/null || true)"
+      [[ -n "$pid_url" ]] || { echo "Pocket ID APP_URL ConfigMap missing; Layer 3 would 502" >&2; return 1; }
+      echo "Waiting for Pocket ID MagicDNS (Argo Healthy is not sufficient for Layer 3)"
+      for _ in $(seq 1 60); do
+        code="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 "${pid_url}/" || true)"
+        if [[ "$code" == "200" || "$code" == "302" || "$code" == "204" ]]; then
+          echo "Pocket ID MagicDNS HTTP $code"
+          return 0
+        fi
+        sleep 5
+      done
+      echo "Pocket ID MagicDNS not reachable (last HTTP ${code:-none}); skipping Layer 3 would avoid 502" >&2
+      return 1
+    }
+    if in_state "module.k8s.pocketid_client.argocd[0]"; then
+      echo "Argo CD Pocket ID client is already in state; applying the full configuration"
+      apply_all
+      exit 0
+    fi
+    if ! in_state "module.k8s.helm_release.argocd[0]"; then
+      terraform -chdir={{tf_dir}} apply -auto-approve -var 'argocd_root_app_enabled=false' -var 'pocketid_oidc_enabled=false' -var 'coder_enabled=false'
+    fi
+    if ! in_state "module.k8s.kubernetes_manifest.argocd_root[0]"; then
+      terraform -chdir={{tf_dir}} apply -auto-approve -var 'argocd_root_app_enabled=true' -var 'pocketid_oidc_enabled=false' -var 'coder_enabled=false'
+    fi
+    pocket_id_healthy() {
+      [[ "$({{kubectl}} get application platform-pocket-id -n argocd -o jsonpath='{.status.health.status}' 2>/dev/null || true)" == "Healthy" ]]
+    }
+    if pocket_id_healthy; then
+      echo "platform-pocket-id is already Healthy"
+      wait_pocket_id_magicdns
+      apply_all
+      exit 0
+    fi
+    pass="$(TF_CLI_ARGS= terraform -chdir={{tf_dir}} output -raw argocd_admin_password)"
+    url="$(TF_CLI_ARGS= terraform -chdir={{tf_dir}} output -raw argocd_url)"
+    host="${url#https://}"
+    echo "Waiting for $url/healthz"
+    healthy=0
+    for _ in $(seq 1 60); do
+      if curl -fsS -k --max-time 10 "$url/healthz" >/dev/null; then
+        healthy=1
+        break
+      fi
+      if pocket_id_healthy; then
+        echo "platform-pocket-id is already Healthy"
+        wait_pocket_id_magicdns
+        apply_all
+        exit 0
+      fi
+      sleep 10
+    done
+    [[ "$healthy" == "1" ]] || { echo "Argo CD did not become healthy; re-run just provision" >&2; exit 1; }
+    argocd login "$host" --grpc-web --insecure --username admin --password "$pass"
+    echo "Waiting for platform-pocket-id"
+    found=0
+    for _ in $(seq 1 60); do
+      if argocd app get platform-pocket-id >/dev/null 2>&1; then
+        found=1
+        break
+      fi
+      sleep 10
+    done
+    [[ "$found" == "1" ]] || { echo "platform-pocket-id was not created" >&2; exit 1; }
+    argocd app wait platform-pocket-id --health --timeout 900
+    wait_pocket_id_magicdns
+    apply_all

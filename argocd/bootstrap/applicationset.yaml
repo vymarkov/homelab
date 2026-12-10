@@ -1,0 +1,260 @@
+# Generates Applications from argocd/config/features.yaml plus a per-profile
+# overlay features.<profile>.yaml (ADR-026). Selector enabled: "true" is on
+# the merge output. Apply via root-app (path argocd/bootstrap, or
+# argocd/profiles/<profile> when argocd_features_profile != prod).
+#
+# sourceKind:
+#   directory (default) — Git path {{.sourcePath}}
+#   helm — multi-source: upstream chart + valueFiles from this repo ({{.valuesPath}})
+#          optional secretsPath: a third source (directory) from the code repo with the
+#          app's SopsSecrets, so secrets sync inside the app's own Application (#119)
+#
+# Conditional fields use templatePatch only (not inline go-template in template.spec).
+#
+# Cluster parameters (ADR-035): the base git generator's values carry
+# baseDomain + tsSuffix. Git keeps empty defaults; Terraform sets the real ones
+# through Application/root spec.source.kustomize.patches (terraform/argocd.tf,
+# same local.base_domain + ts_suffix it uses for its own hostnames; base_domain
+# defaults to <tailnet>.ts.net).
+# app-template apps receive them as helm valuesObject global.{baseDomain,tsSuffix};
+# the chart tpl()s ingress hosts/annotations, so values files write
+# "<app>{{ .Values.global.tsSuffix }}". homepage.host builds the tile href.
+#
+# Public edge (ADR-036): the same values carry cloudflarePublicEnabled plus
+# publicDomain / atuinPublicSubdomain / cloudflareAccountId. Git keeps "false"
+# and ""; Terraform fills them only when cloudflare_api_token is set.
+#
+# Code repo (ADR-034 phase 2): the same values carry codeRepoUrl + codeRevision
+# (Git defaults: this repo, HEAD). templatePatch reads them for the helm
+# `ref: values` source and the directory source; Terraform overrides them
+# together with the generator repoURL/revision (argocd_github_repo_url,
+# argocd_code_revision).
+# Consumer overlay (ADR-040, helm apps only, opt-in per app): the same values
+# carry overlayRepoUrl / overlayRevision / overlayPath (Git: "", HEAD, overlay).
+# Terraform's argocd_overlay_apps list generator marks apps with
+# overlayValues: "true"; those get a third `ref: overlay` source and
+# $overlay/<overlayPath>/<name>.yaml after their $values files.
+# A directory app whose sourcePath is a local Helm chart opts in with
+# clusterParams: "true" and gets every key as helm valuesObject.global.
+# A directory app that is a local Helm chart also takes the overlay: its source
+# becomes multi-source (chart path + `ref: overlay`) with the overlay file as
+# helm valueFiles, layered over the chart's own values.yaml.
+#
+# Per-app source override (directory apps only): optional keys
+# sourceRepoUrl / sourceRevision (+ sourcePath) replace the code repo for one
+# app, e.g. a consumer's private kustomize overlay that uses this repo's path
+# as a remote base. Git sets none; Terraform appends a list generator to the
+# merge (argocd_app_source_overrides) whose elements merge by name.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: homelab
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions:
+    - missingkey=error
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  generators:
+    - merge:
+        mergeKeys:
+          - name
+        generators:
+          - git:
+              repoURL: https://github.com/vymarkov/k8s-homelab.git
+              revision: HEAD
+              files:
+                - path: argocd/config/features.yaml
+              values:
+                baseDomain: ""
+                tsSuffix: ""
+                cloudflarePublicEnabled: "false"
+                publicDomain: ""
+                atuinPublicSubdomain: ""
+                cloudflareAccountId: ""
+                codeRepoUrl: https://github.com/vymarkov/k8s-homelab.git
+                codeRevision: HEAD
+                overlayRepoUrl: ""
+                overlayRevision: HEAD
+                overlayPath: overlay
+          - git:
+              repoURL: https://github.com/vymarkov/k8s-homelab.git
+              revision: HEAD
+              files:
+                - path: argocd/config/features.prod.yaml
+      selector:
+        matchLabels:
+          enabled: "true"
+  template:
+    metadata:
+      name: "{{.name}}"
+      namespace: argocd
+      annotations:
+        argocd.argoproj.io/sync-wave: "{{.wave}}"
+        homelab/gitops-toggle: features.yaml
+        homelab/source-kind: "{{.sourceKind}}"
+    spec:
+      project: default
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{.namespace}}"
+      syncPolicy:
+        syncOptions:
+          - CreateNamespace=true
+  templatePatch: |
+    {{- $createNamespace := "true" }}
+    {{- if hasKey . "createNamespace" }}
+    {{- if eq .createNamespace "false" }}
+    {{- $createNamespace = "false" }}
+    {{- end }}
+    {{- end }}
+    {{- $overlay := and (hasKey . "overlayValues") (eq .overlayValues "true") (ne .values.overlayRepoUrl "") }}
+    spec:
+      {{- if eq .sourceKind "helm" }}
+      sources:
+        - repoURL: {{ .chartRepo | toJson }}
+          chart: {{ .chart | toJson }}
+          {{- if and .chartVersion (ne .chartVersion "") }}
+          targetRevision: {{ .chartVersion | toJson }}
+          {{- end }}
+          helm:
+            valueFiles:
+              - $values/{{ .valuesPath }}/{{ .valueFile }}
+              {{- if and (hasKey . "valueFiles") .valueFiles }}
+              {{- range .valueFiles }}
+              - $values/{{ $.valuesPath }}/{{ . }}
+              {{- end }}
+              {{- end }}
+              {{- if $overlay }}
+              - {{ printf "$overlay/%s/%s.yaml" .values.overlayPath .name | toJson }}
+              {{- end }}
+            {{- if eq .chart "app-template" }}
+            valuesObject:
+              global:
+                baseDomain: {{ .values.baseDomain | toJson }}
+                tsSuffix: {{ .values.tsSuffix | toJson }}
+              {{- if hasKey . "homepage" }}
+              ingress:
+                main:
+                  annotations:
+                    gethomepage.dev/enabled: "true"
+                    gethomepage.dev/name: {{ .homepage.name | toJson }}
+                    gethomepage.dev/group: {{ .homepage.group | toJson }}
+                    gethomepage.dev/icon: {{ .homepage.icon | toJson }}
+                    gethomepage.dev/description: {{ .homepage.description | toJson }}
+                    gethomepage.dev/href: {{ printf "https://%s%s.%s" .homepage.host .values.tsSuffix .values.baseDomain | toJson }}
+                    gethomepage.dev/pod-selector: {{ .homepage.podSelector | toJson }}
+              {{- end }}
+            {{- end }}
+        - repoURL: {{ .values.codeRepoUrl | toJson }}
+          targetRevision: {{ .values.codeRevision | toJson }}
+          ref: values
+        {{- if and (hasKey . "secretsPath") .secretsPath }}
+        - repoURL: {{ .values.codeRepoUrl | toJson }}
+          targetRevision: {{ .values.codeRevision | toJson }}
+          path: {{ .secretsPath | toJson }}
+        {{- end }}
+        {{- if $overlay }}
+        - repoURL: {{ .values.overlayRepoUrl | toJson }}
+          targetRevision: {{ .values.overlayRevision | toJson }}
+          ref: overlay
+        {{- end }}
+      {{- else }}
+      {{- $srcRepo := .values.codeRepoUrl }}
+      {{- $srcRev := .values.codeRevision }}
+      {{- if and (hasKey . "sourceRepoUrl") .sourceRepoUrl }}
+      {{- $srcRepo = .sourceRepoUrl }}
+      {{- end }}
+      {{- if and (hasKey . "sourceRevision") .sourceRevision }}
+      {{- $srcRev = .sourceRevision }}
+      {{- end }}
+      {{- $clusterParams := and (hasKey . "clusterParams") (eq .clusterParams "true") }}
+      {{- if $overlay }}
+      sources:
+        - repoURL: {{ $srcRepo | toJson }}
+          targetRevision: {{ $srcRev | toJson }}
+          path: {{ .sourcePath | toJson }}
+          helm:
+            valueFiles:
+              - {{ printf "$overlay/%s/%s.yaml" .values.overlayPath .name | toJson }}
+            {{- if $clusterParams }}
+            valuesObject:
+              global:
+                baseDomain: {{ .values.baseDomain | toJson }}
+                tsSuffix: {{ .values.tsSuffix | toJson }}
+                cloudflarePublicEnabled: {{ .values.cloudflarePublicEnabled | toJson }}
+                publicDomain: {{ .values.publicDomain | toJson }}
+                atuinPublicSubdomain: {{ .values.atuinPublicSubdomain | toJson }}
+                cloudflareAccountId: {{ .values.cloudflareAccountId | toJson }}
+            {{- end }}
+        - repoURL: {{ .values.overlayRepoUrl | toJson }}
+          targetRevision: {{ .values.overlayRevision | toJson }}
+          ref: overlay
+      {{- else }}
+      source:
+        repoURL: {{ $srcRepo | toJson }}
+        targetRevision: {{ $srcRev | toJson }}
+        path: {{ .sourcePath | toJson }}
+        {{- if $clusterParams }}
+        helm:
+          valuesObject:
+            global:
+              baseDomain: {{ .values.baseDomain | toJson }}
+              tsSuffix: {{ .values.tsSuffix | toJson }}
+              cloudflarePublicEnabled: {{ .values.cloudflarePublicEnabled | toJson }}
+              publicDomain: {{ .values.publicDomain | toJson }}
+              atuinPublicSubdomain: {{ .values.atuinPublicSubdomain | toJson }}
+              cloudflareAccountId: {{ .values.cloudflareAccountId | toJson }}
+        {{- end }}
+      {{- end }}
+      {{- end }}
+      {{- if eq .autoSync "true" }}
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace={{ $createNamespace }}
+          {{- if eq .sourceKind "helm" }}
+          - ServerSideApply=true
+          {{- end }}
+      {{- end }}
+      # One list: Reloader (ADR-015) for every app, plus CNPG extras below.
+      ignoreDifferences:
+        - group: apps
+          kind: Deployment
+          jsonPointers:
+            - /spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from
+        - group: apps
+          kind: StatefulSet
+          jsonPointers:
+            - /spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from
+        - group: apps
+          kind: DaemonSet
+          jsonPointers:
+            - /spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from
+      {{- if eq .name "platform-cnpg-cluster-helm" }}
+        # CNPG operator fills/defaults many Cluster.spec fields after apply.
+        # Do NOT ignore all of .spec.managed — roles are Git-owned via Helm
+        # values (cluster.roles). Only ignore operator-defaulted role fields.
+        - group: postgresql.cnpg.io
+          kind: Cluster
+          jqPathExpressions:
+            - .spec.affinity
+            - .spec.bootstrap
+            - .spec.failoverDelay
+            - .spec.managed.roles[].inherit
+            - .spec.managed.roles[].connectionLimit
+            - .spec.maxSyncReplicas
+            - .spec.minSyncReplicas
+            - .spec.monitoring
+            - .spec.postgresql
+            - .spec.probes
+            - .spec.replicationSlots
+            - .spec.resources
+            - .spec.smartShutdownTimeout
+            - .spec.startDelay
+            - .spec.storage
+            - .spec.switchoverDelay
+      {{- end }}

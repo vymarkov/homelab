@@ -1,0 +1,7 @@
+# First basename exists under app-atuin valuesPath; the second does not.
+# Regression for per-file TSV: [@tsv] + read name/basename skipped this row.
+- name: app-atuin
+  enabled: "true"
+  valueFiles:
+    - values.yaml
+    - missing-second.yaml

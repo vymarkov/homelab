@@ -1,0 +1,3 @@
+- `terraform/` declares no backend (it is a reusable module). The consuming root module configures state; for a Neon `pg` backend set `PG_CONN_STR` and include `options=endpoint%3D<endpoint-id>` in the URL. See https://neon.tech/sni if you see "Endpoint ID is not specified".
+- `terraform/providers.tf` still configures its own providers, so a consumer cannot use `count`, `for_each` or `depends_on` on this module. Moving provider configuration to the roots is a follow-up to #124.
+- as of Feb 1, 2026 the CNPG operator does not support a separate CRD for creating new users; users must be defined in the Cluster CRD

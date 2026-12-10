@@ -1,0 +1,29 @@
+# Per-profile overlay for k3d (ADR-026). Entries may set name + enabled, and optional
+# valueFiles (basenames under the app valuesPath, layered after the base valueFile).
+# ARC runners stay off here (match examples/complete github_actions_runners_enabled
+# default false). Opt-in: TF_VAR_github_actions_runners_enabled=true and add both
+# ARC entries enabled: "true" on the one cluster that should own gha-runners.
+# CNPG backups: values-k3d.yaml only (Garage). Prod overlay must not add this.
+- name: platform-cnpg-cluster-helm
+  enabled: "true"
+  valueFiles:
+    - values-k3d.yaml
+- name: app-verdaccio
+  enabled: "true"
+- name: app-onetimesecret-database
+  enabled: "true"
+- name: app-onetimesecret
+  enabled: "true"
+  valueFiles:
+    - values-k3d.yaml
+- name: app-vaultwarden
+  enabled: "true"
+# SopsSecrets operator (required for forgejo-db SopsSecret CRD).
+- name: platform-sops-secrets-operator
+  enabled: "true"
+# Forgejo backup CronJob (values-backup.yaml) stays off on k3d (owner decision
+# 2026-12-07); add it here for a restore drill (docs/runbooks/forgejo.md).
+- name: app-forgejo
+  enabled: "true"
+  valueFiles:
+    - values-k3d.yaml

@@ -1,0 +1,86 @@
+# Offline Homepage (ADR-013) checks. No secrets, no kube cluster.
+# Tools: actions/setup-go (no unverified curl), Go-installed yq and kustomize,
+# setup-terraform. Does not use devbox; scripts expect go, yq, kustomize, grep
+# on PATH (check-gha-runners.sh uses grep, not ripgrep).
+# RUNNER_LABEL (repo variable) moves the job off GitHub-hosted minutes;
+# a fork without the variable falls back to ubuntu-24.04.
+name: Homepage checks
+
+on:
+  push:
+    paths:
+      - argocd/**
+      - argocd/config/features.yaml
+      - argocd/config/features.*.yaml
+      - terraform/**
+      - examples/**
+      - scripts/check-homepage-*
+      - scripts/check-backstage.sh
+      - scripts/check-features-overlays.sh
+      - scripts/check-gha-runners.sh
+      - scripts/check-argocd-code-repo.sh
+      - scripts/testdata/features-overlays/**
+      - scripts/homepage-appset-render/**
+      - .github/workflows/homepage-checks.yaml
+  pull_request:
+    paths:
+      - argocd/**
+      - argocd/config/features.yaml
+      - argocd/config/features.*.yaml
+      - terraform/**
+      - examples/**
+      - scripts/check-homepage-*
+      - scripts/check-backstage.sh
+      - scripts/check-features-overlays.sh
+      - scripts/check-gha-runners.sh
+      - scripts/check-argocd-code-repo.sh
+      - scripts/testdata/features-overlays/**
+      - scripts/homepage-appset-render/**
+      - .github/workflows/homepage-checks.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  check-homepage:
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Fetch master for overlay zero-diff proof
+        run: git fetch origin master
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: scripts/homepage-appset-render/go.mod
+          cache-dependency-path: scripts/homepage-appset-render/go.sum
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.15.0
+          terraform_wrapper: false
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.1
+
+      - name: Install yq and kustomize
+        run: |
+          go install github.com/mikefarah/yq/v4@v4.45.4
+          go install sigs.k8s.io/kustomize/kustomize/v5@v5.7.0
+
+      - name: Homepage check scripts
+        run: |
+          ./scripts/check-homepage-appset.sh
+          ./scripts/check-homepage-tf.sh
+          ./scripts/check-homepage-manifests.sh
+          ./scripts/check-features-overlays.sh --against origin/master
+          ./scripts/check-gha-runners.sh
+          ./scripts/check-argocd-code-repo.sh
+          ./scripts/check-argocd-overlay-tf.sh
+
+      - name: Backstage rollout guards (ADR-018)
+        run: ./scripts/check-backstage.sh

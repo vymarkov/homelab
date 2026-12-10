@@ -1,0 +1,39 @@
+# k3d-only overlay (features.k3d.yaml valueFiles). Prod/base values.yaml
+# keeps backups.enabled: false. Do not copy this file into features.prod.yaml.
+#
+# Credentials are NOT here: Terraform Secret postgresql-s3-backup (Garage keys
+# when examples/complete object_storage_enabled). Endpoint/bucket must match
+# terraform/object-storage.tf + object_storage_buckets containing "cnpg".
+backups:
+  enabled: true
+  method: barmanObjectStore
+  provider: s3
+  destinationPath: s3://cnpg/cluster/postgresql
+  endpointURL: http://garage.garage.svc.cluster.local:3900
+  s3:
+    bucket: cnpg
+    path: /cluster/postgresql
+    region: garage
+    inheritFromIAMRole: false
+  wal:
+    compression: gzip
+    encryption: ""
+  data:
+    compression: gzip
+    encryption: ""
+  secret:
+    create: false
+    name: postgresql-s3-backup
+  # GitOps ScheduledBackup is argocd/postgresql/scheduled-backup.yaml
+  scheduledBackups: []
+  retentionPolicy: "7d"
+
+# Chart 0.8.1 copies backups.s3.region into the generated Secret only, not
+# Cluster.spec. Garage s3_region is "garage"; barman-cloud defaults to
+# us-east-1 and Garage 400s the first PUT (WAL then retries; base backup hangs).
+cluster:
+  env:
+    - name: AWS_DEFAULT_REGION
+      value: garage
+    - name: AWS_REGION
+      value: garage

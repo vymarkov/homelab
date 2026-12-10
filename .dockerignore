@@ -1,0 +1,16 @@
+# ADR-011: deny-by-default build context (repo root = Docker context via
+# `.devcontainer/devcontainer.build.json` `"context": ".."`). Avoid shipping
+# private tree contents via accidental COPY/ADD.
+*
+!.devcontainer
+!.devcontainer/**
+
+# Bake-time Devbox closure (Dockerfile COPY → /nix/store only; staging discarded).
+!devbox.json
+!devbox.lock
+!.env.example
+!images/gha-runner/smoke.sh
+
+# DevPod injects Feature staging under .devpod-internal during `devpod build`.
+!.devpod-internal
+!.devpod-internal/**

@@ -1,0 +1,7 @@
+# k3d overlay (ADR-029). Hostnames, publicUrl and the Homepage href are
+# derived per cluster by ApplicationSet hermes-roster (ADR-035); only
+# profile-specific settings live here.
+
+dashboard:
+  # Tailscale proxy pod CIDR is measured during k3d verify (plan Task 6).
+  trustedProxies: []

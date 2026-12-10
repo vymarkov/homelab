@@ -1,0 +1,96 @@
+# ADR-026: Verdaccio image (images/verdaccio/, Verdaccio 7.0.2 + S3 plugin).
+# pull_request -> job `build`: build only, never pushes.
+# push to master -> job `publish`: build and push ghcr.io/<owner>/verdaccio:sha-<7>
+#   and :7.0.2-s3; the only job with packages: write.
+# workflow_dispatch -> same publish job from the selected ref.
+# Tags follow the sha-* rule of backstage-image.yml; never `latest`.
+# amd64 only (lab nodes are x86); no QEMU/arm64. Runs on ARC gha-runners
+# (ADR-027). Fork PRs stay on ubuntu-24.04. Actions are pinned by tag.
+name: Build Verdaccio image
+
+on:
+  pull_request:
+    paths:
+      - "images/verdaccio/**"
+      - ".github/workflows/build-verdaccio-image.yml"
+  push:
+    branches:
+      - master
+    paths:
+      - "images/verdaccio/**"
+      - ".github/workflows/build-verdaccio-image.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository) && (vars.RUNNER_LABEL || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    steps:
+      - name: Lowercase image owner and repo
+        id: lc
+        run: |
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          echo "repo=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build image (no push)
+        uses: docker/build-push-action@v7
+        with:
+          context: images/verdaccio
+          platforms: linux/amd64
+          push: false
+          tags: ghcr.io/${{ steps.lc.outputs.owner }}/verdaccio:pr-${{ github.event.pull_request.number }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  publish:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Lowercase image owner and repo
+        id: lc
+        run: |
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          echo "repo=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log into ghcr.io
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tag
+        id: meta
+        run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push image
+        uses: docker/build-push-action@v7
+        with:
+          context: images/verdaccio
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/${{ steps.lc.outputs.owner }}/verdaccio:${{ steps.meta.outputs.tag }}
+            ghcr.io/${{ steps.lc.outputs.owner }}/verdaccio:7.0.2-s3
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

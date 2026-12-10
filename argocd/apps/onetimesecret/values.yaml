@@ -1,0 +1,351 @@
+# OneTimeSecret — Argo app-onetimesecret (ADR-028). Chart: app-template 4.6.2.
+# Profile overlays: values-k3d.yaml / values-prod.yaml (SMTP). Ingress host and
+# Homepage href derive from global.{baseDomain,tsSuffix} (ADR-035).
+# Release name = Argo app name (app-onetimesecret), so the Valkey Service is
+# app-onetimesecret-valkey (initContainer host; VALKEY_URL in the SopsSecret must match).
+defaultPodOptions:
+  automountServiceAccountToken: false
+
+controllers:
+  ots:
+    annotations:
+      configmap.reloader.stakater.com/reload: "onetimesecret-config"
+      secret.reloader.stakater.com/reload: "onetimesecret,onetimesecret-oidc,onetimesecret-private"
+    initContainers:
+      wait-valkey:
+        image:
+          repository: docker.io/valkey/valkey
+          tag: 8.1.11@sha256:8f836008e0986c36adf50da714c7060cf689dbb335f61fe077939d90fa650809
+        command:
+          - sh
+          - -c
+          - until valkey-cli -h app-onetimesecret-valkey ping | grep -q PONG; do sleep 2; done
+        env:
+          REDISCLI_AUTH:
+            valueFrom:
+              secretKeyRef:
+                name: onetimesecret
+                key: VALKEY_PASSWORD
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+          readOnlyRootFilesystem: true
+    containers:
+      oauth2-proxy:
+        image:
+          repository: quay.io/oauth2-proxy/oauth2-proxy
+          tag: v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048
+        args:
+          - --http-address=0.0.0.0:4180
+          - --metrics-address=0.0.0.0:44180
+          - --upstream=http://127.0.0.1:3000
+          - --provider=oidc
+          - --email-domain=*
+          - --cookie-secure=true
+          - --cookie-httponly=true
+          - --cookie-samesite=lax
+          - --reverse-proxy=true
+          - --pass-access-token=false
+          - --set-authorization-header=false
+          - --skip-provider-button=true
+          - --oidc-email-claim=email
+          - --code-challenge-method=S256
+        env:
+          OAUTH2_PROXY_OIDC_ISSUER_URL:
+            valueFrom:
+              configMapKeyRef:
+                name: onetimesecret-config
+                key: OIDC_ISSUER
+          OAUTH2_PROXY_CLIENT_ID:
+            valueFrom:
+              secretKeyRef:
+                name: onetimesecret-oidc
+                key: client_id
+          OAUTH2_PROXY_CLIENT_SECRET:
+            valueFrom:
+              secretKeyRef:
+                name: onetimesecret-oidc
+                key: client_secret
+          OAUTH2_PROXY_COOKIE_SECRET:
+            valueFrom:
+              secretKeyRef:
+                name: onetimesecret-oidc
+                key: cookie_secret
+          OAUTH2_PROXY_REDIRECT_URL:
+            valueFrom:
+              configMapKeyRef:
+                name: onetimesecret-config
+                key: OAUTH2_PROXY_REDIRECT_URL
+        ports:
+          - name: http
+            containerPort: 4180
+          - name: metrics
+            containerPort: 44180
+        probes:
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /ping
+                port: 4180
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /ready
+                port: 4180
+        # v1 accepts a short 502 window until OTS /health is up (design).
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+          readOnlyRootFilesystem: true
+      ots:
+        image:
+          repository: docker.io/onetimesecret/onetimesecret
+          tag: v0.26.19@sha256:eb630051046042195a1dee73367f4f02a33ab3275bdc4d77a5d2c3dba88d3f0e
+        env:
+          AUTHENTICATION_MODE: full
+          AUTH_SSO_ENABLED: "false"
+          AUTH_SSO_ONLY: "false"
+          AUTH_SIGNUP: "false"
+          AUTH_SIGNIN: "true"
+          AUTH_ENABLED: "true"
+          AUTH_EMAIL_AUTH_ENABLED: "false"
+          AUTH_AUTOVERIFY: "true"
+          AUTH_REQUIRED: "false"
+          TTL_MAX_ANONYMOUS: "604800"
+          RACK_ENV: production
+          SSL: "true"
+          SESSION_COOKIE_SECURE: "true"
+          SECRET_VERIFIER_MODE: enforce
+          EMAILER_MODE: smtp
+          TRUSTED_PROXY_ENABLED: "true"
+          TRUSTED_PROXY_MODE: depth
+          TRUSTED_PROXY_DEPTH: "1"
+          HOST:
+            valueFrom:
+              configMapKeyRef:
+                name: onetimesecret-config
+                key: HOST
+          SECRET:
+            valueFrom:
+              secretKeyRef:
+                name: onetimesecret
+                key: SECRET
+          SECRET_PREVIOUS:
+            valueFrom:
+              secretKeyRef:
+                name: onetimesecret
+                key: SECRET_PREVIOUS
+          AUTH_SECRET:
+            valueFrom:
+              secretKeyRef:
+                name: onetimesecret
+                key: AUTH_SECRET
+          ARGON2_SECRET:
+            valueFrom:
+              secretKeyRef:
+                name: onetimesecret
+                key: ARGON2_SECRET
+          ACCOUNT_ID_SECRET:
+            valueFrom:
+              secretKeyRef:
+                name: onetimesecret
+                key: ACCOUNT_ID_SECRET
+          VALKEY_URL:
+            valueFrom:
+              secretKeyRef:
+                name: onetimesecret
+                key: VALKEY_URL
+          AUTH_DATABASE_URL:
+            valueFrom:
+              secretKeyRef:
+                name: onetimesecret
+                key: AUTH_DATABASE_URL
+          AUTH_DATABASE_URL_MIGRATIONS:
+            valueFrom:
+              secretKeyRef:
+                name: onetimesecret
+                key: AUTH_DATABASE_URL_MIGRATIONS
+        ports:
+          - name: ots
+            containerPort: 3000
+        probes:
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /health
+                port: 3000
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /health/advanced
+                port: 3000
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /health
+                port: 3000
+              failureThreshold: 30
+              periodSeconds: 10
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+          readOnlyRootFilesystem: true
+    pod:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+
+  valkey:
+    type: statefulset
+    annotations:
+      secret.reloader.stakater.com/reload: "onetimesecret"
+    containers:
+      valkey:
+        image:
+          repository: docker.io/valkey/valkey
+          tag: 8.1.11@sha256:8f836008e0986c36adf50da714c7060cf689dbb335f61fe077939d90fa650809
+        command:
+          - valkey-server
+          - /etc/valkey/valkey.conf
+        env:
+          REDISCLI_AUTH:
+            valueFrom:
+              secretKeyRef:
+                name: onetimesecret
+                key: VALKEY_PASSWORD
+        probes:
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              exec:
+                command: ["valkey-cli", "ping"]
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              exec:
+                command: ["valkey-cli", "ping"]
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+          readOnlyRootFilesystem: false
+    pod:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+    statefulset:
+      volumeClaimTemplates:
+        - name: data
+          accessMode: ReadWriteOnce
+          size: 1Gi
+          storageClass: local-path
+          globalMounts:
+            - path: /data
+
+service:
+  ots:
+    controller: ots
+    type: ClusterIP
+    ports:
+      http:
+        port: 4180
+  valkey:
+    controller: valkey
+    type: ClusterIP
+    ports:
+      redis:
+        port: 6379
+
+persistence:
+  # app-template 4.6.2 has no `secret` persistence type; use `custom` volumeSpec.
+  valkey-conf:
+    enabled: true
+    type: custom
+    volumeSpec:
+      secret:
+        secretName: onetimesecret
+        defaultMode: 0440
+        items:
+          - key: valkey.conf
+            path: valkey.conf
+    advancedMounts:
+      valkey:
+        valkey:
+          - path: /etc/valkey/valkey.conf
+            subPath: valkey.conf
+            readOnly: true
+
+# Cluster parameters (ADR-035). Empty here; ApplicationSet homelab sets them
+# via helm valuesObject from Terraform (base_domain, ts_suffix).
+# app-template tpl()s ingress hosts and annotations.
+global:
+  baseDomain: ""
+  tsSuffix: ""
+
+ingress:
+  main:
+    className: tailscale
+    # Homepage tile (ADR-013). href follows onetimesecret${ts_suffix} (ADR-035).
+    annotations:
+      gethomepage.dev/enabled: "true"
+      gethomepage.dev/name: OneTimeSecret
+      gethomepage.dev/group: Tools
+      gethomepage.dev/icon: mdi-key-variant
+      gethomepage.dev/description: One-time secret links
+      gethomepage.dev/href: "https://onetimesecret{{ .Values.global.tsSuffix }}.{{ .Values.global.baseDomain }}"
+      gethomepage.dev/pod-selector: app.kubernetes.io/instance=app-onetimesecret
+    hosts:
+      - host: "onetimesecret{{ .Values.global.tsSuffix }}"
+        paths:
+          - path: /
+            pathType: Prefix
+            service:
+              identifier: ots
+              port: http
+    tls:
+      - hosts:
+          - "onetimesecret{{ .Values.global.tsSuffix }}"

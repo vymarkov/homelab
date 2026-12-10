@@ -1,0 +1,131 @@
+# Hermes Agent roster (ADR-029). One Helm Application per file in
+# argocd/apps/hermes-agent/roster/*.yaml (v1: leader -> Application
+# hermes-leader, release hermes-leader). Not part of features.yaml.
+#
+# Profile values: matrix pairs each roster file with a one-element list that
+# carries profileValues. Prod default below; the k3d profile
+# (argocd/profiles/k3d) test+replaces it with values-k3d.yaml.
+#
+# Cluster parameters (ADR-035): the same list element carries baseDomain +
+# tsSuffix (empty in Git; Terraform sets them via Application/root
+# spec.source.kustomize.patches). The hermes-agent chart does not tpl()
+# ingress hosts, annotations or dashboard.publicUrl, and its values schema
+# rejects a global key, so this template builds them (and the API Ingress in
+# extraResources) from the roster entry's host / apiHost.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: hermes-roster
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions:
+    - missingkey=error
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  generators:
+    - matrix:
+        generators:
+          - git:
+              repoURL: https://github.com/vymarkov/k8s-homelab.git
+              revision: HEAD
+              files:
+                - path: argocd/apps/hermes-agent/roster/*.yaml
+          - list:
+              elements:
+                - profileValues: values-prod.yaml
+                  baseDomain: ""
+                  tsSuffix: ""
+                  codeRepoUrl: https://github.com/vymarkov/k8s-homelab.git
+                  codeRevision: HEAD
+      selector:
+        matchLabels:
+          enabled: "true"
+  template:
+    metadata:
+      name: "hermes-{{.name}}"
+      namespace: argocd
+      annotations:
+        argocd.argoproj.io/sync-wave: "10"
+        homelab/gitops-toggle: hermes-roster
+        homelab/source-kind: helm
+    spec:
+      project: default
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: platform-apps
+  templatePatch: |
+    spec:
+      sources:
+        - repoURL: https://jyje.github.io/hermes-agent-helm
+          chart: hermes-agent
+          targetRevision: "1.23.0"
+          helm:
+            releaseName: {{ .releaseName | toJson }}
+            valueFiles:
+              - $values/argocd/apps/hermes-agent/values.yaml
+              - $values/argocd/apps/hermes-agent/values-{{ .role }}.yaml
+              - $values/argocd/apps/hermes-agent/{{ .profileValues }}
+            {{- $host := printf "%s%s" .host .tsSuffix }}
+            {{- $apiHost := printf "%s%s" .apiHost .tsSuffix }}
+            {{- $url := printf "https://%s.%s" $host .baseDomain }}
+            valuesObject:
+              dashboard:
+                publicUrl: {{ $url | toJson }}
+              ingress:
+                annotations:
+                  gethomepage.dev/href: {{ $url | toJson }}
+                hosts:
+                  - host: {{ $host | toJson }}
+                    paths:
+                      - path: /
+                        pathType: Prefix
+                        port: 9119
+                tls:
+                  - hosts:
+                      - {{ $host | toJson }}
+              # Second Ingress for the API server (Bearer API_SERVER_KEY, not
+              # OIDC): Tailscale MagicDNS is one hostname per Ingress object.
+              extraResources:
+                - apiVersion: networking.k8s.io/v1
+                  kind: Ingress
+                  metadata:
+                    name: {{ printf "%s-api" .releaseName | toJson }}
+                    labels:
+                      app.kubernetes.io/name: hermes-agent
+                      app.kubernetes.io/instance: {{ .releaseName | toJson }}
+                  spec:
+                    ingressClassName: tailscale
+                    tls:
+                      - hosts:
+                          - {{ $apiHost | toJson }}
+                    rules:
+                      - host: {{ $apiHost | toJson }}
+                        http:
+                          paths:
+                            - path: /
+                              pathType: Prefix
+                              backend:
+                                service:
+                                  name: {{ .releaseName | toJson }}
+                                  port:
+                                    number: 8642
+        - repoURL: {{ .codeRepoUrl | toJson }}
+          targetRevision: {{ .codeRevision | toJson }}
+          ref: values
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=false
+          - ServerSideApply=true
+      ignoreDifferences:
+        - group: apps
+          kind: Deployment
+          jsonPointers:
+            - /spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from
+        - group: apps
+          kind: StatefulSet
+          jsonPointers:
+            - /spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from

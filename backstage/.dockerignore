@@ -1,0 +1,9 @@
+# Multi-stage build: the build stage needs package sources; skip host output.
+.git
+node_modules
+packages/*/node_modules
+packages/*/dist
+dist-types
+.yarn/cache
+.yarn/install-state.gz
+*.local.yaml

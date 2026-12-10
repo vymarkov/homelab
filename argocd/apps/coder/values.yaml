@@ -1,0 +1,85 @@
+# Coder server — Argo Application platform-coder (ADR-007).
+# Chart: coder-v2/coder (https://helm.coder.com/v2). Pin in features.yaml.
+#
+# CODER_ACCESS_URL + CODER_OIDC_ISSUER_URL from TF ConfigMap coder-public.
+# External auth (ADR-009): ID/TYPE/APP_INSTALL_URL also on coder-public when
+# coder_external_auth_enabled; client credentials from Secret/coder-github-external-auth.
+# Tailscale Ingress is Terraform-owned — chart ingress stays disabled.
+# DB URL from SopsSecret; OIDC + GitHub App client secrets from TF-seeded Secrets.
+coder:
+  envUseClusterAccessURL: false
+
+  # Reloader (ADR-015), on the Deployment (chart value coder.annotations), not the pod:
+  # every Secret/ConfigMap Coder reads (DB URI swap rolls the pod).
+  annotations:
+    secret.reloader.stakater.com/reload: "coder-db-url,coder-oidc,coder-github-external-auth"
+    configmap.reloader.stakater.com/reload: "coder-public"
+
+  envFrom:
+    - configMapRef:
+        name: coder-public
+
+  env:
+    - name: CODER_PG_CONNECTION_URL
+      valueFrom:
+        secretKeyRef:
+          name: coder-db-url
+          key: url
+    - name: CODER_OIDC_CLIENT_ID
+      valueFrom:
+        secretKeyRef:
+          name: coder-oidc
+          key: client_id
+    - name: CODER_OIDC_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: coder-oidc
+          key: client_secret
+    - name: CODER_OIDC_SCOPES
+      value: "openid,profile,email,offline_access"
+    - name: CODER_OAUTH2_GITHUB_DEFAULT_PROVIDER_ENABLE
+      value: "false"
+    - name: CODER_DISABLE_PASSWORD_AUTH
+      value: "false"
+    # Lab policy: 1y caps (Owner tokens use MAX_ADMIN; default admin max is 168h).
+    - name: CODER_MAX_TOKEN_LIFETIME
+      value: "8760h"
+    - name: CODER_MAX_ADMIN_TOKEN_LIFETIME
+      value: "8760h"
+    # ADR-009: optional until TF creates Secret/coder-github-external-auth.
+    - name: CODER_EXTERNAL_AUTH_0_CLIENT_ID
+      valueFrom:
+        secretKeyRef:
+          name: coder-github-external-auth
+          key: client_id
+          optional: true
+    - name: CODER_EXTERNAL_AUTH_0_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: coder-github-external-auth
+          key: client_secret
+          optional: true
+
+  service:
+    enable: true
+    type: ClusterIP
+
+  ingress:
+    enable: false
+
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+  # ADR-008: grant Coder SA workspace perms in coder-workspaces (TF-owned ns).
+  serviceAccount:
+    workspacePerms: true
+    enableDeployments: true
+    workspaceNamespaces:
+      - name: coder-workspaces
+        workspacePerms: true
+        enableDeployments: true

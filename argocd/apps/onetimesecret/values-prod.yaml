@@ -1,0 +1,26 @@
+controllers:
+  ots:
+    containers:
+      ots:
+        env:
+          SMTP_HOST: smtp.resend.com
+          SMTP_PORT: "587"
+          SMTP_USERNAME: resend
+          SMTP_AUTH: login
+          SMTP_TLS: "true"
+          SMTP_SSL: "false"
+          SMTP_PASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: onetimesecret
+                key: SMTP_PASSWORD
+          FROM_NAME: OneTimeSecret
+        # FROM_EMAIL is consumer-owned: Secret onetimesecret-private (key
+        # FROM_EMAIL), not in this repo and not Argo-managed. Optional: without
+        # it FROM_EMAIL is unset and OTS falls back to its built-in sender.
+        # (envFrom because app-template's env schema has no optional
+        # secretKeyRef; do not also set FROM_EMAIL under env, env wins.)
+        envFrom:
+          - secretRef:
+              name: onetimesecret-private
+              optional: true

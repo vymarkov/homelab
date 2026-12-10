@@ -1,0 +1,8 @@
+# k3d only (layered by features.k3d.yaml, ADR-026). The push-mirror test mirrors one
+# test repository to a second one on the same Forgejo through the in-cluster
+# Service; Forgejo refuses private addresses for migrations and mirrors unless this
+# is on. Never layered on prod: the real mirror target there is github.com.
+gitea:
+  config:
+    migrations:
+      ALLOW_LOCALNETWORKS: true

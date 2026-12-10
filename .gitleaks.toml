@@ -1,0 +1,25 @@
+# gitleaks config (ADR-034: gitleaks gate on the public copy and in public CI).
+#
+# Default rules stay on. The allowlists below suppress reviewed false positives
+# and the deliberately committed, non-production DR test credentials.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Reviewed false positives"
+regexTarget = "line"
+regexes = [
+  # Argo ApplicationSet field name, not a credential.
+  '''secretsPath:''',
+  # Placeholder default used when Cloudflare is disabled.
+  '''cloudflare_api_token''',
+]
+
+[[allowlists]]
+description = "Committed test-only DR credentials (fixed values, not for production; see examples/disaster-recovery/.env)"
+paths = [
+  '''examples/disaster-recovery/\.env$''',
+  # Design docs quote the DR .env.example block with empty values.
+  '''docs/superpowers/plans/2026-11-11-dr-garage-compose-plan\.md$''',
+]

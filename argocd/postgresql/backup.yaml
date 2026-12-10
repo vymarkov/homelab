@@ -1,0 +1,27 @@
+# On-demand Backup CRD for CloudNativePG
+# Use this template to trigger manual backups
+#
+# To trigger a backup:
+#   kubectl apply -f backup.yaml
+#
+# Or create a unique backup with timestamp:
+#   kubectl create -f - <<EOF
+#   apiVersion: postgresql.cnpg.io/v1
+#   kind: Backup
+#   metadata:
+#     name: postgresql-$(date +%Y%m%d-%H%M%S)
+#     namespace: postgresql
+#   spec:
+#     cluster:
+#       name: postgresql
+#   EOF
+#
+# Requires postgresql_backup_enabled = true in Terraform to configure S3 credentials
+apiVersion: postgresql.cnpg.io/v1
+kind: Backup
+metadata:
+  name: postgresql-manual-01-02-2026-17-16
+  namespace: postgresql
+spec:
+  cluster:
+    name: postgresql-cluster

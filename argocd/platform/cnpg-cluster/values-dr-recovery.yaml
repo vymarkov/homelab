@@ -1,0 +1,35 @@
+# DR recovery overlay: restore CNPG from host Compose Garage object store.
+# Pin GARAGE_S3_PORT=19091 to match values-dr-host-s3.yaml. Secrets: TF
+# postgresql-s3-backup (create: false). Chart 0.8.1 mode/recovery keys only.
+mode: recovery
+type: postgresql
+fullnameOverride: postgresql
+backups:
+  enabled: false
+recovery:
+  method: object_store
+  clusterName: postgresql
+  database: app
+  owner: app
+  provider: s3
+  destinationPath: s3://cnpg/cluster/postgresql
+  endpointURL: http://host.k3d.internal:19091
+  s3:
+    bucket: cnpg
+    path: /cluster/postgresql
+    region: garage
+    inheritFromIAMRole: false
+  secret:
+    create: false
+    name: postgresql-s3-backup
+cluster:
+  instances: 1
+  enableSuperuserAccess: true
+  storage:
+    size: 10Gi
+    storageClass: local-path
+  env:
+    - name: AWS_DEFAULT_REGION
+      value: garage
+    - name: AWS_REGION
+      value: garage

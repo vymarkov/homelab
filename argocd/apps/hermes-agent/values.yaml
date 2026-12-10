@@ -1,0 +1,108 @@
+# Hermes leader - shared values (ADR-029). Chart: jyje hermes-agent 1.23.0.
+# Secrets arrive via extraEnvFrom Secret hermes-leader (Terraform, ADR-029 /
+# ADR-005 exception). Non-secret OIDC settings come from TF ConfigMap hermes-config.
+# Image override: chart appVersion is v0.22.5, we run v0.23.0 pinned by digest.
+
+fullnameOverride: hermes-leader
+
+controller:
+  type: deployment
+
+replicaCount: 1
+
+image:
+  repository: docker.io/nousresearch/hermes-agent
+  tag: "v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002"
+
+persistence:
+  enabled: true
+  size: 20Gi
+  storageClass: local-path
+
+# Hardened overlay (values-hardened.yaml: non-root, read-only rootfs) is not
+# applied: the image's s6-overlay starts as root. Revisit after k3d verify.
+
+config:
+  model:
+    provider: openrouter
+    default: openrouter/auto
+  terminal:
+    backend: local
+
+dashboard:
+  enabled: true
+  auth:
+    provider: oidc
+  # publicUrl + trustedProxies are set per profile (values-k3d / values-prod).
+  # They are written into config.yaml only when the volume is first seeded.
+
+apiServer:
+  enabled: true
+  host: 0.0.0.0
+  port: 8642
+
+service:
+  enabled: true
+  ports:
+    - name: dashboard
+      port: 9119
+    - name: api-server
+      port: 8642
+
+# Chart Ingress = dashboard only (OIDC). The chart can put a second host on
+# that same Ingress (values-ingress-listeners.yaml), but Tailscale MagicDNS
+# is one hostname per Ingress object, so the API is a second Ingress via
+# chart extraResources. No OIDC/forward-auth on the API: Bearer
+# API_SERVER_KEY only. Peer URL is https://hermes-api${ts_suffix}.<base_domain>
+# (not the dashboard host).
+# hosts, tls, gethomepage.dev/href, dashboard.publicUrl and the API Ingress
+# (extraResources) come from ApplicationSet hermes-roster (ADR-035): the chart
+# does not tpl() them and its schema rejects a global key. Hosts must match
+# Terraform hermes_* locals (hermes${ts_suffix} / hermes-api${ts_suffix}).
+ingress:
+  enabled: true
+  className: tailscale
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/name: Hermes
+    gethomepage.dev/group: Tools
+    # LobeHub Hermes Agent (https://dashboardicons.com/icons/external/lobehub/hermesagent);
+    # light PNG for Homepage dark theme. Homepage has no lobehub: prefix — absolute URL.
+    gethomepage.dev/icon: https://cdn.jsdelivr.net/npm/@lobehub/icons-static-png@2.6.0/light/hermesagent.png
+    gethomepage.dev/description: Hermes Agent leader
+    gethomepage.dev/pod-selector: app.kubernetes.io/instance=hermes-leader
+
+# Reloader (ADR-015): opt-in on the Deployment; platform-apps is watched.
+# Roll pods when TF Secret/ConfigMap content changes.
+deploymentAnnotations:
+  secret.reloader.stakater.com/reload: "hermes-leader"
+  configmap.reloader.stakater.com/reload: "hermes-config"
+
+# Secret hermes-leader (TF): OPENROUTER_API_KEY, TELEGRAM_BOT_TOKEN, API_SERVER_KEY.
+# ConfigMap hermes-config (TF): OIDC_*, hosts/URLs, TELEGRAM_ALLOWED_USERS.
+extraEnvFrom:
+  - secretRef:
+      name: hermes-leader
+  - configMapRef:
+      name: hermes-config
+
+# Hermes reads HERMES_DASHBOARD_OIDC_*; map them from the ConfigMap keys.
+extraEnv:
+  - name: HERMES_DASHBOARD_OIDC_ISSUER
+    valueFrom:
+      configMapKeyRef:
+        name: hermes-config
+        key: OIDC_ISSUER
+  - name: HERMES_DASHBOARD_OIDC_CLIENT_ID
+    valueFrom:
+      configMapKeyRef:
+        name: hermes-config
+        key: OIDC_CLIENT_ID
+
+# The chart test Job is also an Argo PostSync hook and shares the RWO PVC with
+# the running pod; keep it off for GitOps.
+tests:
+  enabled: false
+
+team:
+  enabled: false

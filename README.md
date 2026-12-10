@@ -1,0 +1,77 @@
+# K8s Homelab
+
+Infrastructure-as-code for a small Kubernetes homelab: k3s, Argo CD (GitOps),
+Terraform, and SOPS-encrypted secrets. It runs on Hetzner Cloud nodes joined
+over Tailscale.
+
+It is a working reference, not a turnkey product. Expect to adapt names,
+domains and secrets to your own setup.
+
+## What is in the box
+
+- **Terraform** (`terraform/`): a reusable, backend-free module that installs
+  the platform and apps through Helm and Kubernetes providers.
+- **Argo CD** (`argocd/`): app-of-apps GitOps; day-2 apps are toggled in
+  `argocd/config/features.yaml`.
+- **Helm charts** (`helm/charts/`): charts that are not published elsewhere.
+- **SOPS + age** for secrets, with in-cluster decryption via
+  `sops-secrets-operator`.
+- **Docs and ADRs** (`docs/`, `docs/decisions/`): the reasoning behind the
+  design.
+
+## Prerequisites
+
+- Linux or macOS with Docker, and [devbox](https://www.jetify.com/devbox) for
+  pinned tools (`devbox.json`). See
+  [docs/development-environment.md](docs/development-environment.md).
+- An age key for SOPS. Secrets are not included; you create your own.
+- For the production-style setup: a Kubernetes cluster (k3s), Tailscale, and
+  S3-compatible storage for backups. See
+  [docs/k3s-node-setup.md](docs/k3s-node-setup.md) and
+  [docs/hetzner-object-storage.md](docs/hetzner-object-storage.md).
+
+## Quick start (local k3d)
+
+The fastest way to see it work is a local k3d cluster with
+[`examples/complete/`](examples/complete/README.md).
+
+```bash
+devbox shell            # pinned tools
+just k3d-up             # local k3s-in-Docker cluster
+eval "$(just k3d-env)"  # point kubectl at it
+```
+
+`examples/complete/` reads encrypted inputs from `secrets.enc.yaml`, so you
+need your own age key and secrets first. Create them with your own key:
+`just secrets-init` renders the `*.yaml.example` templates into encrypted
+files. See [docs/sops-age-secrets.md](docs/sops-age-secrets.md).
+
+Then run Terraform from that root module, not from `terraform/` itself:
+
+```bash
+devbox run -- terraform -chdir=examples/complete init
+devbox run -- terraform -chdir=examples/complete plan
+```
+
+Details: [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md).
+
+## Documentation
+
+| Topic | Page |
+| --- | --- |
+| Development environment | [docs/development-environment.md](docs/development-environment.md) |
+| Secrets with SOPS and age | [docs/sops-age-secrets.md](docs/sops-age-secrets.md) |
+| Local k3d cluster | [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md) |
+| Adding k3s server and worker nodes | [docs/k3s-node-setup.md](docs/k3s-node-setup.md) |
+| Object storage for backups | [docs/hetzner-object-storage.md](docs/hetzner-object-storage.md) |
+| Architecture decisions | [docs/decisions/](docs/decisions/) |
+| Terraform Kubernetes best practices | [docs/best-practices/terraform-k8s.md](docs/best-practices/terraform-k8s.md) |
+
+## Contributing and security
+
+- Contribution workflow and commit conventions: [AGENTS.md](AGENTS.md).
+- Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
