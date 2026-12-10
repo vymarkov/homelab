@@ -41,9 +41,14 @@ for f in argocd/apps/backstage/secrets/*.enc.yaml argocd/backstage/*.enc.yaml; d
 done
 
 # Decision 4 / 1a: the CNPG role and its SopsSecret exist together or not at all.
+# This repository ships the *.yaml.example template; the encrypted file is a
+# consumer artifact rendered by `just secrets-init` (ADR-034).
 role=$(yq -r '[.cluster.roles[] | select(.name == "backstage")] | length' argocd/platform/cnpg-cluster/values.yaml)
 if [[ "$role" == "1" ]]; then
-  test -f "$role_secret" || { echo "CNPG role backstage without $role_secret" >&2; exit 1; }
+  if [[ ! -f "$role_secret" && ! -f "${role_secret%.enc.yaml}.yaml.example" ]]; then
+    echo "CNPG role backstage without $role_secret (or its template)" >&2
+    exit 1
+  fi
   enabled app-backstage-db-role || { echo "CNPG role backstage without enabled app-backstage-db-role" >&2; exit 1; }
   yq -e '.cluster.roles[] | select(.name == "backstage" and .createdb == true and .connectionLimit == 40)' argocd/platform/cnpg-cluster/values.yaml >/dev/null
 elif [[ -f "$role_secret" ]]; then
