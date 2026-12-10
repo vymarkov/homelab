@@ -132,14 +132,18 @@ kustomize build "$tmp/overlay" > "$tmp/mcp.yaml"
 
 d='select(.kind == "Deployment" and .metadata.name == "homepage")'
 
-# HOMEPAGE_MCP_ENABLED value == "true"
-yq -e "$d | .spec.template.spec.containers[0].env[] | select(.name == \"HOMEPAGE_MCP_ENABLED\") | .value == \"true\"" "$tmp/mcp.yaml" >/dev/null
+c0="$d | .spec.template.spec.containers[0].env[]"
 
-# HOMEPAGE_MCP_TOKEN from secretKeyRef
-yq -e "$d | .spec.template.spec.containers[0].env[] | select(.name == \"HOMEPAGE_MCP_TOKEN\") | .valueFrom.secretKeyRef.name == \"homepage-mcp\"" "$tmp/mcp.yaml" >/dev/null
-yq -e "$d | .spec.template.spec.containers[0].env[] | select(.name == \"HOMEPAGE_MCP_TOKEN\") | .valueFrom.secretKeyRef.key == \"HOMEPAGE_MCP_TOKEN\"" "$tmp/mcp.yaml" >/dev/null
-yq -e "$d | .spec.template.spec.containers[0].env[] | select(.name == \"HOMEPAGE_MCP_TOKEN\") | .valueFrom.secretKeyRef.optional != true" "$tmp/mcp.yaml" >/dev/null
-yq -e "$d | .spec.template.spec.containers[0].env[] | select(.name == \"HOMEPAGE_MCP_TOKEN\") | has(\"value\") | not" "$tmp/mcp.yaml" >/dev/null
+# HOMEPAGE_MCP_ENABLED must be "true"
+yq -e "$c0 | select(.name == \"HOMEPAGE_MCP_ENABLED\") | .value == \"true\"" "$tmp/mcp.yaml" >/dev/null
+
+# HOMEPAGE_MCP_TOKEN: secretKeyRef homepage-mcp/HOMEPAGE_MCP_TOKEN, not
+# optional, and never an inline value (ADR-005).
+tok="$c0 | select(.name == \"HOMEPAGE_MCP_TOKEN\")"
+yq -e "$tok | .valueFrom.secretKeyRef.name == \"homepage-mcp\"" "$tmp/mcp.yaml" >/dev/null
+yq -e "$tok | .valueFrom.secretKeyRef.key == \"HOMEPAGE_MCP_TOKEN\"" "$tmp/mcp.yaml" >/dev/null
+yq -e "$tok | .valueFrom.secretKeyRef.optional != true" "$tmp/mcp.yaml" >/dev/null
+yq -e "$tok | has(\"value\") | not" "$tmp/mcp.yaml" >/dev/null
 
 # Sorted HOMEPAGE_MCP_* env names
 names=$(yq -r "$d | .spec.template.spec.containers[0].env[] | select(.name | test(\"^HOMEPAGE_MCP_\")) | .name" "$tmp/mcp.yaml" | sort | paste -sd,)
@@ -154,52 +158,49 @@ if [ "$base_objs" != "$mcp_objs" ]; then
   echo "object count mismatch between base and mcp output" >&2; exit 1
 fi
 
-# Reloader coverage - secrets
-secret_reloader=$(yq -r "$d | .metadata.annotations[\"secret.reloader.stakater.com/reload\"]" "$tmp/mcp.yaml")
-secret_expected="homepage-auth,homepage-mcp,homepage-oidc"
-secret_reloader_sorted=$(echo "$secret_reloader" | tr ',' '\n' | sort | paste -sd,)
-secret_expected_sorted=$(echo "$secret_expected" | tr ',' '\n' | sort | paste -sd,)
-if [ "$secret_reloader_sorted" != "$secret_expected_sorted" ]; then
-  echo "secret reloader annotation mismatch: expected $secret_expected, got $secret_reloader" >&2; exit 1
-fi
+# Reloader coverage: the annotation must equal every Secret/ConfigMap the pod
+# reads, across containers and initContainers (env, envFrom, volumes,
+# projected sources). A later base change that adds a read fails here until
+# the component annotation is updated too (ADR-015).
+reloader_check() {
+  local kind=$1 expected=$2
+  local annotation sorted expected_sorted
+  annotation=$(yq -r "$d | .metadata.annotations[\"$kind.reloader.stakater.com/reload\"]" "$tmp/mcp.yaml")
+  sorted=$(printf '%s' "$annotation" | tr ',' '\n' | LC_ALL=C sort -u | paste -sd,)
+  expected_sorted=$(printf '%s' "$expected" | tr ',' '\n' | LC_ALL=C sort -u | paste -sd,)
+  if [ "$sorted" != "$expected_sorted" ]; then
+    echo "$kind reloader annotation mismatch: expected $expected, got $annotation" >&2; exit 1
+  fi
+  local ctrs="$d | .spec.template.spec | (.containers[], (.initContainers // [])[])"
+  local reads=""
+  if [ "$kind" = secret ]; then
+    reads=$(yq -r "$ctrs | (.env // [])[] | select(.valueFrom.secretKeyRef != null) | .valueFrom.secretKeyRef.name" "$tmp/mcp.yaml"; \
+            yq -r "$ctrs | (.envFrom // [])[] | select(.secretRef != null) | .secretRef.name" "$tmp/mcp.yaml"; \
+            yq -r "$d | .spec.template.spec.volumes[] | select(.secret != null) | .secret.secretName" "$tmp/mcp.yaml"; \
+            yq -r "$d | .spec.template.spec.volumes[] | select(.projected != null) | .projected.sources[] | select(.secret != null) | .secret.name" "$tmp/mcp.yaml")
+  else
+    reads=$(yq -r "$ctrs | (.env // [])[] | select(.valueFrom.configMapKeyRef != null) | .valueFrom.configMapKeyRef.name" "$tmp/mcp.yaml"; \
+            yq -r "$ctrs | (.envFrom // [])[] | select(.configMapRef != null) | .configMapRef.name" "$tmp/mcp.yaml"; \
+            yq -r "$d | .spec.template.spec.volumes[] | select(.configMap != null) | .configMap.name" "$tmp/mcp.yaml"; \
+            yq -r "$d | .spec.template.spec.volumes[] | select(.projected != null) | .projected.sources[] | select(.configMap != null) | .configMap.name" "$tmp/mcp.yaml")
+  fi
+  local all=""
+  all=$(printf '%s\n' "$reads" | { grep -v '^$' || true; } | LC_ALL=C sort -u | paste -sd,)
+  if [ "$all" != "$sorted" ]; then
+    echo "$kind reloader coverage mismatch: pod reads ${all:-<none>}, annotation has $annotation" >&2; exit 1
+  fi
+}
 
-pod_secrets=$(yq -r "$d | .spec.template.spec.containers[0].env[] | select(.valueFrom.secretKeyRef != null) | .valueFrom.secretKeyRef.name" "$tmp/mcp.yaml" | sort -u)
-pod_secrets2=$(yq -r "$d | .spec.template.spec.containers[0].envFrom[] | select(.secretRef != null) | .secretRef.name" "$tmp/mcp.yaml" | sort -u)
-pod_secrets3=$(yq -r "$d | .spec.template.spec.volumes[] | select(.secret != null) | .secret.secretName" "$tmp/mcp.yaml" | sort -u)
-pod_secrets4=$(yq -r "$d | .spec.template.spec.volumes[] | select(.projected != null) | .projected.sources[] | select(.secret != null) | .secret.name" "$tmp/mcp.yaml" | sort -u)
-pod_secrets_all=$(printf '%s\n' "$pod_secrets" "$pod_secrets2" "$pod_secrets3" "$pod_secrets4" | grep -v '^$' | sort -u)
-secret_reloader_sorted=$(echo "$secret_reloader" | tr ',' '\n' | sort -u)
-if [ "$pod_secrets_all" != "$secret_reloader_sorted" ]; then
-  echo "secret reloader coverage mismatch: pod reads $pod_secrets_all, annotation has $secret_reloader" >&2; exit 1
-fi
-
-# Reloader coverage - configmaps
-cm_reloader=$(yq -r "$d | .metadata.annotations[\"configmap.reloader.stakater.com/reload\"]" "$tmp/mcp.yaml")
-cm_expected="homepage,homepage-public"
-cm_reloader_sorted=$(echo "$cm_reloader" | tr ',' '\n' | sort | paste -sd,)
-cm_expected_sorted=$(echo "$cm_expected" | tr ',' '\n' | sort | paste -sd,)
-if [ "$cm_reloader_sorted" != "$cm_expected_sorted" ]; then
-  echo "configmap reloader annotation mismatch: expected $cm_expected, got $cm_reloader" >&2; exit 1
-fi
-
-pod_cms=$(yq -r "$d | .spec.template.spec.containers[0].env[] | select(.valueFrom.configMapKeyRef != null) | .valueFrom.configMapKeyRef.name" "$tmp/mcp.yaml" | sort -u)
-pod_cms2=$(yq -r "$d | .spec.template.spec.containers[0].envFrom[] | select(.configMapRef != null) | .configMapRef.name" "$tmp/mcp.yaml" | sort -u)
-pod_cms3=$(yq -r "$d | .spec.template.spec.volumes[] | select(.configMap != null) | .configMap.name" "$tmp/mcp.yaml" | sort -u)
-pod_cms4=$(yq -r "$d | .spec.template.spec.volumes[] | select(.projected != null) | .projected.sources[] | select(.configMap != null) | .configMap.name" "$tmp/mcp.yaml" | sort -u)
-pod_cms_all=$(printf '%s\n' "$pod_cms" "$pod_cms2" "$pod_cms3" "$pod_cms4" | grep -v '^$' | sort -u)
-cm_reloader_sorted=$(echo "$cm_reloader" | tr ',' '\n' | sort -u)
-if [ "$pod_cms_all" != "$cm_reloader_sorted" ]; then
-  echo "configmap reloader coverage mismatch: pod reads $pod_cms_all, annotation has $cm_reloader" >&2; exit 1
-fi
+reloader_check secret "homepage-auth,homepage-mcp,homepage-oidc"
+reloader_check configmap "homepage,homepage-public"
 
 # Isolation: reset annotations to base, delete MCP env, diff
 yq "$d" "$tmp/base.yaml" > "$tmp/base_deploy.yaml"
 yq "$d" "$tmp/mcp.yaml" > "$tmp/mcp_deploy.yaml"
-base_annotations=$(yq "$d | .metadata.annotations" "$tmp/base.yaml")
-echo "$base_annotations" > "$tmp/base_annotations.yaml"
+yq "$d | .metadata.annotations" "$tmp/base.yaml" > "$tmp/base_annotations.yaml"
 yq -i ".metadata.annotations = load(\"$tmp/base_annotations.yaml\")" "$tmp/mcp_deploy.yaml"
 yq -i '.spec.template.spec.containers[0].env = [.spec.template.spec.containers[0].env[] | select(.name | test("^HOMEPAGE_MCP_") | not)]' "$tmp/mcp_deploy.yaml"
-if ! diff <(yq '.' "$tmp/base_deploy.yaml") <(yq '.' "$tmp/mcp_deploy.yaml") >/dev/null; then
+if ! diff -u <(yq '.' "$tmp/base_deploy.yaml") <(yq '.' "$tmp/mcp_deploy.yaml"); then
   echo "isolation check failed: component modifies more than env + annotations" >&2; exit 1
 fi
 
