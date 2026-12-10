@@ -253,6 +253,20 @@ The rest of the decision:
   Claude Code / `mcp-remote` / an MCP gateway with a static header can.
 - Upstream may change the MCP surface; the image pin (v2.4.0) protects
   until someone bumps it. A bump re-reads the MCP docs.
+- **MCP needs the OIDC client Secret.** With `HOMEPAGE_AUTH_ENABLED=true`,
+  Homepage 2.4.0 answers **every** request to `/api/mcp` with a 500 (GET
+  included) when `HOMEPAGE_OIDC_CLIENT_ID` / `HOMEPAGE_OIDC_CLIENT_SECRET` are
+  missing. The error is `OIDC auth is enabled but required settings are
+  missing` (verified on k3d, see Test results). The base reads that Secret as
+  `optional: true`, and Pocket ID creates it, so the consumer must have a
+  healthy `homepage-oidc` before it enables the component.
+- **The repository is private.** `gh repo view vymarkov/k8s-homelab` reports
+  `PRIVATE` (checked 2026-12-10), although ADR-034 describes the module as a
+  public repo. Argo CD cannot read `https://github.com/vymarkov/k8s-homelab`
+  without a read credential (`repository not found`, verified on k3d). Until
+  the repo is public, the remote bases in the consumer overlay and the
+  component need a read credential in Argo CD. How the production consumer
+  path reads the repo is not verified here.
 - Consumers that do not include the component see no change.
 
 ## Consumer rollout (homelab-infra)
@@ -328,3 +342,24 @@ overlay that consumes `argocd/apps/homepage` and the component the way
 7. **Placeholders:** with `{{HOMEPAGE_VAR_TEST}}` in `services.yaml` and
    `HOMEPAGE_VAR_TEST` set, `read_config_file services.yaml` returns the
    placeholder, not the value.
+
+### Test results (2026-12-10, sandbox `homelab-sandbox-104`, k3d `homelab-sandbox`)
+
+Setup: Argo CD chart 9.3.7 and Reloader chart 2.2.18 with
+`argocd/platform/reloader/values.yaml` (its namespaces created empty). An Argo
+`Application` syncs `test/homepage-mcp-overlay` at `test/adr-050-remote`, which
+uses the remote base and the remote component with the `repo//path` form.
+Test-only Secrets and ConfigMap were created by hand, since the overlay drops
+the SopsSecret and SOPS is absent: `homepage-auth`, `homepage-public`,
+`homepage-mcp` (random token, 44 characters) and `homepage-oidc` (fake values).
+
+| Step | Result |
+| --- | --- |
+| 1. Remote `components:` through Argo CD | PASS. `Synced / Healthy`; repo-server kustomize v5.7.0; the live Deployment carries `HOMEPAGE_MCP_ENABLED`, `HOMEPAGE_MCP_TOKEN` from `homepage-mcp`, and both Reloader annotations. |
+| 3. Auth and method checks (run with step 7) | PASS. No token 401; GET 405; wrong Host 400; token `tools/list` 200; `write_config_file` returns "Writing is disabled". |
+| 6. Rotation rolls the pod | PASS. Reloader restarted the pod after the token changed; old token 401, new 200. The ConfigMap-patch reload was not run. |
+| 7. Placeholders not expanded | PASS. `read_config_file services.yaml` returns `{{HOMEPAGE_VAR_TEST}}`; the test value `adr050-secret-marker-value` does not appear. |
+
+Not run: step 2 (base-only 404), step 4 (missing Secret), step 5 (token under
+32 characters). The k3d evidence is one run, with throwaway values and no
+SOPS or Pocket ID. Acceptance still waits on the owner.
