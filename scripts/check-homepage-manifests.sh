@@ -81,9 +81,11 @@ if grep -n 'traefik.io\|gateway.networking.k8s.io' "$dir/rbac.yaml"; then
 fi
 yq -e 'select(.kind == "ClusterRoleBinding") | .subjects[0].namespace == "homepage"' "$dir/rbac.yaml" >/dev/null
 
-if find "$dir" -mindepth 2 -name '*.yaml' -print | grep -q .; then
-  echo "nested yaml is not synced; ApplicationSet directory.recurse is false" >&2
-  exit 1
+nested=$(cd "$dir" && find . -mindepth 2 -name '*.yaml' | sort)
+expected=$'./components/mcp/deployment-patch.yaml\n./components/mcp/kustomization.yaml'
+if [ "$nested" != "$expected" ]; then
+  echo "nested yaml under $dir must be exactly components/mcp/{kustomization,deployment-patch}.yaml" >&2
+  printf '%s\n' "$nested" >&2; exit 1
 fi
 test -f "$dir/sopssecret-homepage-auth.enc.yaml"
 grep -q 'ENC\[AES256_GCM' "$dir/sopssecret-homepage-auth.enc.yaml"
@@ -97,5 +99,109 @@ yq -e '.[] | select(.name == "app-homepage") | .wave == "10"' argocd/config/feat
 yq -e '.[] | select(.name == "app-homepage") | .sourceKind == "directory"' argocd/config/features.yaml >/dev/null
 yq -e '.[] | select(.name == "app-homepage") | .sourcePath == "argocd/apps/homepage"' argocd/config/features.yaml >/dev/null
 yq -e '.[] | select(.name == "app-homepage") | has("homepage") | not' argocd/config/features.yaml >/dev/null
+
+# ADR-050: optional MCP component
+comp="$dir/components/mcp"
+# Off by default: the base never lists the component.
+if ! yq -e 'has("components") | not' "$dir/kustomization.yaml" >/dev/null; then
+  echo "base kustomization must not list components" >&2; exit 1
+fi
+if grep -nE '^[^#]*components/' "$dir/kustomization.yaml"; then
+  echo "base kustomization must not reference components/" >&2; exit 1
+fi
+yq -e '.apiVersion == "kustomize.config.k8s.io/v1alpha1" and .kind == "Component"' "$comp/kustomization.yaml" >/dev/null
+if grep -rnE '^[^#]*HOMEPAGE_MCP_ALLOW_WRITE' "$dir"; then
+  echo "MCP is read-only (ADR-050): HOMEPAGE_MCP_ALLOW_WRITE is forbidden" >&2; exit 1
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+kustomize build "$dir" > "$tmp/base.yaml"
+if grep -n 'HOMEPAGE_MCP' "$tmp/base.yaml"; then
+  echo "base output must not enable MCP" >&2; exit 1
+fi
+mkdir "$tmp/overlay"
+rel() { realpath --relative-to="$tmp/overlay" "$root/$1"; }
+cat > "$tmp/overlay/kustomization.yaml" <<EOF
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: ["$(rel "$dir")"]
+components: ["$(rel "$comp")"]
+EOF
+kustomize build "$tmp/overlay" > "$tmp/mcp.yaml"
+
+d='select(.kind == "Deployment" and .metadata.name == "homepage")'
+
+c0="$d | .spec.template.spec.containers[0].env[]"
+
+# HOMEPAGE_MCP_ENABLED must be "true"
+yq -e "$c0 | select(.name == \"HOMEPAGE_MCP_ENABLED\") | .value == \"true\"" "$tmp/mcp.yaml" >/dev/null
+
+# HOMEPAGE_MCP_TOKEN: secretKeyRef homepage-mcp/HOMEPAGE_MCP_TOKEN, not
+# optional, and never an inline value (ADR-005).
+tok="$c0 | select(.name == \"HOMEPAGE_MCP_TOKEN\")"
+yq -e "$tok | .valueFrom.secretKeyRef.name == \"homepage-mcp\"" "$tmp/mcp.yaml" >/dev/null
+yq -e "$tok | .valueFrom.secretKeyRef.key == \"HOMEPAGE_MCP_TOKEN\"" "$tmp/mcp.yaml" >/dev/null
+yq -e "$tok | .valueFrom.secretKeyRef.optional != true" "$tmp/mcp.yaml" >/dev/null
+yq -e "$tok | has(\"value\") | not" "$tmp/mcp.yaml" >/dev/null
+
+# Sorted HOMEPAGE_MCP_* env names
+names=$(yq -r "$d | .spec.template.spec.containers[0].env[] | select(.name | test(\"^HOMEPAGE_MCP_\")) | .name" "$tmp/mcp.yaml" | sort | paste -sd,)
+if [ "$names" != "HOMEPAGE_MCP_ENABLED,HOMEPAGE_MCP_TOKEN" ]; then
+  echo "unexpected HOMEPAGE_MCP_* env names: $names" >&2; exit 1
+fi
+
+# Object count identical
+base_objs=$(yq -r '.kind + "/" + .metadata.name' "$tmp/base.yaml" | sort)
+mcp_objs=$(yq -r '.kind + "/" + .metadata.name' "$tmp/mcp.yaml" | sort)
+if [ "$base_objs" != "$mcp_objs" ]; then
+  echo "object count mismatch between base and mcp output" >&2; exit 1
+fi
+
+# Reloader coverage: the annotation must equal every Secret/ConfigMap the pod
+# reads, across containers and initContainers (env, envFrom, volumes,
+# projected sources). A later base change that adds a read fails here until
+# the component annotation is updated too (ADR-015).
+reloader_check() {
+  local kind=$1 expected=$2
+  local annotation sorted expected_sorted
+  annotation=$(yq -r "$d | .metadata.annotations[\"$kind.reloader.stakater.com/reload\"]" "$tmp/mcp.yaml")
+  sorted=$(printf '%s' "$annotation" | tr ',' '\n' | LC_ALL=C sort -u | paste -sd,)
+  expected_sorted=$(printf '%s' "$expected" | tr ',' '\n' | LC_ALL=C sort -u | paste -sd,)
+  if [ "$sorted" != "$expected_sorted" ]; then
+    echo "$kind reloader annotation mismatch: expected $expected, got $annotation" >&2; exit 1
+  fi
+  local ctrs="$d | .spec.template.spec | (.containers[], (.initContainers // [])[])"
+  local reads=""
+  if [ "$kind" = secret ]; then
+    reads=$(yq -r "$ctrs | (.env // [])[] | select(.valueFrom.secretKeyRef != null) | .valueFrom.secretKeyRef.name" "$tmp/mcp.yaml"; \
+            yq -r "$ctrs | (.envFrom // [])[] | select(.secretRef != null) | .secretRef.name" "$tmp/mcp.yaml"; \
+            yq -r "$d | .spec.template.spec.volumes[] | select(.secret != null) | .secret.secretName" "$tmp/mcp.yaml"; \
+            yq -r "$d | .spec.template.spec.volumes[] | select(.projected != null) | .projected.sources[] | select(.secret != null) | .secret.name" "$tmp/mcp.yaml")
+  else
+    reads=$(yq -r "$ctrs | (.env // [])[] | select(.valueFrom.configMapKeyRef != null) | .valueFrom.configMapKeyRef.name" "$tmp/mcp.yaml"; \
+            yq -r "$ctrs | (.envFrom // [])[] | select(.configMapRef != null) | .configMapRef.name" "$tmp/mcp.yaml"; \
+            yq -r "$d | .spec.template.spec.volumes[] | select(.configMap != null) | .configMap.name" "$tmp/mcp.yaml"; \
+            yq -r "$d | .spec.template.spec.volumes[] | select(.projected != null) | .projected.sources[] | select(.configMap != null) | .configMap.name" "$tmp/mcp.yaml")
+  fi
+  local all=""
+  all=$(printf '%s\n' "$reads" | { grep -v '^$' || true; } | LC_ALL=C sort -u | paste -sd,)
+  if [ "$all" != "$sorted" ]; then
+    echo "$kind reloader coverage mismatch: pod reads ${all:-<none>}, annotation has $annotation" >&2; exit 1
+  fi
+}
+
+reloader_check secret "homepage-auth,homepage-mcp,homepage-oidc"
+reloader_check configmap "homepage,homepage-public"
+
+# Isolation: reset annotations to base, delete MCP env, diff
+yq "$d" "$tmp/base.yaml" > "$tmp/base_deploy.yaml"
+yq "$d" "$tmp/mcp.yaml" > "$tmp/mcp_deploy.yaml"
+yq "$d | .metadata.annotations" "$tmp/base.yaml" > "$tmp/base_annotations.yaml"
+yq -i ".metadata.annotations = load(\"$tmp/base_annotations.yaml\")" "$tmp/mcp_deploy.yaml"
+yq -i '.spec.template.spec.containers[0].env = [.spec.template.spec.containers[0].env[] | select(.name | test("^HOMEPAGE_MCP_") | not)]' "$tmp/mcp_deploy.yaml"
+if ! diff -u <(yq '.' "$tmp/base_deploy.yaml") <(yq '.' "$tmp/mcp_deploy.yaml"); then
+  echo "isolation check failed: component modifies more than env + annotations" >&2; exit 1
+fi
 
 echo "ok"

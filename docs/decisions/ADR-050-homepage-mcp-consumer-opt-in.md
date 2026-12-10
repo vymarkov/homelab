@@ -1,6 +1,9 @@
 # ADR-050: Homepage MCP as an opt-in kustomize component, off in the base
 
-- Status: Accepted (owner, 2026-12-10) — k3d checks steps 1/6/7 passed; implementation tracked separately (PR #184)
+- Status: Accepted (owner, 2026-12-10) — all k3d checks passed;
+  implementation tracked separately
+  ([PR #187](https://github.com/vymarkov/k8s-homelab/pull/187)), rollout plan
+  in [docs/rollouts/ADR-050-homepage-mcp.md](../rollouts/ADR-050-homepage-mcp.md)
 - Date: 2026-12-10
 - Deciders: owner
 - Related:
@@ -273,8 +276,10 @@ The rest of the decision:
 
 This needs a release of this repo that contains `components/mcp` (and the
 separate ADR-015 fix). The tag is unassigned until that release; `vX.Y.Z`
-below stands for it. The formal plan in `docs/rollouts/` (PR #182) is written
-with the implementation PR; this is the outline.
+below stands for it. The formal plan is
+[docs/rollouts/ADR-050-homepage-mcp.md](../rollouts/ADR-050-homepage-mcp.md)
+(part of [PR #187](https://github.com/vymarkov/k8s-homelab/pull/187)); this is
+the outline.
 
 1. Generate a token: `openssl rand -base64 32`. Do not paste it anywhere but
    the next step.
@@ -360,6 +365,33 @@ the SopsSecret and SOPS is absent: `homepage-auth`, `homepage-public`,
 | 6. Rotation rolls the pod | PASS. Reloader restarted the pod after the token changed; old token 401, new 200. The ConfigMap-patch reload was not run. |
 | 7. Placeholders not expanded | PASS. `read_config_file services.yaml` returns `{{HOMEPAGE_VAR_TEST}}`; the test value `adr050-secret-marker-value` does not appear. |
 
-Not run: step 2 (base-only 404), step 4 (missing Secret), step 5 (token under
-32 characters). The k3d evidence is one run, with throwaway values and no
-SOPS or Pocket ID. Acceptance still waits on the owner.
+Not run in that run: step 2 (base-only 404), step 4 (missing Secret), step 5
+(token under 32 characters) and the ConfigMap-patch reload. Those gaps were
+closed by the implementation run below.
+
+### Test results (2026-12-10, sandbox `homelab-sandbox-105`, PR #187)
+
+Setup: the reused k3d `homelab-sandbox` with the Argo root pointed at
+`feat/adr-050-homepage-mcp-component`; a gitignored `app-homepage` source
+override then synced `test/homepage-mcp-overlay` from the throwaway branch
+`test/adr-050-sandbox`, which consumes the remote base and the remote component
+with the `repo//path` form and its own token Secret. Note: the sandbox
+operator could not decrypt a SopsSecret encrypted with the repo age key, so
+that run delivered the throwaway token as a plain (non-SOPS) Secret — the
+SOPS delivery path itself was not exercised there; it is covered by the
+consumer prerequisite in the rollout plan.
+
+| Step | Result |
+| --- | --- |
+| 2. Base only, root on the branch | PASS. The base Deployment did not roll (generation unchanged), had no `HOMEPAGE_MCP_*` env, and `/api/mcp` returned `404`. |
+| 1. Remote `components:` through Argo CD | PASS. `Synced / Healthy`; both env entries, the token `secretKeyRef` and both Reloader annotations appeared. |
+| 3. Auth, method, host | PASS. 401 without token, GET 405, `tools/list` 200, "Writing is disabled", wrong Host 400. |
+| 7. Placeholders | PASS. `{{HOMEPAGE_VAR_TEST}}` stayed literal; the marker value did not appear. |
+| 6. Rotation and ConfigMap reload | PASS. Git-driven token rotation rolled the pod (old 401, new 200), and a ConfigMap patch change also rolled it. |
+| 5. Token under 32 characters | PASS. `500`, "MCP token is misconfigured"; the proper token restored `200`. |
+| 4. Component without the Secret | PASS. The new pod was `CreateContainerConfigError` while the old pod kept serving. |
+| Rollback | PASS. Back to the base: `404`, no `HOMEPAGE_MCP_*`, no `homepage-mcp` Secret, hosts unchanged. |
+
+Live evidence: the "Live proof (k3d homelab-sandbox-105)" comment on
+[PR #187](https://github.com/vymarkov/k8s-homelab/pull/187); the static guard
+and the byte-identical base output are in the same PR.
