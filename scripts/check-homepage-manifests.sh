@@ -87,11 +87,17 @@ if [ "$nested" != "$expected" ]; then
   echo "nested yaml under $dir must be exactly components/mcp/{kustomization,deployment-patch}.yaml" >&2
   printf '%s\n' "$nested" >&2; exit 1
 fi
-test -f "$dir/sopssecret-homepage-auth.enc.yaml"
-grep -q 'ENC\[AES256_GCM' "$dir/sopssecret-homepage-auth.enc.yaml"
-if grep -E '^[[:space:]]*HOMEPAGE_AUTH_SECRET: [^E]' "$dir/sopssecret-homepage-auth.enc.yaml"; then
-  echo "auth secret is not encrypted" >&2
-  exit 1
+# This repo ships the template only; the encrypted file is a consumer artifact
+# (ADR-034). Validate the encrypted file when it exists, the template otherwise.
+if [ -f "$dir/sopssecret-homepage-auth.enc.yaml" ]; then
+  grep -q 'ENC\[AES256_GCM' "$dir/sopssecret-homepage-auth.enc.yaml"
+  if grep -E '^[[:space:]]*HOMEPAGE_AUTH_SECRET: [^E]' "$dir/sopssecret-homepage-auth.enc.yaml"; then
+    echo "auth secret is not encrypted" >&2
+    exit 1
+  fi
+else
+  test -f "$dir/sopssecret-homepage-auth.yaml.example"
+  grep -q 'HOMEPAGE_AUTH_SECRET' "$dir/sopssecret-homepage-auth.yaml.example"
 fi
 
 yq -e '.[] | select(.name == "app-homepage") | .enabled == "true"' argocd/config/features.yaml >/dev/null

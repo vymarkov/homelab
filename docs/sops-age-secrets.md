@@ -127,6 +127,13 @@ The app Secrets sync inside the app's own Application (`secretsPath` in
 `argocd/config/features.yaml`); the `postgresql-*` Secrets live with the
 database Applications.
 
+One exception: `app-homepage` is a `directory` app, and `secretsPath` only
+applies to `helm` rows. Render `argocd/apps/homepage/sopssecret-homepage-auth.yaml.example`
+with `just secrets-init`, then list the generated
+`sopssecret-homepage-auth.enc.yaml` in `argocd/apps/homepage/kustomization.yaml`
+resources (or in your own overlay). The file is not listed by default because
+this repository ships templates only.
+
 ## Local Setup
 
 1. **Install SOPS and age:**
