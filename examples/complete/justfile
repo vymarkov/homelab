@@ -14,7 +14,9 @@ kubeconfig := env("K3D_KUBECONFIG", repo_root / "kubeconfig")
 k3d := require("k3d")
 kubectl := require("kubectl")
 
-default_env_name := env("HOSTNAME")
+# HOSTNAME is not exported by plain login shells (Docker and CI export it);
+# fall back to the machine hostname so just parses outside containers too.
+default_env_name := env("HOSTNAME", shell("uname -n"))
 devpod_workspace_id := if env("DEVPOD", "false") == "true" {
   env("DEVPOD_WORKSPACE_ID", default_env_name)
 } else {
