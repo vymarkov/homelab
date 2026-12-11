@@ -25,7 +25,7 @@ expect() { # expect <expected> <expr> [-var ...]
 }
 
 values='yamldecode(local.argocd_root_kustomize_patches[0].patch)[0].value'
-code=https://github.com/vymarkov/k8s-homelab.git
+code=https://github.com/vymarkov/homelab.git
 
 # Input validation: listed apps need a repo URL.
 if out=$(eval_tf 'local.argocd_overlay_active' -var 'argocd_overlay_apps=["a"]'); then

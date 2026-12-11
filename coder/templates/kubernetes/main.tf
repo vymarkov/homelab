@@ -108,7 +108,7 @@ data "coder_parameter" "git_repo" {
   name         = "git_repo"
   display_name = "Git repository"
   description  = "HTTPS URL to clone on start (empty skips). Requires Link GitHub (external auth primary-github)."
-  default      = "https://github.com/vymarkov/k8s-homelab.git"
+  default      = "https://github.com/vymarkov/homelab.git"
   type         = "string"
   mutable      = true
 }

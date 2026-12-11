@@ -1,4 +1,4 @@
-module github.com/vymarkov/k8s-homelab/scripts/homepage-appset-render
+module github.com/vymarkov/homelab/scripts/homepage-appset-render
 
 go 1.24.4
 

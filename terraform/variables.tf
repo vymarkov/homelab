@@ -424,7 +424,7 @@ variable "argocd_github_token" {
 variable "argocd_github_repo_url" {
   description = "Git repo URL of the code repo: Argo CD credential Secret, root source and ApplicationSet generators"
   type        = string
-  default     = "https://github.com/vymarkov/k8s-homelab.git"
+  default     = "https://github.com/vymarkov/homelab.git"
 
   validation {
     condition     = length(trimspace(var.argocd_github_repo_url)) > 0

@@ -78,7 +78,7 @@ module "k8s" {
   argocd_ui_enabled          = true
   argocd_root_app_enabled    = var.argocd_root_app_enabled
   argocd_features_profile    = "k3d"
-  argocd_github_repo_url     = "https://github.com/vymarkov/k8s-homelab.git"
+  argocd_github_repo_url     = "https://github.com/vymarkov/homelab.git"
   # ADR-040: consumer overlay values, off unless set in a local tfvars.
   argocd_overlay_repo_url = var.argocd_overlay_repo_url
   argocd_overlay_revision = var.argocd_overlay_revision
@@ -133,7 +133,7 @@ module "k8s" {
     extra_env_restart_on_change = true
     replicas                    = 0
     image                       = "ghcr.io/vymarkov/homelab/devcontainer:master"
-    workspace_repo_url          = "https://github.com/vymarkov/k8s-homelab.git"
+    workspace_repo_url          = "https://github.com/vymarkov/homelab.git"
     dotfiles_repo_url           = "https://github.com/vymarkov/dotfiles.git"
     pvc = {
       size          = "50Gi"

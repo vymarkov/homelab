@@ -27,7 +27,7 @@ spec:
     - matrix:
         generators:
           - git:
-              repoURL: https://github.com/vymarkov/k8s-homelab.git
+              repoURL: https://github.com/vymarkov/homelab.git
               revision: HEAD
               files:
                 - path: argocd/apps/hermes-agent/roster/*.yaml
@@ -36,7 +36,7 @@ spec:
                 - profileValues: values-prod.yaml
                   baseDomain: ""
                   tsSuffix: ""
-                  codeRepoUrl: https://github.com/vymarkov/k8s-homelab.git
+                  codeRepoUrl: https://github.com/vymarkov/homelab.git
                   codeRevision: HEAD
       selector:
         matchLabels:

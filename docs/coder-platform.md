@@ -233,7 +233,7 @@ Package settings → **Manage Actions access**, `GITHUB_TOKEN` pushes stay
 - `ghcr.io/vymarkov/homelab/devcontainer`
 
 New packages created by Actions inherit repo Write. Images also set
-`org.opencontainers.image.source=https://github.com/vymarkov/k8s-homelab`
+`org.opencontainers.image.source=https://github.com/vymarkov/homelab`
 (Dockerfile `LABEL`; `docker/metadata-action` emits the same for the DevPod
 workflow). `devcontainers/ci` has no `labels` input.
 

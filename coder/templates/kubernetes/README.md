@@ -8,7 +8,7 @@ and [ADR-009](../../../docs/decisions/ADR-009-coder-github-external-auth.md).
 ## Features (ADR-009)
 
 - **External auth:** `coder_external_auth` id `primary-github` (`optional = false`) — Link GitHub before create
-- **Auto-clone:** default `git_repo` = `https://github.com/vymarkov/k8s-homelab.git` (mutable; empty skips); optional `git_branch` (empty = repo default)
+- **Auto-clone:** default `git_repo` = `https://github.com/vymarkov/homelab.git` (mutable; empty skips); optional `git_branch` (empty = repo default)
 - **Dev Container config:** create-time `devcontainer_config` (default `.devcontainer/devcontainer.json`, relative to clone)
 - **Dev Container:** privileged `docker:dind` sidecar + `devcontainers-cli` + `coder_devcontainer` on the clone path
 - **Home PVC on DinD:** `/home/coder` is mounted on both `dev` and `docker-sidecar` so Dev Container bind mounts (`/home/coder/<repo>`) resolve inside the daemon

@@ -65,7 +65,7 @@ module "k8s_source" {
   argocd_ui_enabled          = true
   argocd_root_app_enabled    = var.argocd_root_app_enabled
   argocd_features_profile    = "disaster-recovery-test"
-  argocd_github_repo_url     = "https://github.com/vymarkov/k8s-homelab.git"
+  argocd_github_repo_url     = "https://github.com/vymarkov/homelab.git"
 
   argocd_backup_enabled       = false
   argocd_backup_s3_access_key = local.secrets.argocd.backup.s3_access_key
@@ -119,7 +119,7 @@ module "k8s_source" {
     extra_env_restart_on_change = true
     replicas                    = 0
     image                       = "ghcr.io/vymarkov/homelab/devcontainer:master"
-    workspace_repo_url          = "https://github.com/vymarkov/k8s-homelab.git"
+    workspace_repo_url          = "https://github.com/vymarkov/homelab.git"
     dotfiles_repo_url           = "https://github.com/vymarkov/dotfiles.git"
     pvc = {
       size          = "50Gi"
@@ -183,7 +183,7 @@ module "k8s_recovery" {
   argocd_ui_enabled          = true
   argocd_root_app_enabled    = var.argocd_root_app_enabled
   argocd_features_profile    = "disaster-recovery-test"
-  argocd_github_repo_url     = "https://github.com/vymarkov/k8s-homelab.git"
+  argocd_github_repo_url     = "https://github.com/vymarkov/homelab.git"
 
   argocd_backup_enabled       = false
   argocd_backup_s3_access_key = local.secrets.argocd.backup.s3_access_key
@@ -242,7 +242,7 @@ module "k8s_recovery" {
     extra_env_restart_on_change = true
     replicas                    = 0
     image                       = "ghcr.io/vymarkov/homelab/devcontainer:master"
-    workspace_repo_url          = "https://github.com/vymarkov/k8s-homelab.git"
+    workspace_repo_url          = "https://github.com/vymarkov/homelab.git"
     dotfiles_repo_url           = "https://github.com/vymarkov/dotfiles.git"
     pvc = {
       size          = "50Gi"

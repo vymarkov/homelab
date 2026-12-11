@@ -8,7 +8,7 @@ metadata:
   annotations:
     # ADR-024: explicit clone URL so the Coder card does not use the
     # auto source-location shared by every Component in this file.
-    coder.com/git-repo: https://github.com/vymarkov/k8s-homelab.git
+    coder.com/git-repo: https://github.com/vymarkov/homelab.git
   links:
     # A Coder deep link is cluster-specific (host + git_repo). The consumer
     # puts it on its private User entity (see the file location in

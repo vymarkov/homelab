@@ -62,7 +62,7 @@ spec:
           - name
         generators:
           - git:
-              repoURL: https://github.com/vymarkov/k8s-homelab.git
+              repoURL: https://github.com/vymarkov/homelab.git
               revision: HEAD
               files:
                 - path: argocd/config/features.yaml
@@ -73,13 +73,13 @@ spec:
                 publicDomain: ""
                 atuinPublicSubdomain: ""
                 cloudflareAccountId: ""
-                codeRepoUrl: https://github.com/vymarkov/k8s-homelab.git
+                codeRepoUrl: https://github.com/vymarkov/homelab.git
                 codeRevision: HEAD
                 overlayRepoUrl: ""
                 overlayRevision: HEAD
                 overlayPath: overlay
           - git:
-              repoURL: https://github.com/vymarkov/k8s-homelab.git
+              repoURL: https://github.com/vymarkov/homelab.git
               revision: HEAD
               files:
                 - path: argocd/config/features.prod.yaml

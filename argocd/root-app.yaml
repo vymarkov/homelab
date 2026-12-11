@@ -22,7 +22,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/vymarkov/k8s-homelab.git
+    repoURL: https://github.com/vymarkov/homelab.git
     targetRevision: HEAD
     path: argocd/bootstrap
   destination:

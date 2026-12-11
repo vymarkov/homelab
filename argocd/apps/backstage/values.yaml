@@ -140,7 +140,7 @@ backstage:
         # keeps Users out of this repo's file. Narrow to [Component] once
         # master has no User.
         - type: url
-          target: https://github.com/vymarkov/k8s-homelab/blob/master/catalog-info.yaml
+          target: https://github.com/vymarkov/homelab/blob/master/catalog-info.yaml
           rules:
             - allow: [Component, User]
         # Users come only from the consumer Secret above (no personal data in
