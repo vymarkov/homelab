@@ -1,0 +1,153 @@
+# k3d + examples/minimal terraform recipes.
+# Standalone on purpose: the repo-root justfile imports examples/complete/,
+# whose recipe names (k3d-up, provision, ...) would collide, and
+# examples/justfile.common's provision recipe is built around a secrets file
+# this example does not have. Run it like examples/disaster-recovery/:
+#   just --justfile examples/minimal/justfile k3d-up
+#   just --justfile examples/minimal/justfile provision
+# or cd into this directory first.
+
+minimal_dir := source_directory()
+kubeconfig := env("K3D_KUBECONFIG", minimal_dir / "kubeconfig")
+registry_config := env("K3D_REGISTRY_CONFIG", "")
+k3d := require("k3d")
+kubectl := require("kubectl")
+
+# Staged greenfield toggles (each apply passes its own set).
+tf_argocd_root_off := "-var='argocd_root_app_enabled=false'"
+tf_argocd_root_on := "-var='argocd_root_app_enabled=true'"
+tf_cnpg_off := "-var='cloudnative_pg_enabled=false'"
+
+# Show the local k3d cluster and its nodes. Exits non-zero when the cluster is absent.
+[group('k3d')]
+k3d-status:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    name={{quote(env("K3D_CLUSTER_NAME", "homelab-minimal"))}}
+    kubeconfig={{quote(kubeconfig)}}
+    {{k3d}} cluster get "$name"
+    if [[ -f "$kubeconfig" ]]; then
+      KUBECONFIG="$kubeconfig" {{kubectl}} get nodes
+    fi
+
+# Create the local k3d cluster and write its kubeconfig.
+[group('k3d')]
+k3d-up:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Flags match examples/complete: no default-context switch (KUBECONFIG
+    # stays explicit), servicelb off (klipper-lb vs nft-only kernels), and a
+    # Linux bridge MTU aligned to the host default-route NIC when available.
+    driver=$(docker info --format '{{{{.Driver}}' 2>/dev/null) || { echo "Error: cannot talk to the Docker daemon. Is it running?" >&2; exit 1; }
+    name={{quote(env("K3D_CLUSTER_NAME", "homelab-minimal"))}}
+    kubeconfig={{quote(kubeconfig)}}
+    registry_config={{quote(registry_config)}}
+    net="k3d-${name}"
+    extra=()
+    if [[ -n "$registry_config" ]]; then
+      extra+=(--registry-config "$registry_config")
+    fi
+    if [[ "$driver" == vfs ]]; then
+      extra+=(--k3s-arg '--snapshotter=native@server:*' --k3s-arg '--snapshotter=native@agent:*')
+    fi
+    extra+=(--k3s-arg '--disable=servicelb@server:*')
+    if ! docker network inspect "$net" >/dev/null 2>&1; then
+      # Linux hosts can align the bridge MTU to their default-route NIC.
+      # Docker Desktop manages the VM network on macOS, so leave its MTU alone.
+      if [[ "$(uname -s)" == Linux ]]; then
+        host_if="$(ip -4 route show default | awk '{for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit }}')"
+        host_mtu="$(cat "/sys/class/net/${host_if}/mtu" 2>/dev/null || true)"
+        if [[ -n "$host_mtu" ]]; then
+          docker network create --driver bridge --opt "com.docker.network.driver.mtu=${host_mtu}" "$net"
+        fi
+      fi
+    fi
+    docker network inspect "$net" >/dev/null 2>&1 && extra+=(--network "$net")
+    {{k3d}} cluster create "$name" \
+      --kubeconfig-update-default=false \
+      --kubeconfig-switch-context=false \
+      "${extra[@]}" \
+      --wait
+    {{k3d}} kubeconfig get "$name" >"$kubeconfig"
+    chmod 600 "$kubeconfig"
+
+# Delete the local k3d cluster and its kubeconfig.
+[group('k3d')]
+k3d-down:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    name={{quote(env("K3D_CLUSTER_NAME", "homelab-minimal"))}}
+    kubeconfig={{quote(kubeconfig)}}
+    if {{k3d}} cluster get "$name" >/dev/null 2>&1; then
+      {{k3d}} cluster delete "$name"
+    fi
+    docker network rm "k3d-${name}" 2>/dev/null || true
+    rm -f "$kubeconfig"
+
+# Print export lines for KUBECONFIG and KUBECONFIG_PATH.
+[private]
+[group('k3d')]
+k3d-env:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    printf 'export KUBECONFIG=%q\n' {{quote(kubeconfig)}}
+    printf 'export KUBE_CONFIG_PATH=%q\n' {{quote(kubeconfig)}}
+
+# Provision examples/minimal on the local k3d cluster (no secrets file).
+[group('minimal')]
+provision:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Staged greenfield applies around the CNPG CRD chicken-egg (plan-time
+    # CRD lookup), the same pattern as examples/disaster-recovery.
+    [[ -f {{quote(kubeconfig)}} ]] || { echo "Run k3d-up first (or set K3D_KUBECONFIG)" >&2; exit 1; }
+    export KUBECONFIG={{quote(kubeconfig)}}
+    export KUBE_CONFIG_PATH={{quote(kubeconfig)}}
+    tf_dir={{quote(minimal_dir)}}
+    terraform -chdir="$tf_dir" init -input=false
+    state="$(terraform -chdir="$tf_dir" state list 2>/dev/null || true)"
+    if ! grep -qxF "module.k8s.kubernetes_manifest.argocd_root[0]" <<<"$state"; then
+      terraform -chdir="$tf_dir" apply -auto-approve {{tf_argocd_root_off}} {{tf_cnpg_off}}
+      terraform -chdir="$tf_dir" apply -auto-approve {{tf_argocd_root_on}} {{tf_cnpg_off}}
+    fi
+    {{kubectl}} wait -n argocd --for=create application/platform-cnpg-operator --timeout=20m
+    {{kubectl}} wait -n argocd --for=jsonpath='{.status.health.status}'=Healthy application/platform-cnpg-operator --timeout=20m
+    {{kubectl}} wait --for=condition=Established crd/clusters.postgresql.cnpg.io --timeout=10m
+    {{kubectl}} -n cnpg-system wait --for=condition=Available deploy -l app.kubernetes.io/name=cloudnative-pg --timeout=10m
+    terraform -chdir="$tf_dir" apply -auto-approve
+    {{kubectl}} wait -n postgresql --for=condition=Ready cluster.postgresql.cnpg.io/postgresql --timeout=20m
+    just --justfile {{quote(justfile())}} verify
+
+# Prove the minimal app set is Ready (apps Healthy, pods Running).
+[group('minimal')]
+verify:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # platform-cloudflare-public-edge is exempt from the health wait: it
+    # renders nothing without a Cloudflare token (idle by design).
+    export KUBECONFIG={{quote(kubeconfig)}}
+    {{kubectl}} get applications -n argocd -o custom-columns='NAME:.metadata.name,HEALTH:.status.health.status,SYNC:.status.sync.status' --no-headers
+    for app in platform-cnpg-operator platform-reloader platform-cloudflare-operator app-verdaccio; do
+      {{kubectl}} wait -n argocd --for=jsonpath='{.status.health.status}'=Healthy "application/$app" --timeout=15m
+    done
+    {{kubectl}} wait -n argocd --for=jsonpath='{.status.sync.status}'=Synced application/platform-cloudflare-public-edge --timeout=5m
+    bad_pods="$({{kubectl}} get pods -A --field-selector='status.phase!=Running,status.phase!=Succeeded' --no-headers 2>/dev/null || true)"
+    if [[ -n "$bad_pods" ]]; then
+      echo "FAIL: pods below are not Running/Succeeded:" >&2
+      echo "$bad_pods" >&2
+      exit 1
+    fi
+    echo "minimal app set is Ready"
+
+# Destroy the Terraform state, then delete the k3d cluster.
+[group('minimal')]
+destroy:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export KUBECONFIG={{quote(kubeconfig)}}
+    export KUBE_CONFIG_PATH={{quote(kubeconfig)}}
+    tf_dir={{quote(minimal_dir)}}
+    terraform -chdir="$tf_dir" init -input=false
+    # -refresh=false: do not read each resource first (some may already be gone).
+    terraform -chdir="$tf_dir" destroy -auto-approve -refresh=false
+    just --justfile {{quote(justfile())}} k3d-down

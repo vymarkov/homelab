@@ -1,0 +1,150 @@
+# examples/minimal: boot the stack on a local k3d cluster with no owner
+# secrets (ADR-034 phase 4). GitHub-hosted runners only; the throwaway age
+# key is generated in the job. Fork-safe: no owner literals, no self-hosted
+# labels (scripts/check-fork-safe-workflows.sh).
+name: Minimal example (k3d)
+
+on:
+  pull_request:
+    paths:
+      - examples/minimal/**
+      - argocd/config/disaster-recovery-test.yaml
+      - argocd/profiles/disaster-recovery-test/**
+      - terraform/**
+      - .github/workflows/examples-minimal.yaml
+  push:
+    branches: [master]
+    paths:
+      - examples/minimal/**
+      - argocd/config/disaster-recovery-test.yaml
+      - argocd/profiles/disaster-recovery-test/**
+      - terraform/**
+      - .github/workflows/examples-minimal.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  # The job creates a k3d cluster; serialize runs that share a runner.
+  group: minimal-example-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  minimal:
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
+    timeout-minutes: 75
+    env:
+      JUST_JUSTFILE: ${{ github.workspace }}/examples/minimal/justfile
+      # Unique per run: two runs never share a cluster or kubeconfig.
+      K3D_CLUSTER_NAME: minimal-${{ github.run_id }}-${{ github.run_attempt }}
+      K3D_KUBECONFIG: ${{ github.workspace }}/examples/minimal/kubeconfig
+      K3D_REGISTRY_CONFIG: ${{ runner.temp }}/minimal-registries.yaml
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Only the small tool set needed by this example; don't install the
+      # repository-wide devbox environment (Coder and other large packages).
+      - uses: jetify-com/devbox-install-action@v0.16.0
+        with:
+          project-path: examples/minimal
+          enable-cache: true
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.0
+          terraform_wrapper: false
+
+      - name: Terraform formatting
+        run: terraform fmt -check -recursive examples/minimal
+
+      - name: Configure Argo source for this workflow checkout
+        env:
+          CI_GITHUB_TOKEN: ${{ github.token }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name || '' }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          revision="$GITHUB_SHA"
+          token="$CI_GITHUB_TOKEN"
+          if [[ -n "$PR_HEAD_SHA" ]]; then
+            if [[ -z "$PR_HEAD_REPO" ]]; then
+              echo "::error::pull request head repository is unavailable" >&2
+              exit 1
+            fi
+            repo="$PR_HEAD_REPO"
+            revision="$PR_HEAD_SHA"
+            if [[ "$repo" != "$GITHUB_REPOSITORY" ]]; then
+              # Forks are public after Phase 4; do not send the base repo's
+              # token to a different repository.
+              token=""
+            fi
+          fi
+          umask 077
+          cat > examples/minimal/ci_override.tf <<EOF
+          module "k8s" {
+            argocd_github_repo_url = "https://github.com/${repo}.git"
+            argocd_code_revision   = "${revision}"
+            argocd_github_token    = "${token}"
+          }
+          EOF
+
+      - name: Throwaway age key + secret templates (exercises the recipe)
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/sops/age"
+          devbox run --config examples/minimal -- age-keygen -o "$HOME/.config/sops/age/keys.txt"
+          # secrets-init lives in the root justfile. Run it from the repo root;
+          # JUST_JUSTFILE still points plain `just` at the minimal justfile.
+          devbox run --config examples/minimal -- bash -c 'cd ../.. && just --justfile justfile secrets-init'
+          # The generated *.enc.yaml files are the consumer's own artifacts;
+          # they exist for this run and must never be committed.
+          test -f argocd/postgresql/sopssecret-postgresql-app.enc.yaml
+          if git ls-files -- 'argocd/**/*.enc.yaml' | grep -q .; then
+            echo "::error::encrypted SopsSecret files are tracked in git" >&2
+            exit 1
+          fi
+
+      - name: Configure GHCR auth and start k3d
+        env:
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cat > "$K3D_REGISTRY_CONFIG" <<EOF
+          mirrors: {}
+          configs:
+            "ghcr.io":
+              auth:
+                username: "${GHCR_USERNAME}"
+                password: "${GHCR_TOKEN}"
+          EOF
+          devbox run --config examples/minimal -- just k3d-up
+
+      - name: Provision examples/minimal (staged greenfield applies)
+        run: devbox run --config examples/minimal -- just provision
+
+      - name: Verify the app set is Ready
+        run: devbox run --config examples/minimal -- just verify
+
+      - name: Tear down Terraform
+        if: always()
+        run: devbox run --config examples/minimal -- just destroy
+
+      - name: Delete the k3d cluster
+        if: always()
+        run: |
+          set -euo pipefail
+          teardown_status=0
+          devbox run --config examples/minimal -- just k3d-down || teardown_status=$?
+          rm -f examples/minimal/ci_override.tf \
+            examples/minimal/terraform.tfstate \
+            examples/minimal/terraform.tfstate.backup \
+            examples/minimal/terraform.tfstate.lock.info \
+            "$K3D_REGISTRY_CONFIG"
+          echo "deleted cluster=$K3D_CLUSTER_NAME and temporary Terraform files"
+          exit "$teardown_status"

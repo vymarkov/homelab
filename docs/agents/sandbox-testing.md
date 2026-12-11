@@ -16,9 +16,8 @@ Pick the cluster by purpose:
 - GitOps under test: `argocd/root-app.yaml` → `argocd/bootstrap/` (ApplicationSet)
   → `argocd/config/features.yaml` plus `features.<profile>.yaml` (`enabled` /
   `sourcePath`; overlays may set `name`, `enabled`, and optional
-  `valueFiles`). Private GitHub
-  from inside the cluster may need a git mirror or repo credentials; CNPG CRs
-  stay OutOfSync until operator CRDs exist.
+  `valueFiles`). Private GitHub repositories need Argo CD repository
+  credentials; CNPG CRs stay OutOfSync until operator CRDs exist.
 - **Reuse the running k3d cluster** and prove every change live before
   calling it done; Docker/k3d down means NOT done. Both rules, the stop
   conditions and the evidence template are in the
