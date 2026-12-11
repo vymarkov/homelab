@@ -34,8 +34,7 @@ newcomer to install Nix to run `terraform` is the cost this ADR removes.
 The owner's scope for [issue #195](https://github.com/vymarkov/k8s-homelab/issues/195)
 is to move to mise with the same versions and no bumps. This ADR records the
 options, the tool-by-tool split, and what has to change. The owner answered
-five of six questions on 2026-12-11; the answers are recorded in Decision, and
-the one question still open is under "Open questions for the owner".
+all seven questions on 2026-12-11; the answers are recorded in Decision.
 
 ### Findings (checked 2026-12-11)
 
@@ -279,17 +278,15 @@ are recorded so the cost of B, C and D is on paper.
    `mise install --locked`.
 6. **`.envrc` is dropped**; `.env` loads through mise `[env]` and
    `mise activate`.
-
-Still open: whether k9s and kubectx stay (the answer to question 1 covered the
-personal tools only). They stay in the sketch below until the owner says
-otherwise.
+7. **k9s and kubectx are dropped** and move to the owner's dotfiles with the
+   other personal tools; `mise.toml` pins 15 tools.
 
 ### Tool-by-tool
 
 | Category | Tools (rows from the table above) | Decision |
 |---|---|---|
-| **Keep in `mise.toml`** (17) | terraform, helm, kubectl, k3d, sops, age, argocd, yq, kustomize, gomplate, just, gh, go, docker-cli, coder, k9s, kubectx | Pin through `aqua:` (go through `core:`). Same versions as the table above. Floating pins use the locked versions (owner decision 2). k9s and kubectx are interactive; see the open question |
-| **Drop: personal tooling** (9) | nvim flake, zellij, lazygit, github-copilot-cli, cursor-cli, opencode, httpie, git-open, bat | Not in `mise.toml`. Nothing in `scripts/`, `justfile`, `.github/` or `docs/agents/` runs `http`, `bat` or `git open` (grep: 0 files each). The devcontainer already installs `cursor-agent`, `claude-code`, `opencode` and `codex` through Features, and the owner's dotfiles repo is cloned by `.cursor/install.sh`. Per owner decision 1, they move to the owner's dotfiles repo; the implementation PR adds them there or says in the PR description what the owner must add |
+| **Keep in `mise.toml`** (15) | terraform, helm, kubectl, k3d, sops, age, argocd, yq, kustomize, gomplate, just, gh, go, docker-cli, coder | Pin through `aqua:` (go through `core:`). Same versions as the table above. Floating pins use the locked versions (owner decision 2). |
+| **Drop: personal and interactive tooling** (11) | nvim flake, zellij, lazygit, github-copilot-cli, cursor-cli, opencode, httpie, git-open, bat, k9s, kubectx | Not in `mise.toml`. Nothing in `scripts/`, `justfile`, `.github/` or `docs/agents/` runs `http`, `bat` or `git open` (grep: 0 files each); `k9s` and `kubectx` appear in 2 files each, which the implementation PR rewords. The devcontainer already installs `cursor-agent`, `claude-code`, `opencode` and `codex` through Features, and the owner's dotfiles repo is cloned by `.cursor/install.sh`. Per owner decision 1, they move to the owner's dotfiles repo; the implementation PR adds them there or says in the PR description what the owner must add |
 | **Drop: unused here** (2) | postgresql, util-linux | `psql` and `pg_dump` appear only in two in-cluster Job manifests under `examples/disaster-recovery/manifests/` (they run in cluster images); `flock`/`script`/`getopt`/`column` do not appear in `scripts/` or `justfile`. Nothing local needs them. Re-run both greps in the implementation PR and keep the tool if a hit appears |
 
 The `mise.toml` the implementation PR starts from (versions are today's;
@@ -314,8 +311,6 @@ gh = "2.92.0"
 go = "1.24.13"
 docker-cli = "27.4.1"
 coder = "2.34.7"
-k9s = "0.50.18"
-kubectx = "0.9.5"
 
 [settings]
 lockfile = true
@@ -400,7 +395,8 @@ image digest in `argocd/platform/gha-runner-scale-set/values.yaml`
   replaces it (owner decision 6); delete `.envrc`. The devcontainer sets `DIRENV_*` variables and
   installs direnv; those go if direnv goes.
 - **AGENTS.md, skills, docs.** About 77 live `devbox run` lines and the
-  `AGENTS.md` toolchain section change. `.agents/skills/` (4 skills),
+  `AGENTS.md` toolchain section change (its "key tools" list loses k9s and
+  kubectx). `.agents/skills/` (4 skills),
   `.github/copilot-instructions.md`, `docs/agents/environment.md`,
   `docs/development-environment.md` and the READMEs get the mise wording.
   `docs/superpowers/` (36 files) and ADRs are history and are not edited.
@@ -443,24 +439,11 @@ with the implementation PR (not in this ADR PR). The consumer-visible parts:
 3. **Contributors:** replace `devbox shell` with `mise install` and an
    activated shell; `.env` is loaded by `[env] _.file`.
    Personal tools that used to come from `devbox.json` (nvim, zellij, lazygit,
-   the AI CLIs) must be installed from the owner's dotfiles instead.
+   the AI CLIs, k9s, kubectx) must be installed from the owner's dotfiles
+   instead.
 4. **Pins the owner's deployment keeps outside this repo** (for example a
    private `devbox.json`) need the same move. I have no access to
    `homelab-infra`; that is unverified.
-
-## Open questions for the owner
-
-1. Do the interactive tools k9s 0.50.18 and kubectx 0.9.5 stay in `mise.toml`?
-   (Owner answers 1 to 6 are in Decision; this one was not covered.)
-   - A: keep both — they are in `AGENTS.md`'s "key tools" list and the
-     registry has exact pins; public contributors install two interactive
-     tools they may not use.
-   - B: drop both and move them to the owner's dotfiles with the other
-     personal tools — smallest set (15 tools); `AGENTS.md` and
-     `docs/agents/environment.md` lose two names.
-   - Something else: <owner's answer>
-   - Recommendation: A, because the docs name them and nothing is gained by
-     removing two small binaries from the pin set.
 
 ## Test plan
 
@@ -500,7 +483,7 @@ on the owner's reused k3d sandbox, with evidence in the implementation PR:
 
 ## Rollout (summary; the plan file comes with the implementation)
 
-1. ADR PR (this one): the owner answers the remaining question; status
+1. ADR PR (this one): the owner reviews the ADR; status
    `Accepted (owner, date)` only on the owner's word.
 2. Commit 1: `mise.toml`, `mise.lock`, docs, skills, `AGENTS.md`, `justfile`,
    `.cursor/`, the four CI check workflows; Devbox files stay until commit 2
