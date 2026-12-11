@@ -148,3 +148,5 @@ secrets): throwaway age key → `just secrets-init` (exercises the recipe) →
 temporary Argo source override → `k3d-up` → `provision` → `verify`, then
 teardown. Forks run it too: no owner literals, no self-hosted labels
 ([check-fork-safe-workflows.sh](../../scripts/check-fork-safe-workflows.sh)).
+
+<!-- temporary fork CI smoke test; remove by closing the test PR -->
