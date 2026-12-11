@@ -98,7 +98,7 @@ variable "vaultwarden_backup_bucket" {
 
 # S3 credentials for the backup CronJob (ADR-041, spec OQ3). Same exception as
 # verdaccio-s3: Garage values are per cluster, so no Git SopsSecret. Only with
-# Garage; a cluster without it (prod on Hetzner) needs an owner-made Secret.
+# Garage; a cluster without it (the owner's prod has none) needs an owner-made Secret.
 resource "kubernetes_secret_v1" "vaultwarden_backup_s3" {
   count = var.argocd_enabled && var.vaultwarden_enabled && var.object_storage_enabled ? 1 : 0
 

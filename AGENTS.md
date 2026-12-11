@@ -3,7 +3,8 @@
 Agent guidance for working in this repository.
 
 Homelab Kubernetes infrastructure managed with Terraform, ArgoCD, and k3s.
-The cluster runs on Hetzner Cloud nodes connected via Tailscale.
+It targets any k3s cluster reachable via your kubeconfig or over Tailscale;
+the owner's deployment specifics live in the private `homelab-infra` repo.
 Secrets are encrypted with SOPS + age.
 
 **Read before you work on these areas** (lazy-loaded detail, moved out of this file):
@@ -153,9 +154,10 @@ cases: [docs/agents/cluster-prereqs.md](docs/agents/cluster-prereqs.md).
 
 ## Cluster provisioning
 
-The homelab cluster is created with `hetzner-k3s` (config in the private infra
-repo); worker nodes join via Tailscale
-([docs/k3s-node-setup.md](docs/k3s-node-setup.md#adding-a-k3s-worker-node-ubuntu-2404)).
+The production cluster is provisioned outside this repo — tooling and cluster
+config live in the private `homelab-infra` deployment repo (worker nodes join
+via Tailscale:
+[docs/k3s-node-setup.md](docs/k3s-node-setup.md#adding-a-k3s-worker-node-ubuntu-2404)).
 Local Kubernetes is k3d (`just k3d-up`,
 [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md)), never kind; apply Terraform to it only
 through `examples/complete/`, never `terraform/` directly.

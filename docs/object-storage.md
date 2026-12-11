@@ -1,8 +1,9 @@
-# Hetzner Object Storage (S3) for backups
+# Object storage (S3) for backups
 
 This cluster stores backups in an **S3-compatible** bucket: CNPG PostgreSQL backups
-and Argo CD export/restore. We use **Hetzner Object Storage**,
-which speaks the S3 API, so the same bucket + credentials work for all three.
+and Argo CD export/restore. Any service that speaks the S3 API works — Garage, MinIO,
+or a hosted S3-compatible offering — so the same bucket and credentials work for every
+consumer. The Terraform AWS provider is pointed at the endpoint of **your** provider.
 
 The Terraform AWS provider is already configured for an S3-compatible endpoint in
 `terraform/providers.tf` (`skip_credentials_validation`, `skip_metadata_api_check`,
@@ -12,50 +13,28 @@ you need to supply is a **bucket**, an **endpoint**, a **region**, and an **acce
 > If `terraform apply` fails on `aws_s3_object.validation_test` with a `403 Forbidden`
 > (`s3.tf`), it means the bucket/credentials below are missing or wrong — this doc fixes that.
 
-## 1. Create the bucket (Cloud Console)
+## 1. Create a bucket
 
-1. Open the [Hetzner Cloud Console](https://console.hetzner.cloud/) and select your project.
-2. Left menu → **Object Storage** → **Create Bucket**.
-3. Configure:
-   - **Location** — pick one (see the table below). Put the bucket in the same region as the
-     cluster (`nbg1`/Nuremberg for this homelab) to minimize backup latency and egress.
-   - **Name** — bucket names are **globally unique across all of Hetzner**, not just your
-     project (e.g. `homelab-backups-<something-unique>`).
-   - **Visibility** — choose **Private**. Backups must never be publicly readable.
-4. Click **Create & Buy now**.
+In your provider's console, create a private bucket in a region close to the
+cluster. Choose a name allowed by that provider. Backups must never be publicly
+readable.
 
 You can reuse a single bucket for both backup consumers (PostgreSQL, Argo CD);
 they write to different key prefixes.
 
-## 2. Locations and endpoints
+## 2. Find the endpoint and region
 
-| Location   | Code   | S3 endpoint (region-level)          |
-| ---------- | ------ | ----------------------------------- |
-| Falkenstein| `fsn1` | `https://fsn1.your-objectstorage.com` |
-| Nuremberg  | `nbg1` | `https://nbg1.your-objectstorage.com` |
-| Helsinki   | `hel1` | `https://hel1.your-objectstorage.com` |
+Use the S3 endpoint and signing region documented by your provider. Set the
+endpoint to the service URL, without a bucket-name prefix, unless the provider
+specifically documents otherwise. Providers differ in virtual-hosted versus
+path-style addressing; use the style supported by the endpoint.
 
-- **Endpoint** for the Terraform variables is the **region-level** URL above — do **not**
-  prefix it with the bucket name. Hetzner uses virtual-hosted-style addressing, so requests
-  resolve to `https://<bucket>.<code>.your-objectstorage.com` automatically.
-- **Region** — Hetzner is lenient about the region string, but SigV4 needs *a* value. Use the
-  **location code** (e.g. `nbg1`) to be safe. The repo default is `us-east-1`, which also works;
-  prefer matching the location code.
+## 3. Generate S3 credentials
 
-## 3. Generate S3 credentials (Cloud Console)
-
-S3 credentials are **project-scoped** — they can access every bucket in the project, and cannot
-be shared across projects (without bucket policies). Generate them in the same project as the bucket.
-
-1. Left menu → **Security** → top menu **S3 Credentials** → **Generate credentials**.
-2. Enter a description (e.g. `terraform-homelab-backups`).
-3. Copy **both** values:
-   - **Access Key** (top box) → the `*_access_key` variables.
-   - **Secret Key** (bottom box) → the `*_secret_key` variables.
-
-> ⚠️ The **secret key is shown only once**. Once you close the dialog you cannot retrieve it
-> again — save it immediately (into the encrypted tfvars, step 4). If lost, delete the pair
-> and generate a new one.
+Create an access key and secret key in your provider's console. Grant only the
+bucket permissions needed by the enabled backup services. Some providers show
+the secret only once; store both values directly in encrypted tfvars and never
+in a plaintext file or commit.
 
 ## 4. Wire the values into Terraform
 
@@ -126,9 +105,10 @@ from the environment.
 
 ## Notes
 
-- **Cost/lifecycle:** Object Storage is billed per GB stored + traffic. Consider a lifecycle
-  policy to expire old backup objects if your backup jobs don't prune them.
+- **Cost/lifecycle:** hosted object storage is billed per GB stored + traffic by
+  most providers. Consider a lifecycle policy to expire old backup objects if your backup
+  jobs don't prune them.
 - **One bucket, many prefixes:** keeping a single private bucket is fine; CNPG and
   Argo CD use distinct key prefixes and won't collide.
 - **Rotating keys:** generate a new pair, update the encrypted tfvars, `apply`, then delete the
-  old pair in the Console.
+  old pair in your provider's console.

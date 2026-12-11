@@ -7,7 +7,8 @@ imported by the repo-root `justfile`. Override the cluster name with
 `K3D_CLUSTER_NAME` or the kubeconfig path with `K3D_KUBECONFIG` (default
 `./kubeconfig` at the repo root).
 
-The homelab stays **k3s via hetzner-k3s**. This cluster is create-and-tear-down.
+The homelab itself stays **k3s**, provisioned in the private `homelab-infra`
+repo. This cluster is create-and-tear-down.
 `examples/complete/` stores state in a local file and does not use the
 production (`terraform/`) Neon `pg` backend.
 

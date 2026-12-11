@@ -1,8 +1,8 @@
 # k3s nodes (Ubuntu 24.04, Tailscale)
 
 How to add server and worker nodes to the k3s homelab cluster over Tailscale.
-The cluster itself is created with `hetzner-k3s`; the cluster config lives in
-the private infra repo.
+The cluster itself is provisioned by tooling outside this repo; the cluster
+config lives in the private `homelab-infra` repo.
 
 ## Adding a K3s Server Node (Ubuntu 24.04) with Tailscale Enabled
 

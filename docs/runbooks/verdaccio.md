@@ -23,7 +23,7 @@ Tailscale Ingress and the NetworkPolicy.
    imagePullSecret to pull it. Do not change package visibility from this
    runbook.
 4. Prod stays off: `features.prod.yaml` is `[]`. Do not enable prod from this
-   runbook; Hetzner keys then overlay, owner only.
+   runbook; the owner's S3 keys then overlay, owner only.
 
 ## Soft-stop / rollback (workload)
 

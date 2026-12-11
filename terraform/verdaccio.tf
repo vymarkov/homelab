@@ -45,7 +45,7 @@ variable "verdaccio_bucket" {
 }
 
 variable "verdaccio_s3_endpoint" {
-  description = "S3 endpoint when Garage is off (Hetzner). Required with verdaccio_enabled && !object_storage_enabled."
+  description = "S3 endpoint when Garage is off (your S3 provider). Required with verdaccio_enabled && !object_storage_enabled."
   type        = string
   default     = ""
 }

@@ -15,8 +15,8 @@ Exceptions (document clearly when they apply):
   same kind as `coder-github-external-auth`; no `GITHUB_TOKEN` in the
   Backstage SopsSecret ([ADR-018](../decisions/ADR-018-backstage.md) §5/§6).
 - **Verdaccio S3 + htpasswd** (ADR-026): TF `Secret/verdaccio-s3` and
-  `Secret/verdaccio-htpasswd` in `platform-apps`. Garage/Hetzner values are
-  per-cluster so they cannot live in one git SopsSecret. Shared Garage
+  `Secret/verdaccio-htpasswd` in `platform-apps`. Garage or external-S3 values
+  are per-cluster so they cannot live in one git SopsSecret. Shared Garage
   bootstrap key in v1; no rotation. `verdaccio_htpasswd` is pre-built bcrypt
   (Terraform does not hash).
 - **Vaultwarden backup S3** (ADR-041, spec OQ3): TF `Secret/vaultwarden-backup-s3`
