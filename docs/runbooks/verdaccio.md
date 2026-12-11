@@ -16,9 +16,9 @@ Tailscale Ingress and the NetworkPolicy.
 
 1. `verdaccio_enabled = true` in `examples/complete` (Secrets first).
 2. Overlay `argocd/config/features.k3d.yaml` sets `app-verdaccio` `enabled: "true"`.
-3. Image pin is the GHCR multi-arch index on
-   `ghcr.io/vymarkov/homelab/verdaccio:sha-cf56b63`
-   (`sha256:54d7f9de168225d28ce63ee58b1597f8dfe7639730e5efb21b4b918a58328182`,
+3. Image pin is the GHCR manifest list (linux/amd64) on
+   `ghcr.io/vymarkov/homelab/verdaccio:sha-51e5282`
+   (`sha256:e0e823b05384d132cbacceec821a0cdfb4d8e3cc562397e71c703d81da8fc636`,
    also tagged `7.0.2-s3`). The package is private; the cluster needs an
    imagePullSecret to pull it. Do not change package visibility from this
    runbook.
