@@ -33,8 +33,9 @@ newcomer to install Nix to run `terraform` is the cost this ADR removes.
 
 The owner's scope for [issue #195](https://github.com/vymarkov/k8s-homelab/issues/195)
 is to move to mise with the same versions and no bumps. This ADR records the
-options, the tool-by-tool split, and what has to change. It does not decide the
-items under "Open questions for the owner".
+options, the tool-by-tool split, and what has to change. The owner answered
+five of six questions on 2026-12-11; the answers are recorded in Decision, and
+the one question still open is under "Open questions for the owner".
 
 ### Findings (checked 2026-12-11)
 
@@ -76,7 +77,7 @@ Devbox versions are referenced.
 
 Five pins float (`postgresql@16`, `yq-go@4`, `lazygit@latest`, `just@latest`,
 `go@1.24`), so "same versions as today" needs a choice of version for them
-(open question 2).
+(owner decision 2 in Decision).
 
 **Where Devbox is used** (`git grep -il devbox` on `origin/master`: 95 files).
 By area; the hit counts include comments:
@@ -258,22 +259,41 @@ environments.
 **Proposed: Option A.** Replace Devbox with mise in every environment, keep
 tool versions equal to today's pins, and stop treating personal editor and
 agent tooling as part of the repo toolchain. Status stays Proposed until the
-owner accepts it; the owner answers below decide the details.
+owner accepts it.
 
 This follows issue #195's scope; the owner chose mise there. The alternatives
 are recorded so the cost of B, C and D is on paper.
+
+### Owner answers (2026-12-11)
+
+1. **Personal tools go to the owner's dotfiles**, not to `mise.toml` and not
+   to a repo-level `mise.local.toml`. (Free-form answer: "Особисті тули
+   перенеси в dotfiles".)
+2. **Floating pins are pinned to today's locked versions:** yq 4.52.2, just
+   1.58.0, go 1.24.13.
+3. **`mise.lock` is committed**, and tools install with
+   `mise install --locked`.
+4. **The check workflows move to `jdx/mise-action` now**, in the same
+   implementation work, not in a follow-up.
+5. **`images/gha-runner/` stays** and is baked with
+   `mise install --locked`.
+6. **`.envrc` is dropped**; `.env` loads through mise `[env]` and
+   `mise activate`.
+
+Still open: whether k9s and kubectx stay (the answer to question 1 covered the
+personal tools only). They stay in the sketch below until the owner says
+otherwise.
 
 ### Tool-by-tool
 
 | Category | Tools (rows from the table above) | Decision |
 |---|---|---|
-| **Keep in `mise.toml`** (17) | terraform, helm, kubectl, k3d, sops, age, argocd, yq, kustomize, gomplate, just, gh, go, docker-cli, coder, k9s, kubectx | Pin through `aqua:` (go through `core:`). Same versions as the table above. The owner decides how floating pins resolve (question 2) and whether k9s and kubectx, which are interactive, stay (question 1) |
-| **Drop: personal tooling** (9) | nvim flake, zellij, lazygit, github-copilot-cli, cursor-cli, opencode, httpie, git-open, bat | Not in `mise.toml`. Nothing in `scripts/`, `justfile`, `.github/` or `docs/agents/` runs `http`, `bat` or `git open` (grep: 0 files each). The devcontainer already installs `cursor-agent`, `claude-code`, `opencode` and `codex` through Features, and the owner's dotfiles repo is cloned by `.cursor/install.sh`. Personal tools go to `mise.local.toml` (git-ignored) or the owner's dotfiles (question 1) |
+| **Keep in `mise.toml`** (17) | terraform, helm, kubectl, k3d, sops, age, argocd, yq, kustomize, gomplate, just, gh, go, docker-cli, coder, k9s, kubectx | Pin through `aqua:` (go through `core:`). Same versions as the table above. Floating pins use the locked versions (owner decision 2). k9s and kubectx are interactive; see the open question |
+| **Drop: personal tooling** (9) | nvim flake, zellij, lazygit, github-copilot-cli, cursor-cli, opencode, httpie, git-open, bat | Not in `mise.toml`. Nothing in `scripts/`, `justfile`, `.github/` or `docs/agents/` runs `http`, `bat` or `git open` (grep: 0 files each). The devcontainer already installs `cursor-agent`, `claude-code`, `opencode` and `codex` through Features, and the owner's dotfiles repo is cloned by `.cursor/install.sh`. Per owner decision 1, they move to the owner's dotfiles repo; the implementation PR adds them there or says in the PR description what the owner must add |
 | **Drop: unused here** (2) | postgresql, util-linux | `psql` and `pg_dump` appear only in two in-cluster Job manifests under `examples/disaster-recovery/manifests/` (they run in cluster images); `flock`/`script`/`getopt`/`column` do not appear in `scripts/` or `justfile`. Nothing local needs them. Re-run both greps in the implementation PR and keep the tool if a hit appears |
 
 The `mise.toml` the implementation PR starts from (versions are today's;
-`yq`, `just` and `go` use the locked values, which is question 2's
-recommendation):
+`yq`, `just` and `go` use the locked values, owner decision 2):
 
 ```toml
 min_version = "2026.12.0"
@@ -297,9 +317,15 @@ coder = "2.34.7"
 k9s = "0.50.18"
 kubectx = "0.9.5"
 
+[settings]
+lockfile = true
+
 [env]
 _.file = ".env"
 ```
+
+`mise.lock` is generated with `mise lock --platform
+linux-x64,linux-arm64,macos-arm64` and committed (owner decision 3).
 
 ### How each environment uses it
 
@@ -314,9 +340,21 @@ _.file = ".env"
 - **ARC runner image:** replace the Nix and Devbox layers with
   `mise install --locked` from the root `mise.lock`, `MISE_DATA_DIR` on a
   fixed path on `PATH`, and fix `smoke.sh` (it greps today's `terraform`,
-  `kubectl`, `helm` pins and calls `devbox version`). Question 5 decides whether
-  this image stays.
-- **CI check workflows:** unchanged by this ADR (question 4).
+  `kubectl`, `helm` pins and calls `devbox version`). The image stays (owner
+  decision 5).
+- **CI check workflows (owner decision 4):** the four workflows that install
+  tools by hand move to `jdx/mise-action` with `install_args`/`mise.lock` so CI
+  uses the same `mise.toml` as laptops: `homepage-checks` (setup-go,
+  setup-terraform, setup-helm, `go install` of yq and kustomize),
+  `helm-charts` (setup-helm, setup-go, yq), `sops-config` (setup-go, sops) and
+  `secrets-checks` (gomplate). `terraform-module` installs nothing today; check
+  in the implementation whether its scripts need mise. The action is pinned by
+  SHA, `cache: false` in `release.yaml` if that job ever uses it.
+  **This is a version change, not only a move:** CI pins yq 4.45.4 in two
+  workflows while `devbox.json` resolves 4.52.2, and `homepage-checks` gets Go
+  from `go.mod` (`go 1.24.4`) while mise pins 1.24.13. CI will run yq 4.52.2 and
+  Go 1.24.13 after this; the implementation PR notes it and the check scripts
+  must pass on them.
 - **Agent docs:** `devbox run -- <cmd>` becomes `mise exec -- <cmd>`, `devbox
   shell` becomes an activated shell. See Consequences for the shell check.
 
@@ -349,9 +387,9 @@ image digest in `argocd/platform/gha-runner-scale-set/values.yaml`
 - **Workflows.** Three real files change (the image builds and the
   `devbox` download probes in the two devcontainer workflows go). The
   `free-disk-space` steps stay until the new bakes prove they are not needed.
-  The three comment-only mentions are reworded. `jdx/mise-action` is optional
-  (question 4); if used, pin it by SHA like the other actions and set
-  `cache: false` in release jobs per its README.
+  The three comment-only mentions disappear because those workflows move to
+  `jdx/mise-action` (see "How each environment uses it"; pin it by SHA like
+  the other actions). `mise-action` on the ARC runners is unproven (Findings).
 - **`.cursor/` and the Terraform module.** `.cursor/install.sh` loses the Nix
   and Devbox sourcing and runs `mise install`. `cursor-self-hosted-agents/start.sh`
   is part of the **reusable `terraform/` module**: consumers who run it get a
@@ -359,7 +397,7 @@ image digest in `argocd/platform/gha-runner-scale-set/values.yaml`
   change (upgrade note below).
 - **`.envrc`.** mise and direnv "together is unsupported" per the docs, so the
   Devbox line is removed and `[env] _.file = ".env"` plus `mise activate`
-  replaces it (question 6). The devcontainer sets `DIRENV_*` variables and
+  replaces it (owner decision 6); delete `.envrc`. The devcontainer sets `DIRENV_*` variables and
   installs direnv; those go if direnv goes.
 - **AGENTS.md, skills, docs.** About 77 live `devbox run` lines and the
   `AGENTS.md` toolchain section change. `.agents/skills/` (4 skills),
@@ -404,78 +442,25 @@ with the implementation PR (not in this ADR PR). The consumer-visible parts:
    sync; check that a job on `gha-runners` runs `terraform version`.
 3. **Contributors:** replace `devbox shell` with `mise install` and an
    activated shell; `.env` is loaded by `[env] _.file`.
+   Personal tools that used to come from `devbox.json` (nvim, zellij, lazygit,
+   the AI CLIs) must be installed from the owner's dotfiles instead.
 4. **Pins the owner's deployment keeps outside this repo** (for example a
    private `devbox.json`) need the same move. I have no access to
    `homelab-infra`; that is unverified.
 
 ## Open questions for the owner
 
-1. Personal and interactive tools: what happens to nvim flake, zellij,
-   lazygit, copilot/cursor/opencode CLIs, `git-open`, `httpie`, `bat`, and the
-   interactive k9s and kubectx?
-   - A: drop all nine personal tools from the repo and keep k9s and kubectx
-     in `mise.toml` — no personal tools in a public repo; the owner moves them to
-     `mise.local.toml` or the dotfiles repo. Rules out nvim-flake parity
-     (`github:vymarkov/nvim` has no mise equivalent).
-   - B: also drop k9s and kubectx — smallest set (15); AGENTS.md "key tools"
-     list loses two.
-   - C: keep some personal ones in `mise.toml` — public contributors install
-     them too; `git-open`, `httpie` and the nvim flake cannot (not in the
-     registry).
+1. Do the interactive tools k9s 0.50.18 and kubectx 0.9.5 stay in `mise.toml`?
+   (Owner answers 1 to 6 are in Decision; this one was not covered.)
+   - A: keep both — they are in `AGENTS.md`'s "key tools" list and the
+     registry has exact pins; public contributors install two interactive
+     tools they may not use.
+   - B: drop both and move them to the owner's dotfiles with the other
+     personal tools — smallest set (15 tools); `AGENTS.md` and
+     `docs/agents/environment.md` lose two names.
    - Something else: <owner's answer>
-   - Recommendation: A, because the repo never calls them and the registry
-     lacks three of them.
-2. Floating pins (`yq@4`, `just@latest`, `lazygit@latest`, `go@1.24`,
-   `postgresql@16`): how are they written in `mise.toml`?
-   - A: pin the version `devbox.lock` resolved today (yq 4.52.2, just 1.58.0,
-     go 1.24.13) — matches "no version bumps"; later bumps are explicit.
-     Costs: a pin that was `latest` now needs a manual bump.
-   - B: keep prefixes (`yq = "4"`, `go = "1.24"`, `just = "latest"`) — less
-     maintenance; versions drift between machines unless `mise.lock` is
-     enforced everywhere.
-   - Something else: <owner's answer>
-   - Recommendation: A, because the issue says no bumps and ADR-033 prefers
-     committed values.
-3. Lockfile: commit `mise.lock` and install with `--locked`?
-   - A: yes, `lockfile = true`, CI and images run `mise install --locked` —
-     checksums per platform, replaces `devbox.lock`. Cost: the docs do not say
-     whether the lockfile is stable (unverified); each bump regenerates it for
-     linux-x64, linux-arm64, macos-arm64.
-   - B: no lockfile — exact versions in `mise.toml` only; no checksum pin, one
-     less moving part.
-   - Something else: <owner's answer>
-   - Recommendation: A, because Devbox already had a lockfile and the registry
-     recipes for these tools provide checksums.
-4. CI check workflows (`homepage-checks`, `secrets-checks`, `sops-config`,
-   `helm-charts`, `terraform-module`): they do not use Devbox today. Change
-   them?
-   - A: leave out of this work; open a follow-up issue to move them to
-     `jdx/mise-action` — smallest blast radius, keeps "no version bumps"
-     simple; the hand-copied versions stay until then (only the comments are
-     reworded).
-   - B: move them to `jdx/mise-action` in the same PR chain — one source of
-     versions at once; costs a CI change in six workflows, an unproven action
-     on the ARC runner, and a new third-party action to pin by SHA.
-   - Something else: <owner's answer>
-   - Recommendation: A, because the acceptance criteria only ask for what
-     installs Devbox.
-5. ARC runner image: keep `images/gha-runner/` or drop it?
-   - A: keep, bake tools with `mise install --locked` — jobs start with tools
-     present; costs an image build and a digest bump in the runner values.
-   - B: drop the custom image and install at job time with `mise-action` —
-     no image to maintain; every ephemeral pod restores or downloads about
-     1.7 GB per job (one measurement above); costs job start time.
-   - Something else: <owner's answer>
-   - Recommendation: A, because the ARC pods are ephemeral and the image already
-     carries DevPod and `eget`.
-6. direnv: mise and direnv together are unsupported.
-   - A: remove the Devbox line from `.envrc`, delete `.envrc`, and load `.env`
-     with `[env] _.file` and `mise activate` — one tool; costs anyone using
-     direnv for other things a personal `.envrc` or a `mise activate` hook.
-   - B: keep direnv and call `mise exec`/`mise env` from `.envrc` — keeps direnv
-     habits; goes against the docs' "unsupported" and I have not tested it.
-   - Something else: <owner's answer>
-   - Recommendation: A, because it is the documented path.
+   - Recommendation: A, because the docs name them and nothing is gained by
+     removing two small binaries from the pin set.
 
 ## Test plan
 
@@ -503,17 +488,23 @@ on the owner's reused k3d sandbox, with evidence in the implementation PR:
    `gha-runner-smoke`; then one job on `gha-runners` runs `terraform version`.
 7. **Cursor bootstrap:** `bash .cursor/install.sh` on a clean home, and
    `start.sh` on a worker, both print "mise install" and exit 0.
-8. **No leftovers:** `git grep -il devbox` returns only `docs/decisions/`,
+8. **CI workflows:** each of the four moved workflows (`homepage-checks`,
+   `helm-charts`, `sops-config`, `secrets-checks`) is green on the PR head with
+   `jdx/mise-action`; the yq 4.52.2 and Go 1.24.13 change is shown by the green
+   check scripts. One run proves `mise-action` on the ARC `gha-runners` label
+   if `RUNNER_LABEL` points there (otherwise it stays unproven and is said so).
+9. **No leftovers:** `git grep -il devbox` returns only `docs/decisions/`,
    `docs/superpowers/` and `CHANGELOG.md`.
-9. **Post-merge:** point the sandbox Argo root back at `master`
+10. **Post-merge:** point the sandbox Argo root back at `master`
    (`testing-app-changes` step 8).
 
 ## Rollout (summary; the plan file comes with the implementation)
 
-1. ADR PR (this one): owner answers the questions; status `Accepted (owner,
-   date)` only on the owner's word.
+1. ADR PR (this one): the owner answers the remaining question; status
+   `Accepted (owner, date)` only on the owner's word.
 2. Commit 1: `mise.toml`, `mise.lock`, docs, skills, `AGENTS.md`, `justfile`,
-   `.cursor/`; Devbox files stay until PR 2 proves the images.
+   `.cursor/`, the four CI check workflows; Devbox files stay until commit 2
+   proves the images.
 3. Commit 2: devcontainer, `images/gha-runner/`, three workflows; rebuild images;
    bump the runner digest.
 4. Commit 3: delete `devbox.json`, `devbox.lock`, Devbox hooks; run the leftovers
