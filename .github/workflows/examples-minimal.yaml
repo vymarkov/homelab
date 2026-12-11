@@ -43,15 +43,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Pinned toolchain from devbox.json (terraform, k3d, kubectl, sops,
-      # age, gomplate, just). Call tools as `devbox run -- <tool>`.
+      # Only the small tool set needed by this example; don't install the
+      # repository-wide devbox environment (Coder and other large packages).
       - uses: jetify-com/devbox-install-action@v0.16.0
         with:
-          project-path: .
+          project-path: examples/minimal
           enable-cache: true
 
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.0
+          terraform_wrapper: false
+
       - name: Terraform formatting
-        run: devbox run -- terraform fmt -check -recursive examples/minimal
+        run: terraform fmt -check -recursive examples/minimal
 
       - name: Configure Argo source for this workflow checkout
         env:
@@ -89,10 +94,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.config/sops/age"
-          devbox run -- age-keygen -o "$HOME/.config/sops/age/keys.txt"
-          # secrets-init lives in the root justfile; JUST_JUSTFILE env points
-          # plain `just` at the minimal one.
-          devbox run -- just --justfile justfile secrets-init
+          devbox run --config examples/minimal -- age-keygen -o "$HOME/.config/sops/age/keys.txt"
+          # secrets-init lives in the root justfile. Run it from the repo root;
+          # JUST_JUSTFILE still points plain `just` at the minimal justfile.
+          devbox run --config examples/minimal -- bash -c 'cd ../.. && just --justfile justfile secrets-init'
           # The generated *.enc.yaml files are the consumer's own artifacts;
           # they exist for this run and must never be committed.
           test -f argocd/postgresql/sopssecret-postgresql-app.enc.yaml
@@ -102,23 +107,23 @@ jobs:
           fi
 
       - name: k3d up
-        run: devbox run -- just k3d-up
+        run: devbox run --config examples/minimal -- just k3d-up
 
       - name: Provision examples/minimal (staged greenfield applies)
-        run: devbox run -- just provision
+        run: devbox run --config examples/minimal -- just provision
 
       - name: Verify the app set is Ready
-        run: devbox run -- just verify
+        run: devbox run --config examples/minimal -- just verify
 
       - name: Tear down Terraform
         if: always()
-        run: devbox run -- just destroy
+        run: devbox run --config examples/minimal -- just destroy
 
       - name: Delete the k3d cluster
         if: always()
         run: |
           set -euo pipefail
-          devbox run -- just k3d-down
+          devbox run --config examples/minimal -- just k3d-down
           rm -f examples/minimal/ci_override.tf \
             examples/minimal/terraform.tfstate \
             examples/minimal/terraform.tfstate.backup \

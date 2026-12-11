@@ -46,8 +46,8 @@ them (`prod`, `k3d`).
 
 ## What a consumer must bring
 
-1. **Docker** for k3d, and [devbox](https://www.jetify.com/devbox) for the
-   pinned toolchain (`devbox.json`).
+1. **Docker** for k3d, [devbox](https://www.jetify.com/devbox) for the
+   pinned tools in this directory's `devbox.json`, and Terraform 1.15.0.
 2. **Nothing else for the public example.** No age key, no Tailscale OAuth,
    and no GitHub token after the repository is public. While the source repo is
    private, Argo CD needs a read-only GitHub token; hosted CI supplies a
@@ -72,11 +72,12 @@ them (`prod`, `k3d`).
 ## Run it
 
 ```bash
-devbox shell   # pinned tools
+cd examples/minimal
+devbox shell   # this example's pinned tools
 
-just --justfile examples/minimal/justfile k3d-up
-just --justfile examples/minimal/justfile provision
-just --justfile examples/minimal/justfile k3d-env   # KUBECONFIG exports
+just k3d-up
+just provision
+just k3d-env   # KUBECONFIG exports
 ```
 
 The justfile is standalone (like `examples/disaster-recovery/`) because the
@@ -107,18 +108,18 @@ Terraform override; never commit the token or state.
    token-less public edge, which has no resources) and no pod stuck outside
    `Running`/`Succeeded`.
 
-Manual equivalent, from the repo root:
+Manual equivalent, from `examples/minimal` (after installing Terraform 1.15.0):
 
 ```bash
-export KUBECONFIG="$PWD/examples/minimal/kubeconfig"
+export KUBECONFIG="$PWD/kubeconfig"
 export KUBE_CONFIG_PATH="$KUBECONFIG"
-devbox run -- terraform -chdir=examples/minimal init
-devbox run -- terraform -chdir=examples/minimal apply -auto-approve \
+terraform init
+terraform apply -auto-approve \
   -var='argocd_root_app_enabled=false' -var='cloudnative_pg_enabled=false'
-devbox run -- terraform -chdir=examples/minimal apply -auto-approve \
+terraform apply -auto-approve \
   -var='argocd_root_app_enabled=true' -var='cloudnative_pg_enabled=false'
 # after platform-cnpg-operator is Healthy and the CRDs exist:
-devbox run -- terraform -chdir=examples/minimal apply -auto-approve
+terraform apply -auto-approve
 ```
 
 ## Credentials and access
