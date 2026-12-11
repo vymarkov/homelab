@@ -1,6 +1,7 @@
 # ADR-051: Replace Devbox with mise for pinned tools
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-11); implementation not started, it waits
+  for the owner's go
 - Date: 2026-12-11
 - Deciders: owner
 - Related:
@@ -255,10 +256,9 @@ environments.
 
 ## Decision
 
-**Proposed: Option A.** Replace Devbox with mise in every environment, keep
+**Option A (accepted by the owner, 2026-12-11).** Replace Devbox with mise in every environment, keep
 tool versions equal to today's pins, and stop treating personal editor and
-agent tooling as part of the repo toolchain. Status stays Proposed until the
-owner accepts it.
+agent tooling as part of the repo toolchain.
 
 This follows issue #195's scope; the owner chose mise there. The alternatives
 are recorded so the cost of B, C and D is on paper.
