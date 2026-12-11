@@ -40,7 +40,6 @@ jobs:
       # Unique per run: two runs never share a cluster or kubeconfig.
       K3D_CLUSTER_NAME: minimal-${{ github.run_id }}-${{ github.run_attempt }}
       K3D_KUBECONFIG: ${{ github.workspace }}/examples/minimal/kubeconfig
-      K3D_REGISTRY_CONFIG: ${{ runner.temp }}/minimal-registries.yaml
 
     steps:
       - uses: actions/checkout@v7
@@ -114,6 +113,7 @@ jobs:
           GHCR_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          export K3D_REGISTRY_CONFIG="$RUNNER_TEMP/minimal-registries.yaml"
           umask 077
           cat > "$K3D_REGISTRY_CONFIG" <<EOF
           mirrors: {}
@@ -145,6 +145,6 @@ jobs:
             examples/minimal/terraform.tfstate \
             examples/minimal/terraform.tfstate.backup \
             examples/minimal/terraform.tfstate.lock.info \
-            "$K3D_REGISTRY_CONFIG"
+            "$RUNNER_TEMP/minimal-registries.yaml"
           echo "deleted cluster=$K3D_CLUSTER_NAME and temporary Terraform files"
           exit "$teardown_status"
