@@ -1,0 +1,91 @@
+# examples/minimal: boot the stack on a local k3d cluster with no owner
+# secrets (ADR-034 phase 4). GitHub-hosted runners only; the throwaway age
+# key is generated in the job. Fork-safe: no owner literals, no self-hosted
+# labels (scripts/check-fork-safe-workflows.sh).
+name: Minimal example (k3d)
+
+on:
+  pull_request:
+    paths:
+      - examples/minimal/**
+      - argocd/config/disaster-recovery-test.yaml
+      - argocd/profiles/disaster-recovery-test/**
+      - terraform/**
+      - .github/workflows/examples-minimal.yaml
+  push:
+    branches: [master]
+    paths:
+      - examples/minimal/**
+      - argocd/config/disaster-recovery-test.yaml
+      - argocd/profiles/disaster-recovery-test/**
+      - terraform/**
+      - .github/workflows/examples-minimal.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # The job creates a k3d cluster; serialize runs that share a runner.
+  group: minimal-example-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  minimal:
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
+    timeout-minutes: 75
+    env:
+      JUST_JUSTFILE: ${{ github.workspace }}/examples/minimal/justfile
+      # Unique per run: two runs never share a cluster or kubeconfig.
+      K3D_CLUSTER_NAME: minimal-${{ github.run_id }}-${{ github.run_attempt }}
+      K3D_KUBECONFIG: ${{ github.workspace }}/examples/minimal/kubeconfig
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Pinned toolchain from devbox.json (terraform, k3d, kubectl, sops,
+      # age, gomplate, just). Call tools as `devbox run -- <tool>`.
+      - uses: jetify-com/devbox-install-action@v0.16.0
+        with:
+          project-path: .
+          enable-cache: true
+
+      - name: Terraform formatting
+        run: devbox run -- terraform fmt -check -recursive examples/minimal
+
+      - name: Throwaway age key + secret templates (exercises the recipe)
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/sops/age"
+          devbox run -- age-keygen -o "$HOME/.config/sops/age/keys.txt"
+          # secrets-init lives in the root justfile; JUST_JUSTFILE env points
+          # plain `just` at the minimal one.
+          devbox run -- just --justfile justfile secrets-init
+          # The generated *.enc.yaml files are the consumer's own artifacts;
+          # they exist for this run and must never be committed.
+          test -f argocd/postgresql/sopssecret-postgresql-app.enc.yaml
+          if git ls-files -- 'argocd/**/*.enc.yaml' | grep -q .; then
+            echo "::error::encrypted SopsSecret files are tracked in git" >&2
+            exit 1
+          fi
+
+      - name: k3d up
+        run: devbox run -- just k3d-up
+
+      - name: Provision examples/minimal (staged greenfield applies)
+        run: devbox run -- just provision
+
+      - name: Verify the app set is Ready
+        run: devbox run -- just verify
+
+      - name: Tear down Terraform
+        if: always()
+        run: devbox run -- just destroy || true
+
+      - name: Delete the k3d cluster
+        if: always()
+        run: |
+          set -euo pipefail
+          devbox run -- k3d cluster delete "$K3D_CLUSTER_NAME" || true
+          rm -f examples/minimal/kubeconfig
+          echo "deleted cluster=$K3D_CLUSTER_NAME kubeconfig"
