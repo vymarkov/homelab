@@ -1,8 +1,8 @@
 # K8s Homelab
 
 Infrastructure-as-code for a small Kubernetes homelab: k3s, Argo CD (GitOps),
-Terraform, and SOPS-encrypted secrets. It runs on Hetzner Cloud nodes joined
-over Tailscale.
+Terraform, and SOPS-encrypted secrets. It runs on any k3s cluster you can reach
+via your kubeconfig — for example one whose nodes join over Tailscale.
 
 It is a working reference, not a turnkey product. Expect to adapt names,
 domains and secrets to your own setup.
@@ -28,7 +28,7 @@ domains and secrets to your own setup.
 - For the production-style setup: a Kubernetes cluster (k3s), Tailscale, and
   S3-compatible storage for backups. See
   [docs/k3s-node-setup.md](docs/k3s-node-setup.md) and
-  [docs/hetzner-object-storage.md](docs/hetzner-object-storage.md).
+  [docs/object-storage.md](docs/object-storage.md).
 
 ## Quick start (local k3d)
 
@@ -63,7 +63,7 @@ Details: [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md).
 | Secrets with SOPS and age | [docs/sops-age-secrets.md](docs/sops-age-secrets.md) |
 | Local k3d cluster | [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md) |
 | Adding k3s server and worker nodes | [docs/k3s-node-setup.md](docs/k3s-node-setup.md) |
-| Object storage for backups | [docs/hetzner-object-storage.md](docs/hetzner-object-storage.md) |
+| Object storage for backups | [docs/object-storage.md](docs/object-storage.md) |
 | Architecture decisions | [docs/decisions/](docs/decisions/) |
 | Terraform Kubernetes best practices | [docs/best-practices/terraform-k8s.md](docs/best-practices/terraform-k8s.md) |
 

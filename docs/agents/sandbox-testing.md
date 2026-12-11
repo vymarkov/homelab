@@ -9,7 +9,7 @@ Pick the cluster by purpose:
 | Purpose | Tool | Notes |
 | --- | --- | --- |
 | `kubectl`, Helm, Argo CD smoke tests, Terraform via `examples/complete/` | **`k3d`** via `just k3d-up` | [docs/k3d-dev-cluster.md](../k3d-dev-cluster.md), [docs/testing/ui-checks.md](../testing/ui-checks.md) |
-| Production-like homelab | **k3s** (`hetzner-k3s`) | Not for disposable agent testing |
+| Production-like homelab | **k3s** (provisioned in the private `homelab-infra` repo) | Not for disposable agent testing |
 
 ## Agent rules for local testing
 

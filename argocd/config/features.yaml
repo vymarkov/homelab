@@ -296,7 +296,7 @@
   wave: "10"
 
 # Verdaccio (ADR-026). Off in the base; k3d overlay turns it on. Prod/DR stay
-# off until Hetzner values + verdaccio_enabled (Terraform first, overlay second).
+# off until S3 endpoint values + verdaccio_enabled (Terraform first, overlay second).
 # sourceKind directory: chart hard-codes ServiceAccount verdaccio (AGENTS.md).
 - name: app-verdaccio
   enabled: "false"
