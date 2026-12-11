@@ -9,6 +9,7 @@
 
 minimal_dir := source_directory()
 kubeconfig := env("K3D_KUBECONFIG", minimal_dir / "kubeconfig")
+registry_config := env("K3D_REGISTRY_CONFIG", "")
 k3d := require("k3d")
 kubectl := require("kubectl")
 
@@ -40,8 +41,12 @@ k3d-up:
     driver=$(docker info --format '{{{{.Driver}}' 2>/dev/null) || { echo "Error: cannot talk to the Docker daemon. Is it running?" >&2; exit 1; }
     name={{quote(env("K3D_CLUSTER_NAME", "homelab-minimal"))}}
     kubeconfig={{quote(kubeconfig)}}
+    registry_config={{quote(registry_config)}}
     net="k3d-${name}"
     extra=()
+    if [[ -n "$registry_config" ]]; then
+      extra+=(--registry-config "$registry_config")
+    fi
     if [[ "$driver" == vfs ]]; then
       extra+=(--k3s-arg '--snapshotter=native@server:*' --k3s-arg '--snapshotter=native@agent:*')
     fi

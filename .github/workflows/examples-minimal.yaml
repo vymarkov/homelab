@@ -24,6 +24,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   # The job creates a k3d cluster; serialize runs that share a runner.
@@ -39,6 +40,7 @@ jobs:
       # Unique per run: two runs never share a cluster or kubeconfig.
       K3D_CLUSTER_NAME: minimal-${{ github.run_id }}-${{ github.run_attempt }}
       K3D_KUBECONFIG: ${{ github.workspace }}/examples/minimal/kubeconfig
+      K3D_REGISTRY_CONFIG: ${{ runner.temp }}/minimal-registries.yaml
 
     steps:
       - uses: actions/checkout@v7
@@ -106,8 +108,22 @@ jobs:
             exit 1
           fi
 
-      - name: k3d up
-        run: devbox run --config examples/minimal -- just k3d-up
+      - name: Configure GHCR auth and start k3d
+        env:
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cat > "$K3D_REGISTRY_CONFIG" <<EOF
+          mirrors: {}
+          configs:
+            "ghcr.io":
+              auth:
+                username: "${GHCR_USERNAME}"
+                password: "${GHCR_TOKEN}"
+          EOF
+          devbox run --config examples/minimal -- just k3d-up
 
       - name: Provision examples/minimal (staged greenfield applies)
         run: devbox run --config examples/minimal -- just provision
@@ -123,9 +139,12 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          devbox run --config examples/minimal -- just k3d-down
+          teardown_status=0
+          devbox run --config examples/minimal -- just k3d-down || teardown_status=$?
           rm -f examples/minimal/ci_override.tf \
             examples/minimal/terraform.tfstate \
             examples/minimal/terraform.tfstate.backup \
-            examples/minimal/terraform.tfstate.lock.info
+            examples/minimal/terraform.tfstate.lock.info \
+            "$K3D_REGISTRY_CONFIG"
           echo "deleted cluster=$K3D_CLUSTER_NAME and temporary Terraform files"
+          exit "$teardown_status"

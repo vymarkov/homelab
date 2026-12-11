@@ -51,8 +51,10 @@ them (`prod`, `k3d`).
 2. **Nothing else for the public example.** No age key, no Tailscale OAuth,
    and no GitHub token after the repository is public. While the source repo is
    private, Argo CD needs a read-only GitHub token; hosted CI supplies a
-   short-lived `GITHUB_TOKEN` automatically. Add other credentials when you
-   grow past the minimal set:
+   short-lived `GITHUB_TOKEN` automatically. While its GHCR package is
+   private, k3d also needs `read:packages` access through a temporary
+   `K3D_REGISTRY_CONFIG`. CI builds this file from its token and deletes it
+   with the cluster. Add other credentials when you grow past the minimal set:
    - **Age key** (`age-keygen -o ~/.config/sops/age/keys.txt`): needed as
      soon as you enable the SOPS operator or any SopsSecret-backed app
      (Pocket ID, Coder, Backstage, Atuin, OneTimeSecret, Vaultwarden,
