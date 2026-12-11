@@ -3,12 +3,11 @@
 
 image:
   repository: ghcr.io/vymarkov/homelab/verdaccio
-  tag: sha-cf56b63
-  # Multi-arch index from GHA run 41227982624 (linux/amd64 + linux/arm64),
-  # built by the pre-cutover k8s-homelab package; refresh after the first
-  # build published to this repo.
-  # Tags: :7.0.2-s3 and :sha-cf56b63. GHCR package is private.
-  digest: sha256:54d7f9de168225d28ce63ee58b1597f8dfe7639730e5efb21b4b918a58328182
+  tag: sha-51e5282
+  # Manifest list (linux/amd64) from build-verdaccio-image.yml run 48755709325
+  # on vymarkov/homelab master (commit 51e5282).
+  # Tags: :7.0.2-s3 and :sha-51e5282. GHCR package is private.
+  digest: sha256:e0e823b05384d132cbacceec821a0cdfb4d8e3cc562397e71c703d81da8fc636
   pullPolicy: IfNotPresent
 
 waitS3:

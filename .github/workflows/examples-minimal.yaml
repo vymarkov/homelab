@@ -40,7 +40,6 @@ jobs:
       # Unique per run: two runs never share a cluster or kubeconfig.
       K3D_CLUSTER_NAME: minimal-${{ github.run_id }}-${{ github.run_attempt }}
       K3D_KUBECONFIG: ${{ github.workspace }}/examples/minimal/kubeconfig
-      K3D_REGISTRY_CONFIG: ${{ runner.temp }}/minimal-registries.yaml
 
     steps:
       - uses: actions/checkout@v7
@@ -114,6 +113,7 @@ jobs:
           GHCR_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          export K3D_REGISTRY_CONFIG="$RUNNER_TEMP/minimal-registries.yaml"
           umask 077
           cat > "$K3D_REGISTRY_CONFIG" <<EOF
           mirrors: {}
@@ -131,6 +131,22 @@ jobs:
       - name: Verify the app set is Ready
         run: devbox run --config examples/minimal -- just verify
 
+      - name: Dump cluster diagnostics on failure
+        if: failure()
+        run: |
+          # Best effort: show why an Argo app stayed Progressing (image pulls, events).
+          export KUBECONFIG="$K3D_KUBECONFIG"
+          {
+            echo "--- argocd applications"
+            kubectl -n argocd get applications.argoproj.io
+            echo "--- pods (all namespaces)"
+            kubectl get pods -A -o wide
+            echo "--- platform-apps pods (describe)"
+            kubectl -n platform-apps describe pods
+            echo "--- recent events"
+            kubectl get events -A --sort-by=.lastTimestamp | tail -80
+          } 2>&1 || true
+
       - name: Tear down Terraform
         if: always()
         run: devbox run --config examples/minimal -- just destroy
@@ -145,6 +161,6 @@ jobs:
             examples/minimal/terraform.tfstate \
             examples/minimal/terraform.tfstate.backup \
             examples/minimal/terraform.tfstate.lock.info \
-            "$K3D_REGISTRY_CONFIG"
+            "$RUNNER_TEMP/minimal-registries.yaml"
           echo "deleted cluster=$K3D_CLUSTER_NAME and temporary Terraform files"
           exit "$teardown_status"
