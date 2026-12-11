@@ -8,8 +8,6 @@
 # or cd into this directory first.
 
 minimal_dir := source_directory()
-# two levels up is the repo root (examples/minimal → examples → repo)
-repo_root := parent_directory(parent_directory(minimal_dir))
 kubeconfig := env("K3D_KUBECONFIG", minimal_dir / "kubeconfig")
 k3d := require("k3d")
 kubectl := require("kubectl")
@@ -37,8 +35,8 @@ k3d-up:
     #!/usr/bin/env bash
     set -euo pipefail
     # Flags match examples/complete: no default-context switch (KUBECONFIG
-    # stays explicit), servicelb off (klipper-lb vs nft-only kernels), and
-    # the bridge MTU matches the host default-route NIC.
+    # stays explicit), servicelb off (klipper-lb vs nft-only kernels), and a
+    # Linux bridge MTU aligned to the host default-route NIC when available.
     driver=$(docker info --format '{{{{.Driver}}' 2>/dev/null) || { echo "Error: cannot talk to the Docker daemon. Is it running?" >&2; exit 1; }
     name={{quote(env("K3D_CLUSTER_NAME", "homelab-minimal"))}}
     kubeconfig={{quote(kubeconfig)}}
@@ -49,17 +47,20 @@ k3d-up:
     fi
     extra+=(--k3s-arg '--disable=servicelb@server:*')
     if ! docker network inspect "$net" >/dev/null 2>&1; then
-      host_if="$(ip -4 route show default | awk '{for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit }}')"
-      host_mtu="$(cat "/sys/class/net/${host_if}/mtu" 2>/dev/null || true)"
-      if [[ -n "$host_mtu" ]]; then
-        docker network create --driver bridge --opt "com.docker.network.driver.mtu=${host_mtu}" "$net"
+      # Linux hosts can align the bridge MTU to their default-route NIC.
+      # Docker Desktop manages the VM network on macOS, so leave its MTU alone.
+      if [[ "$(uname -s)" == Linux ]]; then
+        host_if="$(ip -4 route show default | awk '{for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit }}')"
+        host_mtu="$(cat "/sys/class/net/${host_if}/mtu" 2>/dev/null || true)"
+        if [[ -n "$host_mtu" ]]; then
+          docker network create --driver bridge --opt "com.docker.network.driver.mtu=${host_mtu}" "$net"
+        fi
       fi
     fi
     docker network inspect "$net" >/dev/null 2>&1 && extra+=(--network "$net")
     {{k3d}} cluster create "$name" \
       --kubeconfig-update-default=false \
       --kubeconfig-switch-context=false \
-      --volume={{quote(repo_root)}}:/srv/git/homelab@server:0 \
       "${extra[@]}" \
       --wait
     {{k3d}} kubeconfig get "$name" >"$kubeconfig"
@@ -72,7 +73,10 @@ k3d-down:
     set -euo pipefail
     name={{quote(env("K3D_CLUSTER_NAME", "homelab-minimal"))}}
     kubeconfig={{quote(kubeconfig)}}
-    {{k3d}} cluster delete "$name" 2>/dev/null || true
+    if {{k3d}} cluster get "$name" >/dev/null 2>&1; then
+      {{k3d}} cluster delete "$name"
+    fi
+    docker network rm "k3d-${name}" 2>/dev/null || true
     rm -f "$kubeconfig"
 
 # Print export lines for KUBECONFIG and KUBECONFIG_PATH.
@@ -84,62 +88,6 @@ k3d-env:
     printf 'export KUBECONFIG=%q\n' {{quote(kubeconfig)}}
     printf 'export KUBE_CONFIG_PATH=%q\n' {{quote(kubeconfig)}}
 
-# Serve this checkout to the cluster as git://git-serve.default.svc/homelab.
-[group('k3d')]
-k3d-serve:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    # The host firewall does not let pods open arbitrary host ports, so the
-    # anonymous git daemon runs INSIDE the cluster: k3d-up bind-mounts this
-    # checkout into the server node at /srv/git/homelab, and the pod below
-    # mounts it via hostPath and serves it. No credentials, no host ports;
-    # Argo CD reads the committed HEAD of this tree (uncommitted edits are
-    # not served).
-    export KUBECONFIG={{quote(kubeconfig)}}
-    {{kubectl}} apply -f - <<'EOF'
-    apiVersion: v1
-    kind: Pod
-    metadata:
-      name: git-serve
-      namespace: default
-      labels:
-        app: git-serve
-    spec:
-      restartPolicy: Always
-      containers:
-        - name: git
-          image: alpine/git
-          command:
-            - git
-            - daemon
-            - --base-path=/srv
-            - --export-all
-            - --reuseaddr
-          ports:
-            - containerPort: 9418
-          volumeMounts:
-            - name: repo
-              mountPath: /srv/homelab
-      volumes:
-        - name: repo
-          hostPath:
-            path: /srv/git/homelab
-            type: Directory
-    ---
-    apiVersion: v1
-    kind: Service
-    metadata:
-      name: git-serve
-      namespace: default
-    spec:
-      selector:
-        app: git-serve
-      ports:
-        - port: 9418
-          targetPort: 9418
-    EOF
-    {{kubectl}} wait --for=condition=Ready pod/git-serve -n default --timeout=120s
-
 # Provision examples/minimal on the local k3d cluster (no secrets file).
 [group('minimal')]
 provision:
@@ -148,7 +96,6 @@ provision:
     # Staged greenfield applies around the CNPG CRD chicken-egg (plan-time
     # CRD lookup), the same pattern as examples/disaster-recovery.
     [[ -f {{quote(kubeconfig)}} ]] || { echo "Run k3d-up first (or set K3D_KUBECONFIG)" >&2; exit 1; }
-    just --justfile {{quote(justfile())}} k3d-serve
     export KUBECONFIG={{quote(kubeconfig)}}
     export KUBE_CONFIG_PATH={{quote(kubeconfig)}}
     tf_dir={{quote(minimal_dir)}}

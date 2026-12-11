@@ -182,6 +182,31 @@ kubectl -n argocd get application root -o jsonpath='{.spec.source.targetRevision
 Found the sandbox on a deleted branch that is not yours? Same steps; report
 what you reset.
 
+## Isolated, disposable k3d test
+
+Some end-to-end checks need a fresh cluster, for example `examples/minimal`,
+which owns local Terraform state and has no resources in the reused
+`homelab-sandbox`. Use this path only when the task or owner explicitly calls
+for a separate disposable cluster. Give it a unique name and kubeconfig; do
+not point it at `homelab-sandbox`, another shared cluster, or production.
+
+Argo CD must use the repository's configured remote and a test revision
+available from that remote. Do not add an in-cluster Git server to make a
+local checkout reachable. If the test revision is not available remotely,
+report that as a blocker instead of adding test-only Git infrastructure.
+
+After collecting verification evidence, clean up in this order:
+
+1. Destroy Terraform-managed resources using that test's own state and
+   kubeconfig.
+2. Remove any test-only resources and the disposable cluster.
+3. Delete its kubeconfig, local state, plans, and scratch files.
+4. Revert test-only source/configuration changes, keeping the intended change
+   under test.
+
+Report any cleanup step that failed; do not claim the test is complete until
+the test-only resources and edits are gone.
+
 ## Docker or k3d unavailable
 
 Try `bash .cursor/start-docker.sh` (idempotent; see `docs/agents/environment.md`).

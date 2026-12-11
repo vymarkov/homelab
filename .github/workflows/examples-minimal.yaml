@@ -53,6 +53,38 @@ jobs:
       - name: Terraform formatting
         run: devbox run -- terraform fmt -check -recursive examples/minimal
 
+      - name: Configure Argo source for this workflow checkout
+        env:
+          CI_GITHUB_TOKEN: ${{ github.token }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name || '' }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          revision="$GITHUB_SHA"
+          token="$CI_GITHUB_TOKEN"
+          if [[ -n "$PR_HEAD_SHA" ]]; then
+            if [[ -z "$PR_HEAD_REPO" ]]; then
+              echo "::error::pull request head repository is unavailable" >&2
+              exit 1
+            fi
+            repo="$PR_HEAD_REPO"
+            revision="$PR_HEAD_SHA"
+            if [[ "$repo" != "$GITHUB_REPOSITORY" ]]; then
+              # Forks are public after Phase 4; do not send the base repo's
+              # token to a different repository.
+              token=""
+            fi
+          fi
+          umask 077
+          cat > examples/minimal/ci_override.tf <<EOF
+          module "k8s" {
+            argocd_github_repo_url = "https://github.com/${repo}.git"
+            argocd_code_revision   = "${revision}"
+            argocd_github_token    = "${token}"
+          }
+          EOF
+
       - name: Throwaway age key + secret templates (exercises the recipe)
         run: |
           set -euo pipefail
@@ -80,12 +112,15 @@ jobs:
 
       - name: Tear down Terraform
         if: always()
-        run: devbox run -- just destroy || true
+        run: devbox run -- just destroy
 
       - name: Delete the k3d cluster
         if: always()
         run: |
           set -euo pipefail
-          devbox run -- k3d cluster delete "$K3D_CLUSTER_NAME" || true
-          rm -f examples/minimal/kubeconfig
-          echo "deleted cluster=$K3D_CLUSTER_NAME kubeconfig"
+          devbox run -- just k3d-down
+          rm -f examples/minimal/ci_override.tf \
+            examples/minimal/terraform.tfstate \
+            examples/minimal/terraform.tfstate.backup \
+            examples/minimal/terraform.tfstate.lock.info
+          echo "deleted cluster=$K3D_CLUSTER_NAME and temporary Terraform files"

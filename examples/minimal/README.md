@@ -48,8 +48,11 @@ them (`prod`, `k3d`).
 
 1. **Docker** for k3d, and [devbox](https://www.jetify.com/devbox) for the
    pinned toolchain (`devbox.json`).
-2. **Nothing else for this example.** No age key, no Tailscale OAuth, no
-   GitHub token. Add them when you grow past the minimal set:
+2. **Nothing else for the public example.** No age key, no Tailscale OAuth,
+   and no GitHub token after the repository is public. While the source repo is
+   private, Argo CD needs a read-only GitHub token; hosted CI supplies a
+   short-lived `GITHUB_TOKEN` automatically. Add other credentials when you
+   grow past the minimal set:
    - **Age key** (`age-keygen -o ~/.config/sops/age/keys.txt`): needed as
      soon as you enable the SOPS operator or any SopsSecret-backed app
      (Pocket ID, Coder, Backstage, Atuin, OneTimeSecret, Vaultwarden,
@@ -80,15 +83,14 @@ The justfile is standalone (like `examples/disaster-recovery/`) because the
 repo-root `justfile` imports `examples/complete/`, whose recipe names would
 collide.
 
-**How Argo CD gets the code**: `k3d-serve` runs an anonymous `git daemon` as
-a throwaway pod inside the cluster (`git-serve` in namespace `default`,
-`alpine/git` image) with this checkout bind-mounted into the k3d server node
-(`k3d-up --volume ...:/srv/git/homelab`). It serves the **committed HEAD** of
-the tree you stand in at `git://git-serve.default.svc/homelab` — no
-credentials, no host ports (pods cannot open arbitrary host ports on a
-firewalled machine), and it works the same on a laptop and in CI. Uncommitted
-edits are invisible to Argo CD; commit first. For a standing deployment, set
-`argocd_github_repo_url` to a real remote instead.
+**How Argo CD gets the code**: it clones the configured GitHub repository at
+the selected revision. The hosted workflow writes a temporary, ignored
+Terraform override so Argo CD reads the exact commit being tested. It uses
+the run's short-lived `GITHUB_TOKEN` for a private same-repository build and
+anonymous access for public forks. The override and Terraform state are
+removed during workflow cleanup. For a manual run while the source repo is
+private, provide a read-only GitHub token through a temporary ignored
+Terraform override; never commit the token or state.
 
 `provision` stages the greenfield CRD chicken-egg for you (same pattern as
 [`examples/disaster-recovery/`](../disaster-recovery/README.md)):
@@ -140,6 +142,6 @@ this directory (gitignored). `terraform destroy` first, then `just
 `.github/workflows/examples-minimal.yaml` runs this exact flow on a
 GitHub-hosted runner (`vars.RUNNER_LABEL || 'ubuntu-24.04'`, no repository
 secrets): throwaway age key → `just secrets-init` (exercises the recipe) →
-`k3d-up` → `provision` → `verify`, then teardown. Forks run it too: no
-owner literals, no self-hosted labels
+temporary Argo source override → `k3d-up` → `provision` → `verify`, then
+teardown. Forks run it too: no owner literals, no self-hosted labels
 ([check-fork-safe-workflows.sh](../../scripts/check-fork-safe-workflows.sh)).

@@ -53,15 +53,10 @@ module "k8s" {
   argocd_root_app_enabled = var.argocd_root_app_enabled
   argocd_features_profile = "disaster-recovery-test"
 
-  # Argo CD reads the code from a Git repo. The justfile serves THIS checkout
-  # from an anonymous git-daemon pod inside the cluster (just k3d-serve: the
-  # k3d server node bind-mounts the checkout, the pod serves it over git://),
-  # so no credentials are needed and the cluster always tests the tree you
-  # are standing in (works on shared CI and forks, private or public repo).
-  # For a standing deployment replace this with your own remote, e.g.
-  # "https://github.com/<you>/homelab.git", plus argocd_github_token when it
-  # is private.
-  argocd_github_repo_url = "git://git-serve.default.svc/homelab"
+  # Argo CD reads this repository from GitHub. Hosted CI writes an ignored
+  # Terraform override for its checkout URL and revision; private runs use
+  # that run's short-lived GITHUB_TOKEN. Public forks are cloned anonymously.
+  argocd_github_repo_url = "https://github.com/vymarkov/homelab.git"
 
   # --- No owner secrets ---
   # Tailscale off: no OAuth client, no MagicDNS names, no Tailscale
