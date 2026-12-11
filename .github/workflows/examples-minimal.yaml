@@ -131,6 +131,22 @@ jobs:
       - name: Verify the app set is Ready
         run: devbox run --config examples/minimal -- just verify
 
+      - name: Dump cluster diagnostics on failure
+        if: failure()
+        run: |
+          # Best effort: show why an Argo app stayed Progressing (image pulls, events).
+          export KUBECONFIG="$K3D_KUBECONFIG"
+          {
+            echo "--- argocd applications"
+            kubectl -n argocd get applications.argoproj.io
+            echo "--- pods (all namespaces)"
+            kubectl get pods -A -o wide
+            echo "--- platform-apps pods (describe)"
+            kubectl -n platform-apps describe pods
+            echo "--- recent events"
+            kubectl get events -A --sort-by=.lastTimestamp | tail -80
+          } 2>&1 || true
+
       - name: Tear down Terraform
         if: always()
         run: devbox run --config examples/minimal -- just destroy
