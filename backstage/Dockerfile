@@ -1,7 +1,7 @@
 # Backstage image for k8s-homelab (ADR-018). Multi-stage build from the
 # Backstage docs (https://backstage.io/docs/deployment/docker#multi-stage-build),
 # so CI and a local `docker build` need nothing but Docker:
-#   docker build -t ghcr.io/vymarkov/backstage:sha-<7> backstage
+#   docker build -t ghcr.io/vymarkov/homelab/backstage:sha-<7> backstage
 # better-sqlite3 is a devDependency (dev only), so the runtime stage needs no
 # sqlite libraries.
 

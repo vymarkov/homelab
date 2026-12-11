@@ -28,7 +28,9 @@ jobs:
     steps:
       - name: Lowercase image owner
         id: lc
-        run: echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          echo "repo=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
       - name: Docker-safe branch name
         id: br
@@ -39,7 +41,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/${{ steps.lc.outputs.owner }}/t3-code-relay
+          images: ghcr.io/${{ steps.lc.outputs.repo }}/t3-code-relay
           flavor: |
             latest=false
           tags: |
@@ -76,7 +78,9 @@ jobs:
     steps:
       - name: Lowercase image owner
         id: lc
-        run: echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          echo "repo=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
       - name: Docker-safe branch name
         id: br
@@ -87,7 +91,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/${{ steps.lc.outputs.owner }}/t3-code-relay
+          images: ghcr.io/${{ steps.lc.outputs.repo }}/t3-code-relay
           flavor: |
             latest=false
           tags: |

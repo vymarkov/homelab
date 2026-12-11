@@ -9,7 +9,7 @@ Local plugins live in `plugins/` (`@internal/plugin-coder-workspaces` and
 `-backend`). The Dockerfile copies that directory into the image. The card is
 hidden when Coder is not configured.
 
-Image: `ghcr.io/vymarkov/backstage:sha-<7>`, built by
+Image: `ghcr.io/vymarkov/homelab/backstage:sha-<7>`, built by
 `.github/workflows/backstage-image.yml` (pushed only from `master`).
 
 ```sh

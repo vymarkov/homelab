@@ -8,7 +8,7 @@ See [ADR-011](../docs/decisions/ADR-011-coder-devcontainer-ghcr-prebuild.md) for
 
 | File | Role |
 | --- | --- |
-| [`devcontainer.json`](devcontainer.json) | **Thin** day-to-day config: `"image": "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"` plus mounts, VS Code customizations, `postCreate` / `postAttach`. Prefer runtime hooks here. |
+| [`devcontainer.json`](devcontainer.json) | **Thin** day-to-day config: `"image": "ghcr.io/vymarkov/homelab/devcontainer:master"` plus mounts, VS Code customizations, `postCreate` / `postAttach`. Prefer runtime hooks here. |
 | [`devcontainer.build.json`](devcontainer.build.json) | **Bake** source of truth: Dockerfile + Features + `build.cacheFrom`. CI and Coder rebuilds use this file. |
 
 Until the first successful **prebuild** workflow push (and GHCR auth for the **private** package), “Reopen in Container” on the thin file will fail to pull. Use the build config instead, or wait for CI + `docker login ghcr.io`.
@@ -26,9 +26,9 @@ the source of truth, not exit code 0 alone):
 devcontainer build \
   --workspace-folder . \
   --config .devcontainer/devcontainer.build.json \
-  --image-name ghcr.io/vymarkov/k8s-homelab/devcontainer:local-arm64-test
+  --image-name ghcr.io/vymarkov/homelab/devcontainer:local-arm64-test
 docker run --rm --entrypoint bash \
-  ghcr.io/vymarkov/k8s-homelab/devcontainer:local-arm64-test -lc \
+  ghcr.io/vymarkov/homelab/devcontainer:local-arm64-test -lc \
   'file $(which direnv) $(which dockerd) | tee /dev/stderr | grep -qv x86-64'
 ```
 
@@ -40,7 +40,7 @@ docker run --rm --entrypoint bash \
 devcontainer build \
   --workspace-folder . \
   --config .devcontainer/devcontainer.build.json \
-  --image-name ghcr.io/vymarkov/k8s-homelab/devcontainer:local-test
+  --image-name ghcr.io/vymarkov/homelab/devcontainer:local-test
 ```
 
 ## Prerequisites
@@ -48,7 +48,7 @@ devcontainer build \
 - [Docker Desktop](https://www.docker.com/products/docker-desktop) or Docker Engine
 - [Visual Studio Code](https://code.visualstudio.com/) or [Cursor](https://cursor.com/)
 - [Dev Containers extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)
-- For thin `"image":` pulls: `docker login ghcr.io` with Packages read on `ghcr.io/vymarkov/k8s-homelab/devcontainer`
+- For thin `"image":` pulls: `docker login ghcr.io` with Packages read on `ghcr.io/vymarkov/homelab/devcontainer`
 
 ## Quick Start
 
@@ -168,13 +168,13 @@ no checksums to update here. Then rebuild:
 devcontainer build \
   --workspace-folder . \
   --config .devcontainer/devcontainer.build.json \
-  --image-name ghcr.io/vymarkov/k8s-homelab/devcontainer:local-test
+  --image-name ghcr.io/vymarkov/homelab/devcontainer:local-test
 ```
 
 Verify inside the container:
 
 ```bash
-docker run --rm ghcr.io/vymarkov/k8s-homelab/devcontainer:local-test devbox version
+docker run --rm ghcr.io/vymarkov/homelab/devcontainer:local-test devbox version
 # Should print the pinned version (e.g. "0.23.0")
 ```
 
@@ -206,12 +206,12 @@ with `sops <file>` when `SOPS_AGE_KEY` (or an age key file) is available.
 ## Cursor Cloud Agents
 
 `.cursor/environment.json` uses the same registry image as the thin Dev
-Container: `ghcr.io/vymarkov/k8s-homelab/devcontainer:master`, as user `node`.
+Container: `ghcr.io/vymarkov/homelab/devcontainer:master`, as user `node`.
 `install` still runs `.cursor/install.sh` (devbox refresh + dotfiles). `start`
 runs `.cursor/start-docker.sh` because a Build does not keep `dockerd` running.
 
 The package is private. The Cloud Agent builder needs pull access to
-`ghcr.io/vymarkov/k8s-homelab/devcontainer` (same Packages read as a local
+`ghcr.io/vymarkov/homelab/devcontainer` (same Packages read as a local
 `docker login ghcr.io`).
 
 The Cursor Agent CLI is installed in that image by
@@ -219,8 +219,8 @@ The Cursor Agent CLI is installed in that image by
 Config/auth under `~/.cursor` is persisted across Dev Container rebuilds via a
 named volume; Cloud Agent Builds snapshot disk instead.
 
-DevPod / Copilot still consume `ghcr.io/vymarkov/k8s-homelab` (separate
-workflow). Coder uses `ghcr.io/vymarkov/k8s-homelab/devcontainer:*`.
+DevPod / Copilot still consume `ghcr.io/vymarkov/homelab` (separate
+workflow). Coder uses `ghcr.io/vymarkov/homelab/devcontainer:*`.
 
 ## Troubleshooting
 

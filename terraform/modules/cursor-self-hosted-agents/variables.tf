@@ -25,7 +25,7 @@ variable "config" {
     enabled            = false
     mode               = "my_machines"
     replicas           = 1
-    image              = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
+    image              = "ghcr.io/vymarkov/homelab/devcontainer:master"
     workspace_repo_url = "" # required when enabled; no default
     dotfiles_repo_url  = "" # empty = skip dotfiles
     pvc = {

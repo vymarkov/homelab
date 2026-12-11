@@ -2,7 +2,7 @@
 # Local builds use the same tag rule as CI: sha-<7-char commit>. Build from a
 # clean checkout of the commit you test, so the tag names what is inside.
 
-backstage_image := "ghcr.io/vymarkov/backstage"
+backstage_image := "ghcr.io/vymarkov/homelab/backstage"
 backstage_tag := "sha-" + `git rev-parse --short=7 HEAD`
 
 # Build the Backstage image locally (multi-stage; needs only Docker).

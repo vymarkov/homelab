@@ -19,7 +19,7 @@ Terraform module for Cursor My Machines self-hosted workers with Docker-in-Docke
 | `enabled` | Deploy gate — `false` = no resources | `false` |
 | `mode` | Must be `"my_machines"` (v1 only) | `"my_machines"` |
 | `replicas` | Fixed number of worker pods (one My Machines registration and one PVC each). No autoscaling. | `1` |
-| `image` | Worker container image | `ghcr.io/vymarkov/k8s-homelab/devcontainer:master` |
+| `image` | Worker container image | `ghcr.io/vymarkov/homelab/devcontainer:master` |
 | `workspace_repo_url` | Workspace repo clone URL; required when enabled, no default | `""` |
 | `dotfiles_repo_url` | Dotfiles repo clone URL; empty skips dotfiles | `""` |
 | `pvc.size` | PVC size | `"50Gi"` |

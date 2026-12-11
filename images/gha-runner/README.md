@@ -13,7 +13,7 @@ docker run --rm --entrypoint gha-runner-smoke k8s-homelab/actions-runner:local
 ## Publish
 
 `.github/workflows/build-gha-runner-image.yml` →
-`ghcr.io/vymarkov/k8s-homelab/actions-runner:sha-<7>`.
+`ghcr.io/vymarkov/homelab/actions-runner:sha-<7>`.
 
 Pin digest in `argocd/platform/gha-runner-scale-set/values.yaml` on **both**
 `init-dind-externals` and `runner`.

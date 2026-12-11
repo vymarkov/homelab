@@ -111,7 +111,7 @@ relay → `<origin>`.
 
 Tag is `controllers.relay.containers.relay.image.tag` in
 `argocd/apps/t3-relay/values.yaml`, `<branch>-<fork sha>`; the image is
-`ghcr.io/vymarkov/t3-code-relay` with `pullPolicy: IfNotPresent`. CI
+`ghcr.io/vymarkov/homelab/t3-code-relay` with `pullPolicy: IfNotPresent`. CI
 (`.github/workflows/build-t3-relay-image.yml`, `workflow_dispatch`) takes
 `branch` and `sha` as inputs and builds on the private runner
 (`RUNNER_LABEL`); any character that is not valid in a Docker tag in `branch`
@@ -141,8 +141,8 @@ if [[ "$(git -C "$src" rev-parse HEAD 2>/dev/null)" != "$sha" ]]; then
   git -C "$src" fetch --depth 1 https://github.com/TuroYT/t3code.git "$sha"
   git -C "$src" checkout FETCH_HEAD
 fi
-docker build -t "ghcr.io/vymarkov/t3-code-relay:$tag" -f "$src/infra/relay/selfhost/Dockerfile" "$src"
-k3d image import "ghcr.io/vymarkov/t3-code-relay:$tag" -c "${K3D_CLUSTER_NAME:-homelab-sandbox}"
+docker build -t "ghcr.io/vymarkov/homelab/t3-code-relay:$tag" -f "$src/infra/relay/selfhost/Dockerfile" "$src"
+k3d image import "ghcr.io/vymarkov/homelab/t3-code-relay:$tag" -c "${K3D_CLUSTER_NAME:-homelab-sandbox}"
 ```
 
 ## Turn it on

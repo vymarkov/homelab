@@ -22,7 +22,7 @@ Workspace pods need privileged (DinD sidecar). Terraform labels
 Faster day-to-day starts via CI prebuild — **not** envbuilder.
 
 After ADR-011 implement: default `.devcontainer/devcontainer.json` is thin
-(`"image": "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"`). Rebuild /
+(`"image": "ghcr.io/vymarkov/homelab/devcontainer:master"`). Rebuild /
 Feature iteration: set `devcontainer_config` to
 `.devcontainer/devcontainer.build.json` (`cacheFrom` the same package).
 Private pull needs `Secret/coder-devcontainer-ghcr` on the DinD sidecar;

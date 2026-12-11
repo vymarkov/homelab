@@ -35,10 +35,12 @@ backstage:
     type: Recreate
   image:
     registry: ghcr.io
-    repository: vymarkov/backstage
+    repository: vymarkov/homelab/backstage
     # master push publish of merge commit f4db6cce (ADR-024 plugin;
     # Actions run 41329977511). GHCR docker-content-digest from
     # build-push-action containerimage.digest / pushed manifest.
+    # NOTE: digest is from the pre-cutover k8s-homelab package; refresh it
+    # after the first build published to this repo's package (ADR-034).
     # Chart 2.10.2: digest takes precedence over tag (repo@sha256:…).
     tag: sha-f4db6cc
     digest: sha256:8c38ba7dba25a57ae706f3e72eef0e96a2f81bbf95a6df4488a37c14caa5f596

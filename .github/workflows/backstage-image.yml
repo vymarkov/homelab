@@ -3,7 +3,7 @@
 #   pushes and has no packages scope, so unreviewed code and Dependabot PRs
 #   never publish the public package.
 # push to master -> job `publish`: build and push
-#   ghcr.io/<owner>/backstage:sha-<7>; the only job with packages: write.
+#   ghcr.io/<repo>/backstage:sha-<7>; the only job with packages: write.
 # workflow_dispatch -> same publish job from the selected ref (ADR-021 option 2:
 #   sha-<7> before merge). Dispatch from the GitHub UI/API is only listed if
 #   this file exists on the default branch; a PR-only copy cannot be dispatched.
@@ -54,7 +54,7 @@ jobs:
           context: backstage
           platforms: linux/amd64
           push: false
-          tags: ghcr.io/${{ steps.lc.outputs.owner }}/backstage:pr-${{ github.event.pull_request.number }}
+          tags: ghcr.io/${{ steps.lc.outputs.repo }}/backstage:pr-${{ github.event.pull_request.number }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -98,6 +98,6 @@ jobs:
           context: backstage
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/${{ steps.lc.outputs.owner }}/backstage:${{ steps.meta.outputs.tag }}
+          tags: ghcr.io/${{ steps.lc.outputs.repo }}/backstage:${{ steps.meta.outputs.tag }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

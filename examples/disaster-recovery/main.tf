@@ -118,7 +118,7 @@ module "k8s_source" {
     )
     extra_env_restart_on_change = true
     replicas                    = 0
-    image                       = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
+    image                       = "ghcr.io/vymarkov/homelab/devcontainer:master"
     workspace_repo_url          = "https://github.com/vymarkov/k8s-homelab.git"
     dotfiles_repo_url           = "https://github.com/vymarkov/dotfiles.git"
     pvc = {
@@ -241,7 +241,7 @@ module "k8s_recovery" {
     )
     extra_env_restart_on_change = true
     replicas                    = 0
-    image                       = "ghcr.io/vymarkov/k8s-homelab/devcontainer:master"
+    image                       = "ghcr.io/vymarkov/homelab/devcontainer:master"
     workspace_repo_url          = "https://github.com/vymarkov/k8s-homelab.git"
     dotfiles_repo_url           = "https://github.com/vymarkov/dotfiles.git"
     pvc = {

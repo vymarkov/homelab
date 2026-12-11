@@ -1,6 +1,6 @@
 {
   "name": "k8s-homelab",
-  "image": "ghcr.io/vymarkov/k8s-homelab/devcontainer:master",
+  "image": "ghcr.io/vymarkov/homelab/devcontainer:master",
 
   "customizations": {
     "vscode": {
