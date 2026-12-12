@@ -6,7 +6,6 @@
     "vscode": {
       "extensions": [
         "hashicorp.terraform",
-        "pinage404.nix-extension-pack",
         "ms-azuretools.vscode-azureterraform",
         "redhat.vscode-yaml",
         "editorconfig.editorconfig",
@@ -19,8 +18,6 @@
   },
 
   "containerEnv": {
-    "DIRENV_LOG_FORMAT": "",
-    "DIRENV_SKIP_WORKDIR_CHECK": "1",
     "DOCKER_BUILDKIT": "1"
   },
 

@@ -26,7 +26,7 @@ same private key: Terraform seeds it as Secret `sops-age-key-file` from
 ### 2. Generate the encrypted secrets
 
 ```bash
-devbox run -- just secrets-init
+mise exec -- just secrets-init
 ```
 
 It prints one `created <file>` line per secret and a count, never a value. The
@@ -44,7 +44,7 @@ Commit the generated files to **your** repository only.
 `SMTP_PASSWORD` (OneTimeSecret) is yours to supply; unset means empty:
 
 ```bash
-SMTP_PASSWORD='your-smtp-password' devbox run -- just secrets-init
+SMTP_PASSWORD='your-smtp-password' mise exec -- just secrets-init
 ```
 
 ### 4. Use an external database for one app
@@ -56,7 +56,7 @@ that URI only. Pass it when generating:
 
 ```bash
 ATUIN_DATABASE_URI='postgresql://user:pass@db.example.com:5432/atuin?sslmode=require' \
-  devbox run -- just secrets-init
+  mise exec -- just secrets-init
 ```
 
 Variables: `ATUIN_DATABASE_URI`, `POCKETID_DATABASE_URI`, `CODER_DATABASE_URI`,
@@ -131,8 +131,9 @@ database Applications.
 
 1. **Install SOPS and age:**
    ```bash
-   # Using devbox (recommended)
-   devbox shell
+   # Using mise (recommended)
+   mise install
+   eval "$(mise activate bash)"
 
    # Or via nix-shell
    nix-shell -p sops age
@@ -186,22 +187,22 @@ To use SOPS in GitHub Actions workflows:
          - name: Checkout
            uses: actions/checkout@v4
 
-         - name: Install devbox
-           uses: jetify-com/devbox-install-action@v0.12.0
+         - name: Install tools
+           uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
            with:
-             enable-cache: true
+             version: 2026.12.6
 
          - name: Decrypt secrets
            env:
              SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
            run: |
-             devbox run -- sops -d terraform/terraform.tfvars.enc > terraform/terraform.tfvars
+             mise exec -- sops -d terraform/terraform.tfvars.enc > terraform/terraform.tfvars
 
          - name: Terraform Init
-           run: devbox run -- terraform -chdir=<deployment-root> init
+           run: mise exec -- terraform -chdir=<deployment-root> init
 
          - name: Terraform Plan
-           run: devbox run -- terraform -chdir=<deployment-root> plan
+           run: mise exec -- terraform -chdir=<deployment-root> plan
    ```
 
 3. **Alternative: Use the SOPS GitHub Action:**

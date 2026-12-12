@@ -49,7 +49,7 @@ value, its consumer wiring, and the Reloader annotation.
 
 ## Recipes
 
-Run everything inside `devbox shell` (sops, yq, gomplate). Never echo a
+Run everything through `mise exec --` (or an activated shell) (sops, yq, gomplate). Never echo a
 secret, put it on a command line, or paste it into chat: read it with
 `read -rs VAR` and pass it on stdin.
 

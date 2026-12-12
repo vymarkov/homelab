@@ -8,9 +8,6 @@
     ]
   },
   "features": {
-    "ghcr.io/vymarkov/devcontainer-features/devbox:1": {
-      "version": "0.23.0"
-    },
     "ghcr.io/devcontainers/features/git:1": {
       "version": "2.47.1"
     },
@@ -29,7 +26,9 @@
     "ghcr.io/devcontainer-community/devcontainer-features/zyedidia-eget:1": {
       "version": "latest"
     },
-    "ghcr.io/devcontainers-extra/features/mise:1": {},
+    "ghcr.io/devcontainers-extra/features/mise:1": {
+      "version": "2026.12.6"
+    },
     "ghcr.io/vymarkov/devcontainer-features/pmx-cli:1": {
       "version": "v0.6.1"
     },

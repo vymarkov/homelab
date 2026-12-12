@@ -29,15 +29,15 @@ Pick the cluster by purpose:
   via Mailpit) is [docs/testing/ui-checks.md](../testing/ui-checks.md). Run
   those checks on the tailnet worker, not the cloud box. `mailpit_enabled`
   defaults true in `examples/complete/` (k3d SMTP catcher for UI OTP; set
-  false to skip). Use `devbox run just mailpit-otp` (just must run inside
-  devbox so k3d is on PATH; do not log its stdout).
+  false to skip). Use `mise exec -- just mailpit-otp` (just must run through
+  mise so k3d is on PATH; do not log its stdout).
   Playwright for those checks is pinned: `@playwright/mcp@0.0.83` and
   `playwright@1.56.1` / image `mcr.microsoft.com/playwright:v1.56.1-noble`.
 
 ## Driving a DevPod sandbox from outside
 
-- `devbox run -- bash -c '…'`, not `bash -lc`: a login shell resets `PATH`
-  and loses the devbox tools (`k3d`, `kubectl`, `helm`).
+- `mise exec -- bash -c '…'`, not `bash -lc`: a login shell resets `PATH`
+  and loses the mise tools (`k3d`, `kubectl`, `helm`).
 - **SSH host alias** (not positional `devpod ssh`): DevPod writes
   `# DevPod Start <workspace>.devpod` … `# DevPod End` to
   `${SSH_CONFIG_PATH:-~/.ssh/config}` on `devpod up` (`--configure-ssh`,

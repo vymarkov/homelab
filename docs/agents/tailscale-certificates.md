@@ -25,10 +25,10 @@ do not recreate it.**
    Argo change, check that nothing with a certificate would be replaced:
 
    ```bash
-   eval "$(devbox run -- just k3d-env)"
+   eval "$(mise exec -- just k3d-env)"
    kubectl get ingress -A | grep -i tailscale
    kubectl -n tailscale-system get pods | grep '^ts-'
-   devbox run -- terraform -chdir=examples/complete plan   # no replace/destroy of an Ingress, namespace or ts-* proxy
+   mise exec -- terraform -chdir=examples/complete plan   # no replace/destroy of an Ingress, namespace or ts-* proxy
    ```
 
    If an Ingress, namespace or proxy would be recreated, or a hostname, `env`

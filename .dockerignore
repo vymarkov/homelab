@@ -5,9 +5,9 @@
 !.devcontainer
 !.devcontainer/**
 
-# Bake-time Devbox closure (Dockerfile COPY → /nix/store only; staging discarded).
-!devbox.json
-!devbox.lock
+# Runner image bake (images/gha-runner COPY).
+!mise.toml
+!mise.lock
 !.env.example
 !images/gha-runner/smoke.sh
 

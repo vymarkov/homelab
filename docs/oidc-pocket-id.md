@@ -33,7 +33,7 @@ ApplicationSet **does not** wait for another Application to become Healthy.
 Flip toggles in this order only after each step is ready:
 
 1. Generate a UUID for Pocket ID `STATIC_API_KEY` and put it in `.env` **before**
-   plan (devbox loads `.env`):
+   plan (mise loads `.env` through `[env]`):
 
    ```bash
    # e.g. uuidgen   or:  python3 -c 'import uuid; print(uuid.uuid4())'
@@ -91,7 +91,7 @@ filesystem mirror / `TF_CLI_CONFIG_FILE` required.
 3. Plan/apply from the deployment root (private `homelab-infra` repo):
 
    ```bash
-   devbox run -- terraform -chdir=<deployment-root> plan
+   mise exec -- terraform -chdir=<deployment-root> plan
    # review, then apply
    ```
 
@@ -162,7 +162,7 @@ Helm release rejects an empty client secret (Argo CD login breaks). Do not
 `registry.terraform.io/irashack/pocketid` (temporary fork), run:
 
 ```bash
-devbox run -- terraform -chdir=terraform state replace-provider \
+mise exec -- terraform -chdir=terraform state replace-provider \
   registry.terraform.io/irashack/pocketid \
   registry.terraform.io/trozz/pocketid
 ```

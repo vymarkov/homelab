@@ -8,8 +8,8 @@ and the lazily loaded notes under `docs/agents/`.
 
 Copilot-specific pointers:
 
-- Commands run inside devbox: `devbox run -- <command>`, pinned by
-  `devbox.json`. Docker engine start differs per environment:
+- Commands run through mise: `mise exec -- <command>`, pinned by
+  `mise.toml` (+ `mise.lock`). Docker engine start differs per environment:
   [docs/development-environment.md](../docs/development-environment.md).
 - `.github/agents/justfile-compat-checker.agent.md` checks justfile functions
   against `justfile_min_version`.

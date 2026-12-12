@@ -19,7 +19,7 @@ root=${1:-$(dirname "$here")}
 cd "$root"
 
 for tool in sops age-keygen openssl gomplate; do
-  command -v "$tool" >/dev/null || die "$tool not found (run inside devbox shell)"
+  command -v "$tool" >/dev/null || die "$tool not found (run through mise exec -- or an activated mise shell)"
 done
 
 recipient=${AGE_RECIPIENT:-}

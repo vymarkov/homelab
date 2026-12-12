@@ -1,7 +1,7 @@
 # T3 Connect relay on k3d (ADR-038)
 
 Opt-in, k3d only. Never run any of this against prod or DR. Commands are
-from the repo root, inside devbox, on a tailnet machine that already has
+from the repo root, through mise, on a tailnet machine that already has
 the k3d cluster and the age key `just provision` uses. `<env>` is the
 cluster env name, for example `homelab-sandbox-101`.
 
@@ -21,7 +21,7 @@ every required check passed. Evidence (tailnet name replaced by
 `<tailnet>`) goes to `artifacts/t3-relay`.
 
 ```bash
-eval "$(devbox run -- just k3d-env)"
+eval "$(mise exec -- just k3d-env)"
 EVIDENCE_DIR=artifacts/t3-relay bash images/t3-relay/smoke.sh
 ```
 
@@ -87,7 +87,7 @@ if it points at its own local port. Evidence: `e2e-environments.json`,
 Manual curls (origin from the ConfigMap):
 
 ```bash
-eval "$(devbox run -- just k3d-env)"
+eval "$(mise exec -- just k3d-env)"
 origin=$(kubectl -n t3-relay get cm t3-relay-config -o jsonpath='{.data.RELAY_PUBLIC_ORIGIN}')
 issuer=$(kubectl -n t3-relay get cm t3-relay-config -o jsonpath='{.data.OIDC_ISSUER}')
 curl -fsS "$origin/health"
@@ -149,7 +149,7 @@ k3d image import "ghcr.io/vymarkov/t3-code-relay:$tag" -c "${K3D_CLUSTER_NAME:-h
 
 ```bash
 git switch feat/adr-038-t3-relay-k3d   # or master once merged
-devbox run -- just k3d-status
+mise exec -- just k3d-status
 ```
 
 Note the current Argo revision before the first enable (disable restores
@@ -181,7 +181,7 @@ override file. Enabling the relay also creates the Ingress and requests its
 certificate.
 
 ```bash
-devbox run -- just provision <env>
+mise exec -- just provision <env>
 ```
 
 Wait until `app-t3-relay` is `Synced/Healthy`, then run the test above.
@@ -202,7 +202,7 @@ module "k8s" {
 ```
 
 ```bash
-devbox run -- just provision <env>
+mise exec -- just provision <env>
 ```
 
 Terraform deletes the namespace, workload, ConfigMap, mint keys, and the

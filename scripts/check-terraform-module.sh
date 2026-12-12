@@ -27,7 +27,7 @@ hits=$(grep -rEn \
   -e 'cd terraform[[:space:]]*&&[[:space:]]*terraform[[:space:]]+(init|plan|apply)\b' \
   --include='*.md' --include='*.sh' --include='*.yml' --include='*.yaml' --include='justfile' \
   --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.terraform \
-  --exclude-dir=.worktrees --exclude-dir=.devbox --exclude-dir=.superpowers \
+  --exclude-dir=.worktrees --exclude-dir=.superpowers \
   --exclude-dir=decisions --exclude-dir=superpowers \
   --exclude=CHANGELOG.md --exclude=check-terraform-module.sh \
   --exclude=test-check-terraform-module.sh \

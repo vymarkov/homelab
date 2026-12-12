@@ -25,7 +25,7 @@ Existing checkouts that ran `init` before #124 (when this root had an explicit `
 export KUBECONFIG=/absolute/path/to/kubeconfig
 export KUBE_CONFIG_PATH="$KUBECONFIG"
 kubectl get nodes
-devbox run -- terraform -chdir=examples/complete init
+mise exec -- terraform -chdir=examples/complete init
 ```
 
 Helm / Kubernetes use `KUBE_CONFIG_PATH`. The Argo CD provider (token mint,
@@ -34,8 +34,8 @@ ADR-022) uses `KUBECONFIG` / current-context and port-forwards to
 
 Recipes live in this directory’s `justfile` and are **imported** by the repo
 root `justfile`, so `just k3d-up` / `just provision` / `just destroy` work from
-the repository root. Mailpit OTP: `devbox run just mailpit-otp --purge` and
-`devbox run just mailpit-otp <email>` (run `just` inside devbox so k3d is on
+the repository root. Mailpit OTP: `mise exec -- just mailpit-otp --purge` and
+`mise exec -- just mailpit-otp <email>` (run `just` through mise so k3d is on
 PATH).
 
 ## Ready defaults
@@ -169,11 +169,11 @@ On a cold cluster, turn off root app, Pocket ID OIDC, and Coder (same overrides
 `just provision` uses before Argo CD is in state):
 
 ```bash
-devbox run -- terraform -chdir=examples/complete plan \
+mise exec -- terraform -chdir=examples/complete plan \
   -var='argocd_root_app_enabled=false' \
   -var='pocketid_oidc_enabled=false' \
   -var='coder_enabled=false'
-devbox run -- terraform -chdir=examples/complete apply \
+mise exec -- terraform -chdir=examples/complete apply \
   -var='argocd_root_app_enabled=false' \
   -var='pocketid_oidc_enabled=false' \
   -var='coder_enabled=false'
@@ -190,7 +190,7 @@ Coder off until Pocket ID is Healthy. Optionally enable DNSConfig after
 `dnsconfigs.tailscale.com` exists:
 
 ```bash
-devbox run -- terraform -chdir=examples/complete plan \
+mise exec -- terraform -chdir=examples/complete plan \
   -var='argocd_root_app_enabled=true' \
   -var='pocketid_oidc_enabled=false' \
   -var='coder_enabled=false'
@@ -213,7 +213,7 @@ someone needs to sign in: [pocket-id-account.md](../../docs/pocket-id-account.md
 Coder CLI after `platform-coder` is Healthy.
 
 ```bash
-devbox run -- terraform -chdir=examples/complete plan
+mise exec -- terraform -chdir=examples/complete plan
 ```
 
 That uses the ready defaults (`argocd_root_app_enabled`, `pocketid_oidc_enabled`,

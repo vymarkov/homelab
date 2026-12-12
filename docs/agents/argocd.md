@@ -49,7 +49,7 @@ kubectl -n argocd get application root -o yaml \
       | del(.metadata.resourceVersion, .metadata.uid, .metadata.generation,
            .metadata.creationTimestamp, .metadata.managedFields, .status)" \
   | kubectl apply --server-side --force-conflicts --field-manager=Terraform -f -
-devbox run -- just provision
+mise exec -- just provision
 ```
 
 Permanent pins belong in `argocd/root-app.yaml` + Terraform apply. Prefer

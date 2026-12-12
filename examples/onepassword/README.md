@@ -90,9 +90,9 @@ Kubernetes use `KUBE_CONFIG_PATH`; set `KUBECONFIG` as well.
 export KUBECONFIG=/absolute/path/to/kubeconfig
 export KUBE_CONFIG_PATH="$KUBECONFIG"
 kubectl get nodes
-devbox run -- terraform -chdir=examples/onepassword init
-devbox run -- terraform -chdir=examples/onepassword plan
-devbox run -- terraform -chdir=examples/onepassword apply
+mise exec -- terraform -chdir=examples/onepassword init
+mise exec -- terraform -chdir=examples/onepassword plan
+mise exec -- terraform -chdir=examples/onepassword apply
 ```
 
 Or use the shared provision recipe (`examples/justfile.common`), which runs
@@ -100,7 +100,7 @@ the same phased Argo CD / Pocket ID bootstrap as `examples/complete` and
 exports `KUBECONFIG`/`KUBE_CONFIG_PATH` for you:
 
 ```bash
-devbox run -- just --justfile examples/onepassword/justfile provision
+mise exec -- just --justfile examples/onepassword/justfile provision
 ```
 
 > **Greenfield:** a bare `plan`/`apply` on a fresh k3d cluster fails while the

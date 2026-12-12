@@ -1,7 +1,7 @@
 # Offline Homepage (ADR-013) checks. No secrets, no kube cluster.
-# Tools: actions/setup-go (no unverified curl), Go-installed yq and kustomize,
-# setup-terraform. Does not use devbox; scripts expect go, yq, kustomize, grep
-# on PATH (check-gha-runners.sh uses grep, not ripgrep).
+# Tools: jdx/mise-action from the root mise.toml/mise.lock; scripts expect go,
+# yq, kustomize, helm, terraform, grep on PATH (check-gha-runners.sh uses grep,
+# not ripgrep).
 # RUNNER_LABEL (repo variable) moves the job off GitHub-hosted minutes;
 # a fork without the variable falls back to ubuntu-24.04.
 name: Homepage checks
@@ -22,6 +22,8 @@ on:
       - scripts/testdata/features-overlays/**
       - scripts/homepage-appset-render/**
       - .github/workflows/homepage-checks.yaml
+      - mise.toml
+      - mise.lock
   pull_request:
     paths:
       - argocd/**
@@ -37,6 +39,8 @@ on:
       - scripts/testdata/features-overlays/**
       - scripts/homepage-appset-render/**
       - .github/workflows/homepage-checks.yaml
+      - mise.toml
+      - mise.lock
 
 permissions:
   contents: read
@@ -53,24 +57,9 @@ jobs:
       - name: Fetch master for overlay zero-diff proof
         run: git fetch origin master
 
-      - uses: actions/setup-go@v7
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          go-version-file: scripts/homepage-appset-render/go.mod
-          cache-dependency-path: scripts/homepage-appset-render/go.sum
-
-      - uses: hashicorp/setup-terraform@v4
-        with:
-          terraform_version: 1.15.0
-          terraform_wrapper: false
-
-      - uses: azure/setup-helm@v4
-        with:
-          version: v3.19.1
-
-      - name: Install yq and kustomize
-        run: |
-          go install github.com/mikefarah/yq/v4@v4.45.4
-          go install sigs.k8s.io/kustomize/kustomize/v5@v5.7.0
+          version: 2026.12.6
 
       - name: Homepage check scripts
         run: |

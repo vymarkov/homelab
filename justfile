@@ -24,4 +24,4 @@ secrets-init:
 
 [private]
 check-gh-version version=(gh_version):
-    {{ assert(semver_matches(version, gh_min_version) == "true", "failed: gh " + version + " does not satisfy " + gh_min_version + ". Update GitHub CLI in devbox.json (for example, set gh@latest), then run devbox update.") }}
+    {{ assert(semver_matches(version, gh_min_version) == "true", "failed: gh " + version + " does not satisfy " + gh_min_version + ". Update gh in mise.toml, then run mise install.") }}

@@ -31,8 +31,8 @@ doc itself has to state.
 
 ## Toolchain
 
-All tools are pinned in `devbox.json`; run commands (Terraform included) inside
-`devbox shell` or with `devbox run --`. Docker engine startup differs per
+All tools are pinned in `mise.toml` (+ `mise.lock`); run commands (Terraform
+included) with `mise exec --` or in an activated shell. Docker engine startup differs per
 environment: [docs/agents/environment.md](docs/agents/environment.md).
 
 ## Local Kubernetes testing

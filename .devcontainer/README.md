@@ -29,7 +29,7 @@ devcontainer build \
   --image-name ghcr.io/vymarkov/k8s-homelab/devcontainer:local-arm64-test
 docker run --rm --entrypoint bash \
   ghcr.io/vymarkov/k8s-homelab/devcontainer:local-arm64-test -lc \
-  'file $(which direnv) $(which dockerd) | tee /dev/stderr | grep -qv x86-64'
+  'file $(which mise) $(which dockerd) | tee /dev/stderr | grep -qv x86-64'
 ```
 
 **Coder rebuild / Feature iteration:** set template parameter `devcontainer_config` to `.devcontainer/devcontainer.build.json`.
@@ -80,23 +80,20 @@ devcontainer build \
 
 The baked image (from `devcontainer.build.json` + Dockerfile) provides:
 
-- **Devbox** - Nix-based package manager for reproducible toolchains
-- **Just** - Command runner
-- **GitHub CLI** (`gh`)
+- **mise** - Tool version manager (pinned Feature); installs the toolchain below
+- **starship** - Prompt (via `eget`)
 
-And these tools via **Devbox** (from `devbox.json`):
+And these tools via **mise** (from `mise.toml` / `mise.lock`, installed by `post-create.sh`):
 
 - **Terraform** - Infrastructure as code
 - **Helm** - Kubernetes package manager
 - **kubectl** - Kubernetes CLI
-- **k9s** - Terminal UI for Kubernetes
-- **kubectx** - Switch between clusters/namespaces
 - **sops** + **age** - Secret encryption/decryption
 - **Argo CD CLI** - GitOps continuous delivery
 - **yq** - YAML processor
 - **k3d** - Local Kubernetes cluster (`just k3d-up`)
-- **docker-client** - Docker CLI (talks to the DinD daemon below)
-- **PostgreSQL client** - For Terraform pg backend
+- **docker-cli** - Docker CLI (talks to the DinD daemon below)
+- **just**, **gh**, **go**, **kustomize**, **gomplate**, **coder**
 
 Additional Features (baked into the image):
 
@@ -104,12 +101,9 @@ Additional Features (baked into the image):
 - **Docker-in-Docker** - The feature's `/usr/local/share/docker-init.sh`
   entrypoint starts `dockerd`. Privileged / sidecar wiring depends on host
   (local VS Code vs Coder). See ADR-011 for Coder `DOCKER_HOST` mitigation.
-- **direnv** - Automatic environment loading
 - **tmux** - Terminal multiplexer
 - **sshd** - SSH server
 - **eget** (`zyedidia-eget`) - GitHub release binary installer
-- **mise** (`mise` v1.0.0) - Polyglot version manager (`mise.toml`), installed
-  through the community `devcontainers-extra` Feature; coexists with Devbox
 - **pmx** (`pmx-cli` v0.6.1) - Proxmox CLI (`pve` / `pbs` / `pdm` personas)
 - **cursor-agent** — Cursor Agent CLI (pinned lab version); persists `~/.cursor` across rebuilds via a named volume
 - **claude** — Claude Code CLI via Anthropic's official
@@ -127,71 +121,25 @@ Additional Features (baked into the image):
   Feature on containers.dev; Google publishes no official Feature or npm
   package). Installs to `/usr/bin/agy`.
 
-## Devbox
+## mise
 
-Devbox is installed by the published Feature
-`ghcr.io/vymarkov/devcontainer-features/devbox:1`
-([source](https://github.com/vymarkov/devcontainer-features/tree/main/src/devbox)).
+mise is installed by the community Feature
+`ghcr.io/devcontainers-extra/features/mise:1`, pinned in
+`devcontainer.build.json` (`"version": "2026.12.6"`). `post-create.sh` runs
+`mise trust` and `mise install --locked` from the root `mise.toml` / `mise.lock`
+after the `~/.local` volume mounts, so tools land in `~/.local/share/mise`
+(persistent volume) and the shims directory is on `PATH` (Dockerfile `ENV`).
+Nothing is baked at image build time.
 
-### Why not `ghcr.io/dlouwers/devcontainer-features/devbox`?
-
-The community feature runs `nix profile install nixpkgs#devbox` from nixpkgs-unstable,
-so its version is **not pinned** — it drifts with whatever Nix happens to provide.
-We reject that for reproducibility: builds must use the same Devbox version everywhere.
-Our Feature downloads the exact GitHub release tarball and verifies it against
-that release's `checksums.txt`.
-
-### Why not the upstream install script?
-
-Since Devbox 0.19.0 the release binary is a **launcher**: it picks the runtime
-version from `DEVBOX_USE_VERSION`, then `~/.cache/devbox/current-version`, then
-the latest release. The upstream script pins only the user that ran it (root
-during an image build), so a `remoteUser: node` container would fall through to
-`latest`. Our Feature writes `current-version` for the container user (`node`)
-and for root, so the pin holds — and no extra runtime download happens because
-the pinned version equals the launcher version.
-
-### Bumping Devbox
-
-Change one value in `.devcontainer/devcontainer.build.json`:
-
-```json
-"ghcr.io/vymarkov/devcontainer-features/devbox:1": {
-  "version": "0.23.0"
-}
-```
-
-The Feature resolves the SHA-256 from the release's `checksums.txt`, so there are
-no checksums to update here. Then rebuild:
-
-```bash
-devcontainer build \
-  --workspace-folder . \
-  --config .devcontainer/devcontainer.build.json \
-  --image-name ghcr.io/vymarkov/k8s-homelab/devcontainer:local-test
-```
-
-Verify inside the container:
-
-```bash
-docker run --rm ghcr.io/vymarkov/k8s-homelab/devcontainer:local-test devbox version
-# Should print the pinned version (e.g. "0.23.0")
-```
-
-### Ordering: Dockerfile vs Feature
-
-The Dockerfile installs **Nix only** (global config + single-user install for `node`).
-Devbox is installed by the published Feature **after** the Docker build completes.
-Nothing is baked during the image build: `post-create.sh` runs `devbox install` as
-the real container user (`node`) when `DEVBOX_ENABLED` is set, so packages land in
-that user's Nix profile. `postInstall` is not a devcontainer.json lifecycle property.
+To bump a tool, edit `mise.toml`, then
+`mise lock --platform linux-x64,linux-arm64,macos-arm64` and commit both files.
+Verify inside the container: `mise exec -- terraform version`.
 
 ## VS Code Extensions
 
 Installed via the thin `devcontainer.json` customizations:
 
 - HashiCorp Terraform
-- Nix Extension Pack
 - Azure Terraform
 - YAML
 - EditorConfig
@@ -207,7 +155,7 @@ with `sops <file>` when `SOPS_AGE_KEY` (or an age key file) is available.
 
 `.cursor/environment.json` uses the same registry image as the thin Dev
 Container: `ghcr.io/vymarkov/k8s-homelab/devcontainer:master`, as user `node`.
-`install` still runs `.cursor/install.sh` (devbox refresh + dotfiles). `start`
+`install` still runs `.cursor/install.sh` (mise install + dotfiles). `start`
 runs `.cursor/start-docker.sh` because a Build does not keep `dockerd` running.
 
 The package is private. The Cloud Agent builder needs pull access to
@@ -241,24 +189,10 @@ workflow). Coder uses `ghcr.io/vymarkov/k8s-homelab/devcontainer:*`.
 - The container runs as the `node` user
 - If you need root access, use `sudo` inside the container
 
-### `nix: command not found` after rebuild
+### mise tools not available
 
-The `k8s-homelab-local` volume mounts over `~/.local` and can hide the
-image-baked Nix profile under `~/.local/state/nix/profiles`. Heal it with:
-
-```bash
-bash .devcontainer/repair-nix-profile.sh
-. "$HOME/.nix-profile/etc/profile.d/nix.sh"
-nix --version
-```
-
-`post-create.sh` runs the same repair automatically.
-
-### Devbox tools not available
-
-- Ensure direnv is allowed: `direnv allow`
-- Or enter the devbox shell manually: `devbox shell`
-- If `nix` itself is missing, see **`nix: command not found` after rebuild** above.
+- Run `mise install` (the `~/.local` volume may be new or empty), then `mise doctor`.
+- Use `mise exec -- <cmd>` or `eval "$(mise activate bash)"`.
 
 ### `docker info` fails inside the container
 
@@ -278,5 +212,5 @@ nix --version
 
 If you prefer not to use devcontainers, you can use:
 
-- [Devbox](https://www.jetify.com/devbox) on the host with `devbox shell`, plus
+- [mise](https://mise.jdx.dev) on the host (`mise install`, then `mise exec -- <cmd>`), plus
   a running engine (Docker Desktop, or `bash .cursor/start-docker.sh` on Linux)

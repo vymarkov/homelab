@@ -21,8 +21,9 @@ domains and secrets to your own setup.
 
 ## Prerequisites
 
-- Linux or macOS with Docker, and [devbox](https://www.jetify.com/devbox) for
-  pinned tools (`devbox.json`). See
+- Linux or macOS with Docker, and [mise](https://mise.jdx.dev) for
+  pinned tools (`mise.toml`; `curl https://mise.run | sh`, `mise trust`,
+  `mise install`). See
   [docs/development-environment.md](docs/development-environment.md).
 - An age key for SOPS. Secrets are not included; you create your own.
 - For the production-style setup: a Kubernetes cluster (k3s), Tailscale, and
@@ -36,7 +37,8 @@ The fastest way to see it work is a local k3d cluster with
 [`examples/complete/`](examples/complete/README.md).
 
 ```bash
-devbox shell            # pinned tools
+cp .env.example .env    # mise [env] loads this file; commands fail without it
+eval "$(mise activate bash)"   # pinned tools (or prefix commands with `mise exec --`)
 just k3d-up             # local k3s-in-Docker cluster
 eval "$(just k3d-env)"  # point kubectl at it
 ```
@@ -49,8 +51,8 @@ files. See [docs/sops-age-secrets.md](docs/sops-age-secrets.md).
 Then run Terraform from that root module, not from `terraform/` itself:
 
 ```bash
-devbox run -- terraform -chdir=examples/complete init
-devbox run -- terraform -chdir=examples/complete plan
+mise exec -- terraform -chdir=examples/complete init
+mise exec -- terraform -chdir=examples/complete plan
 ```
 
 Details: [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md).

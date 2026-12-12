@@ -1,6 +1,6 @@
 # Local k3d cluster
 
-`k3d` (pinned in `devbox.json`) runs **k3s in Docker** for local `kubectl`,
+`k3d` (pinned in `mise.toml`) runs **k3s in Docker** for local `kubectl`,
 Helm, Argo CD smoke tests, and Terraform iteration through
 `examples/complete/`. Recipes live in `examples/complete/justfile` and are
 imported by the repo-root `justfile`. Override the cluster name with

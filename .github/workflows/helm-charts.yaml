@@ -10,6 +10,8 @@ on:
     paths:
       - helm/charts/**
       - .github/workflows/helm-charts.yaml
+      - mise.toml
+      - mise.lock
       - scripts/check-verdaccio.sh
       - docs/runbooks/verdaccio*
       - terraform/verdaccio.tf
@@ -19,6 +21,8 @@ on:
     paths:
       - helm/charts/**
       - .github/workflows/helm-charts.yaml
+      - mise.toml
+      - mise.lock
       - scripts/check-verdaccio.sh
       - docs/runbooks/verdaccio*
       - terraform/verdaccio.tf
@@ -40,16 +44,9 @@ jobs:
       - name: Fetch master for Chart.yaml version check
         run: git fetch origin master
 
-      - uses: azure/setup-helm@v5
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          version: v3.19.1
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version: "1.24"
-
-      - name: Install yq
-        run: go install github.com/mikefarah/yq/v4@v4.45.4
+          version: 2026.12.6
 
       - name: helm lint and helm template
         run: |

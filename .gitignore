@@ -7,9 +7,6 @@ result
 # Environment variables
 .env
 
-# Devbox local state
-.devbox/
-
 # Terraform
 # Local .terraform directories
 **/.terraform/*

@@ -4,14 +4,22 @@ Moved verbatim from `AGENTS.md` (loaded lazily; `AGENTS.md` links here).
 
 ## Toolchain
 
-All tools are pinned in `devbox.json`. Always run commands inside `devbox shell`
-or prefix with `devbox run --`.
+All tools are pinned in `mise.toml` (+ `mise.lock`). Always run commands with
+`mise exec --` or in an activated shell (`eval "$(mise activate bash)"`).
+
+Shell check (mise has no "am I activated" variable): use `mise exec -- <cmd>`
+unless `command -v <tool>` resolves to a non-shim path that `mise which <tool>`
+also prints.
+
+`mise exec` loads `.env` and its values override exported ones. Before
+Terraform or kubectl against k3d: `mise exec -- printenv KUBECONFIG
+KUBE_CONFIG_PATH` must print the k3d kubeconfig; otherwise stop.
 
 Key tools: `terraform 1.15.0`, `kubectl 1.33.3`, `helm 3.19.1`, `sops 3.11.0`,
-`age 1.3.1`, `argocd 3.1.9`, `k3d 5.9.0`, `k9s`, `kubectx`,
-`yq`, `docker-client 27.4.1`.
+`age 1.3.1`, `argocd 3.1.9`, `k3d 5.9.0`,
+`yq 4.52.2`, `docker-cli 27.4.1`.
 
-`docker-client` is the CLI (talks to `/var/run/docker.sock`); `devbox` does not
+`docker-cli` is the CLI (talks to `/var/run/docker.sock`); `mise` does not
 start the engine. Which engine starts, per environment (DevContainer, Cloud
 Agent, host), is the table in
 [docs/development-environment.md](../development-environment.md).

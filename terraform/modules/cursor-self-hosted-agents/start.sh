@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Cursor My Machines worker bootstrap (ADR-010)
 # Idempotent: clones or fast-forwards workspace + dotfiles, restows dotfiles,
-# pre-builds the Devbox project profile, then exec's the agent worker in the
+# installs the mise toolchain, then exec's the agent worker in the
 # foreground.
 
 set -euo pipefail
@@ -85,14 +85,15 @@ else
   clone_into "${WORKER_DIR}" "${WORKER_DIR_URL}"
 fi
 
-# Materialize .devbox profile (packages already in /nix/store).
-if [ -f "${WORKER_DIR}/devbox.json" ] && command -v devbox >/dev/null 2>&1; then
-  echo "Pre-building the Devbox project profile..."
+# Install the pinned toolchain (mise.toml / mise.lock in the workspace).
+if [ -f "${WORKER_DIR}/mise.toml" ] && command -v mise >/dev/null 2>&1; then
+  echo "Running mise install..."
   (
     cd "${WORKER_DIR}"
     [ -f .env ] || cp .env.example .env
-    devbox install
-  ) || echo "WARNING: devbox install failed; bare just/k3d/kubectl may be unavailable until a manual 'devbox run' succeeds"
+    mise trust --yes mise.toml
+    mise install --locked
+  ) || echo "WARNING: mise install failed; just/k3d/kubectl may be unavailable until 'mise install' succeeds"
 fi
 
 if [ -n "${DOTFILES_URL}" ]; then
