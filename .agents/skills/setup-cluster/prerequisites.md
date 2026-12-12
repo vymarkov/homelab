@@ -1,0 +1,160 @@
+# Prerequisites: tools, Tailscale, GitHub fork
+
+Run each check yourself. When one fails, hand the human the install block
+for their OS (SKILL.md rule 2), then check again.
+
+## Dev container (recommended)
+
+Opening the clone in a Dev Container gives every pinned tool at once: VS Code
+"Dev Containers: Reopen in Container", the Dev Containers CLI
+(`devcontainer up --workspace-folder .`), DevPod, or a GitHub Codespace. The
+container is Linux, so the macOS limits in SKILL.md do not apply inside it.
+
+The default `.devcontainer/devcontainer.json` runs Docker-in-Docker; a GitHub
+Codespace uses it. For macOS with colima, or a host that cannot nest overlayfs,
+the human opens `.devcontainer/host-docker/devcontainer.json`, which talks to
+the host's daemon. Which config, and how to point it at colima's socket:
+[.devcontainer/README.md](../../../.devcontainer/README.md#choosing-the-docker-daemon).
+
+`mise: command not found` inside the container means the image predates the
+switch to mise. Rebuild the container once the image build on `master` has
+finished, or install mise in it: `curl https://mise.run | sh`.
+
+The 1Password CLI is the one tool the image does not ship. On the 1Password
+path inside the container, install it from the Linux repository (last table
+row below) before step 3 of SKILL.md.
+
+## CLIs
+
+`mise.toml` (+ `mise.lock`) pins every repo CLI. Never install terraform,
+sops, age, k3d, kubectl, helm, just, yq or gomplate with apt or brew. Run them
+with `mise exec --`, or in an activated shell (`eval "$(mise activate bash)"`).
+`mise exec` loads `.env` and its values override exported ones. If the file
+is missing, run `cp .env.example .env` and fill in the values for this
+environment.
+
+| Tool | Check | Install |
+| --- | --- | --- |
+| mise | `mise version` | human: `curl https://mise.run \| sh`, or their package manager |
+| Repo CLIs | `mise exec -- bash -c 'terraform version && sops --version && age --version && k3d version && just --version && yq --version && gomplate --version && gh --version && kubectl version --client'` | you: `mise trust --yes mise.toml && mise install --locked` (downloads the pinned tools, ~1–2 min). It may exit 1 listing tools from your global `~/.config/mise/config.toml` that are not in `mise.lock`: not a repo failure, judge by the check |
+| Docker engine | `docker info` | [Docker engine](#docker-engine) below |
+| git identity | `git config user.email` | human: `git config --global user.name "…" && git config --global user.email "…"` |
+| Tailscale | `tailscale status` | Linux host: `curl -fsSL https://tailscale.com/install.sh \| sh && sudo systemctl enable --now tailscaled`. Inside a container, no systemd and no browser: see [Tailscale](#tailscale) below |
+| openssl | `openssl version` | OS package (`just secrets-init` needs it) |
+| 1Password CLI (1Password path only) | `op --version` | macOS: `brew install 1password-cli`. Linux: the apt/dnf/pacman repo from https://developer.1password.com/docs/cli/get-started/ |
+
+## Docker engine
+
+**Linux:** `curl -fsSL https://get.docker.com | sudo sh && sudo usermod -aG
+docker "$USER"`. The new group reaches only new sessions: the human logs out
+and back in, then restarts your session.
+
+**macOS:** the human does this on the host, before opening the Dev Container
+— inside it there is no `brew` and no way to start or resize the VM. Docker
+Desktop first: if `test -d /Applications/Docker.app` succeeds, the human starts
+it. Otherwise colima, sized and wired to the host-docker config as in
+[.devcontainer/README.md](../../../.devcontainer/README.md#colima-on-macos).
+
+Per environment: [docs/development-environment.md](../../../docs/development-environment.md).
+
+## Tailscale
+
+Argo CD, Pocket ID and every app are reached over the tailnet. The provision
+recipe also calls Pocket ID's MagicDNS name **from this machine**. The human
+does these steps in https://login.tailscale.com/admin:
+
+1. **DNS:** MagicDNS on, HTTPS Certificates on.
+2. **Access controls:** add to `tagOwners`:
+   ```json
+   "tag:k8s-operator": ["autogroup:admin"],
+   "tag:k8s": ["tag:k8s-operator"]
+   ```
+3. Open [Trust credentials](https://console.tailscale.com/admin/settings/trust-credentials)
+   and select **+ Credential → OAuth**. Set **Write** for **Devices → Core**
+   (`devices:core`), **Keys → Auth Keys** (`auth_keys`) and **Keys → OAuth
+   Credentials** (`oauth_keys`). Under **Tags**, select `tag:k8s-operator`,
+   then generate the credential. Keep the **Client ID** and **Client secret**
+   to enter in your chosen secret store in step 5. The console shows the
+   secret once.
+   Terraform uses the OAuth Credentials scope to create the operator's
+   separate client. See [Tailscale scope reference](https://tailscale.com/docs/reference/trust-credentials).
+4. **Join from the machine that runs provision.** On a Linux host with
+   systemd, install Tailscale and run `sudo systemctl enable --now tailscaled`.
+   In a Dev Container, install Tailscale inside the container with
+   `curl -fsSL https://tailscale.com/install.sh | sh` and start the daemon
+   if it is absent:
+
+   ```bash
+   sudo -v
+   sudo -n tailscaled --state=/var/lib/tailscale/tailscaled.state \
+     --socket=/var/run/tailscale/tailscaled.sock >/tmp/tailscaled.log 2>&1 &
+   ```
+
+   Run `sudo tailscale up --accept-dns=true` and open the login URL in a
+   browser on the host if prompted. For a headless, disposable container,
+   the human can instead enter the OAuth secret in their Bash terminal:
+
+   ```bash
+   (
+     set +x
+     sudo -v &&
+     read -rs -p 'Tailscale OAuth client secret: ' ts_secret && printf '\n' &&
+     [[ -n "$ts_secret" ]] &&
+     sudo -n tailscale up --auth-key=file:/dev/stdin \
+       --advertise-tags=tag:k8s --accept-dns=true --hostname="$(hostname)" \
+       < <(printf '%s' "$ts_secret?ephemeral=true&preauthorized=true")
+   )
+   ```
+
+   The tailnet policy must allow this device to reach the cluster's
+   Tailscale Ingresses on TCP 443. For the headless flow, the source is
+   `tag:k8s`.
+
+### Check the machine before provision
+
+From the shell that will run provision:
+
+```bash
+tailscale status --json | mise exec -- yq -p json -r '
+  .BackendState, .CurrentTailnet.MagicDNSEnabled, .MagicDNSSuffix'
+```
+
+Expect `Running`, `true`, and the selected tailnet's `<name>.ts.net`.
+On `NeedsLogin`, finish device login or approval. If the Tailscale socket
+is unavailable, start `tailscaled`. For the headless flow also confirm
+`tag:k8s` in `.Self.Tags`. `bash .agents/skills/setup-cluster/tailnet-name.sh`
+prints the tailnet network name the path file stores.
+
+### Check the OAuth pair
+
+Step 5 of each path file pipes the stored client ID and secret, one per line,
+into `.agents/skills/setup-cluster/check-tailscale-oauth.sh`. It asks
+Tailscale for a token over `/dev/fd`, never argv, confirms all three Write
+scopes and `tag:k8s-operator`, and discards the token. Continue only after
+exit 0 and `Tailscale OAuth OK`; anything else is the console steps above.
+
+## GitHub fork
+
+Argo CD syncs your encrypted secrets from your fork. The upstream repo's
+files are encrypted to the upstream owner's key.
+
+```bash
+mise exec -- gh auth status            # if this fails, the human runs: mise exec -- gh auth login
+mise exec -- gh repo view "$(git remote get-url origin)" --json nameWithOwner,isFork,visibility,url
+```
+
+| Result | Action |
+| --- | --- |
+| `isFork: true`, owned by `gh api user -q .login` | ready |
+| Upstream `vymarkov/k8s-homelab` and you are not `vymarkov` | `mise exec -- gh repo fork --remote` (the fork becomes `origin` and upstream becomes `upstream`) |
+| Not a fork, but owned by `gh api user -q .login` | ready; SKILL.md step 4 treats it as a fork |
+
+**GitHub token (human), private repo only.** Read `visibility` above; a fork
+of a private repo is private too.
+
+- `PUBLIC`: no token. Argo CD clones anonymously, and the SOPS provision
+  command turns Backstage off.
+- `PRIVATE`: a fine-grained PAT for this repo only, with *Contents:
+  Read-only* (https://github.com/settings/personal-access-tokens/new). Argo
+  CD clones with it, and Backstage needs it. It goes into the secret store,
+  never into chat.

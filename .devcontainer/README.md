@@ -10,6 +10,7 @@ See [ADR-011](../docs/decisions/ADR-011-coder-devcontainer-ghcr-prebuild.md) for
 | --- | --- |
 | [`devcontainer.json`](devcontainer.json) | **Thin** day-to-day config: `"image": "ghcr.io/vymarkov/homelab/devcontainer:master"` plus mounts, VS Code customizations, `postCreate` / `postAttach`. Prefer runtime hooks here. |
 | [`devcontainer.build.json`](devcontainer.build.json) | **Bake** source of truth: Dockerfile + Features + `build.cacheFrom`. CI and Coder rebuilds use this file. |
+| [`host-docker/devcontainer.json`](host-docker/devcontainer.json) | **Host daemon** variant: the published image plus one Feature, `docker-outside-of-docker`. See [Choosing the Docker daemon](#choosing-the-docker-daemon). |
 
 Until the first successful **prebuild** workflow push (and GHCR auth for the **private** package), “Reopen in Container” on the thin file will fail to pull. Use the build config instead, or wait for CI + `docker login ghcr.io`.
 
@@ -42,6 +43,64 @@ devcontainer build \
   --config .devcontainer/devcontainer.build.json \
   --image-name ghcr.io/vymarkov/homelab/devcontainer:local-test
 ```
+
+### Choosing the Docker daemon
+
+| Config | Daemon | When |
+| --- | --- | --- |
+| [`devcontainer.json`](devcontainer.json) (default) | **Docker-in-Docker**: a nested `dockerd` inside the container | the published image, no Feature build |
+| [`host-docker/devcontainer.json`](host-docker/devcontainer.json) | the **host** daemon, over the Docker socket | k3d you also want in the host's `docker ps`, macOS with colima, hosts that cannot nest overlayfs |
+
+The `.devcontainer/<folder>/devcontainer.json` layout is the documented way to
+keep several definitions: "Dev Containers: Reopen in Container" offers both,
+and the CLI takes the path as `--config`:
+
+```bash
+devcontainer up --workspace-folder . --config .devcontainer/host-docker/devcontainer.json
+```
+
+Both may run side by side — each container is labelled with its config file.
+The host-Docker config starts from the same published image as the default
+one, so every tool comes from the GHCR cache, and adds only the official
+[`docker-outside-of-docker`](https://github.com/devcontainers/features/tree/main/src/docker-outside-of-docker)
+Feature, which declares the socket bind. Its entrypoint also adds the `node`
+user to the socket's group at start, so there is no `--group-add` to set.
+[`host-docker/Dockerfile`](host-docker/Dockerfile) deletes the image's DinD
+`docker-init.sh` first: the Feature skips its setup when that file exists, and
+the DinD copy would start a nested `dockerd`. A build with no layer cache took
+50 s on Linux once the image was pulled. The image metadata still merges DinD's
+`privileged: true` and its two `/var/lib/docker` volumes. They stay empty and
+unused.
+
+Containers started inside run on the **host**, and any `-v` path is a host
+path. A GitHub Codespace has no host socket to share: use the default config
+there.
+
+### Colima on macOS
+
+Without Docker Desktop, run colima on the host before opening the container:
+inside it there is no `brew` and no way to start or resize the VM. k3d, Helm
+and Terraform all pull images, so colima's 2 GB default runs out of memory
+during provision:
+
+```bash
+brew install colima docker
+colima start --cpu 4 --memory 8 --disk 100
+docker info >/dev/null && echo ok
+```
+
+Then open the host-Docker config: Docker-in-Docker on top of colima is a
+daemon inside a VM, the slow path. Its mount source defaults to
+`/var/run/docker.sock` (Docker Desktop, Docker Engine); point it at colima's
+socket:
+
+```bash
+export HOST_DOCKER_SOCK="$HOME/.colima/default/docker.sock"
+```
+
+`localEnv` is read from the process that starts the container: launch VS Code
+from a shell that has the export (or pass it with `open --env`), or use the
+`devcontainer up` command above, where you set it inline.
 
 ## Prerequisites
 

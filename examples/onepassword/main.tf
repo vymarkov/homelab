@@ -37,7 +37,8 @@ module "k8s" {
   argocd_enabled          = true
   argocd_ui_enabled       = true
   argocd_features_profile = "k3d"
-  argocd_github_token     = local.op_fields["argocd_github_token"]
+  # Optional: a public repo needs no PAT, so the item may omit this field.
+  argocd_github_token     = try(local.op_fields["argocd_github_token"], "")
   argocd_root_app_enabled = var.argocd_root_app_enabled
 
   pocketid_oidc_enabled = var.pocketid_oidc_enabled

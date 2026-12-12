@@ -1,0 +1,126 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Each case copies the working tree, breaks one thing the skill names, and
+// expects check to report it.
+func TestCheck(t *testing.T) {
+	cases := []struct {
+		name   string
+		want   string // substring of a reported problem; "" means no problems
+		mutate func(t *testing.T, dir string)
+	}{
+		{"unchanged", "", func(*testing.T, string) {}},
+		{"recipe renamed", "missing just recipe: k3d-up", replace("examples/complete/justfile", "\nk3d-up:", "\nk3d-create:")},
+		{"1Password field renamed", "label pocketid_api_token that examples/onepassword/main.tf never reads", replace("examples/onepassword/main.tf", `op_fields["pocketid_api_token"]`, `op_fields["pocket_id_token"]`)},
+		{"template key missing", "lacks verdaccio.htpasswd", replace(skillDir+"/secrets.template.yaml", `  htpasswd: "ci:!login-disabled"`+"\n", "")},
+		{"error text changed", `"coder_external_auth_enabled requires" is not in`, replace("terraform/coder.tf", "coder_external_auth_enabled requires", "coder external auth needs")},
+		{"output renamed", "output argocd_url is missing in examples/onepassword", replace("examples/onepassword/outputs.tf", `output "argocd_url"`, `output "argocd_address"`)},
+		{"TF_VAR renamed", "TF_VAR_coder_enabled is not a variable of examples/complete", replace("examples/complete/variables.tf", `variable "coder_enabled"`, `variable "coder_on"`)},
+		{"path moved", "missing path: .devcontainer/host-docker/devcontainer.json", rename(".devcontainer/host-docker/devcontainer.json", ".devcontainer/host-docker/dc.json")},
+		{"link broken", "SKILL.md: broken link sops.md", replace(skillDir+"/SKILL.md", "[sops-age.md](sops-age.md)", "[sops-age.md](sops.md)")},
+		{"new skill file is checked", "names a missing path: scripts/nope.sh", write(skillDir+"/extra.md", "Run `scripts/nope.sh`.\n")},
+		{"path needs a left boundary", "", write(skillDir+"/extra.md", "Not a repo path: `subscripts/nope.sh`.\n")},
+		{"TF_VAR in SKILL.md checked", "SKILL.md: TF_VAR_coder_on is not a variable of examples/complete or examples/onepassword", replace(skillDir+"/SKILL.md", "TF_VAR_coder_enabled=false", "TF_VAR_coder_on=false")},
+		{"optional 1Password label made required", "item lacks label argocd_github_token", replace("examples/onepassword/main.tf", `try(local.op_fields["argocd_github_token"], "")`, `local.op_fields["argocd_github_token"]`)},
+		{"devbox mentioned", "still mentions devbox", replace(skillDir+"/prerequisites.md", "mise exec --", "devbox run --")},
+		{"skill too long", "more than 160", func(t *testing.T, dir string) {
+			f, err := os.OpenFile(filepath.Join(dir, skillDir, "SKILL.md"), os.O_APPEND|os.O_WRONLY, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			if _, err := f.WriteString(strings.Repeat("filler\n", 200)); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			dir := copyTree(t)
+			c.mutate(t, dir)
+			problems := check(dir)
+			if c.want == "" {
+				if len(problems) > 0 {
+					t.Fatalf("want no problems, got %q", problems)
+				}
+				return
+			}
+			for _, p := range problems {
+				if strings.Contains(p, c.want) {
+					return
+				}
+			}
+			t.Fatalf("want a problem containing %q, got %q", c.want, problems)
+		})
+	}
+}
+
+// copyTree copies the repo's tracked and untracked-but-not-ignored files.
+func copyTree(t *testing.T) string {
+	t.Helper()
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command("git", "-C", root, "ls-files", "-co", "--exclude-standard", "-z").Output()
+	if err != nil {
+		t.Fatalf("git ls-files: %v", err)
+	}
+	dir := t.TempDir()
+	for _, rel := range bytes.Split(bytes.TrimRight(out, "\x00"), []byte{0}) {
+		data, err := os.ReadFile(filepath.Join(root, string(rel)))
+		if err != nil {
+			continue // deleted in the working tree, or a directory entry (submodule)
+		}
+		dst := filepath.Join(dir, string(rel))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dst, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// replace fails the test when old is absent, so a case cannot pass by editing nothing.
+func replace(rel, old, new string) func(*testing.T, string) {
+	return func(t *testing.T, dir string) {
+		path := filepath.Join(dir, rel)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(data, []byte(old)) {
+			t.Fatalf("%s does not contain %q", rel, old)
+		}
+		if err := os.WriteFile(path, bytes.Replace(data, []byte(old), []byte(new), 1), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func write(rel, text string) func(*testing.T, string) {
+	return func(t *testing.T, dir string) {
+		if err := os.WriteFile(filepath.Join(dir, rel), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func rename(from, to string) func(*testing.T, string) {
+	return func(t *testing.T, dir string) {
+		if err := os.Rename(filepath.Join(dir, from), filepath.Join(dir, to)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

@@ -19,6 +19,30 @@ domains and secrets to your own setup.
 - **Docs and ADRs** (`docs/`, `docs/decisions/`): the reasoning behind the
   design.
 
+## First-time setup with an AI agent
+
+Fork this repo, clone your fork, open it in your AI agent (best inside the
+Dev Container below), and paste:
+
+```text
+Set up my k8s-homelab cluster for the first time. Follow
+.agents/skills/setup-cluster/SKILL.md step by step: install what
+is missing, ask me where to keep the secrets, and hand me anything that needs
+sudo, a browser or a secret. You may commit and push the generated encrypted
+files to my fork.
+```
+
+Run the agent in a Dev Container — VS Code "Dev Containers: Reopen in
+Container", the Dev Containers CLI, DevPod, or a GitHub Codespace — and the
+pinned tools are already there. You need a Tailscale account and, except in a
+Codespace, a Docker engine on your machine. Set the engine up on the host
+before you open the container: Docker Desktop, or colima on macOS without
+Desktop. [.devcontainer/README.md](.devcontainer/README.md#choosing-the-docker-daemon)
+says how, and when to open `.devcontainer/host-docker/devcontainer.json`
+instead of the default Docker-in-Docker config (a Codespace keeps the
+default). 1Password is offered first; SOPS + age is the fallback. The agent
+sets up a local k3d cluster.
+
 ## Prerequisites
 
 - Linux or macOS with Docker, and [mise](https://mise.jdx.dev) for

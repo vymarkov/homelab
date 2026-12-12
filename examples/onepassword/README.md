@@ -58,12 +58,13 @@ Vault: `homelab-vault` (default). Item title: `terraform` (default).
 | `tailnet_network_name` | `tailnet_network_name` | no (`nonsensitive()`) |
 | `tailscale_oauth_client_id` | `tailscale_oauth_client_id` | yes |
 | `tailscale_oauth_client_secret` | `tailscale_oauth_client_secret` | yes |
-| `argocd_github_token` | `argocd_github_token` (read-only PAT, Contents: read on this repo) | yes |
+| `argocd_github_token` | `argocd_github_token` (read-only PAT, Contents: read on this repo; private repo only, the label may be absent) | yes |
 | `pocketid_api_token` | `pocketid_api_token` (UUID, ≥ 16 chars) | yes |
 | `sops_age_private_key` | `sops_age_private_key` (the repo's SOPS age key, `AGE-SECRET-KEY-…`) | yes |
 
-Every field above must exist **before `plan`** — `main.tf` indexes the item by
-label, so a missing label fails the plan with `Invalid index`.
+Every field above except `argocd_github_token` must exist **before `plan`** —
+`main.tf` indexes the item by label, so a missing label fails the plan with
+`Invalid index`.
 
 Labels must be unique on the item. Put them in any custom section; `main.tf`
 flattens every section.
