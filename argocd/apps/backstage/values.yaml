@@ -12,8 +12,8 @@
 # never change; rotation relies on Reloader, not a manual rollout.
 # Production: apply TF from this PR checkout first (plan = helm_release.argocd
 # in-place + token + Secret + ConfigMap). No master-apply before merge.
-# Merge commit (not squash) after the go-ahead = autoSync of sha-f4db6cc.
-# Image pin is sha-f4db6cc (ADR-024).
+# Merge commit (not squash) after the go-ahead = autoSync of sha-51e5282.
+# Image pin is sha-51e5282 (ADR-024).
 # Argo's release name is the Application name (app-backstage); pin the
 # Service name so the TF Ingress (local.backstage_service) matches.
 fullnameOverride: backstage
@@ -36,14 +36,13 @@ backstage:
   image:
     registry: ghcr.io
     repository: vymarkov/homelab/backstage
-    # master push publish of merge commit f4db6cce (ADR-024 plugin;
-    # Actions run 41329977511). GHCR docker-content-digest from
-    # build-push-action containerimage.digest / pushed manifest.
-    # NOTE: digest is from the pre-cutover k8s-homelab package; refresh it
-    # after the first build published to this repo's package (ADR-034).
+    # master push publish of merge commit 51e5282 (Actions run
+    # 48755709314 in vymarkov/homelab). Digest is the
+    # containerimage.digest of that build-push-action run, pushed to this
+    # repo's package.
     # Chart 2.10.2: digest takes precedence over tag (repo@sha256:…).
-    tag: sha-f4db6cc
-    digest: sha256:8c38ba7dba25a57ae706f3e72eef0e96a2f81bbf95a6df4488a37c14caa5f596
+    tag: sha-51e5282
+    digest: sha256:7cba7e528495232504daf25334b57774edc0ad441849c7a5e6666b6880cad4a1
     # Explicit: chart default is ""; non-latest would still default to
     # IfNotPresent, but k3d local import (just backstage-k3d-import) needs it.
     pullPolicy: IfNotPresent
