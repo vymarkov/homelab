@@ -1,3 +1,13 @@
+## [0.17.0](https://github.com/vymarkov/k8s-homelab/compare/v0.16.1...v0.17.0) (2026-12-12)
+
+### ⚠ BREAKING CHANGES
+
+* **tooling:** replace Devbox with mise (ADR-051) (#197)
+
+### Features
+
+* **tooling:** replace Devbox with mise (ADR-051) ([#197](https://github.com/vymarkov/k8s-homelab/issues/197)) ([39c9492](https://github.com/vymarkov/k8s-homelab/commit/39c94920382e248501dfc1a52a03da57cb0782a4)), closes [#195](https://github.com/vymarkov/k8s-homelab/issues/195)
+
 ## [0.16.1](https://github.com/vymarkov/k8s-homelab/compare/v0.16.0...v0.16.1) (2026-12-10)
 
 ### Bug Fixes
