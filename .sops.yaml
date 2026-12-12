@@ -1,8 +1,8 @@
 creation_rules:
   - path_regex: examples/complete/secrets\.enc\.yaml$
-    age: age1szps3qnv5uvgfnlcyrkj78gvrtkyfdu4qhejnpnaq03mzeulqpwsgk05rd
+    age: age1ascpelfy2upt7nw6y8w86652ngncvvg65akerw4mcr8k9vssxudqled5x7
   - path_regex: argocd/.+\.enc\.yaml$
-    age: age1szps3qnv5uvgfnlcyrkj78gvrtkyfdu4qhejnpnaq03mzeulqpwsgk05rd
+    age: age1ascpelfy2upt7nw6y8w86652ngncvvg65akerw4mcr8k9vssxudqled5x7
     encrypted_regex: "^(data|stringData)$"
   - path_regex: \.env$
-    age: age1szps3qnv5uvgfnlcyrkj78gvrtkyfdu4qhejnpnaq03mzeulqpwsgk05rd
+    age: age1ascpelfy2upt7nw6y8w86652ngncvvg65akerw4mcr8k9vssxudqled5x7

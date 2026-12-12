@@ -20,7 +20,7 @@ module "k8s" {
 
   env = var.env
 
-  argocd_code_revision = "master"
+  argocd_code_revision = "sandbox106-skill-test"
 
   argocd_github_token  = local.secrets.argocd.github_token
   sops_age_private_key = local.secrets.sops_operator.age_private_key
@@ -78,7 +78,7 @@ module "k8s" {
   argocd_ui_enabled          = true
   argocd_root_app_enabled    = var.argocd_root_app_enabled
   argocd_features_profile    = "k3d"
-  argocd_github_repo_url     = "https://github.com/vymarkov/k8s-homelab.git"
+  argocd_github_repo_url     = "https://github.com/vymarkov/homelab.git"
   # ADR-040: consumer overlay values, off unless set in a local tfvars.
   argocd_overlay_repo_url = var.argocd_overlay_repo_url
   argocd_overlay_revision = var.argocd_overlay_revision
