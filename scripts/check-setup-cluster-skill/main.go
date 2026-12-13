@@ -40,6 +40,7 @@ var (
 	headingPunctRe = regexp.MustCompile(`[^\p{L}\p{N} _-]`)
 	headingLinkRe  = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
 	inlineRe       = regexp.MustCompile("`[^`\\n]+`")
+	shellCommentRe = regexp.MustCompile(`(?m)(^|\s)#.*$`)
 	justRe         = regexp.MustCompile(`\bjust (?:--justfile [^ ]+ )?([a-z][a-z0-9-]*)`)
 	tfVarRe        = regexp.MustCompile(`TF_VAR_([a-z0-9_]+)`)
 	outputRe       = regexp.MustCompile(`output -raw ([a-z0-9_]+)`)
@@ -346,9 +347,13 @@ func headingSlugs(md string) []string {
 }
 
 // codeOf returns only the fenced blocks and inline `code` of s, so the word
-// "just" in ordinary prose is not read as a just command.
+// "just" in ordinary prose is not read as a just command. Shell comments are
+// dropped from the fenced blocks for the same reason ("# run it just once").
 func codeOf(s string) string {
 	fenced := fenceRe.FindAllString(s, -1)
+	for i, block := range fenced {
+		fenced[i] = shellCommentRe.ReplaceAllString(block, "")
+	}
 	rest := fenceRe.ReplaceAllString(s, "")
 	return strings.Join(append(fenced, inlineRe.FindAllString(rest, -1)...), "\n")
 }

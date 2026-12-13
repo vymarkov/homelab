@@ -56,6 +56,8 @@ func TestCheck(t *testing.T) {
 		{"unclosed code fence", "unclosed code fence in extra.md", write(skillDir+"/extra.md", "Run it:\n```bash\njust k3d-up\n")},
 		{"bare anchor to a missing heading", "extra.md: broken anchor #no-such-heading", write(skillDir+"/extra.md", "See [x](#no-such-heading).\n")},
 		{"bare anchor to a heading of the same file", "", write(skillDir+"/extra.md", "# Top\n\nBack to [top](#top).\n")},
+		{"a shell comment saying just is not a recipe", "", write(skillDir+"/extra.md", "```bash\n# run it just once\njust k3d-up\njust provision # then just wait\n```\n")},
+		{"a recipe next to a shell comment is still checked", "names a missing just recipe: no-such-recipe", write(skillDir+"/extra.md", "```bash\n# run it just once\njust no-such-recipe\n```\n")},
 		{"prose saying just is not a recipe", "", write(skillDir+"/extra.md", "Install just the core apps first, then just wait.\n")},
 		{"fenced just recipe is checked", "names a missing just recipe: no-such-recipe", write(skillDir+"/extra.md", "```bash\njust no-such-recipe\n```\n")},
 		{"inline just recipe is checked", "names a missing just recipe: no-such-recipe", write(skillDir+"/extra.md", "Run `just no-such-recipe` next.\n")},
