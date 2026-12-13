@@ -54,6 +54,8 @@ func TestCheck(t *testing.T) {
 		{"new skill file is checked", "names a missing path: scripts/nope.sh", write(skillDir+"/extra.md", "Run `scripts/nope.sh`.\n")},
 		{"anchor renamed", "broken anchor prerequisites.md#check-the-oauth-pair", replace(skillDir+"/prerequisites.md", "### Check the OAuth pair", "### Check the pair")},
 		{"anchor in another folder renamed", "broken anchor", replace(".devcontainer/README.md", "### Colima on macOS", "### Colima")},
+		{"step 6 adds the ignored secrets without -f", "SKILL.md: .gitignore hides *.enc.yaml but no step adds them", replace(skillDir+"/SKILL.md", "xargs -0 git add -f --", "xargs -0 git add --")},
+		{"the update block adds the ignored secrets without -f", "repo.md: .gitignore hides *.enc.yaml but no step adds them", replace(skillDir+"/repo.md", "xargs -0 git add -f --", "xargs -0 git add --")},
 		{"unclosed code fence", "unclosed code fence in extra.md", write(skillDir+"/extra.md", "Run it:\n```bash\njust k3d-up\n")},
 		{"bare anchor to a missing heading", "extra.md: broken anchor #no-such-heading", write(skillDir+"/extra.md", "See [x](#no-such-heading).\n")},
 		{"bare anchor to a heading of the same file", "", write(skillDir+"/extra.md", "# Top\n\nBack to [top](#top).\n")},
