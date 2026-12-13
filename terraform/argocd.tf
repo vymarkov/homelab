@@ -341,9 +341,11 @@ resource "helm_release" "argocd" {
   }
 }
 
-# Private GitHub clone credentials for Application/ApplicationSet sources.
-# Set argocd_github_token via sops in the deployment tfvars (private homelab-infra repo) (classic repo
-# scope or fine-grained Contents: Read on the repo). Empty token skips this Secret.
+# Private clone credentials for Application/ApplicationSet sources, any Git
+# host over HTTPS. Set argocd_github_token via sops in the deployment tfvars
+# (private homelab-infra repo) (GitHub classic repo scope or fine-grained
+# Contents: Read; a read token on other hosts) and argocd_repo_username if the
+# host wants a specific name. Empty token skips this Secret.
 resource "kubernetes_secret_v1" "argocd_repo_homelab" {
   count = var.argocd_enabled && length(var.argocd_github_token) > 0 ? 1 : 0
 
@@ -358,7 +360,7 @@ resource "kubernetes_secret_v1" "argocd_repo_homelab" {
   data = {
     type     = "git"
     url      = var.argocd_github_repo_url
-    username = "x-access-token"
+    username = var.argocd_repo_username
     password = var.argocd_github_token
   }
 

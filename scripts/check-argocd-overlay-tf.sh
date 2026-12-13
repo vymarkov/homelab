@@ -67,4 +67,11 @@ secret false https://git.example.com/me/overlay.git
 secret false git@github.com:me/overlay.git
 secret false https://github.com.evil.example/me/overlay.git
 
+# Code repo credential username: GitHub's default, never blank.
+expect '"x-access-token"' 'var.argocd_repo_username'
+expect '"oauth2"' 'var.argocd_repo_username' -var 'argocd_repo_username=oauth2'
+# terraform console can exit 0 with a validation error on screen; read the text.
+out=$(eval_tf 'var.argocd_repo_username' -var 'argocd_repo_username= ' || true)
+grep -q 'argocd_repo_username must not be empty' <<<"$out" || fail "a blank argocd_repo_username must fail validation, got: $out"
+
 echo "ok"

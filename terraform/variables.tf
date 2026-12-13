@@ -415,10 +415,21 @@ variable "argocd_features_profile" {
 }
 
 variable "argocd_github_token" {
-  description = "GitHub PAT (contents:read) for Argo CD to clone private repos. Stored in state. Empty = skip repo Secret."
+  description = "HTTPS token Argo CD uses to clone the code repo (argocd_github_repo_url) on any Git host: GitHub PAT (Contents: read), GitLab or Gitea/Forgejo token with read access. The name is historical. Stored in state. Empty = skip the repo Secret (public repo)."
   type        = string
   sensitive   = true
   default     = ""
+}
+
+variable "argocd_repo_username" {
+  description = "Username Argo CD sends with argocd_github_token. GitHub accepts any (default x-access-token); GitLab oauth2 or the token name; Gitea/Forgejo the account name."
+  type        = string
+  default     = "x-access-token"
+
+  validation {
+    condition     = length(trimspace(var.argocd_repo_username)) > 0
+    error_message = "argocd_repo_username must not be empty."
+  }
 }
 
 variable "argocd_github_repo_url" {
