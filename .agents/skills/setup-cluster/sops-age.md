@@ -73,7 +73,11 @@ key.
 The apps come from the literals SKILL.md step 4 wrote ([apps.md](apps.md)).
 `AWS_*`: see SKILL.md step 7.
 
+The command is one single-quoted `bash -c`, so it also runs detached: a
+`NAME=value` prefix cannot follow `setsid nohup`. Detach it as
+`setsid nohup bash -c '…' </dev/null >/tmp/run.log 2>&1 &`.
+
 ```bash
-AWS_ACCESS_KEY_ID=unused AWS_SECRET_ACCESS_KEY=unused AWS_EC2_METADATA_DISABLED=true \
-  mise exec -- just provision
+bash -c 'export AWS_ACCESS_KEY_ID=unused AWS_SECRET_ACCESS_KEY=unused AWS_EC2_METADATA_DISABLED=true
+  exec mise exec -- just provision'
 ```

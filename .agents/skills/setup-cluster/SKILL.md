@@ -111,8 +111,8 @@ KUBECONFIG=$PWD/kubeconfig mise exec -- printenv KUBECONFIG   # $PWD/kubeconfig 
 KUBECONFIG=$PWD/kubeconfig mise exec -- kubectl get nodes   # Ready
 ```
 
-Then run the path's provision command (end of its path file), in the
-detached (prerequisites.md): 15–30 minutes. Its `AWS_*=unused` stops the
+Then run the path's provision command (end of its path file), detached
+(prerequisites.md): 15–30 minutes. Its `AWS_*=unused` stops the
 `aws` provider failing on empty backup keys (`No valid credential sources
 found`); drop it once [PR #200](https://github.com/vymarkov/k8s-homelab/pull/200)
 is merged. Run it **once**: fix a failure's cause first. Each new environment
