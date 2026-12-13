@@ -21,17 +21,15 @@ per tailnet that SKILL.md step 7 warns about.
 
 ## Ask (SKILL.md step 2)
 
-SOPS + age path only. Ask with your question tool, multi-select, the "on" rows
-pre-selected, and say what each "Needs" cell asks of the human. On the
-1Password path do not ask: `examples/onepassword` creates no Terraform objects
-for these apps, so every one of them is off.
+Ask with your question tool, multi-select, the "on" rows pre-selected, and
+say what each "Needs" cell asks of the human.
 
 ## Apply (SKILL.md step 4)
 
 For **every** row, chosen or not, write the choice as a literal `true` or
 `false` (Hermes: the string `"true"` or `"false"`):
 
-1. **Terraform** (SOPS path only): where `examples/complete/main.tf` sets the
+1. **Terraform:** where `examples/complete/main.tf` sets the
    argument to a literal, change the literal (`set_literal`). Where it reads
    `var.X`, keep that and change the `default` of `variable "X"` in
    `examples/complete/variables.tf` (`set_default`): `just provision`

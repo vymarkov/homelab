@@ -7,7 +7,7 @@ mapfile -t credentials
 if [[ ${#credentials[@]} != 2 ]] ||
    [[ ! ${credentials[0]} || ${credentials[0]} == null || ${credentials[0]} == CHANGE_ME ||
       ! ${credentials[1]} || ${credentials[1]} == null || ${credentials[1]} == CHANGE_ME ]]; then
-  echo 'Tailscale OAuth: fill in both fields in the secret store.' >&2
+  echo 'Tailscale OAuth: fill in both fields in the secrets file.' >&2
   exit 1
 fi
 

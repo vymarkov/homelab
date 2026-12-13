@@ -53,11 +53,6 @@ secrets) runs in their own terminal: `ssh -t homelab.devpod`.
 to mise. With the human's OK (it deletes the workspace's state), rebuild once
 the image build on `master` has finished: `devpod up homelab --recreate`.
 
-The 1Password CLI is the one tool the image does not ship. On the 1Password
-path, install it in the workspace from the Linux repository (last table row
-below, version 2.18.0 or later, which service accounts need) before step 3 of
-SKILL.md. The install uses `sudo`: hand it to the human as one block.
-
 ## CLIs
 
 `mise.toml` (+ `mise.lock`) pins every repo CLI. Never install terraform,
@@ -74,7 +69,6 @@ environment.
 | git identity | `git config user.email` | human: `git config --global user.name "…" && git config --global user.email "…"` |
 | Tailscale | `tailscale status` | the workspace has no systemd and no browser: see [Tailscale](#tailscale) below |
 | openssl | `openssl version` | ships in the workspace (`just secrets-init` needs it) |
-| 1Password CLI (1Password path only) | `op --version` (2.18.0 or later) | human, with sudo: the Linux repository from https://developer.1password.com/docs/cli/get-started/ |
 
 ## Tailscale
 
@@ -93,7 +87,7 @@ does these steps in https://login.tailscale.com/admin:
    (`devices:core`), **Keys → Auth Keys** (`auth_keys`) and **Keys → OAuth
    Credentials** (`oauth_keys`). Under **Tags**, select `tag:k8s-operator`,
    then generate the credential. Keep the **Client ID** and **Client secret**
-   to enter in your chosen secret store in step 5. The console shows the
+   to enter in the secrets file in step 5. The console shows the
    secret once.
    Terraform uses the OAuth Credentials scope to create the operator's
    separate client. See [Tailscale scope reference](https://tailscale.com/docs/reference/trust-credentials).
@@ -139,11 +133,11 @@ Expect `Running`, `true`, and the selected tailnet's `<name>.ts.net`.
 On `NeedsLogin`, finish device login or approval. If the Tailscale socket
 is unavailable, start `tailscaled`. For the headless flow also confirm
 `tag:k8s` in `.Self.Tags`. `bash .agents/skills/setup-cluster/tailnet-name.sh`
-prints the tailnet network name the path file stores.
+prints the tailnet network name sops-age.md stores.
 
 ### Check the OAuth pair
 
-Step 5 of each path file pipes the stored client ID and secret, one per line,
+Step 5 of sops-age.md pipes the stored client ID and secret, one per line,
 into `.agents/skills/setup-cluster/check-tailscale-oauth.sh`. It asks
 Tailscale for a token over `/dev/fd`, never argv, confirms all three Write
 scopes and `tag:k8s-operator`, and discards the token. Continue only after
@@ -175,5 +169,5 @@ of a private repo is private too.
   ([apps.md](apps.md)): it needs the token.
 - `PRIVATE`: a fine-grained PAT for this repo only, with *Contents:
   Read-only* (https://github.com/settings/personal-access-tokens/new). Argo
-  CD clones with it, and Backstage needs it. It goes into the secret store,
+  CD clones with it, and Backstage needs it. It goes into the secrets file,
   never into chat.

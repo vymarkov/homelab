@@ -1,4 +1,4 @@
-# SOPS + age path
+# SOPS + age
 
 Terraform root: `examples/complete` (see its
 [README](../../../examples/complete/README.md)). Terraform inputs live in

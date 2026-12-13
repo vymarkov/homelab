@@ -30,9 +30,8 @@ inside the workspace, because the setup pushes your encrypted secrets there.
 You get a local k3d cluster reachable from your tailnet with Argo CD, single
 sign-on through Pocket ID, PostgreSQL and Homepage, plus the apps you pick:
 Vaultwarden and Forgejo are suggested; OneTimeSecret, Verdaccio, Hermes, Coder
-and Backstage are optional (the app choice needs the SOPS + age path; with
-1Password you get the core only). You need a Tailscale account and one secret
-store: 1Password (offered first) or SOPS + age.
+and Backstage are optional. You need a Tailscale account; the secrets are
+encrypted with SOPS + age.
 
 ```text
 This machine has only Docker and DevPod. Create the workspace with
@@ -41,9 +40,9 @@ This machine has only Docker and DevPod. Create the workspace with
 /workspaces/homelab/.agents/skills/setup-cluster/SKILL.md through
 `ssh homelab.devpod` and follow it step by step to set up my homelab on a local
 k3d cluster inside that workspace. Install what is missing, fork the repo to my
-GitHub account when the skill needs the fork, ask me where to keep the secrets
-and which apps to run, and hand me anything that needs sudo, a browser or a
-secret. You may commit and push the generated encrypted files to my fork.
+GitHub account when the skill needs the fork, ask me which apps to run, and
+hand me anything that needs sudo, a browser or a secret. You may commit and
+push the generated encrypted files to my fork.
 ```
 
 The setup stops at a local k3d cluster in the workspace; VPS and existing
@@ -56,15 +55,14 @@ from https://devpod.sh.
 - Docker and [DevPod](https://devpod.sh) on a Linux or macOS host. Every other
   tool is pinned in `mise.toml` and comes with the workspace. See
   [docs/development-environment.md](docs/development-environment.md).
-- A Tailscale account, and a secret store: 1Password or an age key for SOPS.
-  Secrets are not included; you create your own.
+- A Tailscale account. Secrets are not included; the setup creates your own age
+  key for SOPS.
 
 ## Setting up by hand
 
 The agent prompt above runs plain commands; to run them yourself, follow
 [the setup-cluster skill](.agents/skills/setup-cluster/SKILL.md) step by step.
-Run Terraform from a root module (`examples/complete/` or
-`examples/onepassword/`), never from `terraform/` itself. Details:
+Run Terraform from `examples/complete/`, never from `terraform/` itself. Details:
 [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md).
 
 ## Documentation

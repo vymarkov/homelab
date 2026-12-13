@@ -43,20 +43,18 @@ func TestCheck(t *testing.T) {
 				t.Fatal("no justfile defines k3d-up; update this case")
 			}
 		}},
-		{"1Password field renamed", "label pocketid_api_token that examples/onepassword/main.tf never reads", replace("examples/onepassword/main.tf", `op_fields["pocketid_api_token"]`, `op_fields["pocket_id_token"]`)},
 		{"template key missing", "lacks verdaccio.htpasswd", replace(skillDir+"/secrets.template.yaml", `  htpasswd: "ci:!login-disabled"`+"\n", "")},
 		{"error text changed", `"coder_external_auth_enabled requires" is not in`, replace("terraform/coder.tf", "coder_external_auth_enabled requires", "coder external auth needs")},
-		{"output renamed", "output argocd_url is missing in examples/onepassword", replace("examples/onepassword/outputs.tf", `output "argocd_url"`, `output "argocd_address"`)},
+		{"output renamed", "output argocd_url is missing in examples/complete", replace("examples/complete/outputs.tf", `output "argocd_url"`, `output "argocd_address"`)},
 		{"TF_VAR renamed", "sops-age.md: TF_VAR_coder_on is not a variable of examples/complete", replace(skillDir+"/sops-age.md", "mise exec -- just provision", "TF_VAR_coder_on=false mise exec -- just provision")},
 		{"workspace config moved", "missing path: .devcontainer/devcontainer.json", rename(".devcontainer/devcontainer.json", ".devcontainer/dc.json")},
 		{"link broken", "SKILL.md: broken link sops.md", replace(skillDir+"/SKILL.md", "[sops-age.md](sops-age.md)", "[sops-age.md](sops.md)")},
 		{"new skill file is checked", "names a missing path: scripts/nope.sh", write(skillDir+"/extra.md", "Run `scripts/nope.sh`.\n")},
 		{"path needs a left boundary", "", write(skillDir+"/extra.md", "Not a repo path: `subscripts/nope.sh`.\n")},
-		{"TF_VAR in SKILL.md checked", "SKILL.md: TF_VAR_coder_on is not a variable of examples/complete or examples/onepassword", replace(skillDir+"/SKILL.md", "turn Coder off (apps.md)", "`TF_VAR_coder_on=false`")},
+		{"TF_VAR in SKILL.md checked", "SKILL.md: TF_VAR_coder_on is not a variable of examples/complete", replace(skillDir+"/SKILL.md", "turn Coder off (apps.md)", "`TF_VAR_coder_on=false`")},
 		{"app argument renamed in the module", "apps.md: forgejo_enabled is not a variable of terraform/", replace("terraform/variables.tf", `variable "forgejo_enabled"`, `variable "forgejo_on"`)},
 		{"app argument not set by the example", "apps.md: vaultwarden_enabled is not set in examples/complete/main.tf", replace("examples/complete/main.tf", "  vaultwarden_enabled = true", "  # vaultwarden off")},
 		{"Argo CD row renamed", "apps.md: Argo CD row app-onetimesecret is not in argocd/config/features.yaml", replace("argocd/config/features.yaml", "- name: app-onetimesecret\n", "- name: app-ots\n")},
-		{"optional 1Password label made required", "item lacks label argocd_github_token", replace("examples/onepassword/main.tf", `try(local.op_fields["argocd_github_token"], "")`, `local.op_fields["argocd_github_token"]`)},
 		{"devbox mentioned", "still mentions devbox", replace(skillDir+"/prerequisites.md", "mise exec --", "devbox run --")},
 		{"consumer artifacts may be absent", "", func(t *testing.T, dir string) {
 			// A repo with no .sops.yaml commits no *.enc.yaml either: both are

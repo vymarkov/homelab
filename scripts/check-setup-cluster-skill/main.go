@@ -1,6 +1,6 @@
 // Command check-setup-cluster-skill fails when the setup-cluster skill names a
-// just recipe, example variable or output, 1Password label, secrets key, repo
-// path or error text that the repo no longer has. A rename there must fail here
+// just recipe, example variable or output, secrets key, repo path or error
+// text that the repo no longer has. A rename there must fail here
 // instead of silently sending a first-time user's agent the wrong way.
 //
 // Usage: go run . [ROOT]   (default: the repo that contains the working directory)
@@ -29,23 +29,21 @@ var watchedText = []struct{ text, file string }{
 	{"argocd app wait platform-pocket-id", "examples/justfile.common"},
 	{"/healthz", "examples/justfile.common"},
 	{"argocd_code_revision", "terraform/variables.tf"},
-	{"OP_SERVICE_ACCOUNT_TOKEN", "examples/justfile.common"},
 	{"AGE_RECIPIENT", "scripts/secrets-init.sh"},
 }
 
 var (
-	urlRe      = regexp.MustCompile("[a-z]+://[^ )>`\"]*") // https://…/docs/… and op://…/terraform/… are not repo paths
-	linkRe     = regexp.MustCompile(`\]\(([^)]+)\)`)
-	pathRe     = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./-])((?:\.agents|\.devcontainer|argocd|docs|examples|scripts|terraform)/[A-Za-z0-9._/<>*-]*[A-Za-z0-9_>*])`)
-	justRe     = regexp.MustCompile(`\bjust (?:--justfile [^ ]+ )?([a-z][a-z0-9-]*)`)
-	tfVarRe    = regexp.MustCompile(`TF_VAR_([a-z0-9_]+)`)
-	outputRe   = regexp.MustCompile(`output -raw ([a-z0-9_]+)`)
-	opFieldRe  = regexp.MustCompile(`op_fields\["([a-z0-9_]+)"\]`)
-	opTryRe    = regexp.MustCompile(`try\(local\.op_fields\["([a-z0-9_]+)"\]`)
-	opLabelRe  = regexp.MustCompile(`"label": "([a-z0-9_]+)"`)
-	secretsRe  = regexp.MustCompile(`local\.secrets((?:\.[a-z0-9_]+)+)`)
-	exampleDir = map[string]string{"sops-age.md": "examples/complete", "onepassword.md": "examples/onepassword"}
+	urlRe     = regexp.MustCompile("[a-z]+://[^ )>`\"]*") // https://…/docs/… is not a repo path
+	linkRe    = regexp.MustCompile(`\]\(([^)]+)\)`)
+	pathRe    = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./-])((?:\.agents|\.devcontainer|argocd|docs|examples|scripts|terraform)/[A-Za-z0-9._/<>*-]*[A-Za-z0-9_>*])`)
+	justRe    = regexp.MustCompile(`\bjust (?:--justfile [^ ]+ )?([a-z][a-z0-9-]*)`)
+	tfVarRe   = regexp.MustCompile(`TF_VAR_([a-z0-9_]+)`)
+	outputRe  = regexp.MustCompile(`output -raw ([a-z0-9_]+)`)
+	secretsRe = regexp.MustCompile(`local\.secrets((?:\.[a-z0-9_]+)+)`)
 )
+
+// exampleDir is the Terraform root the skill drives.
+const exampleDir = "examples/complete"
 
 func main() {
 	root := ""
@@ -159,58 +157,24 @@ func check(root string) []string {
 		}
 	}
 
-	// 5. A path file's TF_VAR_ names are variables of its own root, any other
-	// file's of either root; outputs exist in both roots (<root>).
-	roots := slices.Sorted(maps.Values(exampleDir))
+	// 5. TF_VAR_ names are variables of the root; outputs exist there.
 	for _, name := range slices.Sorted(maps.Keys(docs)) {
-		dirs := roots
-		if dir, ok := exampleDir[name]; ok {
-			dirs = []string{dir}
-		}
 		for _, v := range uniq(submatches(tfVarRe, docs[name])) {
-			if !slices.ContainsFunc(dirs, func(dir string) bool {
-				return strings.Contains(r.read(filepath.Join(dir, "variables.tf")), fmt.Sprintf("variable %q", v))
-			}) {
-				r.fail("%s: TF_VAR_%s is not a variable of %s", name, v, strings.Join(dirs, " or "))
+			if !strings.Contains(r.read(exampleDir+"/variables.tf"), fmt.Sprintf("variable %q", v)) {
+				r.fail("%s: TF_VAR_%s is not a variable of %s", name, v, exampleDir)
 			}
 		}
 	}
 	for _, out := range uniq(submatches(outputRe, prose)) {
-		for _, dir := range roots {
-			if !strings.Contains(r.readAll(dir+"/*.tf"), fmt.Sprintf("output %q", out)) {
-				r.fail("output %s is missing in %s", out, dir)
-			}
+		if !strings.Contains(r.readAll(exampleDir+"/*.tf"), fmt.Sprintf("output %q", out)) {
+			r.fail("output %s is missing in %s", out, exampleDir)
 		}
 	}
 	if !strings.Contains(r.read("terraform/variables.tf"), `variable "argocd_github_repo_url"`) {
 		r.fail("terraform/ has no argocd_github_repo_url input")
 	}
 
-	// 6. The 1Password item has exactly the labels examples/onepassword/main.tf
-	// requires; a label it reads through try() is optional but still named.
-	opMain := r.read("examples/onepassword/main.tf")
-	optional := uniq(submatches(opTryRe, opMain))
-	want := slices.DeleteFunc(uniq(submatches(opFieldRe, opMain)), func(l string) bool { return slices.Contains(optional, l) })
-	have := slices.DeleteFunc(uniq(submatches(opLabelRe, docs["onepassword.md"])), func(l string) bool {
-		return l == "terraform" || l == "password" // the section and the service-account item
-	})
-	for _, l := range want {
-		if !slices.Contains(have, l) {
-			r.fail("onepassword.md item lacks label %s (examples/onepassword/main.tf reads it)", l)
-		}
-	}
-	for _, l := range have {
-		if !slices.Contains(want, l) && !slices.Contains(optional, l) {
-			r.fail("onepassword.md item has label %s that examples/onepassword/main.tf never reads", l)
-		}
-	}
-	for _, l := range optional {
-		if !strings.Contains(docs["onepassword.md"], l) {
-			r.fail("onepassword.md never names optional label %s (examples/onepassword/main.tf reads it)", l)
-		}
-	}
-
-	// 7. The secrets skeleton has every key examples/complete/main.tf reads without try().
+	// 6. The secrets skeleton has every key examples/complete/main.tf reads without try().
 	var tmpl map[string]any
 	if err := yaml.Unmarshal([]byte(r.read(filepath.Join(skillDir, "secrets.template.yaml"))), &tmpl); err != nil {
 		r.fail("secrets.template.yaml: %v", err)
@@ -228,7 +192,7 @@ func check(root string) []string {
 		}
 	}
 
-	// 8. Error text and env vars the skill points the agent at are still emitted or read.
+	// 7. Error text and env vars the skill points the agent at are still emitted or read.
 	for _, w := range watchedText {
 		if !strings.Contains(all.String(), w.text) {
 			r.fail("the skill no longer mentions %q: drop it from watchedText", w.text)
@@ -237,13 +201,13 @@ func check(root string) []string {
 			r.fail("%q is not in %s", w.text, w.file)
 		}
 	}
-	// 9. The toolchain is mise. A leftover devbox line sends the agent to a tool
+	// 8. The toolchain is mise. A leftover devbox line sends the agent to a tool
 	// the repo no longer has, which is exactly the drift that happened.
 	if strings.Contains(strings.ToLower(all.String()), "devbox") {
 		r.fail("the skill still mentions devbox; the repo installs tools with mise")
 	}
 
-	// 10. Each app row in apps.md names Terraform arguments that the module
+	// 9. Each app row in apps.md names Terraform arguments that the module
 	// declares and examples/complete/main.tf sets, and Argo CD rows that
 	// features.yaml has: the skill flips exactly these together.
 	checkApps(&r, docs["apps.md"])

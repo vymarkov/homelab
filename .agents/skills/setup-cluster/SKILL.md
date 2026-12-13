@@ -1,6 +1,6 @@
 ---
 name: setup-cluster
-description: Use when setting up a k8s-homelab cluster for the first time — a fresh clone or fork, a new machine with only Docker and DevPod, "set up my cluster", "bootstrap", "first run", no age key or cluster secrets yet, or choosing where cluster secrets live (1Password or SOPS + age).
+description: Use when setting up a k8s-homelab cluster for the first time — a fresh clone or fork, a new machine with only Docker and DevPod, "set up my cluster", "bootstrap", "first run", or no age key or cluster secrets yet.
 ---
 
 # Setting up the first cluster
@@ -12,15 +12,15 @@ DevPod workspace, with Argo CD, Pocket ID and the apps the human picks
 ([apps.md](apps.md)). The human does only what needs their accounts, a browser
 or sudo. You do the rest and check each step before the next.
 
-Scope: a first-look homelab through `examples/onepassword` (1Password) or
-`examples/complete` (SOPS + age). VPS and existing clusters come later.
+Scope: a first-look homelab through `examples/complete`, with secrets in SOPS
++ age. VPS and existing clusters come later.
 
 ## Rules
 
 1. **No secret in chat, output or argv.** Never print or log a secret, and
    never ask the human to paste one into chat. Generated values go through
-   pipes (`| op item create -`, `sops set --value-stdin`). The human types
-   theirs into the 1Password app or the `sops` editor in their own terminal.
+   pipes (`sops set --value-stdin`). The human types theirs into the `sops`
+   editor in their own terminal.
 2. **Human-only commands go out as one copy-paste block:** anything needing
    sudo, a browser or a password. Wait for "done", then
    run the check yourself.
@@ -34,37 +34,26 @@ Scope: a first-look homelab through `examples/onepassword` (1Password) or
 | # | Step | Where | Done when |
 | --- | --- | --- | --- |
 | 1 | Workspace, tools, Tailscale, GitHub fork | [prerequisites.md](prerequisites.md) | `ssh homelab.devpod` works and every check there passes |
-| 2 | Choose the secret store and the apps | below | the human chose both |
-| 3 | Store setup | path file, section "Store setup" | `AGE_RECIPIENT` is exported |
+| 2 | Choose the apps | below | the human chose |
+| 3 | Store setup | [sops-age.md](sops-age.md), section "Store setup" | `AGE_RECIPIENT` is exported |
 | 4 | Make the repo yours | below | the homepage Secret decrypts with your key; app toggles agree |
-| 5 | Terraform inputs | path file, section "Terraform inputs"; Hermes: apps.md | no required field is missing and `Tailscale OAuth OK` |
+| 5 | Terraform inputs | [sops-age.md](sops-age.md), section "Terraform inputs"; Hermes: apps.md | no required field is missing and `Tailscale OAuth OK` |
 | 6 | Commit and push | below | the configured Argo CD revision has the commit |
 | 7 | Cluster and provision | below | provision succeeds; Pocket ID and every chosen app are Synced and Healthy |
 | 8 | Hand over | below | the human has the URLs and the next steps |
 
-Path file: [onepassword.md](onepassword.md) or [sops-age.md](sops-age.md).
+## 2. Choose the apps
 
-## 2. Choose the secret store
-
-Ask with your question tool. Offer 1Password first:
-
-- **1Password (Recommended):** secrets stay in 1Password; the workspace holds
-  only a service-account token. Needs permission to create service accounts.
-- **No, I don't use 1Password.**
-
-On "no", offer SOPS + age and get an OK: secrets are encrypted in the repo to
-an age key in `~/.config/sops/age/keys.txt`, its only copy, which the human
-backs up. Offer it too if 1Password fails later (no account or service account).
-
-Then ask which apps to run: [apps.md](apps.md#ask-skillmd-step-2). The
-1Password path runs the core only.
+Secrets are encrypted in the repo to an age key in `~/.config/sops/age/keys.txt`,
+its only copy, which the human backs up. Ask which apps to run:
+[apps.md](apps.md#ask-skillmd-step-2).
 
 ## 4. Make the repo yours
 
 The fork carries the upstream owner's `*.enc.yaml` files and repo URL: Argo CD
 would sync files your key cannot decrypt, and Pocket ID would never be Healthy.
 
-Start each command in steps 4–6 with the path file's "key env" lines.
+Start each command in steps 4–6 with sops-age.md's "key env" line.
 
 ```bash
 mise exec -- yq -i '.creation_rules[].age = strenv(AGE_RECIPIENT)' .sops.yaml
@@ -78,7 +67,7 @@ mise exec -- gh repo view "$(git remote get-url origin)" --json isFork -q .isFor
 | `FOREIGN`; a fork, or owned by `gh api user -q .login` | Run `find argocd -name '*.enc.yaml' -delete && mise exec -- just secrets-init`. Delete **all** of them together, never one at a time: role and URI files are pairs. |
 | `FOREIGN`, someone else's repo | Stop and ask the human. |
 
-Point Argo CD at the fork: in the path's `examples/<root>/main.tf`, inside
+Point Argo CD at the fork: in `examples/complete/main.tf`, inside
 `module "k8s"`, set `argocd_github_repo_url` to the fork's `url` (from the
 `gh repo view` in prerequisites.md) plus `.git`. Edit or add the literal
 argument. Never add a `variable` block (AGENTS.md). If step 6 pushes a branch
@@ -93,7 +82,7 @@ Check: `secrets-init` prints `skipped 0`, and the `sops -d` above prints `OWN`.
 Push to the branch Argo CD reads. Use `master` unless step 4 set another revision:
 
 ```bash
-git add .sops.yaml argocd examples/<root>/main.tf   # SOPS: also examples/complete/{variables.tf,secrets.enc.yaml}
+git add .sops.yaml argocd examples/complete/{main.tf,variables.tf,secrets.enc.yaml}
 for f in $(git diff --cached --name-only | grep 'enc\.yaml$'); do grep -q '^sops:' "$f" || echo "NOT ENCRYPTED: $f"; done
 git commit -m "chore(secrets): own age key and encrypted secrets"
 git push origin HEAD:master   # replace master with the configured revision
@@ -111,7 +100,7 @@ KUBECONFIG=$PWD/kubeconfig mise exec -- printenv KUBECONFIG   # $PWD/kubeconfig 
 KUBECONFIG=$PWD/kubeconfig mise exec -- kubectl get nodes   # Ready
 ```
 
-Then run the path's provision command (end of its path file), detached
+Then run the provision command at the end of sops-age.md, detached
 (prerequisites.md): 15–30 minutes. Its `AWS_*=unused` stops the
 `aws` provider failing on empty backup keys (`No valid credential sources
 found`); drop it once [PR #200](https://github.com/vymarkov/k8s-homelab/pull/200)
@@ -127,25 +116,23 @@ shows `platform-pocket-id` and every app chosen in step 2 as `Synced` and
 
 Give the human:
 
-- the Argo CD URL: `mise exec -- terraform -chdir=examples/<root> output -raw argocd_url`,
+- the Argo CD URL: `mise exec -- terraform -chdir=examples/complete output -raw argocd_url`,
   and for them to run, `… output -raw argocd_admin_password`
 - the app URLs: `KUBECONFIG=$PWD/kubeconfig mise exec -- kubectl get ingress -A`
   (each `https://<host>`)
 - the next step: a Pocket ID passkey account, [docs/pocket-id-account.md](../../../docs/pocket-id-account.md)
-- the backup reminder: the age key (`~/.config/sops/age/keys.txt` or the
-  1Password item) is the only way to decrypt the cluster secrets
+- the backup reminder: the age key (`~/.config/sops/age/keys.txt`) is the only
+  way to decrypt the cluster secrets
 - teardown, only if the human asks: `devpod delete homelab` on the host removes
   the workspace with its cluster and state; its three `*-default-…` Docker
   volumes stay (`docker volume ls -f dangling=true`, remove by name, no `prune`).
-  Tailscale devices, the OAuth client and the 1Password service account stay
-  until the human removes them. Cluster only: `just destroy` (SOPS path) or
-  `just k3d-down` plus deleting `examples/onepassword/terraform.tfstate*`.
+  Tailscale devices and the OAuth client stay until the human removes them.
+  Cluster only: `just destroy`.
 
 ## Common mistakes
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| Went straight to SOPS | skipped step 2 | ask, and offer 1Password first |
 | provision hangs at `argocd app wait platform-pocket-id`; SopsSecrets fail to decrypt | upstream `*.enc.yaml` kept, repo URL still upstream, or no push | steps 4 and 6 |
 | Tailscale `403` / `requested tags are invalid` | missing `tagOwners` or OAuth client scopes | prerequisites.md, Tailscale |
 | `Pocket ID MagicDNS not reachable` | this machine is not on the tailnet, or HTTPS certificates are off | prerequisites.md, Tailscale |
@@ -153,7 +140,6 @@ Give the human:
 | `backstage_enabled requires argocd_github_token` | Backstage on, public repo, no PAT | turn Backstage off (apps.md) |
 | an app Degraded or missing its Secret, e.g. `hermes-leader` | its Terraform literal and Argo CD row disagree | apps.md, Apply |
 | `curl: (28)` loops at `Waiting for …/healthz` | Let's Encrypt `429`: certificate limit for the tailnet | `kubectl logs -n tailscale-system <ts-argocd-… pod> \| grep rateLimited`; wait for its "retry after" time, then rerun once. Never recreate the cluster |
-| `Invalid index` in the `examples/onepassword` plan | a field label is missing or misspelled in the item | onepassword.md, item fields |
 | no `.env`, or it still has empty values | `mise exec` runs, but every `[env]` value it sets is empty | `cp .env.example .env`, fill it |
 | `devpod up` fails, `Cannot connect to the Docker daemon`, or `ssh homelab.devpod` does not resolve | Docker or the colima VM stopped, no `docker` provider, or no SSH block | prerequisites.md, Workspace |
 | `command not found: terraform` or `just`, or the repo is missing | the command ran on the host | run it through `ssh homelab.devpod` (rule 5) |
