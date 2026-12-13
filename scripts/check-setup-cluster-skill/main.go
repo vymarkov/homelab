@@ -35,18 +35,19 @@ var watchedText = []struct{ text, file string }{
 }
 
 var (
-	urlRe          = regexp.MustCompile("[a-z]+://[^ )>`\"]*") // https://…/docs/… is not a repo path
-	linkRe         = regexp.MustCompile(`\]\(([^)]+)\)`)
-	pathRe         = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./-])((?:\.agents|\.devcontainer|argocd|docs|examples|scripts|terraform)/[A-Za-z0-9._/<>*-]*[A-Za-z0-9_>*])`)
-	fenceRe        = regexp.MustCompile("(?s)```.*?```")
-	headingPunctRe = regexp.MustCompile(`[^\p{L}\p{N} _-]`)
-	headingLinkRe  = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
-	inlineRe       = regexp.MustCompile("`[^`\\n]+`")
-	shellCommentRe = regexp.MustCompile(`(?m)(^|\s)#.*$`)
-	justRe         = regexp.MustCompile(`\bjust (?:--justfile [^ ]+ )?([a-z][a-z0-9-]*)`)
-	tfVarRe        = regexp.MustCompile(`TF_VAR_([a-z0-9_]+)`)
-	outputRe       = regexp.MustCompile(`output -raw ([a-z0-9_]+)`)
-	secretsRe      = regexp.MustCompile(`local\.secrets((?:\.[a-z0-9_]+)+)`)
+	urlRe             = regexp.MustCompile("[a-z]+://[^ )>`\"]*") // https://…/docs/… is not a repo path
+	linkRe            = regexp.MustCompile(`\]\(([^)]+)\)`)
+	pathRe            = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./-])((?:\.agents|\.devcontainer|argocd|docs|examples|scripts|terraform)/[A-Za-z0-9._/<>*-]*[A-Za-z0-9_>*])`)
+	fenceRe           = regexp.MustCompile("(?s)```.*?```")
+	headingPunctRe    = regexp.MustCompile(`[^\p{L}\p{N} _-]`)
+	headingLinkRe     = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
+	inlineRe          = regexp.MustCompile("`[^`\\n]+`")
+	shellCommentRe    = regexp.MustCompile(`(?m)(^|\s)#.*$`)
+	justRe            = regexp.MustCompile(`\bjust (?:--justfile [^ ]+ )?([a-z][a-z0-9-]*)`)
+	gitignoreHidesEnc = regexp.MustCompile(`(?m)^\*\.enc\.yaml$`)
+	tfVarRe           = regexp.MustCompile(`TF_VAR_([a-z0-9_]+)`)
+	outputRe          = regexp.MustCompile(`output -raw ([a-z0-9_]+)`)
+	secretsRe         = regexp.MustCompile(`local\.secrets((?:\.[a-z0-9_]+)+)`)
 )
 
 // exampleDir is the Terraform root the skill drives.
@@ -236,6 +237,16 @@ func check(root string) []string {
 	// declares and examples/complete/main.tf sets, and Argo CD rows that
 	// features.yaml has: the skill flips exactly these together.
 	checkApps(&r, docs["apps.md"])
+	// 10. .gitignore hides *.enc.yaml on purpose, so a plain `git add argocd`
+	// leaves the encrypted secrets out of the commit and the push carries none.
+	// The steps that commit them must add them with -f.
+	if gitignoreHidesEnc.MatchString(r.read(".gitignore")) {
+		for _, name := range []string{"SKILL.md", "repo.md"} {
+			if !strings.Contains(docs[name], "git add -f") {
+				r.fail("%s: .gitignore hides *.enc.yaml but no step adds them with `git add -f`", name)
+			}
+		}
+	}
 	return r.problems
 }
 

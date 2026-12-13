@@ -82,18 +82,21 @@ Check: `secrets-init` prints `skipped 0`, and the `sops -d` above prints `OWN`.
 ## 6. Commit and push
 
 Only `.sops.yaml` and `argocd` go to Git. Terraform reads `examples/complete/*`
-from the workspace, so they stay uncommitted.
+from the workspace, so they stay uncommitted. `.gitignore` hides `*.enc.yaml`
+on purpose upstream; your own repo must carry them, so they are added with `-f`.
 
 ```bash
 git add .sops.yaml argocd
-for f in $(git diff --cached --name-only | grep 'enc\.yaml$'); do grep -q '^sops:' "$f" || echo "NOT ENCRYPTED: $f"; done
+find argocd -name '*.enc.yaml' -print0 | xargs -0 git add -f --
+for f in $(find argocd -name '*.enc.yaml'); do grep -q '^sops:' "$f" || echo "NOT ENCRYPTED: $f"; done
+[ "$(find argocd -name '*.enc.yaml' | wc -l)" = "$(git ls-files argocd | grep -c 'enc\.yaml$')" ] || echo "MISSING FROM THE COMMIT"
 git commit -m "chore(secrets): own age key and encrypted secrets"
 git push origin HEAD:master   # replace master with argocd_code_revision
 test "$(git ls-remote origin refs/heads/master | cut -f1)" = "$(git rev-parse HEAD)" && echo PUSHED
 ```
 
 Ask before pushing unless the human's prompt already allowed it. Any
-`NOT ENCRYPTED` line stops the run. A failed push is the token (`403`: it is
+`NOT ENCRYPTED` or `MISSING` line stops the run. A failed push is the token (`403`: it is
 read-only) or the credentials block in repo.md.
 
 ## 7. Cluster and provision

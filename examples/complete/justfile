@@ -98,10 +98,13 @@ provision env=(environment):
 
 # Delete Pocket ID clients while the API is up, destroy examples/complete, then delete k3d.
 [group('k3d')]
-destroy:
+destroy env=(environment):
     #!/usr/bin/env bash
     set -euo pipefail
     cd {{quote(repo_root)}}
+    # Same environment name as provision, or `apply` below renames the Tailscale
+    # Ingresses to the variable default and issues new certificates.
+    export TF_VAR_env={{quote(env)}}
     [[ -f {{quote(secrets_file)}} ]] || { echo "Missing {{secrets_file}} (age-encrypted secrets)" >&2; exit 1; }
     eval "$(just k3d-env)"
     terraform -chdir={{tf_dir}} init -input=false

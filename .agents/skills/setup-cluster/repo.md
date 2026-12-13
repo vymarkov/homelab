@@ -96,7 +96,8 @@ nothing can manage the cluster any more: build a new one.
 git fetch upstream
 git merge upstream/master          # or a release tag, to pick the moment
 mise exec -- just secrets-init     # creates files for new apps only, never overwrites
-git add argocd && { git diff --cached --quiet || git commit -m "chore(secrets): secrets for new apps"; }
+git add argocd && find argocd -name '*.enc.yaml' -print0 | xargs -0 git add -f -- &&
+  { git diff --cached --quiet || git commit -m "chore(secrets): secrets for new apps"; }
 git push origin HEAD:master        # the branch Argo CD reads
 ```
 
