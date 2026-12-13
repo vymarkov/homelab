@@ -31,7 +31,7 @@
 # Override points for a consumer values file (defaults are this repo):
 #   githubConfigUrl — repo or org the scale set registers against
 #   template.spec.initContainers[].image and template.spec.containers[].image
-githubConfigUrl: https://github.com/vymarkov/k8s-homelab
+githubConfigUrl: https://github.com/vymarkov/homelab
 githubConfigSecret: gha-runner-github
 
 runnerScaleSetName: gha-runners
