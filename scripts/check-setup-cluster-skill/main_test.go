@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -53,6 +54,8 @@ func TestCheck(t *testing.T) {
 		{"anchor renamed", "broken anchor prerequisites.md#check-the-oauth-pair", replace(skillDir+"/prerequisites.md", "### Check the OAuth pair", "### Check the pair")},
 		{"anchor in another folder renamed", "broken anchor", replace(".devcontainer/README.md", "### Colima on macOS", "### Colima")},
 		{"unclosed code fence", "unclosed code fence in extra.md", write(skillDir+"/extra.md", "Run it:\n```bash\njust k3d-up\n")},
+		{"bare anchor to a missing heading", "extra.md: broken anchor #no-such-heading", write(skillDir+"/extra.md", "See [x](#no-such-heading).\n")},
+		{"bare anchor to a heading of the same file", "", write(skillDir+"/extra.md", "# Top\n\nBack to [top](#top).\n")},
 		{"prose saying just is not a recipe", "", write(skillDir+"/extra.md", "Install just the core apps first, then just wait.\n")},
 		{"fenced just recipe is checked", "names a missing just recipe: no-such-recipe", write(skillDir+"/extra.md", "```bash\njust no-such-recipe\n```\n")},
 		{"inline just recipe is checked", "names a missing just recipe: no-such-recipe", write(skillDir+"/extra.md", "Run `just no-such-recipe` next.\n")},
@@ -171,5 +174,28 @@ func rename(from, to string) func(*testing.T, string) {
 		if err := os.Rename(filepath.Join(dir, from), filepath.Join(dir, to)); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestHeadingSlugs(t *testing.T) {
+	// Known limit: a literal "Foo-1" heading after two "Foo" headings collides
+	// with the generated "foo-1"; GitHub renames the literal one, this does not.
+	cases := []struct {
+		name string
+		md   string
+		want []string
+	}{
+		{"plain", "### Colima on macOS\n## Check the OAuth pair\n", []string{"colima-on-macos", "check-the-oauth-pair"}},
+		{"punctuation is dropped, each space becomes a dash", "## A & B\n", []string{"a--b"}},
+		{"repeats are numbered", "# Foo\n## Foo\n### Foo\n", []string{"foo", "foo-1", "foo-2"}},
+		{"a comment inside a fenced block is no heading", "# A\n```bash\n# comment\n```\n## B\n", []string{"a", "b"}},
+		{"a hash without a space is no heading", "#nospace\n    # indented\n", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := headingSlugs(c.md); !slices.Equal(got, c.want) {
+				t.Fatalf("headingSlugs(%q) = %q, want %q", c.md, got, c.want)
+			}
+		})
 	}
 }
