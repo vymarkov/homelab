@@ -36,6 +36,8 @@ var (
 	urlRe     = regexp.MustCompile("[a-z]+://[^ )>`\"]*") // https://…/docs/… is not a repo path
 	linkRe    = regexp.MustCompile(`\]\(([^)]+)\)`)
 	pathRe    = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./-])((?:\.agents|\.devcontainer|argocd|docs|examples|scripts|terraform)/[A-Za-z0-9._/<>*-]*[A-Za-z0-9_>*])`)
+	fenceRe   = regexp.MustCompile("(?s)```.*?```")
+	inlineRe  = regexp.MustCompile("`[^`\\n]+`")
 	justRe    = regexp.MustCompile(`\bjust (?:--justfile [^ ]+ )?([a-z][a-z0-9-]*)`)
 	tfVarRe   = regexp.MustCompile(`TF_VAR_([a-z0-9_]+)`)
 	outputRe  = regexp.MustCompile(`output -raw ([a-z0-9_]+)`)
@@ -150,7 +152,7 @@ func check(root string) []string {
 
 	// 4. Named just recipes exist (a recipe line, not a `name :=` assignment).
 	justfiles := r.readAll("justfile", "examples/*/justfile", "examples/justfile.common", "backstage/justfile")
-	for _, recipe := range uniq(submatches(justRe, prose)) {
+	for _, recipe := range uniq(submatches(justRe, codeOf(prose))) {
 		re := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(recipe) + `( [^:\n]*)?:([^=]|$)`)
 		if !re.MatchString(justfiles) {
 			r.fail("names a missing just recipe: %s", recipe)
@@ -300,6 +302,14 @@ func (r *repo) readAll(patterns ...string) string {
 		}
 	}
 	return b.String()
+}
+
+// codeOf returns only the fenced blocks and inline `code` of s, so the word
+// "just" in ordinary prose is not read as a just command.
+func codeOf(s string) string {
+	fenced := fenceRe.FindAllString(s, -1)
+	rest := fenceRe.ReplaceAllString(s, "")
+	return strings.Join(append(fenced, inlineRe.FindAllString(rest, -1)...), "\n")
 }
 
 func hasKey(m map[string]any, path []string) bool {
