@@ -34,7 +34,7 @@ variable "pocketid_oidc_enabled" {
 variable "coder_enabled" {
   description = "Enable Coder namespace / Tailscale Ingress scaffolding"
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "coder_template_enabled" {
@@ -46,13 +46,13 @@ variable "coder_template_enabled" {
 variable "backstage_enabled" {
   description = "Deploy Backstage (ADR-018) into platform-apps; set false to test that a per-app flag leaves the shared namespaces alone"
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "onetimesecret_enabled" {
   description = "Deploy OneTimeSecret (ADR-028) TF objects into platform-apps: ConfigMap onetimesecret-config and Pocket ID OIDC client/Secret; set false to skip"
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "backstage_remote_clusters" {
@@ -118,7 +118,7 @@ variable "object_storage_secret_access_key" {
 variable "verdaccio_enabled" {
   description = "Create Verdaccio Secrets / ConfigMap / Ingress in platform-apps (workload is Argo app-verdaccio, ADR-026)"
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "github_actions_runners_enabled" {

@@ -9,11 +9,11 @@
   valueFiles:
     - values-k3d.yaml
 - name: app-verdaccio
-  enabled: "true"
+  enabled: "false"
 - name: app-onetimesecret-database
-  enabled: "true"
+  enabled: "false"
 - name: app-onetimesecret
-  enabled: "true"
+  enabled: "false"
   valueFiles:
     - values-k3d.yaml
 - name: app-vaultwarden
@@ -27,3 +27,15 @@
   enabled: "true"
   valueFiles:
     - values-k3d.yaml
+- name: app-vaultwarden-database
+  enabled: "true"
+- name: app-forgejo-database
+  enabled: "true"
+- name: platform-coder
+  enabled: "false"
+- name: platform-coder-database
+  enabled: "false"
+- name: app-backstage
+  enabled: "false"
+- name: app-backstage-db-role
+  enabled: "false"
