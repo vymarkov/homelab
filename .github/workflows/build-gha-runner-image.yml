@@ -1,25 +1,25 @@
-# Custom ARC runner image (images/gha-runner/) — Devbox + eget + DevPod.
+# Custom ARC runner image (images/gha-runner/) — mise + eget + DevPod.
 # Spec: docs/superpowers/specs/2026-11-07-gha-runner-image-design.md
 # pull_request -> build only (no push).
 # push master / workflow_dispatch -> push
 #   ghcr.io/<repo>/actions-runner:{sha-<7>,master}
-# Never `latest`. amd64 only. Hosted runner + free-disk-space (Nix bake).
+# Never `latest`. amd64 only. Hosted runner + free-disk-space (image bake).
 name: Build GHA runner image
 
 on:
   pull_request:
     paths:
       - "images/gha-runner/**"
-      - "devbox.json"
-      - "devbox.lock"
+      - "mise.toml"
+      - "mise.lock"
       - ".github/workflows/build-gha-runner-image.yml"
   push:
     branches:
       - master
     paths:
       - "images/gha-runner/**"
-      - "devbox.json"
-      - "devbox.lock"
+      - "mise.toml"
+      - "mise.lock"
       - ".github/workflows/build-gha-runner-image.yml"
   workflow_dispatch:
 

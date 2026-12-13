@@ -1,13 +1,13 @@
 # Custom ARC `actions-runner` image
 
-Based on `ghcr.io/actions/actions-runner` with Jetify Devbox (root
-`devbox.json` / `devbox.lock`), `eget`, and DevPod `v0.6.15`.
+Based on `ghcr.io/actions/actions-runner` with mise (root
+`mise.toml` / `mise.lock`), `eget`, and DevPod `v0.6.15`.
 
 ## Local build (required before CI workflow)
 
 ```bash
-docker build -f images/gha-runner/Dockerfile -t k8s-homelab/actions-runner:local .
-docker run --rm --entrypoint gha-runner-smoke k8s-homelab/actions-runner:local
+docker build -f images/gha-runner/Dockerfile -t homelab/actions-runner:local .
+docker run --rm --entrypoint gha-runner-smoke homelab/actions-runner:local
 ```
 
 ## Publish

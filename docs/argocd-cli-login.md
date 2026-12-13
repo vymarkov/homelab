@@ -18,9 +18,9 @@ pass native gRPC. Use `--grpc-web`. Do not use `--plaintext`.
 After step 1 apply (`argocd_enabled` and `argocd_ui_enabled`):
 
 ```bash
-devbox run -- terraform -chdir=examples/complete output -raw argocd_admin_password
+mise exec -- terraform -chdir=examples/complete output -raw argocd_admin_password
 
-devbox run -- argocd login argocd-sandbox.<tailnet>.ts.net \
+mise exec -- argocd login argocd-sandbox.<tailnet>.ts.net \
   --grpc-web \
   --username admin
 ```
@@ -34,9 +34,9 @@ shell history.
 has no suffix when `env` is `prod`:
 
 ```bash
-devbox run -- terraform -chdir=terraform output -raw argocd_admin_password
+mise exec -- terraform -chdir=terraform output -raw argocd_admin_password
 
-devbox run -- argocd login argocd.<tailnet>.ts.net --grpc-web --username admin
+mise exec -- argocd login argocd.<tailnet>.ts.net --grpc-web --username admin
 ```
 
 Check the session with `argocd account get-user-info`.

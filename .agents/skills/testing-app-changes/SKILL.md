@@ -28,26 +28,27 @@ todo per step below and tick them in order.
 
 ## 1. Static checks
 
-All scripts are cheap; run every one inside devbox (some need `gomplate`,
-`yq`, `helm` from `devbox.json`):
+All scripts are cheap; run every one through `mise exec --` (some need `gomplate`,
+`yq`, `helm` from `mise.toml`):
 
 ```bash
-devbox run -- bash -c 'for s in scripts/check-*.sh scripts/test-*.sh; do bash "$s" >/dev/null 2>&1 && echo "ok   $s" || echo "FAIL $s"; done'
-for p in argocd/bootstrap argocd/profiles/k3d; do devbox run -- kustomize build "$p" >/dev/null && echo "ok kustomize $p"; done
+mise exec -- bash -c 'for s in scripts/check-*.sh scripts/test-*.sh; do bash "$s" >/dev/null 2>&1 && echo "ok   $s" || echo "FAIL $s"; done'
+for p in argocd/bootstrap argocd/profiles/k3d; do mise exec -- kustomize build "$p" >/dev/null && echo "ok kustomize $p"; done
 ```
 
 - `helm/charts/<c>/**` changed → also `helm lint` + `helm template`, and bump `Chart.yaml` `version`.
-- `terraform/**` changed → `devbox run -- bash scripts/check-terraform-module.sh`.
+- `terraform/**` changed → `mise exec -- bash scripts/check-terraform-module.sh`.
 
 ## 2. Locate sandbox, state checkout, env
 
 ```bash
-devbox run -- k3d cluster list                 # expect homelab-sandbox, running
+mise exec -- k3d cluster list                 # expect homelab-sandbox, running
 # state checkout: the copy with the HIGHEST serial; symlinks to it are fine
 find /workspaces "$HOME" -maxdepth 5 -path '*/examples/complete/terraform.tfstate' 2>/dev/null \
   | while read f; do echo "$(jq .serial "$f") $(stat -c %y "$f" | cut -c1-16) $f"; done | sort -rn
 cd <state checkout>
-eval "$(just k3d-env)" && kubectl get nodes    # kubeconfig is per checkout: run this HERE
+eval "$(mise exec -- just k3d-env)" && kubectl get nodes    # kubeconfig is per checkout: run this HERE
+mise exec -- printenv KUBECONFIG KUBE_CONFIG_PATH   # STOP unless this prints the k3d kubeconfig (mise loads .env and its values win)
 kubectl -n homepage get ingress homepage -o jsonpath='{.spec.tls[0].hosts[0]}{"\n"}'
 #   homepage-<ENV>  → everything after "homepage-" is the env name
 export ENV=<env> TF_VAR_env=<env>
@@ -110,15 +111,17 @@ grep -n 'argocd_code_revision\|argocd_overlay_revision' examples/complete/*_over
 ## 5. Plan, then apply
 
 ```bash
-devbox run -- terraform -chdir=examples/complete plan -input=false -out="$B/test.plan"
+mise exec -- terraform -chdir=examples/complete plan -input=false -out="$B/test.plan"
 ```
+
+State checkout without `mise.toml` (older `master`): `mise exec terraform@<pin> -- terraform …` with the pin from `mise.toml`.
 
 **STOP and ask** if the plan replaces or destroys any Ingress, Namespace or
 `ts-*` proxy, or changes a hostname / `tsSuffix`. For an Argo-only change
 expect exactly `1 to change` (`kubernetes_manifest.argocd_root`).
 
 ```bash
-devbox run -- terraform -chdir=examples/complete apply -input=false "$B/test.plan"
+mise exec -- terraform -chdir=examples/complete apply -input=false "$B/test.plan"
 kubectl -n argocd annotate application root argocd.argoproj.io/refresh=hard --overwrite
 kubectl -n argocd wait application/root --for=jsonpath='{.status.sync.status}'=Synced --timeout=300s
 ```
@@ -170,12 +173,14 @@ Post as a PR comment; never include secrets, URIs with credentials, OTPs or keys
 The branch is deleted on merge; a root still pointing at it goes
 `Unknown` and stops reconciling every app.
 
+State checkout without `mise.toml` (older `master`): `mise exec terraform@<pin> -- terraform …` with the pin from `mise.toml`.
+
 ```bash
 # in the state checkout: every override from step 4 → master
 sed -i 's/"<your-branch>"/"master"/' examples/complete/*_override.tf examples/complete/*.auto.tfvars
 export ENV=<env> TF_VAR_env=<env>
-devbox run -- terraform -chdir=examples/complete plan -input=false -out="$B/reset.plan"   # expect only root revisions
-devbox run -- terraform -chdir=examples/complete apply -input=false "$B/reset.plan"
+mise exec -- terraform -chdir=examples/complete plan -input=false -out="$B/reset.plan"   # expect only root revisions
+mise exec -- terraform -chdir=examples/complete apply -input=false "$B/reset.plan"
 kubectl -n argocd get application root -o jsonpath='{.spec.source.targetRevision} {.status.sync.status}/{.status.health.status}{"\n"}'  # master Synced/Healthy
 ```
 

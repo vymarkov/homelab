@@ -46,8 +46,8 @@ them (`prod`, `k3d`).
 
 ## What a consumer must bring
 
-1. **Docker** for k3d, [devbox](https://www.jetify.com/devbox) for the
-   pinned tools in this directory's `devbox.json`, and Terraform 1.15.0.
+1. **Docker** for k3d, [mise](https://mise.jdx.dev) for the pinned tools in
+   the repository's `mise.toml`, and Terraform 1.15.0.
 2. **Nothing else for the public example.** No age key, no Tailscale OAuth,
    and no GitHub token after the repository is public. While the source repo is
    private, Argo CD needs a read-only GitHub token; hosted CI supplies a
@@ -75,7 +75,7 @@ them (`prod`, `k3d`).
 
 ```bash
 cd examples/minimal
-devbox shell   # this example's pinned tools
+eval "$(mise activate bash)"   # this repo's pinned tools (or prefix with `mise exec --`)
 
 just k3d-up
 just provision

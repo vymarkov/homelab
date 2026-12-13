@@ -101,7 +101,7 @@ resource "kubernetes_ingress_v1" "backstage_tailscale" {
 
 # ADR-005 bootstrap/seed exception (same as Secret/coder-github-external-auth)
 # — not a Git SopsSecret. Reuses the Argo CD repo token (owner decision, 2026-10-25):
-# read-only Contents on vymarkov/k8s-homelab (ADR-018 §5). One rotation in the
+# read-only Contents on vymarkov/homelab (ADR-018 §5). One rotation in the
 # SOPS tfvars updates both Secrets on the next apply; then restart Backstage.
 resource "kubernetes_secret_v1" "backstage_github" {
   count = var.backstage_enabled ? 1 : 0

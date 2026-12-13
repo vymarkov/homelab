@@ -33,7 +33,7 @@ grep -q 'pod-security.kubernetes.io/enforce"[[:space:]]*=[[:space:]]*"privileged
 grep -q 'kubernetes_network_policy_v1" "arc_systems_default_deny_ingress"' "$tf"
 grep -q 'kubernetes_network_policy_v1" "arc_runners_default_deny_ingress"' "$tf"
 grep -q 'check-gha-runners.sh' .github/workflows/homepage-checks.yaml
-grep -q 'azure/setup-helm@v4' .github/workflows/homepage-checks.yaml
+grep -q 'jdx/mise-action@' .github/workflows/homepage-checks.yaml
 
 # Must not reintroduce the patch
 if grep -q 'patch-gha-runner-scale-set-name.sh' "$tf"; then

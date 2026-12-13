@@ -37,12 +37,12 @@ k3d-status:
       KUBECONFIG="$kubeconfig" {{kubectl}} get nodes
     fi
 
-# Create the local k3d cluster and write its kubeconfig (repo root).
 # vfs snapshotter: nested Docker on vfs cannot mount overlayfs (Cursor workers).
 # disable servicelb: klipper-lb treats missing lsmod nf_tables as iptables-legacy;
 # this Talos kernel is nft-only, so svclb CrashLoopBackOff. k3d's proxy is the LB.
 # bridge MTU: match the host default-route NIC. Docker defaults to 1500; Cloud Agent
 # eth0 is 1450, so TLS to ghcr.io hangs (handshake timeout) until the bridge matches.
+# Create the local k3d cluster and write its kubeconfig (repo root).
 [group('k3d')]
 k3d-up:
     #!/usr/bin/env bash

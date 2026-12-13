@@ -88,7 +88,7 @@ With decrypted tfvars (or `TF_VAR_sops_age_private_key`) and
 `sops_secrets_operator_enabled = true`:
 
 ```bash
-devbox run -- terraform -chdir=<deployment-root> plan -out=tfplan-sops
+mise exec -- terraform -chdir=<deployment-root> plan -out=tfplan-sops
 # review plan, then: terraform -chdir=<deployment-root> apply tfplan-sops
 ```
 

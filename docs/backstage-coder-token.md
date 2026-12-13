@@ -20,23 +20,23 @@ Never paste a real token or password into Git, chat, or `echo`/`cat`.
   [https://coder.<tailnet>.ts.net](https://coder.<tailnet>.ts.net) and confirm
   you can administer users (Pocket ID OIDC).
 - **coder CLI** logged in as that Owner, talking to the same URL.
-  `devbox.json` pins `coder@2.34.7`. `--scope` / `--user` / `--lifetime`
+  `mise.toml` pins `coder@2.34.7`. `--scope` / `--user` / `--lifetime`
   exist in **both** 2.34.7 and 2.37.3 (`cli/tokens.go`). Prefer a 2.37.3 CLI
-  if you have one; `devbox run -- coder version` should report 2.34.7 or
+  if you have one; `mise exec -- coder version` should report 2.34.7 or
   2.37.x.
 
 ```bash
-devbox run -- coder version
-devbox run -- coder login https://coder.<tailnet>.ts.net
-devbox run -- coder users show me   # confirm you are Owner
+mise exec -- coder version
+mise exec -- coder login https://coder.<tailnet>.ts.net
+mise exec -- coder users show me   # confirm you are Owner
 ```
 
 (`users show` **UNVERIFIED** as the exact subcommand; `coder users list` as
 Owner also works.)
 
 - **sops** + age key (`~/.config/sops/age/keys.txt` or `SOPS_AGE_KEY`).
-- **just** and **terraform** via **devbox** (`devbox run -- just …`,
-  `devbox run -- terraform …`). Do not run terraform from a bare shell.
+- **just** and **terraform** via **mise** (`mise exec -- just …`,
+  `mise exec -- terraform …`). Do not run terraform from a bare shell.
 
 Sandbox (k3d): OIDC callbacks list **only** the prod URL, so log into sandbox
 Coder with a **password** user (ADR-024). Host is
@@ -61,7 +61,7 @@ TOKEN_DIR=$(mktemp -d)
 openssl rand -base64 32 >"$PW_FILE"
 
 # stderr holds the generated-user blurb (includes the password). Do not cat it.
-devbox run -- coder users create \
+mise exec -- coder users create \
   --username backstage \
   --email backstage@homelab.invalid \
   --login-type password \
@@ -76,7 +76,7 @@ Site role name is `template-admin` (`coderd/rbac`: `templateAdmin = "template-ad
 implicit.
 
 ```bash
-devbox run -- coder users edit-roles backstage --roles template-admin --yes
+mise exec -- coder users edit-roles backstage --roles template-admin --yes
 ```
 
 `--yes` skips the confirmation prompt (v2.37.3 `cliui.SkipPromptOption`).
@@ -84,7 +84,7 @@ devbox run -- coder users edit-roles backstage --roles template-admin --yes
 Confirm (do not need the token yet):
 
 ```bash
-devbox run -- coder users list --output json | jq -r '.[] | select(.username=="backstage") | {username,email,roles}'
+mise exec -- coder users list --output json | jq -r '.[] | select(.username=="backstage") | {username,email,roles}'
 ```
 
 (`--output json` **UNVERIFIED** live; table output is enough if JSON fails.)
@@ -128,7 +128,7 @@ mkdir -p "$(dirname "$TOKEN_FILE")"
 : >"$TOKEN_FILE"
 chmod 600 "$TOKEN_FILE"
 
-devbox run -- coder tokens create \
+mise exec -- coder tokens create \
   --user backstage \
   --name backstage \
   --lifetime 8760h \
@@ -254,7 +254,7 @@ backstage_coder_token = "…"   # paste from $TOKEN_FILE inside the sops editor
 
 ```bash
 sops <deployment-root>/terraform.enc.tfvars
-devbox run -- terraform -chdir=<deployment-root> apply
+mise exec -- terraform -chdir=<deployment-root> apply
 ```
 
 **DR** (only if that cluster ever runs Coder + Backstage):
@@ -273,7 +273,7 @@ backstage:
 
 ```bash
 sops examples/complete/secrets.enc.yaml
-devbox run -- terraform -chdir=examples/complete apply
+mise exec -- terraform -chdir=examples/complete apply
 ```
 
 Terraform writes Secret `backstage-coder` (`CODER_SESSION_TOKEN`) and
@@ -293,9 +293,9 @@ Shred `$TOKEN_FILE` after SOPS has the value.
 
 ```bash
 # After the new token works in Backstage:
-devbox run -- coder tokens delete backstage
+mise exec -- coder tokens delete backstage
 # Permanent:
-devbox run -- coder tokens delete --delete backstage
+mise exec -- coder tokens delete --delete backstage
 ```
 
 Name lookup uses the token **name** (`backstage`, or `backstage-2027` next

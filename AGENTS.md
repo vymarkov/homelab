@@ -11,6 +11,7 @@ Secrets are encrypted with SOPS + age.
 
 | Topic | File |
 | --- | --- |
+| First-time cluster setup: CLIs, Tailscale, fork, SOPS + age secrets (skill) | [.agents/skills/setup-cluster/SKILL.md](.agents/skills/setup-cluster/SKILL.md) |
 | Toolchain, Docker engine per environment, Proxmox `pmx`, Cursor CLI | [docs/agents/environment.md](docs/agents/environment.md) |
 | Argo CD apps, `root` field-manager conflict recovery, SSO, MCP | [docs/agents/argocd.md](docs/agents/argocd.md) |
 | Shared `platform-apps` / `platform-system` review checklist (ADR-019) | [docs/agents/shared-namespaces.md](docs/agents/shared-namespaces.md) |
@@ -32,8 +33,8 @@ doc itself has to state.
 
 ## Toolchain
 
-All tools are pinned in `devbox.json`; run commands (Terraform included) inside
-`devbox shell` or with `devbox run --`. Docker engine startup differs per
+All tools are pinned in `mise.toml` (+ `mise.lock`); run commands (Terraform
+included) with `mise exec --` or in an activated shell. Docker engine startup differs per
 environment: [docs/agents/environment.md](docs/agents/environment.md).
 
 ## Local Kubernetes testing

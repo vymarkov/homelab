@@ -16,7 +16,7 @@
 # owns Secret/gha-runner-github in arc-runners (key github_token). No token here.
 #
 # Runner image pin (ARC disables auto-update). The pin is now the custom
-# image (Devbox/DevPod/eget), still digest-pinned:
+# image (mise/DevPod/eget), still digest-pinned:
 #   ghcr.io/vymarkov/homelab/actions-runner:<tag>@sha256:<digest>
 # NOTE: the digest below is from the pre-cutover k8s-homelab package; refresh
 # it after the first build published to this repo (ADR-034).

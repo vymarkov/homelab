@@ -34,7 +34,7 @@ variable "github_actions_runners_enabled" {
 }
 
 variable "gha_runner_github_token" {
-  description = "Fine-grained GitHub PAT (repository Administration: Read and write on vymarkov/k8s-homelab) for ARC scale-set registration. k3d: YAML gha_runners.github_token in the committed examples/complete/secrets.enc.yaml (mapped in examples/complete/main.tf). Prod: gha_runner_github_token in that cluster's tfvars (private homelab-infra repo). Never Helm values."
+  description = "Fine-grained GitHub PAT (repository Administration: Read and write on vymarkov/homelab) for ARC scale-set registration. k3d: YAML gha_runners.github_token in the committed examples/complete/secrets.enc.yaml (mapped in examples/complete/main.tf). Prod: gha_runner_github_token in that cluster's tfvars (private homelab-infra repo). Never Helm values."
   type        = string
   sensitive   = true
   default     = ""

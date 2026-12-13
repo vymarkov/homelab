@@ -85,7 +85,7 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - name: Diagnose DinD MTU and GitHub release TLS
+      - name: Diagnose DinD MTU
         continue-on-error: true
         run: |
           set +e
@@ -98,15 +98,6 @@ jobs:
           docker network inspect bridge --format 'mtu={{index .Options "com.docker.network.driver.mtu"}} name={{.Name}}' 2>/dev/null || true
           echo '=== dind host-net eth0 mtu ==='
           docker run --rm --network host alpine:3.20 cat /sys/class/net/eth0/mtu 2>/dev/null || true
-          asset="https://github.com/jetify-com/devbox/releases/download/0.13.6/devbox_0.13.6_linux_amd64.tar.gz"
-          echo "=== curl -svL --max-time 30 ${asset} (runner) ==="
-          curl -svL --max-time 30 -o /dev/null "$asset" > /tmp/curl-runner.txt 2>&1
-          echo "curl_exit=$?"
-          tail -n 40 /tmp/curl-runner.txt
-          echo '=== curl -svL from a container on the default bridge ==='
-          docker run --rm curlimages/curl:8.16.0 curl -svL --max-time 30 -o /dev/null "$asset" > /tmp/curl-bridge.txt 2>&1
-          echo "docker_curl_exit=$?"
-          tail -n 40 /tmp/curl-bridge.txt
 
       # Host net is the nested-DinD workaround (ARC only). On hosted arm64 it
       # broke Feature zyedidia/eget; that leg already had MTU 1500 and curl 0.
