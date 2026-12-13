@@ -93,10 +93,12 @@ jobs:
           set -euo pipefail
           mkdir -p "$HOME/.config/sops/age"
           mise exec -- age-keygen -o "$HOME/.config/sops/age/keys.txt"
-          # secrets-init lives in the root justfile. Run it from the repo root;
-          # --justfile names it explicitly; JUST_JUSTFILE points plain `just`
-          # at the minimal justfile.
-          mise exec -- bash -c 'cd ../.. && just --justfile justfile secrets-init'
+          # secrets-init lives in the root justfile, and this step already runs
+          # in the repo root: --justfile names the root justfile explicitly,
+          # while JUST_JUSTFILE points plain `just` at the minimal one. Do not
+          # `cd`: mise exec keeps the step's working directory (devbox used to
+          # chdir into --config).
+          mise exec -- just --justfile justfile secrets-init
           # The generated *.enc.yaml files are the consumer's own artifacts;
           # they exist for this run and must never be committed.
           test -f argocd/postgresql/sopssecret-postgresql-app.enc.yaml
