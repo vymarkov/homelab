@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Cloud Agent install hook. The base image
-# (ghcr.io/vymarkov/k8s-homelab/devcontainer:master) already has mise, stow,
+# (ghcr.io/vymarkov/homelab/devcontainer:master) already has mise, stow,
 # and DinD dockerd. This script seeds .env, installs the pinned toolchain from
 # the checked-out mise.toml / mise.lock, and applies dotfiles. Idempotent.
 set -euo pipefail

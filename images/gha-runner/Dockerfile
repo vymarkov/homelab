@@ -1,6 +1,6 @@
 # Custom ARC runner: official actions-runner + mise (root mise.lock) + eget + DevPod.
 # Build from repo root:
-#   docker build -f images/gha-runner/Dockerfile -t k8s-homelab/actions-runner:local .
+#   docker build -f images/gha-runner/Dockerfile -t homelab/actions-runner:local .
 ARG RUNNER_IMAGE=ghcr.io/actions/actions-runner:2.338.2@sha256:759a1d94a15b05941aba5196974ff43fe15b4cbba29b694b35cbc32a1166b232
 FROM ${RUNNER_IMAGE}
 

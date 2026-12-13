@@ -6,8 +6,8 @@ Based on `ghcr.io/actions/actions-runner` with mise (root
 ## Local build (required before CI workflow)
 
 ```bash
-docker build -f images/gha-runner/Dockerfile -t k8s-homelab/actions-runner:local .
-docker run --rm --entrypoint gha-runner-smoke k8s-homelab/actions-runner:local
+docker build -f images/gha-runner/Dockerfile -t homelab/actions-runner:local .
+docker run --rm --entrypoint gha-runner-smoke homelab/actions-runner:local
 ```
 
 ## Publish

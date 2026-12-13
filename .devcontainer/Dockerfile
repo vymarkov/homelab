@@ -2,7 +2,7 @@ FROM mcr.microsoft.com/devcontainers/typescript-node:26-bookworm
 
 # Links a newly created GHCR package to this repo (GITHUB_TOKEN write).
 # Existing PAT-created packages still need Manage Actions access.
-LABEL org.opencontainers.image.source=https://github.com/vymarkov/k8s-homelab
+LABEL org.opencontainers.image.source=https://github.com/vymarkov/homelab
 
 ENV EGET_VERSION=1.3.4 \
     STARSHIP_VERSION=1.27.0
