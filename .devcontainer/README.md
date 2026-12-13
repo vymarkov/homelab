@@ -10,7 +10,6 @@ See [ADR-011](../docs/decisions/ADR-011-coder-devcontainer-ghcr-prebuild.md) for
 | --- | --- |
 | [`devcontainer.json`](devcontainer.json) | **Thin** day-to-day config: `"image": "ghcr.io/vymarkov/homelab/devcontainer:master"` plus mounts, VS Code customizations, `postCreate` / `postAttach`. Prefer runtime hooks here. |
 | [`devcontainer.build.json`](devcontainer.build.json) | **Bake** source of truth: Dockerfile + Features + `build.cacheFrom`. CI and Coder rebuilds use this file. |
-| [`host-docker/devcontainer.json`](host-docker/devcontainer.json) | **Host daemon** variant: the published image plus one Feature, `docker-outside-of-docker`. See [Choosing the Docker daemon](#choosing-the-docker-daemon). |
 
 Until the first successful **prebuild** workflow push (and GHCR auth for the **private** package), “Reopen in Container” on the thin file will fail to pull. Use the build config instead, or wait for CI + `docker login ghcr.io`.
 
@@ -44,37 +43,13 @@ devcontainer build \
   --image-name ghcr.io/vymarkov/homelab/devcontainer:local-test
 ```
 
-### Choosing the Docker daemon
+### Docker daemon
 
-| Config | Daemon | When |
-| --- | --- | --- |
-| [`devcontainer.json`](devcontainer.json) (default) | **Docker-in-Docker**: a nested `dockerd` inside the container | the published image, no Feature build |
-| [`host-docker/devcontainer.json`](host-docker/devcontainer.json) | the **host** daemon, over the Docker socket | k3d you also want in the host's `docker ps`, macOS with colima, hosts that cannot nest overlayfs |
-
-The `.devcontainer/<folder>/devcontainer.json` layout is the documented way to
-keep several definitions: "Dev Containers: Reopen in Container" offers both,
-and the CLI takes the path as `--config`:
-
-```bash
-devcontainer up --workspace-folder . --config .devcontainer/host-docker/devcontainer.json
-```
-
-Both may run side by side — each container is labelled with its config file.
-The host-Docker config starts from the same published image as the default
-one, so every tool comes from the GHCR cache, and adds only the official
-[`docker-outside-of-docker`](https://github.com/devcontainers/features/tree/main/src/docker-outside-of-docker)
-Feature, which declares the socket bind. Its entrypoint also adds the `node`
-user to the socket's group at start, so there is no `--group-add` to set.
-[`host-docker/Dockerfile`](host-docker/Dockerfile) deletes the image's DinD
-`docker-init.sh` first: the Feature skips its setup when that file exists, and
-the DinD copy would start a nested `dockerd`. A build with no layer cache took
-50 s on Linux once the image was pulled. The image metadata still merges DinD's
-`privileged: true` and its two `/var/lib/docker` volumes. They stay empty and
-unused.
-
-Containers started inside run on the **host**, and any `-v` path is a host
-path. A GitHub Codespace has no host socket to share: use the default config
-there.
+The Dev Container always runs **Docker-in-Docker**: a nested `dockerd` inside
+the container, so k3d clusters, their networks and their images live and die
+with the container. A GitHub Codespace and a DevPod workspace use the same
+config. There is no host-Docker variant; see
+[Why there is no host-Docker config](#why-there-is-no-host-docker-config).
 
 ### Colima on macOS
 
@@ -89,18 +64,47 @@ colima start --cpu 4 --memory 8 --disk 100
 docker info >/dev/null && echo ok
 ```
 
-Then open the host-Docker config: Docker-in-Docker on top of colima is a
-daemon inside a VM, the slow path. Its mount source defaults to
-`/var/run/docker.sock` (Docker Desktop, Docker Engine); point it at colima's
-socket:
+Docker-in-Docker on top of colima is a daemon inside a VM inside a container:
+slower than on Linux, but it works, and it needs nothing set on the host beyond
+`colima start`.
 
-```bash
-export HOST_DOCKER_SOCK="$HOME/.colima/default/docker.sock"
-```
+### Why there is no host-Docker config
 
-`localEnv` is read from the process that starts the container: launch VS Code
-from a shell that has the export (or pass it with `open --env`), or use the
-`devcontainer up` command above, where you set it inline.
+A `host-docker/devcontainer.json` (the published image plus the
+`docker-outside-of-docker` Feature, so k3d runs on the host's daemon) existed
+in 2026-12 and was removed after a spike on 2026-12-13 (Linux, Docker 29.9.2,
+k3d 5.9.0, DevPod `docker` provider). Do not bring it back without solving
+these:
+
+1. **kubectl cannot reach the cluster.** `k3d kubeconfig get` writes
+   `server: https://0.0.0.0:<port>`. Inside a container that shares the host's
+   daemon, that address is the container itself: `dial tcp 0.0.0.0:42751:
+   connect: connection refused`. What worked: `docker network connect
+   k3d-<name> <container>` and `server: https://k3d-<name>-serverlb:6443`
+   (TLS verified, the certificate has that SAN). The network join is lost when
+   the container restarts, and `k3d-up` has no such step.
+2. **Clusters outlive the workspace.** They and their networks belong to the
+   host daemon, so deleting or rebuilding the container leaves them running,
+   and a cluster the host already has under the recipe's default name
+   (`homelab-sandbox`) makes `k3d-up` fail.
+3. **`-v` paths are host paths.** A bind mount started from inside the
+   container must name the path as the host sees it, and the checkout is not
+   at that path on the host. Not hit in the spike; check it before relying on
+   any recipe that mounts the checkout.
+4. **The socket is root on the host.** Anything in the container can start
+   privileged containers or read every volume of the host's Docker.
+5. **Image workaround.** The published image ships Docker-in-Docker's
+   `docker-init.sh`, which makes the Feature skip its own setup, so the config
+   needed a Dockerfile that deletes it. The image metadata still merges DinD's
+   `privileged: true` and two empty `/var/lib/docker` volumes.
+6. **The socket path differs per host.** It needs `HOST_DOCKER_SOCK` exported
+   in the process that starts the container (colima's socket is not
+   `/var/run/docker.sock`), and a Codespace has no host socket at all.
+
+One limit is not specific to it: every k3d cluster on a machine shares the
+host's `fs.inotify.max_user_instances` (1024 by default), and a third cluster
+failed with `too many open files` in both variants. The setup-cluster skill
+tells the human how to raise it.
 
 ## Prerequisites
 
