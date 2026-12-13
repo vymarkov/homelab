@@ -55,6 +55,13 @@ Desktop first: if `test -d /Applications/Docker.app` succeeds, the human starts
 it. Otherwise colima, sized and wired to the host-docker config as in
 [.devcontainer/README.md](../../../.devcontainer/README.md#colima-on-macos).
 
+**Docker Engine 29 and later** turn on the containerd image store, which breaks
+k3d on some hosts: `k3d cluster create` succeeds, `kubectl get nodes` stays empty, and
+the node log loops on `Waiting for containerd startup`. The human turns it off
+(`"features": {"containerd-snapshotter": false}` in `/etc/docker/daemon.json`,
+then restarts Docker, or the Docker Desktop toggle), deletes the half-made
+cluster (`k3d cluster delete <name>`) and reruns step 7.
+
 Per environment: [docs/development-environment.md](../../../docs/development-environment.md).
 
 ## Tailscale

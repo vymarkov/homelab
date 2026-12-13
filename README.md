@@ -21,27 +21,53 @@ domains and secrets to your own setup.
 
 ## First-time setup with an AI agent
 
-Fork this repo, clone your fork, open it in your AI agent (best inside the
-Dev Container below), and paste:
+Clone this repo (path A needs no fork: it pushes nothing), or fork it first
+(path B pushes the generated secrets to your fork), open it in your AI agent -
+best inside the Dev Container below, where the pinned tools already exist - and
+paste one of the two prompts.
+
+**A. The stack on your machine, no accounts (~20 min).** A local k3d cluster
+with Argo CD, PostgreSQL, Garage and Verdaccio. Terraform generates every
+credential: no Tailscale, no age key, no 1Password.
 
 ```text
-Set up my homelab cluster for the first time. Follow
-.agents/skills/setup-cluster/SKILL.md step by step: install what
-is missing, ask me where to keep the secrets, and hand me anything that needs
-sudo, a browser or a secret. You may commit and push the generated encrypted
-files to my fork.
+Install the minimal example on my local k3d cluster, following
+examples/minimal/README.md. Start with `mise trust mise.toml` and
+`mise install --locked`, then `cd examples/minimal` and run `just k3d-up`,
+`just provision`, `just verify`. Do each check yourself, and stop and tell me
+the fix if one fails. Run `just k3d-down` when I ask you to tear it down.
 ```
 
-Run the agent in a Dev Container — VS Code "Dev Containers: Reopen in
-Container", the Dev Containers CLI, DevPod, or a GitHub Codespace — and the
-pinned tools are already there. You need a Tailscale account and, except in a
-Codespace, a Docker engine on your machine. Set the engine up on the host
-before you open the container: Docker Desktop, or colima on macOS without
+**B. The full platform (~30-45 min).** Adds Argo CD SSO through Pocket ID,
+Tailscale ingress, Coder, Backstage, Vaultwarden and Forgejo. Needs a Tailscale
+account and one secret store: 1Password (offered first) or SOPS + age.
+
+```text
+Set up the full platform on my local k3d cluster. Follow
+.agents/skills/setup-cluster/SKILL.md step by step: install what is missing,
+ask me where to keep the secrets, and hand me anything that needs sudo, a
+browser or a secret. You may commit and push the generated encrypted files to
+my fork.
+```
+
+Both paths stop at a local k3d cluster. For a cluster you already run - k3s on
+your own nodes or managed Kubernetes - the same `terraform/` module installs
+onto whatever your kubeconfig points at, and
+[docs/k3s-node-setup.md](docs/k3s-node-setup.md) covers the nodes; no skill
+walks that path yet.
+
+Outside a Codespace you need a Docker engine on your machine. Set it up on the
+host before you open the container: Docker Desktop, or colima on macOS without
 Desktop. [.devcontainer/README.md](.devcontainer/README.md#choosing-the-docker-daemon)
 says how, and when to open `.devcontainer/host-docker/devcontainer.json`
-instead of the default Docker-in-Docker config (a Codespace keeps the
-default). 1Password is offered first; SOPS + age is the fallback. The agent
-sets up a local k3d cluster.
+instead of the default Docker-in-Docker config (a Codespace keeps the default).
+
+**Docker Engine 29 and later** turn on the containerd image store, which breaks
+k3d on some hosts: `k3d cluster create` succeeds, then `kubectl get nodes` stays empty
+and the node log loops on `Waiting for containerd startup`. Turn the image
+store off (`"features": {"containerd-snapshotter": false}` in
+`/etc/docker/daemon.json`, then restart Docker), or use the Docker Desktop
+toggle.
 
 ## Prerequisites
 
@@ -49,7 +75,8 @@ sets up a local k3d cluster.
   pinned tools (`mise.toml`; `curl https://mise.run | sh`, `mise trust`,
   `mise install`). See
   [docs/development-environment.md](docs/development-environment.md).
-- An age key for SOPS. Secrets are not included; you create your own.
+- Path B or `examples/complete/`: an age key for SOPS. Secrets are not
+  included; you create your own.
 - For the production-style setup: a Kubernetes cluster (k3s), Tailscale, and
   S3-compatible storage for backups. See
   [docs/k3s-node-setup.md](docs/k3s-node-setup.md) and
