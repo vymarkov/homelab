@@ -22,7 +22,7 @@ Scope: a first-look homelab through `examples/onepassword` (1Password) or
    pipes (`| op item create -`, `sops set --value-stdin`). The human types
    theirs into the 1Password app or the `sops` editor in their own terminal.
 2. **Human-only commands go out as one copy-paste block:** anything needing
-   sudo, a browser, a password or a biometric prompt. Wait for "done", then
+   sudo, a browser or a password. Wait for "done", then
    run the check yourself.
 3. **Check before moving on.** A failed check stops the run: report where, why, and the fix.
 4. **Push only to the human's repo and only the files step 6 lists.**
@@ -48,8 +48,8 @@ Path file: [onepassword.md](onepassword.md) or [sops-age.md](sops-age.md).
 
 Ask with your question tool. Offer 1Password first:
 
-- **1Password (Recommended):** no secrets on disk. Terraform reads them
-  through a read-only service account.
+- **1Password (Recommended):** secrets stay in 1Password; the workspace holds
+  only a service-account token. Needs permission to create service accounts.
 - **No, I don't use 1Password.**
 
 On "no", offer SOPS + age and get an OK: secrets are encrypted in the repo to

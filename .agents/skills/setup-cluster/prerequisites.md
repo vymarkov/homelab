@@ -55,7 +55,8 @@ the image build on `master` has finished: `devpod up homelab --recreate`.
 
 The 1Password CLI is the one tool the image does not ship. On the 1Password
 path, install it in the workspace from the Linux repository (last table row
-below) before step 3 of SKILL.md.
+below, version 2.18.0 or later, which service accounts need) before step 3 of
+SKILL.md. The install uses `sudo`: hand it to the human as one block.
 
 ## CLIs
 
@@ -73,7 +74,7 @@ environment.
 | git identity | `git config user.email` | human: `git config --global user.name "…" && git config --global user.email "…"` |
 | Tailscale | `tailscale status` | the workspace has no systemd and no browser: see [Tailscale](#tailscale) below |
 | openssl | `openssl version` | ships in the workspace (`just secrets-init` needs it) |
-| 1Password CLI (1Password path only) | `op --version` | the Linux repository from https://developer.1password.com/docs/cli/get-started/ |
+| 1Password CLI (1Password path only) | `op --version` (2.18.0 or later) | human, with sudo: the Linux repository from https://developer.1password.com/docs/cli/get-started/ |
 
 ## Tailscale
 
