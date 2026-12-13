@@ -128,6 +128,7 @@ Give the human:
 - the next step: a Pocket ID passkey account, [docs/pocket-id-account.md](../../../docs/pocket-id-account.md)
 - the backup reminder: the age key (`~/.config/sops/age/keys.txt`) is the only
   way to decrypt the cluster secrets
+- later updates: [repo.md](repo.md#updates-later-same-workspace), from this workspace only
 - teardown, only if the human asks: `devpod delete homelab` on the host removes
   the workspace with its cluster and state; its three `*-default-…` Docker
   volumes stay (`docker volume ls -f dangling=true`, remove by name, no `prune`).

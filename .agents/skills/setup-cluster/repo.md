@@ -83,3 +83,33 @@ credentials are wrong: ask the human to rerun the block above. The write
 permission is tested by the push in SKILL.md step 6 (`403` there means the
 token is read-only). Keep Backstage off unless the repo is on GitHub: it
 reuses the token for its catalog file (apps.md).
+
+## Updates later (same workspace)
+
+Your repo is a copy; `upstream` is the public one. Update from the workspace
+that built the cluster: its Terraform state and
+`examples/complete/secrets.enc.yaml` live only there, because step 6 does not
+push them. If that workspace is deleted, your repo keeps the app secrets but
+nothing can manage the cluster any more: build a new one.
+
+```bash
+git fetch upstream
+git merge upstream/master          # or a release tag, to pick the moment
+mise exec -- just secrets-init     # creates files for new apps only, never overwrites
+git add argocd && { git diff --cached --quiet || git commit -m "chore(secrets): secrets for new apps"; }
+git push origin HEAD:master        # the branch Argo CD reads
+```
+
+Argo CD then syncs apps, charts and profiles from the pushed branch by itself.
+Then, only if they apply:
+
+- `terraform/` changed (`git diff --stat ORIG_HEAD HEAD -- terraform`): run the
+  step 7 provision command again with the **same** environment name. A new name
+  issues about 10 certificates, and Let's Encrypt allows 50 per tailnet a week.
+- `mise.toml` changed: `mise install --locked`.
+
+Read `CHANGELOG.md` before merging: a `!` marks a breaking change. Conflicts
+are likely only in `argocd/config/features.k3d.yaml` (your app choice) and
+`examples/complete/main.tf` (repo URL, revision): keep your values. The
+workspace image updates only with `devpod up homelab --recreate`, which deletes
+the workspace state: do it only with the human's OK.
