@@ -50,6 +50,8 @@ func TestCheck(t *testing.T) {
 		{"workspace config moved", "missing path: .devcontainer/devcontainer.json", rename(".devcontainer/devcontainer.json", ".devcontainer/dc.json")},
 		{"link broken", "SKILL.md: broken link sops.md", replace(skillDir+"/SKILL.md", "[sops-age.md](sops-age.md)", "[sops-age.md](sops.md)")},
 		{"new skill file is checked", "names a missing path: scripts/nope.sh", write(skillDir+"/extra.md", "Run `scripts/nope.sh`.\n")},
+		{"anchor renamed", "broken anchor prerequisites.md#check-the-oauth-pair", replace(skillDir+"/prerequisites.md", "### Check the OAuth pair", "### Check the pair")},
+		{"anchor in another folder renamed", "broken anchor", replace(".devcontainer/README.md", "### Colima on macOS", "### Colima")},
 		{"prose saying just is not a recipe", "", write(skillDir+"/extra.md", "Install just the core apps first, then just wait.\n")},
 		{"fenced just recipe is checked", "names a missing just recipe: no-such-recipe", write(skillDir+"/extra.md", "```bash\njust no-such-recipe\n```\n")},
 		{"inline just recipe is checked", "names a missing just recipe: no-such-recipe", write(skillDir+"/extra.md", "Run `just no-such-recipe` next.\n")},

@@ -33,15 +33,16 @@ var watchedText = []struct{ text, file string }{
 }
 
 var (
-	urlRe     = regexp.MustCompile("[a-z]+://[^ )>`\"]*") // https://…/docs/… is not a repo path
-	linkRe    = regexp.MustCompile(`\]\(([^)]+)\)`)
-	pathRe    = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./-])((?:\.agents|\.devcontainer|argocd|docs|examples|scripts|terraform)/[A-Za-z0-9._/<>*-]*[A-Za-z0-9_>*])`)
-	fenceRe   = regexp.MustCompile("(?s)```.*?```")
-	inlineRe  = regexp.MustCompile("`[^`\\n]+`")
-	justRe    = regexp.MustCompile(`\bjust (?:--justfile [^ ]+ )?([a-z][a-z0-9-]*)`)
-	tfVarRe   = regexp.MustCompile(`TF_VAR_([a-z0-9_]+)`)
-	outputRe  = regexp.MustCompile(`output -raw ([a-z0-9_]+)`)
-	secretsRe = regexp.MustCompile(`local\.secrets((?:\.[a-z0-9_]+)+)`)
+	urlRe          = regexp.MustCompile("[a-z]+://[^ )>`\"]*") // https://…/docs/… is not a repo path
+	linkRe         = regexp.MustCompile(`\]\(([^)]+)\)`)
+	pathRe         = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./-])((?:\.agents|\.devcontainer|argocd|docs|examples|scripts|terraform)/[A-Za-z0-9._/<>*-]*[A-Za-z0-9_>*])`)
+	fenceRe        = regexp.MustCompile("(?s)```.*?```")
+	headingPunctRe = regexp.MustCompile(`[^\p{L}\p{N} _-]`)
+	inlineRe       = regexp.MustCompile("`[^`\\n]+`")
+	justRe         = regexp.MustCompile(`\bjust (?:--justfile [^ ]+ )?([a-z][a-z0-9-]*)`)
+	tfVarRe        = regexp.MustCompile(`TF_VAR_([a-z0-9_]+)`)
+	outputRe       = regexp.MustCompile(`output -raw ([a-z0-9_]+)`)
+	secretsRe      = regexp.MustCompile(`local\.secrets((?:\.[a-z0-9_]+)+)`)
 )
 
 // exampleDir is the Terraform root the skill drives.
@@ -111,15 +112,22 @@ func check(root string) []string {
 		r.fail("SKILL.md is %d lines, more than 160", n)
 	}
 
-	// 2. Relative links resolve (a bare #anchor is skipped).
+	// 2. Relative links resolve, and a #anchor names a heading of its target
+	// (a bare #anchor is checked against the same file).
 	for _, name := range slices.Sorted(maps.Keys(docs)) {
 		for _, link := range submatches(linkRe, docs[name]) {
-			target, _, _ := strings.Cut(link, "#")
-			if target == "" || strings.HasPrefix(link, "http:") || strings.HasPrefix(link, "https:") || strings.HasPrefix(link, "mailto:") {
+			target, anchor, _ := strings.Cut(link, "#")
+			if strings.HasPrefix(link, "http:") || strings.HasPrefix(link, "https:") || strings.HasPrefix(link, "mailto:") {
 				continue
 			}
-			if !r.exists(filepath.Join(skillDir, target)) {
+			rel := filepath.Join(skillDir, target)
+			if target == "" {
+				rel = filepath.Join(skillDir, name)
+			}
+			if !r.exists(rel) {
 				r.fail("%s: broken link %s", name, link)
+			} else if anchor != "" && strings.HasSuffix(rel, ".md") && !slices.Contains(headingSlugs(r.read(rel)), anchor) {
+				r.fail("%s: broken anchor %s", name, link)
 			}
 		}
 	}
@@ -302,6 +310,27 @@ func (r *repo) readAll(patterns ...string) string {
 		}
 	}
 	return b.String()
+}
+
+// headingSlugs returns the GitHub anchors of the headings of a markdown file:
+// lowercase, punctuation dropped, spaces to "-", repeats numbered -1, -2.
+func headingSlugs(md string) []string {
+	var slugs []string
+	seen := map[string]int{}
+	for _, line := range strings.Split(fenceRe.ReplaceAllString(md, ""), "\n") {
+		text, ok := strings.CutPrefix(strings.TrimLeft(line, "#"), " ")
+		if !ok || !strings.HasPrefix(line, "#") {
+			continue
+		}
+		slug := strings.ReplaceAll(strings.ToLower(headingPunctRe.ReplaceAllString(strings.TrimSpace(text), "")), " ", "-")
+		if n := seen[slug]; n > 0 {
+			slugs = append(slugs, fmt.Sprintf("%s-%d", slug, n))
+		} else {
+			slugs = append(slugs, slug)
+		}
+		seen[slug]++
+	}
+	return slugs
 }
 
 // codeOf returns only the fenced blocks and inline `code` of s, so the word
