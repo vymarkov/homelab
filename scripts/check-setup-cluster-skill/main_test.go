@@ -48,7 +48,7 @@ func TestCheck(t *testing.T) {
 		{"error text changed", `"coder_external_auth_enabled requires" is not in`, replace("terraform/coder.tf", "coder_external_auth_enabled requires", "coder external auth needs")},
 		{"output renamed", "output argocd_url is missing in examples/onepassword", replace("examples/onepassword/outputs.tf", `output "argocd_url"`, `output "argocd_address"`)},
 		{"TF_VAR renamed", "sops-age.md: TF_VAR_coder_on is not a variable of examples/complete", replace(skillDir+"/sops-age.md", "mise exec -- just provision", "TF_VAR_coder_on=false mise exec -- just provision")},
-		{"path moved", "missing path: .devcontainer/host-docker/devcontainer.json", rename(".devcontainer/host-docker/devcontainer.json", ".devcontainer/host-docker/dc.json")},
+		{"workspace config moved", "missing path: .devcontainer/devcontainer.json", rename(".devcontainer/devcontainer.json", ".devcontainer/dc.json")},
 		{"link broken", "SKILL.md: broken link sops.md", replace(skillDir+"/SKILL.md", "[sops-age.md](sops-age.md)", "[sops-age.md](sops.md)")},
 		{"new skill file is checked", "names a missing path: scripts/nope.sh", write(skillDir+"/extra.md", "Run `scripts/nope.sh`.\n")},
 		{"path needs a left boundary", "", write(skillDir+"/extra.md", "Not a repo path: `subscripts/nope.sh`.\n")},

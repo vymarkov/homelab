@@ -1,21 +1,19 @@
 ---
 name: setup-cluster
-description: Use when setting up a k8s-homelab cluster for the first time — a fresh clone or fork, a new machine, "set up my cluster", "bootstrap", "first run", no age key or cluster secrets yet, missing CLIs (mise, terraform, sops, age, k3d, op, docker, tailscale), or choosing where cluster secrets live (1Password or SOPS + age).
+description: Use when setting up a k8s-homelab cluster for the first time — a fresh clone or fork, a new machine with only Docker and DevPod, "set up my cluster", "bootstrap", "first run", no age key or cluster secrets yet, or choosing where cluster secrets live (1Password or SOPS + age).
 ---
 
 # Setting up the first cluster
 
 ## Overview
 
-Takes a fresh clone or fork to a running local k3d cluster with Argo CD,
-Pocket ID and the apps the human picks ([apps.md](apps.md)). The human does only what needs their accounts, a browser or sudo.
-You do the rest and check each step before the next.
+Takes a machine with only Docker and DevPod to a local k3d cluster inside a
+DevPod workspace, with Argo CD, Pocket ID and the apps the human picks
+([apps.md](apps.md)). The human does only what needs their accounts, a browser
+or sudo. You do the rest and check each step before the next.
 
-Scope: local k3d through `examples/onepassword` (1Password) or
-`examples/complete` (SOPS + age), easiest in the Linux Dev Container
-(prerequisites.md). On a macOS host outside it, `just k3d-up` (`ip`,
-`/sys/class/net`) and `just secrets-init` (bash 4 `globstar`) fail: ask the
-human to reopen in the container. The Hetzner prod cluster is out of scope.
+Scope: a first-look homelab through `examples/onepassword` (1Password) or
+`examples/complete` (SOPS + age). VPS and existing clusters come later.
 
 ## Rules
 
@@ -28,12 +26,14 @@ human to reopen in the container. The Hetzner prod cluster is out of scope.
    run the check yourself.
 3. **Check before moving on.** A failed check stops the run: report where, why, and the fix.
 4. **Push only to the human's repo and only the files step 6 lists.**
+5. **Commands run in the workspace:** `ssh homelab.devpod 'cd /workspaces/homelab
+   && bash -s' <<'EOF'` (prerequisites.md). Below they omit that wrapper.
 
 ## Steps
 
 | # | Step | Where | Done when |
 | --- | --- | --- | --- |
-| 1 | Tools, Tailscale, GitHub fork | [prerequisites.md](prerequisites.md) | every check there passes |
+| 1 | Workspace, tools, Tailscale, GitHub fork | [prerequisites.md](prerequisites.md) | `ssh homelab.devpod` works and every check there passes |
 | 2 | Choose the secret store and the apps | below | the human chose both |
 | 3 | Store setup | path file, section "Store setup" | `AGE_RECIPIENT` is exported |
 | 4 | Make the repo yours | below | the homepage Secret decrypts with your key; app toggles agree |
@@ -100,8 +100,7 @@ git push origin HEAD:master   # replace master with the configured revision
 ```
 
 Ask before pushing unless the human's prompt already allowed it. Any
-`NOT ENCRYPTED` line stops the run. No push access in this shell (a Dev
-Container without git credentials): commit here, the human pushes from the host.
+`NOT ENCRYPTED` line stops the run. No push credentials: `gh auth setup-git`.
 
 ## 7. Cluster and provision
 
@@ -113,7 +112,7 @@ KUBECONFIG=$PWD/kubeconfig mise exec -- kubectl get nodes   # Ready
 ```
 
 Then run the path's provision command (end of its path file), in the
-background if your harness can: 15–30 minutes. Its `AWS_*=unused` stops the
+detached (prerequisites.md): 15–30 minutes. Its `AWS_*=unused` stops the
 `aws` provider failing on empty backup keys (`No valid credential sources
 found`); drop it once [PR #200](https://github.com/vymarkov/k8s-homelab/pull/200)
 is merged. Run it **once**: fix a failure's cause first. Each new environment
@@ -135,9 +134,12 @@ Give the human:
 - the next step: a Pocket ID passkey account, [docs/pocket-id-account.md](../../../docs/pocket-id-account.md)
 - the backup reminder: the age key (`~/.config/sops/age/keys.txt` or the
   1Password item) is the only way to decrypt the cluster secrets
-- teardown: SOPS path `mise exec -- just destroy`; 1Password path `mise exec -- just k3d-down`
-  and delete `examples/onepassword/terraform.tfstate*`. Tailscale devices, the
-  OAuth client and the 1Password service account stay until the human removes them.
+- teardown, only if the human asks: `devpod delete homelab` on the host removes
+  the workspace with its cluster and state; its three `*-default-…` Docker
+  volumes stay (`docker volume ls -f dangling=true`, remove by name, no `prune`).
+  Tailscale devices, the OAuth client and the 1Password service account stay
+  until the human removes them. Cluster only: `just destroy` (SOPS path) or
+  `just k3d-down` plus deleting `examples/onepassword/terraform.tfstate*`.
 
 ## Common mistakes
 
@@ -153,7 +155,6 @@ Give the human:
 | `curl: (28)` loops at `Waiting for …/healthz` | Let's Encrypt `429`: certificate limit for the tailnet | `kubectl logs -n tailscale-system <ts-argocd-… pod> \| grep rateLimited`; wait for its "retry after" time, then rerun once. Never recreate the cluster |
 | `Invalid index` in the `examples/onepassword` plan | a field label is missing or misspelled in the item | onepassword.md, item fields |
 | no `.env`, or it still has empty values | `mise exec` runs, but every `[env]` value it sets is empty | `cp .env.example .env`, fill it |
-| `mise exec` exits 1 naming tools you never use, or `install --locked` rejects them | tools pinned in `~/.config/mise/config.toml` fail to install or are not in `mise.lock` | `eval "$(mise activate bash)"`, or fix or remove them |
-| `k3d-up` dies on `ip` or `/sys/class/net` | macOS or Windows host outside a container | reopen the clone in the Dev Container (prerequisites.md) |
-| `Cannot connect to the Docker daemon` | engine stopped, or colima VM not started | prerequisites.md, Docker engine |
-| a container made inside the dev container is missing on the host | Docker-in-Docker: nested daemon, its own `docker ps` | `.devcontainer/host-docker/devcontainer.json` |
+| `devpod up` fails, `Cannot connect to the Docker daemon`, or `ssh homelab.devpod` does not resolve | Docker or the colima VM stopped, no `docker` provider, or no SSH block | prerequisites.md, Workspace |
+| `command not found: terraform` or `just`, or the repo is missing | the command ran on the host | run it through `ssh homelab.devpod` (rule 5) |
+| `kubectl get nodes` is empty, the node log loops on `Waiting for containerd startup` and `too many open files` | the host's inotify limit is used up by other k3d clusters and containers | the human, on the host: `sudo sysctl fs.inotify.max_user_instances=8192` (add it to `/etc/sysctl.d/` to keep it), then `k3d cluster delete <name>` in the workspace and rerun `just k3d-up` |

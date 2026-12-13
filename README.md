@@ -21,11 +21,11 @@ domains and secrets to your own setup.
 
 ## First-time setup with an AI agent
 
-Paste the prompt into your AI agent on the machine that will run the cluster
-(~30-45 min). The agent clones this repo, forks it to your GitHub account (the
-setup pushes your encrypted secrets there) and installs the cluster through the
-setup-cluster skill. On macOS the skill asks you to reopen the clone in the Dev
-Container below, where the pinned tools already exist.
+Paste the prompt into your AI agent on a machine that has only Docker and
+[DevPod](https://devpod.sh) (~30-45 min). The agent creates a DevPod workspace
+from this repo, with every pinned tool inside it, and builds the cluster there
+through the setup-cluster skill. It forks the repo to your GitHub account from
+inside the workspace, because the setup pushes your encrypted secrets there.
 
 You get a local k3d cluster reachable from your tailnet with Argo CD, single
 sign-on through Pocket ID, PostgreSQL and Homepage, plus the apps you pick:
@@ -35,46 +35,29 @@ and Backstage are optional (the app choice needs the SOPS + age path; with
 store: 1Password (offered first) or SOPS + age.
 
 ```text
-Clone https://github.com/vymarkov/homelab into ~/homelab on this machine (if
-it is already there, use it) and work from that directory. Then set up my
-homelab on a local k3d cluster: follow .agents/skills/setup-cluster/SKILL.md
-step by step. Install what is missing, fork the repo to my GitHub account when
-the skill needs the fork, ask me where to keep the secrets and which apps to
-run, and hand me anything that needs sudo, a browser or a secret. You may
-commit and push the generated encrypted files to my fork.
+This machine has only Docker and DevPod. Create the workspace with
+`devpod up github.com/vymarkov/homelab --id homelab --provider docker --ide none`
+(if the workspace `homelab` exists, use it). Then read
+/workspaces/homelab/.agents/skills/setup-cluster/SKILL.md through
+`ssh homelab.devpod` and follow it step by step to set up my homelab on a local
+k3d cluster inside that workspace. Install what is missing, fork the repo to my
+GitHub account when the skill needs the fork, ask me where to keep the secrets
+and which apps to run, and hand me anything that needs sudo, a browser or a
+secret. You may commit and push the generated encrypted files to my fork.
 ```
 
-The setup stops at a local k3d cluster. For a cluster you already run - k3s on
-your own nodes or managed Kubernetes - the same `terraform/` module installs
-onto whatever your kubeconfig points at, and
-[docs/k3s-node-setup.md](docs/k3s-node-setup.md) covers the nodes; no skill
-walks that path yet.
-
-Outside a Codespace you need a Docker engine on your machine. Set it up on the
-host before you open the container: Docker Desktop, or colima on macOS without
-Desktop. [.devcontainer/README.md](.devcontainer/README.md#choosing-the-docker-daemon)
-says how, and when to open `.devcontainer/host-docker/devcontainer.json`
-instead of the default Docker-in-Docker config (a Codespace keeps the default).
-
-**Docker Engine 29 and later** turn on the containerd image store, which breaks
-k3d on some hosts: `k3d cluster create` succeeds, then `kubectl get nodes` stays empty
-and the node log loops on `Waiting for containerd startup`. Turn the image
-store off (`"features": {"containerd-snapshotter": false}` in
-`/etc/docker/daemon.json`, then restart Docker), or use the Docker Desktop
-toggle.
+The setup stops at a local k3d cluster in the workspace; VPS and existing
+clusters come later. Get Docker with Docker Desktop, or colima on macOS without
+Desktop ([how](.devcontainer/README.md#colima-on-macos)), and DevPod
+from https://devpod.sh.
 
 ## Prerequisites
 
-- Linux or macOS with Docker, and [mise](https://mise.jdx.dev) for
-  pinned tools (`mise.toml`; `curl https://mise.run | sh`, `mise trust`,
-  `mise install`). See
+- Docker and [DevPod](https://devpod.sh) on a Linux or macOS host. Every other
+  tool is pinned in `mise.toml` and comes with the workspace. See
   [docs/development-environment.md](docs/development-environment.md).
 - A Tailscale account, and a secret store: 1Password or an age key for SOPS.
   Secrets are not included; you create your own.
-- For the production-style setup: a Kubernetes cluster (k3s), Tailscale, and
-  S3-compatible storage for backups. See
-  [docs/k3s-node-setup.md](docs/k3s-node-setup.md) and
-  [docs/object-storage.md](docs/object-storage.md).
 
 ## Setting up by hand
 

@@ -10,9 +10,9 @@ plaintext, as on every path.
 
 ## Store setup
 
-1. **Sign in.** The human turns on 1Password app → Settings → Developer →
-   *Integrate with 1Password CLI*. Check: `op whoami`. On failure or no
-   account, offer SOPS + age (SKILL.md step 2).
+1. **Sign in.** The workspace cannot reach the 1Password app on the host, so
+   `op whoami` fails there unless `op` is already signed in. If it fails, offer
+   SOPS + age (SKILL.md step 2); do not send the human to the app settings.
 2. **Vault.** `op vault get homelab-vault >/dev/null 2>&1 || op vault create homelab-vault`
 3. **Item.** The age key, Pocket ID token and tailnet name are filled in for
    the human. The Tailscale fields start as `CHANGE_ME`. There is no

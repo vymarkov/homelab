@@ -1,28 +1,61 @@
-# Prerequisites: tools, Tailscale, GitHub fork
+# Prerequisites: workspace, tools, Tailscale, GitHub fork
 
 Run each check yourself. When one fails, hand the human the install block
 for their OS (SKILL.md rule 2), then check again.
 
-## Dev container (recommended)
+## Workspace
 
-Opening the clone in a Dev Container gives every pinned tool at once: VS Code
-"Dev Containers: Reopen in Container", the Dev Containers CLI
-(`devcontainer up --workspace-folder .`), DevPod, or a GitHub Codespace. The
-container is Linux, so the macOS limits in SKILL.md do not apply inside it.
+The only tools the host needs are Docker and DevPod. Every pinned tool lives in
+a DevPod workspace built from the repo's default `.devcontainer/devcontainer.json`
+(Docker-in-Docker: k3d runs in the workspace's own daemon, so deleting the
+workspace deletes the cluster). Check on the host:
 
-The default `.devcontainer/devcontainer.json` runs Docker-in-Docker; a GitHub
-Codespace uses it. For macOS with colima, or a host that cannot nest overlayfs,
-the human opens `.devcontainer/host-docker/devcontainer.json`, which talks to
-the host's daemon. Which config, and how to point it at colima's socket:
-[.devcontainer/README.md](../../../.devcontainer/README.md#choosing-the-docker-daemon).
+```bash
+docker info >/dev/null && echo DOCKER OK      # engine running; else the human starts Docker Desktop or colima
+devpod version                                 # else the human installs DevPod: https://devpod.sh
+devpod provider list                           # a `docker` row; else: devpod provider add docker
+```
 
-`mise: command not found` inside the container means the image predates the
-switch to mise. Rebuild the container once the image build on `master` has
-finished, or install mise in it: `curl https://mise.run | sh`.
+Docker on the host: Linux, `curl -fsSL https://get.docker.com | sudo sh && sudo
+usermod -aG docker "$USER"` (the human logs out and back in); macOS, Docker
+Desktop, or colima sized as in
+[.devcontainer/README.md](../../../.devcontainer/README.md#colima-on-macos).
+
+Create the workspace once, or reuse it if `devpod list` already has `homelab`
+(~2–5 min the first time, it pulls the image):
+
+```bash
+devpod up github.com/vymarkov/homelab --id homelab --provider docker --ide none
+ssh homelab.devpod 'cd /workspaces/homelab && mise --version'   # prints a version
+```
+
+If `ssh` cannot resolve `homelab.devpod`, DevPod did not write its SSH block:
+`devpod up homelab --ide none` again.
+
+**Every later command runs in the workspace, from the host,** as a script on
+stdin of one ssh, never as `devpod ssh homelab -- cmd` (it drops arguments).
+The quoted `'EOF'` makes the host expand nothing, so `$PWD`, `$(…)` and single
+quotes reach the workspace unchanged:
+
+```bash
+ssh homelab.devpod 'cd /workspaces/homelab && bash -s' <<'EOF'
+<commands>
+EOF
+```
+
+The rest of this skill writes `<commands>` only. A command that runs for
+minutes (provision) goes detached, then you poll its log:
+`setsid nohup <cmd> </dev/null >/tmp/run.log 2>&1 &`. A plain `&` or `nohup`
+dies or hangs with the ssh session. What the human types (the `sops` editor,
+secrets) runs in their own terminal: `ssh -t homelab.devpod`.
+
+`mise: command not found` in the workspace means its image predates the switch
+to mise. With the human's OK (it deletes the workspace's state), rebuild once
+the image build on `master` has finished: `devpod up homelab --recreate`.
 
 The 1Password CLI is the one tool the image does not ship. On the 1Password
-path inside the container, install it from the Linux repository (last table
-row below) before step 3 of SKILL.md.
+path, install it in the workspace from the Linux repository (last table row
+below) before step 3 of SKILL.md.
 
 ## CLIs
 
@@ -35,34 +68,12 @@ environment.
 
 | Tool | Check | Install |
 | --- | --- | --- |
-| mise | `mise version` | human: `curl https://mise.run \| sh`, or their package manager |
+| mise | `mise version` | ships in the workspace; see [Workspace](#workspace) if missing |
 | Repo CLIs | `mise exec -- bash -c 'terraform version && sops --version && age --version && k3d version && just --version && yq --version && gomplate --version && gh --version && kubectl version --client'` | you: `mise trust --yes mise.toml && mise install --locked` (downloads the pinned tools, ~1–2 min). It may exit 1 listing tools from your global `~/.config/mise/config.toml` that are not in `mise.lock`: not a repo failure, judge by the check |
-| Docker engine | `docker info` | [Docker engine](#docker-engine) below |
 | git identity | `git config user.email` | human: `git config --global user.name "…" && git config --global user.email "…"` |
-| Tailscale | `tailscale status` | Linux host: `curl -fsSL https://tailscale.com/install.sh \| sh && sudo systemctl enable --now tailscaled`. Inside a container, no systemd and no browser: see [Tailscale](#tailscale) below |
-| openssl | `openssl version` | OS package (`just secrets-init` needs it) |
-| 1Password CLI (1Password path only) | `op --version` | macOS: `brew install 1password-cli`. Linux: the apt/dnf/pacman repo from https://developer.1password.com/docs/cli/get-started/ |
-
-## Docker engine
-
-**Linux:** `curl -fsSL https://get.docker.com | sudo sh && sudo usermod -aG
-docker "$USER"`. The new group reaches only new sessions: the human logs out
-and back in, then restarts your session.
-
-**macOS:** the human does this on the host, before opening the Dev Container
-— inside it there is no `brew` and no way to start or resize the VM. Docker
-Desktop first: if `test -d /Applications/Docker.app` succeeds, the human starts
-it. Otherwise colima, sized and wired to the host-docker config as in
-[.devcontainer/README.md](../../../.devcontainer/README.md#colima-on-macos).
-
-**Docker Engine 29 and later** turn on the containerd image store, which breaks
-k3d on some hosts: `k3d cluster create` succeeds, `kubectl get nodes` stays empty, and
-the node log loops on `Waiting for containerd startup`. The human turns it off
-(`"features": {"containerd-snapshotter": false}` in `/etc/docker/daemon.json`,
-then restarts Docker, or the Docker Desktop toggle), deletes the half-made
-cluster (`k3d cluster delete <name>`) and reruns step 7.
-
-Per environment: [docs/development-environment.md](../../../docs/development-environment.md).
+| Tailscale | `tailscale status` | the workspace has no systemd and no browser: see [Tailscale](#tailscale) below |
+| openssl | `openssl version` | ships in the workspace (`just secrets-init` needs it) |
+| 1Password CLI (1Password path only) | `op --version` | the Linux repository from https://developer.1password.com/docs/cli/get-started/ |
 
 ## Tailscale
 
@@ -85,26 +96,23 @@ does these steps in https://login.tailscale.com/admin:
    secret once.
    Terraform uses the OAuth Credentials scope to create the operator's
    separate client. See [Tailscale scope reference](https://tailscale.com/docs/reference/trust-credentials).
-4. **Join from the machine that runs provision.** On a Linux host with
-   systemd, install Tailscale and run `sudo systemctl enable --now tailscaled`.
-   In a Dev Container, install Tailscale inside the container with
-   `curl -fsSL https://tailscale.com/install.sh | sh` and start the daemon
-   if it is absent:
+4. **Join from the workspace, the machine that runs provision.** The
+   workspace has no systemd; its `node` user has passwordless `sudo`. Install
+   Tailscale there with `curl -fsSL https://tailscale.com/install.sh | sh` and
+   start the daemon if it is absent:
 
    ```bash
-   sudo -v
-   sudo -n tailscaled --state=/var/lib/tailscale/tailscaled.state \
-     --socket=/var/run/tailscale/tailscaled.sock >/tmp/tailscaled.log 2>&1 &
+   sudo -n setsid nohup tailscaled --state=/var/lib/tailscale/tailscaled.state \
+     --socket=/var/run/tailscale/tailscaled.sock </dev/null >/tmp/tailscaled.log 2>&1 &
    ```
 
    Run `sudo tailscale up --accept-dns=true` and open the login URL in a
-   browser on the host if prompted. For a headless, disposable container,
-   the human can instead enter the OAuth secret in their Bash terminal:
+   browser on the host if prompted. Or the human enters the OAuth secret in
+   their own terminal, opened with `ssh -t homelab.devpod`:
 
    ```bash
    (
      set +x
-     sudo -v &&
      read -rs -p 'Tailscale OAuth client secret: ' ts_secret && printf '\n' &&
      [[ -n "$ts_secret" ]] &&
      sudo -n tailscale up --auth-key=file:/dev/stdin \
@@ -143,10 +151,11 @@ exit 0 and `Tailscale OAuth OK`; anything else is the console steps above.
 ## GitHub fork
 
 Argo CD syncs your encrypted secrets from your fork. The upstream repo's
-files are encrypted to the upstream owner's key.
+files are encrypted to the upstream owner's key. The workspace is created from
+upstream, so the fork is made inside it. Run these in the workspace:
 
 ```bash
-mise exec -- gh auth status            # if this fails, the human runs: mise exec -- gh auth login
+mise exec -- gh auth status    # if this fails, the human runs in their own terminal: ssh -t homelab.devpod, then gh auth login (they open the device-flow URL in a browser)
 mise exec -- gh repo view "$(git remote get-url origin)" --json nameWithOwner,isFork,visibility,url
 ```
 
@@ -156,11 +165,13 @@ mise exec -- gh repo view "$(git remote get-url origin)" --json nameWithOwner,is
 | Upstream `vymarkov/homelab` and you are not `vymarkov` | `mise exec -- gh repo fork --remote` (the fork becomes `origin` and upstream becomes `upstream`) |
 | Not a fork, but owned by `gh api user -q .login` | ready; SKILL.md step 4 treats it as a fork |
 
+Then `argocd_github_repo_url` (SKILL.md step 4) is the fork's URL, not upstream's.
+
 **GitHub token (human), private repo only.** Read `visibility` above; a fork
 of a private repo is private too.
 
-- `PUBLIC`: no token. Argo CD clones anonymously, and the SOPS provision
-  command turns Backstage off.
+- `PUBLIC`: no token. Argo CD clones anonymously. Keep Backstage off
+  ([apps.md](apps.md)): it needs the token.
 - `PRIVATE`: a fine-grained PAT for this repo only, with *Contents:
   Read-only* (https://github.com/settings/personal-access-tokens/new). Argo
   CD clones with it, and Backstage needs it. It goes into the secret store,
