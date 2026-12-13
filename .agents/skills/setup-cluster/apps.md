@@ -14,7 +14,7 @@ must agree: its Terraform arguments in `examples/complete/main.tf` (inside
 | Verdaccio | off | `verdaccio_enabled` | `app-verdaccio` | a real `verdaccio.htpasswd` line to log in |
 | Hermes | off | `hermes_agent_enabled` | `enabled` in `argocd/apps/hermes-agent/roster/leader.yaml` | an OpenRouter API key and a Telegram bot token |
 | Coder | off | `coder_enabled`, `coder_template_enabled` | `platform-coder`, `platform-coder-database` | a GitHub App (`coder_external_auth_enabled requires …`) |
-| Backstage | off | `backstage_enabled` | `app-backstage`, `app-backstage-db-role` | a GitHub PAT (`backstage_enabled requires argocd_github_token`) |
+| Backstage | off | `backstage_enabled` | `app-backstage`, `app-backstage-db-role` | a repo on GitHub and its token in `argocd.github_token` (`backstage_enabled requires argocd_github_token`) |
 
 Each app adds one Tailscale certificate (Hermes two), from the same 50 a week
 per tailnet that SKILL.md step 7 warns about.

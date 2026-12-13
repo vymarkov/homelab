@@ -24,8 +24,11 @@ domains and secrets to your own setup.
 Paste the prompt into your AI agent on a machine that has only Docker and
 [DevPod](https://devpod.sh) (~30-45 min). The agent creates a DevPod workspace
 from this repo, with every pinned tool inside it, and builds the cluster there
-through the setup-cluster skill. It forks the repo to your GitHub account from
-inside the workspace, because the setup pushes your encrypted secrets there.
+through the setup-cluster skill. Argo CD installs the apps from Git, so the
+setup commits your encrypted secrets to a new, empty repo of your own: it asks
+where: a private GitHub repo is the tested path, GitLab, Gitea, Forgejo and
+other HTTPS hosts are documented but not tested. You need an account on one of
+them. No fork.
 
 You get a local k3d cluster reachable from your tailnet with Argo CD, single
 sign-on through Pocket ID, PostgreSQL and Homepage, plus the apps you pick:
@@ -39,10 +42,10 @@ This machine has only Docker and DevPod. Create the workspace with
 (if the workspace `homelab` exists, use it). Then read
 /workspaces/homelab/.agents/skills/setup-cluster/SKILL.md through
 `ssh homelab.devpod` and follow it step by step to set up my homelab on a local
-k3d cluster inside that workspace. Install what is missing, fork the repo to my
-GitHub account when the skill needs the fork, ask me which apps to run, and
-hand me anything that needs sudo, a browser or a secret. You may commit and
-push the generated encrypted files to my fork.
+k3d cluster inside that workspace. Install what is missing, ask me which Git
+host to use for my own empty repo for the encrypted secrets, ask me which apps
+to run, and hand me anything that needs sudo, a browser or a secret. You may
+commit and push the generated encrypted files to that repo.
 ```
 
 The setup stops at a local k3d cluster in the workspace; VPS and existing

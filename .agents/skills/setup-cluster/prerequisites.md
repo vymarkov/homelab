@@ -1,4 +1,4 @@
-# Prerequisites: workspace, tools, Tailscale, GitHub fork
+# Prerequisites: workspace, tools, Tailscale
 
 Run each check yourself. When one fails, hand the human the install block
 for their OS (SKILL.md rule 2), then check again.
@@ -65,7 +65,7 @@ environment.
 | Tool | Check | Install |
 | --- | --- | --- |
 | mise | `mise version` | ships in the workspace; see [Workspace](#workspace) if missing |
-| Repo CLIs | `mise exec -- bash -c 'terraform version && sops --version && age --version && k3d version && just --version && yq --version && gomplate --version && gh --version && kubectl version --client'` | you: `mise trust --yes mise.toml && mise install --locked` (downloads the pinned tools, ~1–2 min). It may exit 1 listing tools from your global `~/.config/mise/config.toml` that are not in `mise.lock`: not a repo failure, judge by the check |
+| Repo CLIs | `mise exec -- bash -c 'terraform version && sops --version && age --version && k3d version && just --version && yq --version && gomplate --version && kubectl version --client'` | you: `mise trust --yes mise.toml && mise install --locked` (downloads the pinned tools, ~1–2 min). It may exit 1 listing tools from your global `~/.config/mise/config.toml` that are not in `mise.lock`: not a repo failure, judge by the check |
 | git identity | `git config user.email` | human: `git config --global user.name "…" && git config --global user.email "…"` |
 | Tailscale | `tailscale status` | the workspace has no systemd and no browser: see [Tailscale](#tailscale) below |
 | openssl | `openssl version` | ships in the workspace (`just secrets-init` needs it) |
@@ -142,32 +142,3 @@ into `.agents/skills/setup-cluster/check-tailscale-oauth.sh`. It asks
 Tailscale for a token over `/dev/fd`, never argv, confirms all three Write
 scopes and `tag:k8s-operator`, and discards the token. Continue only after
 exit 0 and `Tailscale OAuth OK`; anything else is the console steps above.
-
-## GitHub fork
-
-Argo CD syncs your encrypted secrets from your fork. The upstream repo's
-files are encrypted to the upstream owner's key. The workspace is created from
-upstream, so the fork is made inside it. Run these in the workspace:
-
-```bash
-mise exec -- gh auth status    # if this fails, the human runs in their own terminal: ssh -t homelab.devpod, then gh auth login (they open the device-flow URL in a browser)
-mise exec -- gh repo view "$(git remote get-url origin)" --json nameWithOwner,isFork,visibility,url
-```
-
-| Result | Action |
-| --- | --- |
-| `isFork: true`, owned by `gh api user -q .login` | ready |
-| Upstream `vymarkov/homelab` and you are not `vymarkov` | `mise exec -- gh repo fork --remote` (the fork becomes `origin` and upstream becomes `upstream`) |
-| Not a fork, but owned by `gh api user -q .login` | ready; SKILL.md step 4 treats it as a fork |
-
-Then `argocd_github_repo_url` (SKILL.md step 4) is the fork's URL, not upstream's.
-
-**GitHub token (human), private repo only.** Read `visibility` above; a fork
-of a private repo is private too.
-
-- `PUBLIC`: no token. Argo CD clones anonymously. Keep Backstage off
-  ([apps.md](apps.md)): it needs the token.
-- `PRIVATE`: a fine-grained PAT for this repo only, with *Contents:
-  Read-only* (https://github.com/settings/personal-access-tokens/new). Argo
-  CD clones with it, and Backstage needs it. It goes into the secrets file,
-  never into chat.

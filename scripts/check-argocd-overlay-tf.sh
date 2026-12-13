@@ -8,6 +8,10 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 tf="$root/terraform"
 fail() { echo "check-argocd-overlay-tf: $*" >&2; exit 1; }
 
+# The code repo Secret must send argocd_repo_username: a literal there would
+# leave the input dead, and no console expression can see a resource.
+grep -q 'username = var.argocd_repo_username' "$tf/argocd.tf" || fail "the code repo Secret in terraform/argocd.tf must use var.argocd_repo_username"
+
 [[ -d "$tf/.terraform" ]] || terraform -chdir="$tf" init -backend=false -input=false >/dev/null
 
 # Print the value of one expression for the given -var flags (last line,
@@ -66,5 +70,12 @@ secret false "${code%.git}"
 secret false https://git.example.com/me/overlay.git
 secret false git@github.com:me/overlay.git
 secret false https://github.com.evil.example/me/overlay.git
+
+# Code repo credential username: GitHub's default, never blank.
+expect '"x-access-token"' 'var.argocd_repo_username'
+expect '"oauth2"' 'var.argocd_repo_username' -var 'argocd_repo_username=oauth2'
+# terraform console can exit 0 with a validation error on screen; read the text.
+out=$(eval_tf 'var.argocd_repo_username' -var 'argocd_repo_username= ' || true)
+grep -q 'argocd_repo_username must not be empty' <<<"$out" || fail "a blank argocd_repo_username must fail validation, got: $out"
 
 echo "ok"

@@ -46,6 +46,7 @@ func TestCheck(t *testing.T) {
 		}},
 		{"template key missing", "lacks verdaccio.htpasswd", replace(skillDir+"/secrets.template.yaml", `  htpasswd: "ci:!login-disabled"`+"\n", "")},
 		{"error text changed", `"coder_external_auth_enabled requires" is not in`, replace("terraform/coder.tf", "coder_external_auth_enabled requires", "coder external auth needs")},
+		{"repo username input renamed", `"argocd_repo_username" is not in terraform/variables.tf`, replaceAll("terraform/variables.tf", "argocd_repo_username", "argocd_repo_user")},
 		{"output renamed", "output argocd_url is missing in examples/complete", replace("examples/complete/outputs.tf", `output "argocd_url"`, `output "argocd_address"`)},
 		{"TF_VAR renamed", "sops-age.md: TF_VAR_coder_on is not a variable of examples/complete", replace(skillDir+"/sops-age.md", "mise exec -- just provision", "TF_VAR_coder_on=false mise exec -- just provision")},
 		{"workspace config moved", "missing path: .devcontainer/devcontainer.json", rename(".devcontainer/devcontainer.json", ".devcontainer/dc.json")},
@@ -158,6 +159,24 @@ func replace(rel, old, new string) func(*testing.T, string) {
 			t.Fatalf("%s does not contain %q", rel, old)
 		}
 		if err := os.WriteFile(path, bytes.Replace(data, []byte(old), []byte(new), 1), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// replaceAll is replace for every occurrence, for a name that appears in
+// several places of one file.
+func replaceAll(rel, old, new string) func(*testing.T, string) {
+	return func(t *testing.T, dir string) {
+		path := filepath.Join(dir, rel)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(data, []byte(old)) {
+			t.Fatalf("%s does not contain %q", rel, old)
+		}
+		if err := os.WriteFile(path, bytes.ReplaceAll(data, []byte(old), []byte(new)), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
