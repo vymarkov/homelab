@@ -8,6 +8,10 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 tf="$root/terraform"
 fail() { echo "check-argocd-overlay-tf: $*" >&2; exit 1; }
 
+# The code repo Secret must send argocd_repo_username: a literal there would
+# leave the input dead, and no console expression can see a resource.
+grep -q 'username = var.argocd_repo_username' "$tf/argocd.tf" || fail "the code repo Secret in terraform/argocd.tf must use var.argocd_repo_username"
+
 [[ -d "$tf/.terraform" ]] || terraform -chdir="$tf" init -backend=false -input=false >/dev/null
 
 # Print the value of one expression for the given -var flags (last line,
