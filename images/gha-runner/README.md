@@ -1,7 +1,7 @@
 # Custom ARC `actions-runner` image
 
-Based on `ghcr.io/actions/actions-runner` with Jetify Devbox (root
-`devbox.json` / `devbox.lock`), `eget`, and DevPod `v0.6.15`.
+Based on `ghcr.io/actions/actions-runner` with mise (root
+`mise.toml` / `mise.lock`), `eget`, and DevPod `v0.6.15`.
 
 ## Local build (required before CI workflow)
 

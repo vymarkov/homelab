@@ -1,9 +1,11 @@
 # Development environment
 
-CLI tools are pinned in `devbox.json`. Enter them with `devbox shell` or
-`devbox run -- …`. The DevContainer runs the same file after create.
+CLI tools are pinned in `mise.toml` (+ `mise.lock`). Enter them with an
+activated shell or `mise exec -- …`. The DevContainer runs `mise install`
+after create. `mise.toml` loads `.env` through `[env]`, so create it first:
+`cp .env.example .env` — mise commands fail while the file is missing.
 
-`docker` CLI is `docker-client@27.4.1` in `devbox.json`. The engine is started
+`docker` CLI is `docker-cli@27.4.1` in `mise.toml`. The engine is started
 by the environment you enter:
 
 | Path | Engine |

@@ -8,9 +8,9 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 patch=$(yq -r '.spec.templatePatch' "$root/argocd/bootstrap/applicationset.yaml")
 render_pkg="$root/scripts/homepage-appset-render"
 
-# CI installs Go with actions/setup-go. Locally: Go 1.24+ on PATH (not via curl).
+# CI installs Go with jdx/mise-action (mise.toml). Locally: Go 1.24+ on PATH (not via curl).
 if ! command -v go >/dev/null 2>&1; then
-  echo "go is required on PATH (CI: actions/setup-go; local: install Go from go.mod)" >&2
+  echo "go is required on PATH (CI: jdx/mise-action; local: mise install)" >&2
   exit 1
 fi
 

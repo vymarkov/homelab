@@ -4,7 +4,7 @@
 # .cursor/environment.json, and ADR-011).
 # Bake source: .devcontainer/devcontainer.build.json (thin default is image-only).
 # Runs on ARC scale set gha-runners (ADR-027). Needs enough DinD ephemeral
-# storage for a Nix/devbox bake (tens of GB); bump scale-set limits if the
+# storage for an image bake (tens of GB); bump scale-set limits if the
 # job fails on disk.
 # pull_request builds without pushing (no GHCR write).
 name: Build DevContainer (DevPod / Cursor)
@@ -52,7 +52,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Diagnose DinD MTU and GitHub release TLS
+      - name: Diagnose DinD MTU
         continue-on-error: true
         run: |
           set +e
@@ -65,15 +65,6 @@ jobs:
           docker network inspect bridge --format 'mtu={{index .Options "com.docker.network.driver.mtu"}} name={{.Name}}' 2>/dev/null || true
           echo '=== dind host-net eth0 mtu ==='
           docker run --rm --network host alpine:3.20 cat /sys/class/net/eth0/mtu 2>/dev/null || true
-          asset="https://github.com/jetify-com/devbox/releases/download/0.13.6/devbox_0.13.6_linux_amd64.tar.gz"
-          echo "=== curl -svL --max-time 30 ${asset} (runner) ==="
-          curl -svL --max-time 30 -o /dev/null "$asset" > /tmp/curl-runner.txt 2>&1
-          echo "curl_exit=$?"
-          tail -n 40 /tmp/curl-runner.txt
-          echo '=== curl -svL from a container on the default bridge ==='
-          docker run --rm curlimages/curl:8.16.0 curl -svL --max-time 30 -o /dev/null "$asset" > /tmp/curl-bridge.txt 2>&1
-          echo "docker_curl_exit=$?"
-          tail -n 40 /tmp/curl-bridge.txt
 
       - name: Install cosign
         if: github.event_name != 'pull_request'
@@ -81,7 +72,7 @@ jobs:
         with:
           cosign-release: "v2.2.4"
 
-      # Hosted runners only (no ARC DinD storage tuning); the Nix/devbox bake
+      # Hosted runners only (no ARC DinD storage tuning); the image bake
       # needs the disk. Same step as devcontainer-prebuild.yml.
       - name: Free disk space
         if: ${{ !startsWith(runner.name, 'gha-runners') }}

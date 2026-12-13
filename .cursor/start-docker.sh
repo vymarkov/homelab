@@ -69,7 +69,7 @@ for i in $(seq 1 30); do
   if [[ -S "$SOCK_PATH" ]]; then
     # Current login may not yet have the docker group; world-rw the socket
     # so `docker info` works immediately for the agent user and for
-    # `devbox run -- docker`.
+    # `mise exec -- docker`.
     sudo_if chmod 666 "$SOCK_PATH" || true
   fi
   if docker_ok; then

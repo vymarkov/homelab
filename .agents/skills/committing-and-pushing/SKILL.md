@@ -84,24 +84,24 @@ so run them locally (step 1 below).
 
 **Docs-only PR** (head carries `[skip ci]`):
 
-1. Run the checks the marker skips, inside devbox:
+1. Run the checks the marker skips, through mise:
    ```bash
-   devbox run -- npx commitlint --from origin/master --to HEAD
-   echo "<PR title>" | devbox run -- npx commitlint
-   devbox run -- bash scripts/check-terraform-module.sh
+   mise exec -- npx commitlint --from origin/master --to HEAD
+   echo "<PR title>" | mise exec -- npx commitlint
+   mise exec -- bash scripts/check-terraform-module.sh
    ```
 2. Push, open the PR (`gh pr create --base master`), mark it ready. No CI to
    wait for.
 
 **Any other PR** (head has no marker):
 
-1. Run the local equivalents, inside devbox:
+1. Run the local equivalents, through mise:
    ```bash
-   devbox run -- npx commitlint --from origin/master --to HEAD
+   mise exec -- npx commitlint --from origin/master --to HEAD
    for s in check-homepage-appset check-homepage-tf check-homepage-manifests check-gha-runners \
             check-argocd-code-repo check-argocd-overlay-tf check-backstage; do
-     devbox run -- bash "scripts/$s.sh" >/dev/null && echo "ok $s" || echo "FAIL $s"; done
-   devbox run -- bash scripts/check-features-overlays.sh --against origin/master
+     mise exec -- bash "scripts/$s.sh" >/dev/null && echo "ok $s" || echo "FAIL $s"; done
+   mise exec -- bash scripts/check-features-overlays.sh --against origin/master
    ```
    App or platform change: the `testing-app-changes` skill runs the full set.
 2. Make the head a normal commit and push it **on its own** (after any

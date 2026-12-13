@@ -4,34 +4,12 @@ FROM mcr.microsoft.com/devcontainers/typescript-node:26-bookworm
 # Existing PAT-created packages still need Manage Actions access.
 LABEL org.opencontainers.image.source=https://github.com/vymarkov/k8s-homelab
 
-# Flakes (github:… packages in devbox.json) + no sandbox (single-user store).
-# Empty build-users-group so uid 0 can build; this image has no nixbld group.
-RUN mkdir -p /etc/nix && printf '%s\n' \
-  'experimental-features = nix-command flakes' \
-  'sandbox = false' \
-  'build-users-group =' \
-  > /etc/nix/nix.conf
-
 ENV EGET_VERSION=1.3.4 \
-    JUST_VERSION=1.40.0 \
-    STARSHIP_VERSION=1.27.0 \
-    GH_VERSION=2.92.0 \
-    DIRENV_VERSION=2.37.1
+    STARSHIP_VERSION=1.27.0
 
 USER node
 ENV HOME=/home/node \
-    USER=node \
-    DEVBOX_NO_PROMPT=1
-
-# Single-user Nix. Creates /nix owned by node. install.sh only sources this profile.
-RUN set -eux; \
-  curl -fsSL https://nixos.org/nix/install -o /tmp/nix-install.sh; \
-  sh /tmp/nix-install.sh --no-daemon; \
-  rm -f /tmp/nix-install.sh; \
-  . "$HOME/.nix-profile/etc/profile.d/nix.sh"; \
-  nix --version
-
-ENV PATH="/home/node/.nix-profile/bin:${PATH}"
+    USER=node
 
 USER root
 WORKDIR /
@@ -58,36 +36,18 @@ RUN set -eux; \
     rm -rf /tmp/eget.tar.gz "/tmp/eget-${EGET_VERSION}-linux_${EGET_ARCH}"; \
     eget --version
 
-# Install just, gh, starship via eget at pinned versions (--asset tar.gz for gh to avoid interactive choice;
-# --asset musl for starship, which ships both gnu and musl tarballs on x86_64)
+# Install starship via eget (not a mise tool). --asset musl: it ships both gnu
+# and musl tarballs on x86_64.
 RUN mkdir -p /tmp/eget-install && cd /tmp/eget-install && \
-    eget casey/just --tag ${JUST_VERSION} --to /usr/local/bin && \
-    eget cli/cli --tag v${GH_VERSION} --asset tar.gz --to /usr/local/bin && \
     eget starship/starship --tag v${STARSHIP_VERSION} --asset musl --to /usr/local/bin && \
     starship --version && \
     rm -rf /tmp/eget-install
 
-# direnv: do not use christophermacgown Feature — it defaults architecture=amd64 and
-# only "works" on arm64 hosts via qemu-user (CI arm runners fail with Exec format error).
-RUN set -eux; \
-    case "$(uname -m)" in \
-      x86_64|amd64) DIRENV_ARCH=amd64 ;; \
-      aarch64|arm64) DIRENV_ARCH=arm64 ;; \
-      *) echo "unsupported arch: $(uname -m)" >&2; exit 1 ;; \
-    esac; \
-    curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 \
-      --connect-timeout 20 --max-time 90 --retry-max-time 240 \
-      "https://github.com/direnv/direnv/releases/download/v${DIRENV_VERSION}/direnv.linux-${DIRENV_ARCH}" \
-      -o /usr/local/bin/direnv; \
-    chmod +x /usr/local/bin/direnv; \
-    direnv version; \
-    su -s /bin/bash node -c 'direnv hook bash' >> /home/node/.bashrc; \
-    su -s /bin/bash node -c 'direnv hook zsh' >> /home/node/.zshrc; \
-    chown node:node /home/node/.bashrc /home/node/.zshrc
+# mise shims for non-interactive shells; filled by post-create `mise install`.
+ENV PATH="/home/node/.local/share/mise/shims:${PATH}"
 
-# Non-interactive shells never source .bashrc; ENV puts the Devbox profile on PATH.
-# The profile dir may be missing until devbox install; a missing PATH entry is harmless.
-ENV PATH="/workspace/.devbox/nix/profile/default/bin:${PATH}"
+# mise installs tools as node, but the image's cache parent is owned by root.
+RUN install -d -o node -g node /home/node/.cache/mise
 
 USER node
 WORKDIR /home/node

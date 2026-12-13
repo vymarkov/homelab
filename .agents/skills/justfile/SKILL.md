@@ -92,13 +92,13 @@ grep -rnE --include=justfile \
 `which()` is not deprecated, but it is unstable and needs `set lists` since
 just 1.53; use `require("tool")` when the tool must exist. Pin the repo's
 `justfile_min_version` to the oldest release you actually support, not the
-devbox-pinned version.
+mise-pinned version.
 
 ## Platform Support (ask before writing a recipe)
 
 When adding a new recipe, or changing an existing recipe's shebang, shell, or
 commands, **ask the user which platforms it must run on before writing it**.
-Do not infer "Linux only" from Linux CI, k3d, devbox, or the rest of the repo.
+Do not infer "Linux only" from Linux CI, k3d, mise, or the rest of the repo.
 Silence is not an answer.
 
 Ask one question with these options:
