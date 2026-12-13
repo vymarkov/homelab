@@ -99,6 +99,17 @@ func check(root string) []string {
 	}
 	var all strings.Builder
 	for _, name := range slices.Sorted(maps.Keys(docs)) {
+		// An unclosed fence would pair with the next file's first fence in the
+		// text below and swap what counts as code and what counts as prose.
+		fences := 0
+		for _, line := range strings.Split(docs[name], "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "```") {
+				fences++
+			}
+		}
+		if fences%2 != 0 {
+			r.fail("unclosed code fence in %s", name)
+		}
 		all.WriteString(docs[name])
 	}
 	prose := urlRe.ReplaceAllString(all.String(), "")
