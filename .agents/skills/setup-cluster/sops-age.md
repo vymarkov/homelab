@@ -70,13 +70,10 @@ key.
 
 ## Provision command (SKILL.md step 7)
 
-Coder needs a GitHub App (`coder.github_app.*`), so keep it off for the first
-run. Argo CD's `platform-coder` then stays unhealthy, but provision waits
-only for Pocket ID. Backstage needs `argocd.github_token`, so it is off too
-while that is empty (public repo); drop `TF_VAR_backstage_enabled=false` once
-it holds a PAT. `AWS_*`: see SKILL.md step 7.
+The apps come from the literals SKILL.md step 4 wrote ([apps.md](apps.md)).
+`AWS_*`: see SKILL.md step 7.
 
 ```bash
 AWS_ACCESS_KEY_ID=unused AWS_SECRET_ACCESS_KEY=unused AWS_EC2_METADATA_DISABLED=true \
-  TF_VAR_coder_enabled=false TF_VAR_backstage_enabled=false mise exec -- just provision
+  mise exec -- just provision
 ```

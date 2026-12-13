@@ -242,7 +242,56 @@ func check(root string) []string {
 	if strings.Contains(strings.ToLower(all.String()), "devbox") {
 		r.fail("the skill still mentions devbox; the repo installs tools with mise")
 	}
+
+	// 10. Each app row in apps.md names Terraform arguments that the module
+	// declares and examples/complete/main.tf sets, and Argo CD rows that
+	// features.yaml has: the skill flips exactly these together.
+	checkApps(&r, docs["apps.md"])
 	return r.problems
+}
+
+var (
+	tfArgRe   = regexp.MustCompile("`([a-z0-9_]+_enabled)`")
+	argoRowRe = regexp.MustCompile("`((?:app|platform)-[a-z0-9-]+)`")
+)
+
+func checkApps(r *repo, apps string) {
+	module := r.readAll("terraform/*.tf")
+	example := r.read("examples/complete/main.tf")
+	var features []struct {
+		Name string `json:"name"`
+	}
+	if err := yaml.Unmarshal([]byte(r.read("argocd/config/features.yaml")), &features); err != nil {
+		r.fail("argocd/config/features.yaml: %v", err)
+	}
+	names := make([]string, 0, len(features))
+	for _, f := range features {
+		names = append(names, f.Name)
+	}
+	rows := 0
+	for _, line := range strings.Split(apps, "\n") {
+		cells := strings.Split(line, "|")
+		if len(cells) != 7 || strings.Contains(cells[1], "---") || strings.TrimSpace(cells[1]) == "App" {
+			continue
+		}
+		rows++
+		for _, arg := range submatches(tfArgRe, cells[3]) {
+			if !strings.Contains(module, fmt.Sprintf("variable %q", arg)) {
+				r.fail("apps.md: %s is not a variable of terraform/", arg)
+			}
+			if !regexp.MustCompile(`(?m)^\s+` + arg + `\s*=`).MatchString(example) {
+				r.fail("apps.md: %s is not set in examples/complete/main.tf", arg)
+			}
+		}
+		for _, row := range submatches(argoRowRe, cells[4]) {
+			if !slices.Contains(names, row) {
+				r.fail("apps.md: Argo CD row %s is not in argocd/config/features.yaml", row)
+			}
+		}
+	}
+	if rows == 0 {
+		r.fail("apps.md has no app rows")
+	}
 }
 
 type sopsRule struct {

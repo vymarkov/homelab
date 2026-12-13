@@ -21,36 +21,26 @@ domains and secrets to your own setup.
 
 ## First-time setup with an AI agent
 
-Clone this repo (path A needs no fork: it pushes nothing), or fork it first
-(path B pushes the generated secrets to your fork), open it in your AI agent -
-best inside the Dev Container below, where the pinned tools already exist - and
-paste one of the two prompts.
+Fork this repo (the setup pushes your encrypted secrets to your fork), open
+the fork in your AI agent - best inside the Dev Container below, where the
+pinned tools already exist - and paste the prompt (~30-45 min).
 
-**A. The stack on your machine, no accounts (~20 min).** A local k3d cluster
-with Argo CD, PostgreSQL, Garage and Verdaccio. Terraform generates every
-credential: no Tailscale, no age key, no 1Password.
-
-```text
-Install the minimal example on my local k3d cluster, following
-examples/minimal/README.md. Start with `mise trust mise.toml` and
-`mise install --locked`, then `cd examples/minimal` and run `just k3d-up`,
-`just provision`, `just verify`. Do each check yourself, and stop and tell me
-the fix if one fails. Run `just k3d-down` when I ask you to tear it down.
-```
-
-**B. The full platform (~30-45 min).** Adds Argo CD SSO through Pocket ID,
-Tailscale ingress, Coder, Backstage, Vaultwarden and Forgejo. Needs a Tailscale
-account and one secret store: 1Password (offered first) or SOPS + age.
+You get a local k3d cluster reachable from your tailnet with Argo CD, single
+sign-on through Pocket ID, PostgreSQL and Homepage, plus the apps you pick:
+Vaultwarden and Forgejo are suggested; OneTimeSecret, Verdaccio, Hermes, Coder
+and Backstage are optional (the app choice needs the SOPS + age path; with
+1Password you get the core only). You need a Tailscale account and one secret
+store: 1Password (offered first) or SOPS + age.
 
 ```text
-Set up the full platform on my local k3d cluster. Follow
+Set up my homelab on a local k3d cluster. Follow
 .agents/skills/setup-cluster/SKILL.md step by step: install what is missing,
-ask me where to keep the secrets, and hand me anything that needs sudo, a
-browser or a secret. You may commit and push the generated encrypted files to
-my fork.
+ask me where to keep the secrets and which apps to run, and hand me anything
+that needs sudo, a browser or a secret. You may commit and push the generated
+encrypted files to my fork.
 ```
 
-Both paths stop at a local k3d cluster. For a cluster you already run - k3s on
+The setup stops at a local k3d cluster. For a cluster you already run - k3s on
 your own nodes or managed Kubernetes - the same `terraform/` module installs
 onto whatever your kubeconfig points at, and
 [docs/k3s-node-setup.md](docs/k3s-node-setup.md) covers the nodes; no skill
@@ -75,39 +65,20 @@ toggle.
   pinned tools (`mise.toml`; `curl https://mise.run | sh`, `mise trust`,
   `mise install`). See
   [docs/development-environment.md](docs/development-environment.md).
-- Path B or `examples/complete/`: an age key for SOPS. Secrets are not
-  included; you create your own.
+- A Tailscale account, and a secret store: 1Password or an age key for SOPS.
+  Secrets are not included; you create your own.
 - For the production-style setup: a Kubernetes cluster (k3s), Tailscale, and
   S3-compatible storage for backups. See
   [docs/k3s-node-setup.md](docs/k3s-node-setup.md) and
   [docs/object-storage.md](docs/object-storage.md).
 
-## Quick start (local k3d)
+## Setting up by hand
 
-The fastest way to see it work is a local k3d cluster with
-[`examples/complete/`](examples/complete/README.md).
-
-```bash
-cp .env.example .env    # mise [env] loads this file; commands fail without it
-eval "$(mise activate bash)"   # pinned tools (or prefix commands with `mise exec --`)
-just --justfile examples/minimal/justfile k3d-up      # local k3s-in-Docker cluster
-eval "$(just --justfile examples/minimal/justfile k3d-env)"   # point kubectl at it
-just --justfile examples/minimal/justfile provision
-```
-
-`examples/complete/` reads encrypted inputs from `secrets.enc.yaml`, so you
-need your own age key and secrets first. Create them with your own key:
-`just secrets-init` renders the `*.yaml.example` templates into encrypted
-files. See [docs/sops-age-secrets.md](docs/sops-age-secrets.md).
-
-Then run Terraform from that root module, not from `terraform/` itself:
-
-```bash
-mise exec -- terraform -chdir=examples/complete init
-mise exec -- terraform -chdir=examples/complete plan
-```
-
-Details: [docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md).
+The agent prompt above runs plain commands; to run them yourself, follow
+[the setup-cluster skill](.agents/skills/setup-cluster/SKILL.md) step by step.
+Run Terraform from a root module (`examples/complete/` or
+`examples/onepassword/`), never from `terraform/` itself. Details:
+[docs/k3d-dev-cluster.md](docs/k3d-dev-cluster.md).
 
 ## Documentation
 
