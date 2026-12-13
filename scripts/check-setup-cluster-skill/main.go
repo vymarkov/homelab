@@ -125,20 +125,29 @@ func check(root string) []string {
 	}
 
 	// 3. Named repo paths exist. Placeholders (<root>), globs and Terraform state are not files yet.
+	// A repo that commits no .sops.yaml also commits no *.enc.yaml: `just
+	// secrets-init` renders those from the *.yaml.example templates with the
+	// user's own key, so the skill naming one is correct even while it is absent.
+	encryptedCommitted := r.exists(".sops.yaml")
 	for _, p := range uniq(submatches(pathRe, prose)) {
 		if strings.ContainsAny(p, "<*") || strings.HasSuffix(p, ".tfstate") {
 			continue
 		}
 		if !r.exists(p) {
+			if !encryptedCommitted && strings.HasSuffix(p, ".enc.yaml") {
+				continue
+			}
 			r.fail("names a missing path: %s", p)
 		}
 	}
-	var sops struct {
-		CreationRules []sopsRule `json:"creation_rules"`
-	}
-	if err := yaml.Unmarshal([]byte(r.read(".sops.yaml")), &sops); err != nil || len(sops.CreationRules) == 0 ||
-		slices.ContainsFunc(sops.CreationRules, func(c sopsRule) bool { return c.Age == "" }) {
-		r.fail(".sops.yaml has no creation_rules[].age to rewrite")
+	if encryptedCommitted {
+		var sops struct {
+			CreationRules []sopsRule `json:"creation_rules"`
+		}
+		if err := yaml.Unmarshal([]byte(r.read(".sops.yaml")), &sops); err != nil || len(sops.CreationRules) == 0 ||
+			slices.ContainsFunc(sops.CreationRules, func(c sopsRule) bool { return c.Age == "" }) {
+			r.fail(".sops.yaml has no creation_rules[].age to rewrite")
+		}
 	}
 
 	// 4. Named just recipes exist (a recipe line, not a `name :=` assignment).

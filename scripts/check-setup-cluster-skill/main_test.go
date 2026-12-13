@@ -18,7 +18,31 @@ func TestCheck(t *testing.T) {
 		mutate func(t *testing.T, dir string)
 	}{
 		{"unchanged", "", func(*testing.T, string) {}},
-		{"recipe renamed", "missing just recipe: k3d-up", replace("examples/complete/justfile", "\nk3d-up:", "\nk3d-create:")},
+		{"recipe renamed", "missing just recipe: k3d-up", func(t *testing.T, dir string) {
+			// Every justfile in the tree that defines the recipe has to lose it:
+			// this repo's examples/minimal keeps its own standalone justfile.
+			changed := false
+			for _, rel := range []string{"examples/complete/justfile", "examples/minimal/justfile", "examples/onepassword/justfile"} {
+				path := filepath.Join(dir, rel)
+				data, err := os.ReadFile(path)
+				if os.IsNotExist(err) {
+					continue
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !bytes.Contains(data, []byte("\nk3d-up:")) {
+					continue
+				}
+				if err := os.WriteFile(path, bytes.Replace(data, []byte("\nk3d-up:"), []byte("\nk3d-create:"), 1), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				changed = true
+			}
+			if !changed {
+				t.Fatal("no justfile defines k3d-up; update this case")
+			}
+		}},
 		{"1Password field renamed", "label pocketid_api_token that examples/onepassword/main.tf never reads", replace("examples/onepassword/main.tf", `op_fields["pocketid_api_token"]`, `op_fields["pocket_id_token"]`)},
 		{"template key missing", "lacks verdaccio.htpasswd", replace(skillDir+"/secrets.template.yaml", `  htpasswd: "ci:!login-disabled"`+"\n", "")},
 		{"error text changed", `"coder_external_auth_enabled requires" is not in`, replace("terraform/coder.tf", "coder_external_auth_enabled requires", "coder external auth needs")},
@@ -31,6 +55,24 @@ func TestCheck(t *testing.T) {
 		{"TF_VAR in SKILL.md checked", "SKILL.md: TF_VAR_coder_on is not a variable of examples/complete or examples/onepassword", replace(skillDir+"/SKILL.md", "TF_VAR_coder_enabled=false", "TF_VAR_coder_on=false")},
 		{"optional 1Password label made required", "item lacks label argocd_github_token", replace("examples/onepassword/main.tf", `try(local.op_fields["argocd_github_token"], "")`, `local.op_fields["argocd_github_token"]`)},
 		{"devbox mentioned", "still mentions devbox", replace(skillDir+"/prerequisites.md", "mise exec --", "devbox run --")},
+		{"consumer artifacts may be absent", "", func(t *testing.T, dir string) {
+			// A repo with no .sops.yaml commits no *.enc.yaml either: both are
+			// rendered by `just secrets-init` with the user's own key.
+			for _, rel := range []string{"argocd/apps/homepage/sopssecret-homepage-auth.enc.yaml", "examples/complete/secrets.enc.yaml"} {
+				if err := os.Remove(filepath.Join(dir, rel)); err != nil && !os.IsNotExist(err) {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Remove(filepath.Join(dir, ".sops.yaml")); err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+		}},
+		{"a repo that commits encrypted files must have them", "missing path: examples/complete/secrets.enc.yaml", func(t *testing.T, dir string) {
+			if err := os.Remove(filepath.Join(dir, "examples/complete/secrets.enc.yaml")); err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			write(".sops.yaml", "creation_rules:\n  - age: age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq\n")(t, dir)
+		}},
 		{"skill too long", "more than 160", func(t *testing.T, dir string) {
 			f, err := os.OpenFile(filepath.Join(dir, skillDir, "SKILL.md"), os.O_APPEND|os.O_WRONLY, 0)
 			if err != nil {
