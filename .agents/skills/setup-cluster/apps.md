@@ -32,15 +32,28 @@ For **every** row, chosen or not, write the choice as a literal `true` or
 `false` (Hermes: the string `"true"` or `"false"`):
 
 1. **Terraform** (SOPS path only): where `examples/complete/main.tf` sets the
-   argument to a literal, change the literal. Where it reads `var.X`, keep that
-   and change the `default` of `variable "X"` in
-   `examples/complete/variables.tf`: `just provision` overrides some of them
-   per stage (`-var 'coder_enabled=false'` until Pocket ID is up), which a
-   literal would defeat. Never add a `variable` block (AGENTS.md).
+   argument to a literal, change the literal (`set_literal`). Where it reads
+   `var.X`, keep that and change the `default` of `variable "X"` in
+   `examples/complete/variables.tf` (`set_default`): `just provision`
+   overrides some of them per stage (`-var 'coder_enabled=false'` until
+   Pocket ID is up), which a literal would defeat. Skip an argument whose
+   value already matches. Never add a `variable` block (AGENTS.md).
 2. **Argo CD:** set `enabled` on each row in `argocd/config/features.k3d.yaml`,
    adding the row if it is missing; Hermes is its roster file.
 
 ```bash
+set_literal() {  # set_literal <argument> <true|false>, in examples/complete/main.tf
+  sed -i -E "s/^(  $1 += )(true|false)\$/\1$2/" examples/complete/main.tf
+}
+set_default() {  # set_default <variable> <true|false>, only inside that variable block
+  awk -v v="variable \"$1\" {" -v val="$2" '
+    $0 == v {hit = 1}
+    hit && /^  default *= *(true|false)$/ {sub(/(true|false)$/, val); hit = 0}
+    /^}/ {hit = 0}
+    {print}' examples/complete/variables.tf > /tmp/variables.tf.new &&
+  mv /tmp/variables.tf.new examples/complete/variables.tf
+}
+set_literal vaultwarden_enabled true; set_default coder_enabled false   # … per row
 f=argocd/config/features.k3d.yaml
 set_row() {  # set_row <row> <true|false>; appends the row when it is missing
   N="$1" E="$2" mise exec -- yq -i '. += [{"name": strenv(N)}] | unique_by(.name) |
@@ -51,9 +64,24 @@ E=false   # "true" when Hermes was chosen
 E="$E" mise exec -- yq -i '.enabled = strenv(E)' argocd/apps/hermes-agent/roster/leader.yaml
 ```
 
-Check: for every row, the Terraform value and the Argo CD `enabled` value
-agree. `mise exec -- yq '.[] | select(.enabled == "true") | .name' "$f"` lists
-the chosen rows and the core rows already there, and nothing you turned off.
+Check: `git diff -U0 examples/complete` changes only the arguments and
+defaults of the table, nothing else (a wrong match can turn off Garage). For
+every row the Terraform value and the Argo CD `enabled` value agree, and
+`mise exec -- yq '.[] | select(.enabled == "true") | .name' "$f"` lists the
+chosen rows and the core rows already there, and nothing you turned off.
+
+**Turning an app off on a cluster that already runs it** (not a first run):
+both ApplicationSets set `preserveResourcesOnDeletion`, so removing the
+Application leaves its workloads and Tailscale Ingresses running. After
+provision, list what is left for each app turned off:
+
+```bash
+KUBECONFIG=$PWD/kubeconfig mise exec -- kubectl get deploy,sts,ingress -A -o json \
+  | A=app-onetimesecret mise exec -- yq -p json -r '.items[] | select((.metadata.annotations["argocd.argoproj.io/tracking-id"] // "") | test("^" + strenv(A) + ":")) | .kind + "/" + .metadata.name + " -n " + .metadata.namespace'
+```
+
+`A` is the Argo CD row (Hermes: `hermes-leader`). Show the list to the human
+and delete it only after they agree.
 
 ## Hermes secrets (SKILL.md step 5)
 
