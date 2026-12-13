@@ -29,6 +29,8 @@ var watchedText = []struct{ text, file string }{
 	{"argocd app wait platform-pocket-id", "examples/justfile.common"},
 	{"/healthz", "examples/justfile.common"},
 	{"argocd_code_revision", "terraform/variables.tf"},
+	{"argocd_repo_username", "terraform/variables.tf"},
+	{"argocd_github_repo_url", "terraform/variables.tf"},
 	{"AGE_RECIPIENT", "scripts/secrets-init.sh"},
 }
 
