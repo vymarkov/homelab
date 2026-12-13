@@ -38,6 +38,7 @@ var (
 	pathRe         = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./-])((?:\.agents|\.devcontainer|argocd|docs|examples|scripts|terraform)/[A-Za-z0-9._/<>*-]*[A-Za-z0-9_>*])`)
 	fenceRe        = regexp.MustCompile("(?s)```.*?```")
 	headingPunctRe = regexp.MustCompile(`[^\p{L}\p{N} _-]`)
+	headingLinkRe  = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
 	inlineRe       = regexp.MustCompile("`[^`\\n]+`")
 	justRe         = regexp.MustCompile(`\bjust (?:--justfile [^ ]+ )?([a-z][a-z0-9-]*)`)
 	tfVarRe        = regexp.MustCompile(`TF_VAR_([a-z0-9_]+)`)
@@ -333,7 +334,7 @@ func headingSlugs(md string) []string {
 		if !ok || !strings.HasPrefix(line, "#") {
 			continue
 		}
-		slug := strings.ReplaceAll(strings.ToLower(headingPunctRe.ReplaceAllString(strings.TrimSpace(text), "")), " ", "-")
+		slug := strings.ReplaceAll(strings.ToLower(headingPunctRe.ReplaceAllString(headingLinkRe.ReplaceAllString(strings.TrimSpace(text), "$1"), "")), " ", "-")
 		if n := seen[slug]; n > 0 {
 			slugs = append(slugs, fmt.Sprintf("%s-%d", slug, n))
 		} else {

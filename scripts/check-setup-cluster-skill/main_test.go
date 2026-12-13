@@ -189,6 +189,7 @@ func TestHeadingSlugs(t *testing.T) {
 		{"punctuation is dropped, each space becomes a dash", "## A & B\n", []string{"a--b"}},
 		{"repeats are numbered", "# Foo\n## Foo\n### Foo\n", []string{"foo", "foo-1", "foo-2"}},
 		{"a comment inside a fenced block is no heading", "# A\n```bash\n# comment\n```\n## B\n", []string{"a", "b"}},
+		{"a link in a heading counts as its text", "## See [docs](x.md) now\n", []string{"see-docs-now"}},
 		{"a hash without a space is no heading", "#nospace\n    # indented\n", nil},
 	}
 	for _, c := range cases {
