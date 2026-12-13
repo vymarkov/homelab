@@ -1,6 +1,6 @@
 ---
 name: setup-cluster
-description: Use when setting up a k8s-homelab cluster for the first time — a fresh clone or fork, a new machine with only Docker and DevPod, "set up my cluster", "bootstrap", "first run", or no age key or cluster secrets yet.
+description: Use when setting up a k8s-homelab cluster for the first time — a fresh clone, a new machine with only Docker and DevPod, "set up my cluster", "bootstrap", "first run", or no age key or cluster secrets yet.
 ---
 
 # Setting up the first cluster
@@ -13,7 +13,8 @@ DevPod workspace, with Argo CD, Pocket ID and the apps the human picks
 or sudo. You do the rest and check each step before the next.
 
 Scope: a first-look homelab through `examples/complete`, with secrets in SOPS
-+ age. VPS and existing clusters come later.
++ age. Argo CD reads them from a new empty repo of the human's own on any Git
+host (no fork; [repo.md](repo.md)). VPS and existing clusters come later.
 
 ## Rules
 
@@ -25,7 +26,7 @@ Scope: a first-look homelab through `examples/complete`, with secrets in SOPS
    sudo, a browser or a password. Wait for "done", then
    run the check yourself.
 3. **Check before moving on.** A failed check stops the run: report where, why, and the fix.
-4. **Push only to the human's repo and only the files step 6 lists.**
+4. **Push only to `origin`, the human's own repo, and only the files step 6 lists.**
 5. **Commands run in the workspace:** `ssh homelab.devpod 'cd /workspaces/homelab
    && bash -s' <<'EOF'` (prerequisites.md). Below they omit that wrapper.
 
@@ -33,12 +34,12 @@ Scope: a first-look homelab through `examples/complete`, with secrets in SOPS
 
 | # | Step | Where | Done when |
 | --- | --- | --- | --- |
-| 1 | Workspace, tools, Tailscale, GitHub fork | [prerequisites.md](prerequisites.md) | `ssh homelab.devpod` works and every check there passes |
+| 1 | Workspace, tools, Tailscale | [prerequisites.md](prerequisites.md) | `ssh homelab.devpod` works and every check there passes |
 | 2 | Choose the apps | below | the human chose |
 | 3 | Store setup | [sops-age.md](sops-age.md), section "Store setup" | `AGE_RECIPIENT` is exported |
-| 4 | Make the repo yours | below | the homepage Secret decrypts with your key; app toggles agree |
+| 4 | Your repo | below, [repo.md](repo.md) | `origin` is the human's repo, the homepage Secret decrypts with your key, app toggles agree |
 | 5 | Terraform inputs | [sops-age.md](sops-age.md), section "Terraform inputs"; Hermes: apps.md | no required field is missing and `Tailscale OAuth OK` |
-| 6 | Commit and push | below | the configured Argo CD revision has the commit |
+| 6 | Commit and push | below | `origin` has the commit on the branch Argo CD reads |
 | 7 | Cluster and provision | below | provision succeeds; Pocket ID and every chosen app are Synced and Healthy |
 | 8 | Hand over | below | the human has the URLs and the next steps |
 
@@ -48,30 +49,31 @@ Secrets are encrypted in the repo to an age key in `~/.config/sops/age/keys.txt`
 its only copy, which the human backs up. Ask which apps to run:
 [apps.md](apps.md#ask-skillmd-step-2).
 
-## 4. Make the repo yours
+## 4. Your repo
 
-The fork carries the upstream owner's `*.enc.yaml` files and repo URL: Argo CD
-would sync files your key cannot decrypt, and Pocket ID would never be Healthy.
+Argo CD syncs the apps and your encrypted secrets from Git. The public repo
+holds no `*.enc.yaml` and no `.sops.yaml`, so they go to a new empty repo of
+the human's own: [repo.md](repo.md) picks the host, makes the token, sets
+`origin` and checks it.
 
 Start each command in steps 4–6 with sops-age.md's "key env" line.
 
 ```bash
-mise exec -- yq -i '.creation_rules[].age = strenv(AGE_RECIPIENT)' .sops.yaml
-mise exec -- sops -d argocd/apps/homepage/sopssecret-homepage-auth.enc.yaml >/dev/null && echo OWN || echo FOREIGN
-mise exec -- gh repo view "$(git remote get-url origin)" --json isFork -q .isFork
+[ -f .sops.yaml ] && mise exec -- yq -i '.creation_rules[].age = strenv(AGE_RECIPIENT)' .sops.yaml
+f=argocd/apps/homepage/sopssecret-homepage-auth.enc.yaml
+{ [ -f "$f" ] && mise exec -- sops -d "$f" >/dev/null 2>&1; } && echo OWN || echo NEW
 ```
 
 | Result | Action |
 | --- | --- |
 | `OWN` | Keep every `*.enc.yaml`; they are already yours. |
-| `FOREIGN`; a fork, or owned by `gh api user -q .login` | Run `find argocd -name '*.enc.yaml' -delete && mise exec -- just secrets-init`. Delete **all** of them together, never one at a time: role and URI files are pairs. |
-| `FOREIGN`, someone else's repo | Stop and ask the human. |
+| `NEW` | Run `find argocd -name '*.enc.yaml' -delete && mise exec -- just secrets-init` (it also writes `.sops.yaml` when missing). Delete **all** of them together, never one at a time: role and URI files are pairs. |
 
-Point Argo CD at the fork: in `examples/complete/main.tf`, inside
-`module "k8s"`, set `argocd_github_repo_url` to the fork's `url` (from the
-`gh repo view` in prerequisites.md) plus `.git`. Edit or add the literal
-argument. Never add a `variable` block (AGENTS.md). If step 6 pushes a branch
-other than `master`, set `argocd_code_revision` to it the same way.
+Point Argo CD at your repo: in `examples/complete/main.tf`, inside
+`module "k8s"`, set `argocd_github_repo_url` to the clone URL from repo.md,
+`argocd_code_revision` to the branch step 6 pushes (`master`) and
+`argocd_repo_username` to the host's value in repo.md. Edit or add each
+literal. Never add a `variable` block (AGENTS.md).
 
 Write the app choice from step 2: [apps.md](apps.md#apply-skillmd-step-4).
 
@@ -79,17 +81,20 @@ Check: `secrets-init` prints `skipped 0`, and the `sops -d` above prints `OWN`.
 
 ## 6. Commit and push
 
-Push to the branch Argo CD reads. Use `master` unless step 4 set another revision:
+Only `.sops.yaml` and `argocd` go to Git. Terraform reads `examples/complete/*`
+from the workspace, so they stay uncommitted.
 
 ```bash
-git add .sops.yaml argocd examples/complete/{main.tf,variables.tf,secrets.enc.yaml}
+git add .sops.yaml argocd
 for f in $(git diff --cached --name-only | grep 'enc\.yaml$'); do grep -q '^sops:' "$f" || echo "NOT ENCRYPTED: $f"; done
 git commit -m "chore(secrets): own age key and encrypted secrets"
-git push origin HEAD:master   # replace master with the configured revision
+git push origin HEAD:master   # replace master with argocd_code_revision
+test "$(git ls-remote origin refs/heads/master | cut -f1)" = "$(git rev-parse HEAD)" && echo PUSHED
 ```
 
 Ask before pushing unless the human's prompt already allowed it. Any
-`NOT ENCRYPTED` line stops the run. No push credentials: `gh auth setup-git`.
+`NOT ENCRYPTED` line stops the run. A failed push is the token (`403`: it is
+read-only) or the credentials block in repo.md.
 
 ## 7. Cluster and provision
 
@@ -133,11 +138,12 @@ Give the human:
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| provision hangs at `argocd app wait platform-pocket-id`; SopsSecrets fail to decrypt | upstream `*.enc.yaml` kept, repo URL still upstream, or no push | steps 4 and 6 |
+| provision hangs at `argocd app wait platform-pocket-id`; SopsSecrets fail to decrypt | someone else's `*.enc.yaml`, the repo URL still the public one, or no push | steps 4 and 6 |
+| Argo CD apps `Unknown`, `authentication required` or `repository not found` | `argocd.github_token` empty or wrong, or `argocd_repo_username` wrong for the host | repo.md, then rerun `just provision` once |
 | Tailscale `403` / `requested tags are invalid` | missing `tagOwners` or OAuth client scopes | prerequisites.md, Tailscale |
 | `Pocket ID MagicDNS not reachable` | this machine is not on the tailnet, or HTTPS certificates are off | prerequisites.md, Tailscale |
 | `coder_external_auth_enabled requires …` | Coder on without a GitHub App | turn Coder off (apps.md) |
-| `backstage_enabled requires argocd_github_token` | Backstage on, public repo, no PAT | turn Backstage off (apps.md) |
+| `backstage_enabled requires argocd_github_token` | Backstage on without a GitHub-hosted repo and its token | turn Backstage off (apps.md) |
 | an app Degraded or missing its Secret, e.g. `hermes-leader` | its Terraform literal and Argo CD row disagree | apps.md, Apply |
 | `curl: (28)` loops at `Waiting for …/healthz` | Let's Encrypt `429`: certificate limit for the tailnet | `kubectl logs -n tailscale-system <ts-argocd-… pod> \| grep rateLimited`; wait for its "retry after" time, then rerun once. Never recreate the cluster |
 | no `.env`, or it still has empty values | `mise exec` runs, but every `[env]` value it sets is empty | `cp .env.example .env`, fill it |

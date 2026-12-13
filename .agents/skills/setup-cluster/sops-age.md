@@ -25,8 +25,7 @@ Root for SKILL.md steps 4 and 6: `examples/complete`.
 
 ## Terraform inputs
 
-Run this after SKILL.md step 4, because `.sops.yaml` must already name your
-key.
+Run this after SKILL.md step 4.
 
 1. **Secrets file.** Run `mise exec -- sops -d examples/complete/secrets.enc.yaml >/dev/null`.
    If it succeeds, the file is already yours: keep it and go to item 2.
@@ -34,7 +33,7 @@ key.
    ```bash
    f=examples/complete/secrets.enc.yaml
    cp .agents/skills/setup-cluster/secrets.template.yaml "$f"
-   mise exec -- sops -e -i "$f"
+   mise exec -- sops --config /dev/null -e -i --age "$AGE_RECIPIENT" "$f"
    sops_put() { V="$(cat)" mise exec -- yq -n -o json 'strenv(V)' | mise exec -- sops set --value-stdin "$f" "$1"; }
    grep '^AGE-SECRET-KEY-' ~/.config/sops/age/keys.txt | sops_put '["sops_operator"]["age_private_key"]'
    uuid="$(cat /proc/sys/kernel/random/uuid 2>/dev/null || mise exec -- uuidgen)" &&
@@ -49,9 +48,9 @@ key.
 2. **The human fills the rest** in their own terminal:
    `mise exec -- sops examples/complete/secrets.enc.yaml`. They replace
    `CHANGE_ME` in `tailscale.oauth_client_id` and
-   `tailscale.oauth_client_secret`. For a private repo they also put the PAT
-   from prerequisites.md into `argocd.github_token`; a public repo leaves it
-   empty.
+   `tailscale.oauth_client_secret`. They also put the repo token
+   from repo.md into `argocd.github_token` (any host; a public repo leaves it
+   empty).
 
    Check: `mise exec -- sops -d examples/complete/secrets.enc.yaml | mise exec -- yq '[.. | select(. == "CHANGE_ME")] | length'`
    prints `0`.
