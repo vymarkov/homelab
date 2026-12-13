@@ -1,4 +1,4 @@
-module github.com/vymarkov/k8s-homelab/scripts/check-setup-cluster-skill
+module github.com/vymarkov/homelab/scripts/check-setup-cluster-skill
 
 go 1.24.4
 

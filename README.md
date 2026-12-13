@@ -25,7 +25,7 @@ Fork this repo, clone your fork, open it in your AI agent (best inside the
 Dev Container below), and paste:
 
 ```text
-Set up my k8s-homelab cluster for the first time. Follow
+Set up my homelab cluster for the first time. Follow
 .agents/skills/setup-cluster/SKILL.md step by step: install what
 is missing, ask me where to keep the secrets, and hand me anything that needs
 sudo, a browser or a secret. You may commit and push the generated encrypted
