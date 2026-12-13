@@ -21,9 +21,11 @@ domains and secrets to your own setup.
 
 ## First-time setup with an AI agent
 
-Fork this repo (the setup pushes your encrypted secrets to your fork), open
-the fork in your AI agent - best inside the Dev Container below, where the
-pinned tools already exist - and paste the prompt (~30-45 min).
+Paste the prompt into your AI agent on the machine that will run the cluster
+(~30-45 min). The agent clones this repo, forks it to your GitHub account (the
+setup pushes your encrypted secrets there) and installs the cluster through the
+setup-cluster skill. On macOS the skill asks you to reopen the clone in the Dev
+Container below, where the pinned tools already exist.
 
 You get a local k3d cluster reachable from your tailnet with Argo CD, single
 sign-on through Pocket ID, PostgreSQL and Homepage, plus the apps you pick:
@@ -33,11 +35,13 @@ and Backstage are optional (the app choice needs the SOPS + age path; with
 store: 1Password (offered first) or SOPS + age.
 
 ```text
-Set up my homelab on a local k3d cluster. Follow
-.agents/skills/setup-cluster/SKILL.md step by step: install what is missing,
-ask me where to keep the secrets and which apps to run, and hand me anything
-that needs sudo, a browser or a secret. You may commit and push the generated
-encrypted files to my fork.
+Clone https://github.com/vymarkov/homelab into ~/homelab on this machine (if
+it is already there, use it) and work from that directory. Then set up my
+homelab on a local k3d cluster: follow .agents/skills/setup-cluster/SKILL.md
+step by step. Install what is missing, fork the repo to my GitHub account when
+the skill needs the fork, ask me where to keep the secrets and which apps to
+run, and hand me anything that needs sudo, a browser or a secret. You may
+commit and push the generated encrypted files to my fork.
 ```
 
 The setup stops at a local k3d cluster. For a cluster you already run - k3s on

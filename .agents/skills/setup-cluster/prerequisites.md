@@ -153,7 +153,7 @@ mise exec -- gh repo view "$(git remote get-url origin)" --json nameWithOwner,is
 | Result | Action |
 | --- | --- |
 | `isFork: true`, owned by `gh api user -q .login` | ready |
-| Upstream `vymarkov/k8s-homelab` and you are not `vymarkov` | `mise exec -- gh repo fork --remote` (the fork becomes `origin` and upstream becomes `upstream`) |
+| Upstream `vymarkov/homelab` and you are not `vymarkov` | `mise exec -- gh repo fork --remote` (the fork becomes `origin` and upstream becomes `upstream`) |
 | Not a fork, but owned by `gh api user -q .login` | ready; SKILL.md step 4 treats it as a fork |
 
 **GitHub token (human), private repo only.** Read `visibility` above; a fork
