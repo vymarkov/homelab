@@ -4,10 +4,8 @@
 - Date: 2026-12-08
 - Deciders: owner
 - Related:
-  - the parent issue and its research comment in the private deployment repo
-    (the sole source for provider facts, limits, ToS notes and LiteLLM config keys)
-  - the quota-monitoring follow-up in the private deployment repo
-    (quarterly review of free lists)
+  - [`examples/litellm-opencode/`](../../examples/litellm-opencode/)
+    (sanitized local POC: `docker-compose.yml` and `litellm_config.yaml`)
   - [ADR-002](ADR-002-argocd-gitops-minimal-terraform.md),
     [ADR-003](ADR-003-two-command-platform-bootstrap.md)
     (day-2 apps are Argo CD rows; deploy LiteLLM via Argo CD)
@@ -119,21 +117,21 @@ The official Helm chart is `litellm` from OCI
 | D2 | Free providers in the chain | **Groq** (Zero Data Retention enabled, key never shared), **Cloudflare Workers AI**, **Gemini API free tier** (limits to be filled from AI Studio), **OpenRouter `:free` models**. Z.ai added later — see D12. |
 | D3 | GitHub Copilot | **NOT used** as a backend. |
 | D4 | GitHub Models | **Retired** (2026-07-30); do not reference as an option. |
-| D5 | OpenRouter credits | Buy OpenRouter credits once for **$10** to unlock **1000 free requests/day** instead of 50. |
+| D5 | OpenRouter credits | Buy OpenRouter credits once for **$10** to unlock **1000 free requests/day** instead of 50. **Amendment (owner, 2026-12-16):** the $10 credit is purchased. |
 | D6 | Model groups | **ONE shared model group** for all clients (no private/public split). Note in Consequences that Gemini free and some OpenRouter providers may train on prompts; sensitive prompts should use a paid model directly. |
-| D7 | Paid models | Paid models **ARE added at the END of the fallback chain** (after all free deployments). **Amendment (owner, 2026-12-10):** the paid tail is **DeepSeek V4.1 Flash on [Entrim](https://entrim.ai/ai-models/deepseek)** (`deepseek-ai/DeepSeek-V4.1-Flash-1017`, 1M context), called through LiteLLM's OpenAI-compatible provider (`openai/`, `api_base: https://api.entrim.ai/v1`). The spend cap is **$10 per 30 days** (`max_budget: 10`, `budget_duration: 30d`; open source, see Findings). It was chosen over the same model on OpenRouter (about 4× cheaper) because Entrim runs inference in the EU (Slovenia), does not store prompts after completion and does not train on them ([data privacy](https://entrim.ai/data-privacy/), checked 2026-12-10). |
+| D7 | Paid models | Paid models **ARE added at the END of the fallback chain** (after all free deployments). **Amendment (owner, 2026-12-10):** the paid tail is **DeepSeek V4.1 Flash on [Entrim](https://entrim.ai/ai-models/deepseek)** (`deepseek-ai/DeepSeek-V4.1-Flash-1017`, 1M context), called through LiteLLM's OpenAI-compatible provider (`openai/`, `api_base: https://api.entrim.ai/v1`). The spend cap is **$10 per 30 days** (`max_budget: 10`, `budget_duration: 30d`; open source, see Findings). It was chosen over the same model on OpenRouter (about 4× cheaper) because Entrim runs inference in the EU (Slovenia), does not store prompts after completion and does not train on them ([data privacy](https://entrim.ai/data-privacy/), checked 2026-12-10). **Amendment (owner, 2026-12-16):** the test plan uses the current $10 trial credit before it expires (~2026-12-24); the owner tops up Entrim if testing is not finished before expiry. |
 | D8 | Replicas / Redis | Start with a **single LiteLLM replica without Redis**; add **Valkey** (Redis-compatible, per option 4) before scaling to more replicas (shared rate-limit counters and cooldowns). |
 | D9 | Rejected providers | Mistral, Cerebras, Together, Hugging Face — **considered, no usable free tier**. NVIDIA NIM and SambaNova — **not used at start**. |
-| D10 | Follow-up | Quota monitoring and quarterly review of free lists → tracked as a follow-up issue in the private deployment repo. |
+| D10 | Follow-up | Quota monitoring and quarterly review of free lists → tracked as a follow-up issue in this repository. |
 | D11 | Admin UI | Enable the LiteLLM Admin UI (`/ui`) from day one: it needs a master key and a connected **database** (PostgreSQL via CNPG; one URI in one Secret key per ADR-005). Sign-in uses `UI_USERNAME`/`UI_PASSWORD` (fallback: the master key itself as password); after creating per-user `proxy_admin` accounts, set `disable_env_credential_login: true`. To turn the UI off entirely, set the env var `DISABLE_ADMIN_UI=True` ([admin UI quickstart](https://docs.litellm.ai/docs/proxy/ui), checked 2026-12-09). |
 | D12 | Z.ai (Zhipu) added | **Z.ai added to the free chain** (amendment, owner, 2026-12-09): `glm-4.7-flash` and `glm-4.5-flash` are listed at **$0** on the official pricing page (checked 2026-11-23) — genuinely free models, not trial credits. Numeric rate limits are **not officially published** (third-party reports ~1 RPS; **unverified**). LiteLLM prefix `zai/`. China-based provider: data retention/training terms **unverified** — treat prompts like other free providers (see Consequences). |
-| D13 | MCP gateway | LiteLLM also aggregates upstream MCP servers behind one `/mcp` endpoint for all agent CLIs (config key `mcp_servers`). Upstreams at start: ArgoCD, OpenRouter. GitHub work uses the `gh` CLI directly, not an MCP upstream. Tailscale is a delete-after-tests workflow only: LiteLLM `allowed_tools` restricts it to `list_devices` + `device_action`, and its upstream credential stays env-only on the LiteLLM side (amendment, owner, 2026-12-10; verified in the local POC, `examples/litellm-opencode/`). |
+| D13 | MCP gateway | LiteLLM also aggregates upstream MCP servers behind one `/mcp` endpoint for all agent CLIs (config key `mcp_servers`). Upstreams at start: **Tailscale, ArgoCD and OpenRouter** (amendment, owner, 2026-12-16; verified in `examples/litellm-opencode/`). GitHub work uses the `gh` CLI directly, not an MCP upstream; Homepage MCP is not an upstream. **Tailscale MCP** runs `@hexsleeves/tailscale-mcp-server@1.3.4` on `node:22-alpine`, uses the Tailscale API key from the POC `.env`, sets `TAILSCALE_ALLOWED_TOOL_RISK=admin`, and LiteLLM restricts it with `allowed_tools: [list_devices, device_action]`. **ArgoCD MCP** runs pinned `argocd-mcp@0.9.0` on `node:22-alpine` (`http --stateless`), authenticates to sandbox Argo CD with the read-only `cursor-mcp` account/token (never a production token from the POC `.env`), and requires its own inbound `MCP_AUTH_TOKEN`. **OpenRouter MCP** uses `https://mcp.openrouter.ai/mcp` with the OpenRouter API key. |
 | D14 | Namespace, chart, Reloader | Namespace **`platform-apps`** (ADR-019; owner, 2026-12-10). Run the [shared-namespace checklist](../agents/shared-namespaces.md) in the implementation PR. Deploy with the official OCI chart `oci://ghcr.io/berriai/litellm/chart` (`litellm`), with the chart version and image tag pinned (never `main-stable`). Per ADR-015, the Deployment metadata carries Reloader annotations listing **every** Secret it reads (the LiteLLM SopsSecret: provider keys, `LITELLM_MASTER_KEY`, `DATABASE_URL`, UI and MCP credentials) and every ConfigMap it reads (the rendered `config.yaml`). Exact names are fixed in the implementation PR. `platform-apps` is already watched by Reloader. |
-| D15 | Admin UI login | **Pocket ID OIDC** for the Admin UI (owner, 2026-12-10), using LiteLLM's generic SSO provider (`GENERIC_CLIENT_ID`, `GENERIC_CLIENT_SECRET` and the `GENERIC_*_ENDPOINT` URLs, `GENERIC_SCOPE="openid profile email"`, `GENERIC_USER_ID_ATTRIBUTE="sub"`; [admin UI SSO](https://docs.litellm.ai/docs/proxy/admin_ui_sso), checked 2026-12-10). It is free in open source for up to **5 users** (see Findings). Terraform Layer 3 (`terraform/pocketid-oidc.tf`) creates a dedicated group **`litellm-admins`** and client **`litellm`**. The callback is `{litellm URL}/sso/callback` over HTTPS, and `PROXY_BASE_URL` must match it exactly. The group, client, TF-seeded Secret and outputs are gated on `var.pocketid_oidc_enabled && var.litellm_enabled` (issue #109), and the group `depends_on` the seed group (ADR-006). LiteLLM syncs at wave **≥ 10**, after Pocket ID is Healthy. `ui_access_mode: admin_only` limits the UI to admin roles. Until SSO works, the bootstrap login of D11 stays in place; after it works, set `disable_env_credential_login: true`. |
+| D15 | Admin UI login | **Pocket ID OIDC** for the Admin UI (owner, 2026-12-10), using LiteLLM's generic SSO provider (`GENERIC_CLIENT_ID`, `GENERIC_CLIENT_SECRET` and the `GENERIC_*_ENDPOINT` URLs, `GENERIC_SCOPE="openid profile email"`, `GENERIC_USER_ID_ATTRIBUTE="sub"`; [admin UI SSO](https://docs.litellm.ai/docs/proxy/admin_ui_sso), checked 2026-12-10). It is free in open source for up to **5 users** (see Findings). Terraform Layer 3 (`terraform/pocketid-oidc.tf`) creates a dedicated group **`litellm-admins`** and client **`litellm`**. The callback is `{litellm URL}/sso/callback` over HTTPS, and `PROXY_BASE_URL` must match it exactly. The group, client, TF-seeded Secret and outputs are gated on `var.pocketid_oidc_enabled && var.litellm_enabled` (issue #109), and the group `depends_on` the seed group (ADR-006). LiteLLM syncs at wave **≥ 10**, after Pocket ID is Healthy. `ui_access_mode: admin_only` limits the UI to admin roles. Until SSO works, the bootstrap login of D11 stays in place; after it works, set `disable_env_credential_login: true`. **Amendment (owner, 2026-12-16):** admin role mapping is `PROXY_ADMIN_ID` set to the owner's Pocket ID `sub`; the Pocket ID client gates sign-in with `allowed_user_groups = [litellm-admins]`, so non-members are refused. Group membership is managed in Pocket ID (UI or API), not in Terraform. A new Tailscale Ingress for LiteLLM on the k3d sandbox (`litellm-homelab-sandbox-101.<tailnet>.ts.net`) is allowed after checking the certificate budget in [docs/agents/tailscale-certificates.md](../agents/tailscale-certificates.md); keep the Ingress after testing. |
 
 ### Provider table (free models, limits, ToS/proxy note, LiteLLM prefix, source)
 
-Sources: the research comment in the private deployment repo for the original four providers;
+Sources: the provider links in each row for the original four providers;
 the Z.ai row is checked 2026-12-09 against the official z.ai pricing page.
 
 | Provider | Free models (examples) | Limits (free) | ToS / proxy note | LiteLLM prefix | Source |
@@ -270,16 +268,32 @@ general_settings:
 
 # MCP Gateway upstreams (D13) — agents connect once to /mcp; LiteLLM aggregates
 # these servers. Secrets stay in env (os.environ references only).
-# mcp_servers:
-#   tailscale_mcp:   # device cleanup after local-cluster tests only
-#     url: "http://tailscale-mcp:3001/mcp"
-#     transport: "http"
-#     auth_type: "bearer_token"
-#     auth_value: os.environ/TAILSCALE_MCP_BEARER_TOKEN
-#     allow_all_keys: true
-#     allowed_tools:        # LiteLLM-side filter, not an authorization boundary
-#       - list_devices
-#       - device_action
+mcp_servers:
+  tailscale_mcp:
+    url: "http://tailscale-mcp:3001/mcp"
+    transport: "http"
+    auth_type: "bearer_token"
+    auth_value: os.environ/TAILSCALE_MCP_BEARER_TOKEN
+    allow_all_keys: true
+    # HexSleeves MCP SDK rejects non-localhost Host headers (403 Invalid Host);
+    # its own MCP_ALLOWED_HOSTS check runs after this SDK layer.
+    static_headers:
+      Host: "localhost"
+    allowed_tools:        # LiteLLM-side filter, not an authorization boundary
+      - list_devices
+      - device_action
+  argocd_mcp:
+    url: "http://argocd-mcp:3000/mcp"
+    transport: "http"
+    auth_type: "bearer_token"
+    auth_value: os.environ/ARGOCD_MCP_INBOUND_TOKEN
+    allow_all_keys: true
+  openrouter_mcp:
+    url: "https://mcp.openrouter.ai/mcp"
+    transport: "http"
+    auth_type: "bearer_token"
+    auth_value: os.environ/OPENROUTER_API_KEY
+    allow_all_keys: true
 ```
 
 Config notes:
@@ -287,7 +301,8 @@ Config notes:
   the keys reach the pod as env vars from a SopsSecret (ADR-005).
 - OpenRouter `:free` daily limit is account-wide (FAQ: "Making additional
   accounts or API keys will not affect your rate limits"). The $10 credit
-  purchase (≈ $10.80 with 5.5% fee) raises the ceiling from 50 to 1000 RPD.
+  purchase (≈ $10.80 with 5.5% fee; purchased, owner, 2026-12-16) raises the
+  ceiling from 50 to 1000 RPD.
 - Per-account quotas and OpenRouter mid-stream errors: see Consequences.
 - **Admin UI needs a database.** The UI at `<proxy_base_url>/ui` requires a
   master key and a connected DB ([quickstart](https://docs.litellm.ai/docs/proxy/ui),
@@ -308,20 +323,25 @@ Config notes:
   training terms are **unverified**. Clients that handle sensitive data
   should use a paid model directly rather than routing through the free chain.
 - **MCP upstreams hold real credentials (D13).** Agents authenticate only to
-  LiteLLM; upstream tokens (ArgoCD, OpenRouter, Tailscale API) live
-  in LiteLLM's env via SopsSecret. `allowed_tools` is a LiteLLM-side tool filter,
-  not an authorization boundary — the upstream credential itself must be scoped
-  (read-only Argo account; Tailscale API key/OAuth with only the device scopes
-  needed), because anything the credential allows can be reached by other means.
-  The Tailscale upstream can delete devices, so it stays off unless the
-  cleanup workflow needs it and is never exposed beyond the tailnet.
+  LiteLLM; upstream tokens (ArgoCD `cursor-mcp` read-only token, OpenRouter key,
+  Tailscale API key) live in LiteLLM's env via SopsSecret. `allowed_tools` is a
+  LiteLLM-side tool filter, not an authorization boundary — the upstream
+  credential itself must be scoped: ArgoCD uses the read-only `cursor-mcp`
+  account, while the Tailscale key is admin-scoped
+  (`TAILSCALE_ALLOWED_TOOL_RISK=admin`, owner decision 2026-12-16) and the
+  LiteLLM config filters it to `list_devices` + `device_action`. OpenRouter MCP
+  reuses the OpenRouter API key. MCP endpoints are never exposed beyond the
+  tailnet.
 - **Admin UI SSO is capped at 5 users without a licence (D15).** A sixth UI
   user needs a LiteLLM Enterprise licence or a non-SSO login. API clients
   (agents) use virtual keys, not SSO, so the cap does not apply to them.
   Pocket ID group membership, not the LiteLLM client, decides who can sign
-  in. The admin role mapping (`GENERIC_USER_ROLE_ATTRIBUTE` or
-  `PROXY_ADMIN_ID`) is set in the implementation PR
-  ([SSO permissions](https://docs.litellm.ai/docs/proxy/access_management/sso_permissions)).
+  in: only members of `litellm-admins` pass the client's
+  `allowed_user_groups`, non-members are refused. Admin role mapping is
+  `PROXY_ADMIN_ID` set to the owner's Pocket ID `sub` (owner, 2026-12-16;
+  [SSO permissions](https://docs.litellm.ai/docs/proxy/access_management/sso_permissions));
+  other group members are not admins unless added there or promoted. Group
+  membership is managed in Pocket ID (UI or API), not Terraform.
 - **OpenRouter RPD is account-wide.** The LiteLLM `rpd` setting is per-deployment;
   the real OpenRouter limit counts across all `:free` variants and all deployments
   using the same key. The `rpd: 1000` in config is a soft ceiling — the actual
@@ -348,7 +368,7 @@ Config notes:
   Clients available to users — personal gateway applicability is **unverified**.
   Groq's ToS says "not for consumer use" and prohibits resale; personal gateway
   is likely ok but distributing access to third parties is not confirmed.
-- **Quota monitoring deferred.** Tracked as a follow-up issue in the private deployment repo: Prometheus/Grafana metrics
+- **Quota monitoring deferred.** Tracked as a follow-up issue in this repository: Prometheus/Grafana metrics
   + quarterly free-list review. Until then, rely on `x-litellm-*` response
   headers and OpenRouter's `/key` endpoint for remaining quota. (Spend logs and
   per-model usage are available meanwhile in the Admin UI and in OpenRouter's
@@ -363,13 +383,20 @@ Config notes:
   credit lasts, the POC puts Entrim **first** in `free` to spend the credit
   before it expires; once the credit is gone, Entrim returns 402 and the chain
   falls through to the free providers. That ordering is POC-only. In the
-  cluster, Entrim stays the `paid` tail (D7).
+  cluster, Entrim stays the `paid` tail (D7). The current credit expires about
+  2026-12-24; the owner tops up if testing is not finished before then
+  (amendment, owner, 2026-12-16).
 
 ## Open questions for the owner
 
 Answered (recorded 2026-12-10): paid model and cap → D7 amendment;
 namespace → D14; Admin UI login → D15. OpenRouter token limits: the config
 uses only the documented `rpm`/`rpd`. NVIDIA NIM / SambaNova: not added (D9).
+Answered (recorded 2026-12-16): OpenRouter $10 credit purchased (D5); Entrim
+trial credit used before expiry with owner top-up if needed (D7); three MCP
+upstreams Tailscale + ArgoCD + OpenRouter (D13); `PROXY_ADMIN_ID` = owner
+Pocket ID `sub` with `litellm-admins` gate and new Tailscale Ingress for the
+sandbox (D15); POC restored sanitized in `examples/litellm-opencode/`.
 
 1. **Gemini RPM / TPM for `gemini-3.8-flash`. Decided (owner, 2026-12-11): B,
    leave them unset.** RPD stays 20 (Google's 429, 2026-12-10). Gemini answers
@@ -394,11 +421,15 @@ skill; the evidence goes in the implementation PR.
    cost for that request, which proves `max_budget` sees it.
 5. **Reloader:** change a value in the LiteLLM SopsSecret; the Deployment
    rolls out a new pod without a manual restart (ADR-015).
-6. Admin UI `/ui` signs in through Pocket ID (D15) for a `litellm-admins` member and refuses a non-member;
-   `GET /mcp-rest/tools/list` shows each D13 upstream as `ok` with only its
-   allowed tools.
+6. Admin UI `/ui` signs in through Pocket ID (D15) over the sandbox Tailscale
+   Ingress for a `litellm-admins` member and refuses a non-member;
+   `GET /mcp-rest/tools/list` shows all three D13 upstreams (Tailscale, ArgoCD,
+   OpenRouter) as `ok`, with Tailscale exposing only `list_devices` and
+   `device_action`.
 
 ## Links
 
-- Parent issue, research comment and quota-monitoring follow-up live in the
-  private deployment repo
+- [`examples/litellm-opencode/`](../../examples/litellm-opencode/) — sanitized
+  local POC (`docker-compose.yml`, `litellm_config.yaml`)
+- [LiteLLM docs](https://docs.litellm.ai/docs/)
+- [Tailscale certificates on k3d](../agents/tailscale-certificates.md)
