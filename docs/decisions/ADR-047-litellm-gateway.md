@@ -1,6 +1,6 @@
 # ADR-047: LiteLLM as the LLM gateway with free-tier routing
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-16)
 - Date: 2026-12-08
 - Deciders: owner
 - Related:
