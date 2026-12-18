@@ -119,7 +119,7 @@ The official Helm chart is `litellm` from OCI
 | D4 | GitHub Models | **Retired** (2026-07-30); do not reference as an option. |
 | D5 | OpenRouter credits | Buy OpenRouter credits once for **$10** to unlock **1000 free requests/day** instead of 50. **Amendment (owner, 2026-12-16):** the $10 credit is purchased. |
 | D6 | Model groups | **ONE shared model group** for all clients (no private/public split). Note in Consequences that Gemini free and some OpenRouter providers may train on prompts; sensitive prompts should use a paid model directly. |
-| D7 | Paid models | Paid models **ARE added at the END of the fallback chain** (after all free deployments). **Amendment (owner, 2026-12-10):** the paid tail is **DeepSeek V4.1 Flash on [Entrim](https://entrim.ai/ai-models/deepseek)** (`deepseek-ai/DeepSeek-V4.1-Flash-1017`, 1M context), called through LiteLLM's OpenAI-compatible provider (`openai/`, `api_base: https://api.entrim.ai/v1`). The spend cap is **$10 per 30 days** (`max_budget: 10`, `budget_duration: 30d`; open source, see Findings). It was chosen over the same model on OpenRouter (about 4× cheaper) because Entrim runs inference in the EU (Slovenia), does not store prompts after completion and does not train on them ([data privacy](https://entrim.ai/data-privacy/), checked 2026-12-10). **Amendment (owner, 2026-12-16):** the test plan uses the current $10 trial credit before it expires (~2026-12-24); the owner tops up Entrim if testing is not finished before expiry. |
+| D7 | Paid models | Paid models **ARE added at the END of the fallback chain** (after all free deployments). **Amendment (owner, 2026-12-10):** the paid tail is **DeepSeek V4.1 Flash on [Entrim](https://entrim.ai/ai-models/deepseek)** (`deepseek-ai/DeepSeek-V4.1-Flash-1017`, 1M context), called through LiteLLM's OpenAI-compatible provider (`openai/`, `api_base: https://api.entrim.ai/v1`). The spend cap is **$10 per 30 days** (`max_budget: 10`, `budget_duration: 30d`; open source, see Findings). It was chosen over the same model on OpenRouter (about 4× cheaper) because Entrim runs inference in the EU (Slovenia), does not store prompts after completion and does not train on them ([data privacy](https://entrim.ai/data-privacy/), checked 2026-12-10). **Amendment (owner, 2026-12-16):** the test plan uses the current $10 trial credit before it expires (~2026-12-24); the owner tops up Entrim if testing is not finished before expiry. **Owner (2026-12-16):** the Entrim trial credit is spent before it expires; the owner tops up Entrim if the paid tail is still needed. |
 | D8 | Replicas / Redis | Start with a **single LiteLLM replica without Redis**; add **Valkey** (Redis-compatible, per option 4) before scaling to more replicas (shared rate-limit counters and cooldowns). |
 | D9 | Rejected providers | Mistral, Cerebras, Together, Hugging Face — **considered, no usable free tier**. NVIDIA NIM and SambaNova — **not used at start**. |
 | D10 | Follow-up | Quota monitoring and quarterly review of free lists → tracked as a follow-up issue in this repository. |
@@ -128,6 +128,7 @@ The official Helm chart is `litellm` from OCI
 | D13 | MCP gateway | LiteLLM also aggregates upstream MCP servers behind one `/mcp` endpoint for all agent CLIs (config key `mcp_servers`). Upstreams at start: **Tailscale, ArgoCD and OpenRouter** (amendment, owner, 2026-12-16; verified in `examples/litellm-opencode/`). GitHub work uses the `gh` CLI directly, not an MCP upstream; Homepage MCP is not an upstream. **Tailscale MCP** runs `@hexsleeves/tailscale-mcp-server@1.3.4` on `node:22-alpine`, uses the Tailscale API key from the POC `.env`, sets `TAILSCALE_ALLOWED_TOOL_RISK=admin`, and LiteLLM restricts it with `allowed_tools: [list_devices, device_action]`. **ArgoCD MCP** runs pinned `argocd-mcp@0.9.0` on `node:22-alpine` (`http --stateless`), authenticates to sandbox Argo CD with the read-only `cursor-mcp` account/token (never a production token from the POC `.env`), and requires its own inbound `MCP_AUTH_TOKEN`. **OpenRouter MCP** uses `https://mcp.openrouter.ai/mcp` with the OpenRouter API key. |
 | D14 | Namespace, chart, Reloader | Namespace **`platform-apps`** (ADR-019; owner, 2026-12-10). Run the [shared-namespace checklist](../agents/shared-namespaces.md) in the implementation PR. Deploy with the official OCI chart `oci://ghcr.io/berriai/litellm/chart` (`litellm`), with the chart version and image tag pinned (never `main-stable`). Per ADR-015, the Deployment metadata carries Reloader annotations listing **every** Secret it reads (the LiteLLM SopsSecret: provider keys, `LITELLM_MASTER_KEY`, `DATABASE_URL`, UI and MCP credentials) and every ConfigMap it reads (the rendered `config.yaml`). Exact names are fixed in the implementation PR. `platform-apps` is already watched by Reloader. |
 | D15 | Admin UI login | **Pocket ID OIDC** for the Admin UI (owner, 2026-12-10), using LiteLLM's generic SSO provider (`GENERIC_CLIENT_ID`, `GENERIC_CLIENT_SECRET` and the `GENERIC_*_ENDPOINT` URLs, `GENERIC_SCOPE="openid profile email"`, `GENERIC_USER_ID_ATTRIBUTE="sub"`; [admin UI SSO](https://docs.litellm.ai/docs/proxy/admin_ui_sso), checked 2026-12-10). It is free in open source for up to **5 users** (see Findings). Terraform Layer 3 (`terraform/pocketid-oidc.tf`) creates a dedicated group **`litellm-admins`** and client **`litellm`**. The callback is `{litellm URL}/sso/callback` over HTTPS, and `PROXY_BASE_URL` must match it exactly. The group, client, TF-seeded Secret and outputs are gated on `var.pocketid_oidc_enabled && var.litellm_enabled` (issue #109), and the group `depends_on` the seed group (ADR-006). LiteLLM syncs at wave **≥ 10**, after Pocket ID is Healthy. `ui_access_mode: admin_only` limits the UI to admin roles. Until SSO works, the bootstrap login of D11 stays in place; after it works, set `disable_env_credential_login: true`. **Amendment (owner, 2026-12-16):** admin role mapping is `PROXY_ADMIN_ID` set to the owner's Pocket ID `sub`; the Pocket ID client gates sign-in with `allowed_user_groups = [litellm-admins]`, so non-members are refused. Group membership is managed in Pocket ID (UI or API), not in Terraform. A new Tailscale Ingress for LiteLLM on the k3d sandbox (`litellm-homelab-sandbox-101.<tailnet>.ts.net`) is allowed after checking the certificate budget in [docs/agents/tailscale-certificates.md](../agents/tailscale-certificates.md); keep the Ingress after testing. |
+| D16 | Gemini rate limits | **RPM and TPM for `gemini-3.8-flash` stay unset** (owner, 2026-12-11); only `rpd: 20` is set (Google's 429, 2026-12-10). Gemini answers 429 at its real limit; LiteLLM cools it down and retries the next deployment (`num_retries`). Revisit with the quota-monitoring follow-up. |
 
 ### Provider table (free models, limits, ToS/proxy note, LiteLLM prefix, source)
 
@@ -201,7 +202,7 @@ model_list:
       model: gemini/gemini-3.8-flash
       api_key: os.environ/GEMINI_API_KEY
       rpd: 20          # free tier, from Google's 429 quotaValue (2026-12-10)
-      # rpm / tpm: FILL IN from AI Studio (unverified in docs)
+      # rpm / tpm: intentionally unset (D16); 429 falls through via num_retries
       # daily_reset_time: "08:00"   # Pacific midnight = 08:00 UTC in winter
       order: 3
   - model_name: free
@@ -386,22 +387,6 @@ Config notes:
   cluster, Entrim stays the `paid` tail (D7). The current credit expires about
   2026-12-24; the owner tops up if testing is not finished before then
   (amendment, owner, 2026-12-16).
-
-## Open questions for the owner
-
-Answered (recorded 2026-12-10): paid model and cap → D7 amendment;
-namespace → D14; Admin UI login → D15. OpenRouter token limits: the config
-uses only the documented `rpm`/`rpd`. NVIDIA NIM / SambaNova: not added (D9).
-Answered (recorded 2026-12-16): OpenRouter $10 credit purchased (D5); Entrim
-trial credit used before expiry with owner top-up if needed (D7); three MCP
-upstreams Tailscale + ArgoCD + OpenRouter (D13); `PROXY_ADMIN_ID` = owner
-Pocket ID `sub` with `litellm-admins` gate and new Tailscale Ingress for the
-sandbox (D15); POC restored sanitized in `examples/litellm-opencode/`.
-
-1. **Gemini RPM / TPM for `gemini-3.8-flash`. Decided (owner, 2026-12-11): B,
-   leave them unset.** RPD stays 20 (Google's 429, 2026-12-10). Gemini answers
-   429 at its real limit, LiteLLM cools it down and retries the next
-   deployment (`num_retries`). Revisit with the quota-monitoring follow-up.
 
 ## Test plan
 
