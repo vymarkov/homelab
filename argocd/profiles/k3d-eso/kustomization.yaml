@@ -2,6 +2,9 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../../bootstrap-eso
+  # k3d has postgresql but no consumer overlay. Prod keeps these objects in
+  # the private overlay (ADR-052 D12).
+  - ../../eso/postgresql
 patches:
   - target:
       group: argoproj.io
