@@ -31,10 +31,16 @@ from the code repo (`secretsPath` on seven app rows in
 `argocd/config/features.yaml`, plus the CNPG and `app-homepage` directory rows),
 and sops-secrets-operator (ADR-005, Terraform
 `terraform/sops-secrets-operator.tf`) decrypts it into a Kubernetes `Secret`.
-There are **19** such files: nine CNPG role/cluster Secrets under
-`argocd/<app>/`, nine app Secrets under `argocd/apps/<app>/secrets/`, and
-`homepage-auth` at `argocd/apps/homepage/`. This public repo only carries their
-`*.yaml.example` templates (ADR-034 §4).
+There are **19** such files in the code repo: nine CNPG role/cluster Secrets
+under `argocd/<app>/`, nine app Secrets under `argocd/apps/<app>/secrets/`, and
+`homepage-auth` at `argocd/apps/homepage/`
+(`sopssecret-homepage-auth.enc.yaml` in the private tree). This public repo
+only carries their `*.yaml.example` templates (ADR-034 §4). The owner's live
+Homepage Application does not sync that public directory: prod overrides
+`app-homepage` to the consumer overlay
+`terraform-k8s/overlay/homepage` in `homelab-infra`, and that overlay also
+applies a twentieth `SopsSecret`, `sopssecret-homepage-mcp.enc.yaml`
+(`homepage/homepage-mcp`, `Replace=true`).
 
 Two problems remain:
 
@@ -59,8 +65,10 @@ ESO then writes the Kubernetes `Secret`. Argo CD never sees an encrypted file.
   ([repository](https://github.com/external-secrets/external-secrets)); the
   webhook provider used here is part of the open-source chart. Chart
   `external-secrets/external-secrets` from `https://charts.external-secrets.io`:
-  `2.15.0` (released 2026-11-10) and `3.0.0` (released 2026-12-18)
+  `2.15.0` (released 2026-11-10, end of life 2026-12-18) and `3.0.0`
+  (released 2026-12-18; the only supported minor on that date)
   ([stability and support](https://external-secrets.io/latest/introduction/stability-support/)).
+  That page supports only the current minor.
 - **ESO webhook provider** ([docs](https://external-secrets.io/latest/provider/webhook/)):
   - `url` can be templated with `{{ .remoteRef.key }}`; the host must stay literal.
   - Auth is headers templated from Secrets labelled
@@ -68,8 +76,13 @@ ESO then writes the Kubernetes `Secret`. Argo CD never sees an encrypted file.
     ServiceAccount token and has no client certificates.
   - Server TLS trust via `caBundle` / `caProvider`.
   - A **404 is treated as "secret deleted"**; response bodies are capped at 10 MiB.
-- **Manual resync:** annotation `force-sync=<timestamp>` on an `ExternalSecret`
-  ([ExternalSecret API](https://external-secrets.io/latest/api/externalsecret/)).
+- **Manual resync:** changing an annotation, label or spec refreshes an
+  `ExternalSecret`. The docs show `force-sync=<timestamp>`
+  ([ExternalSecret API](https://external-secrets.io/latest/api/externalsecret/),
+  [FAQ](https://external-secrets.io/latest/introduction/faq/)). ESO `2.15.0`
+  and `3.0.0` define `AnnotationForceSync` as
+  `external-secrets.io/force-sync`; that constant is the key a
+  `ClusterExternalSecret` mirrors onto its `ExternalSecret`s.
 - **eso-sops-provider** (Apache-2.0, API group
   `eso-sops-provider.vymarkov.github.io/v1alpha1`):
   - CRDs: cluster-scoped `ClusterGitRepository` and `AccessPolicy`, namespaced
@@ -89,10 +102,14 @@ ESO then writes the Kubernetes `Secret`. Argo CD never sees an encrypted file.
     `secretsNamespace`.
   - **`v0.1.0` is released and signed** (2026-12-19: cosign-signed checksums and
     a signed tag commit). Its e2e suite passed locally against ESO `2.15.0` and
-    `3.0.0` on k3s `v1.32.5`. An integration run on a DevPod k3d
-    sandbox read all 19 files of the owner's repo: one `ExternalSecret`
-    matched `sops -d` byte for byte, a cross-namespace read was refused (HTTP
-    403), and a missing or bogus token got 401. That run used `httpPlain`.
+    `3.0.0` on k3s `v1.32.5`.
+    An integration run on a DevPod k3d sandbox used provider commit
+    `f7c2f19` (before the `v0.1.0` tag), ESO `2.15.0` and `httpPlain`. It
+    cloned `k8s-homelab` `master` and read those 19 files:
+    `ClusterGitRepository` was `Ready` with 19 secrets; the materialized
+    `homepage-auth` Secret SHA-256 matched `sops -d`; a cross-namespace read
+    was refused (HTTP 403); a missing or bogus token got 401. That run did
+    not include the consumer overlay file `homepage-mcp`.
 - **Ownership.** sops-secrets-operator makes each `SopsSecret` the
   **controller owner** of the Secret it generates
   (`controllerutil.SetControllerReference` in
@@ -101,7 +118,8 @@ ESO then writes the Kubernetes `Secret`. Argo CD never sees an encrypted file.
   take the Secret over while that controller reference is still there (an
   object has at most one controller owner). The seven CNPG role templates carry
   `type: kubernetes.io/basic-auth` and the label `cnpg.io/reload: "true"`;
-  every `SopsSecret` has `argocd.argoproj.io/sync-options: Replace=true`.
+  every code-repo `SopsSecret` and the overlay `homepage-mcp` file have
+  `argocd.argoproj.io/sync-options: Replace=true`.
 - **In-cluster access to a Tailscale Ingress** needs a `DNSConfig`
   nameserver, a CoreDNS stub for `ts.net`, and the Ingress annotation
   `tailscale.com/experimental-forward-cluster-traffic-via-ingress`, which makes
@@ -109,7 +127,12 @@ ESO then writes the Kubernetes `Secret`. Argo CD never sees an encrypted file.
   ([DNSConfig](https://tailscale.com/docs/kubernetes-operator/concepts/dnsconfig)).
   This repo already uses that hairpin pattern
   (`local.tailscale_ingress_annotations` in `terraform/locals.tf`,
-  `terraform/tailscale-dns.tf`, privileged PSA on `tailscale-system`).
+  `DNSConfig` in `terraform/tailscale-dns.tf` gated by
+  `tailscale_dnsconfig_enabled`, privileged PSA on `tailscale-system`).
+  The reusable module does not install the CoreDNS `ts.net` stub:
+  `examples/complete` adds it when `tailscale_dnsconfig_enabled` or
+  `t3_relay_enabled` is on, and Talos CoreDNS forwarding is outside this
+  module (`terraform/tailscale-dns.tf` only records that requirement).
 - **Provider Secret handling.** Its controllers watch the Secrets that a
   repository references and re-read them; with `httpPlain: true` the pod
   mounts no Secret (the TLS volume is skipped). The chart labels `httpPlain`
@@ -126,12 +149,12 @@ ESO then writes the Kubernetes `Secret`. Argo CD never sees an encrypted file.
    - Keep sops-secrets-operator and give Argo CD access to the private repo
      (an extra source per row). Cost: Argo CD still reads every encrypted
      file; the public default keeps the operator.
-   - **ESO + eso-sops-provider (chosen, D4).** Cost: two new components, an
+   - **ESO + eso-sops-provider (chosen, D1).** Cost: two new components, an
      `ExternalSecret` per Secret, and a one-time cutover.
    - Run both side by side. Cost: two writers per Secret; rejected.
-   - Community `eso-sops-server` webhook backend. Rejected: a spike found
-     cross-tenant decryption under load (a process-wide `SOPS_AGE_KEY`), no
-     Git refresh without a manual call, and JSON-only files.
+   - Community `eso-sops-server` webhook backend. Rejected: decrypt sets a
+     process-wide `SOPS_AGE_KEY`; Git is cloned at startup and again only
+     through admin `GET /init`; served files must end in `.json`.
 3. **How ESO reaches the provider API.**
    - Cluster-internal Service with a Terraform-generated CA. Cost: CA
      lifetime managed by Terraform; nothing leaves the cluster.
@@ -142,10 +165,11 @@ ESO then writes the Kubernetes `Secret`. Argo CD never sees an encrypted file.
      in front. Rejected: no TLS-terminating Ingress in front of the API, and
      NetworkPolicy is not enforced on prod (ADR-019).
 4. **Cutover.**
-   - Per app, one at a time. Cost: 19 steps.
-   - **One release for all 19 Secrets (chosen, D9).** Cost: one mistake hits
-     every app; mitigated by the orphan propagation and one-release revert
-     window in D9.
+   - Per app, one at a time. Cost: one step per Secret (20 on the owner's
+     live deployment, including overlay `homepage-mcp`).
+   - **One release for every owner `SopsSecret` (chosen, D9).** Cost: one
+     mistake hits every app; mitigated by the orphan propagation and
+     one-release revert window in D9.
    - New Secret names. Cost: every chart value and Reloader annotation changes.
 
 ## Decision
@@ -154,15 +178,15 @@ ESO then writes the Kubernetes `Secret`. Argo CD never sees an encrypted file.
 
 | # | Decision | Details |
 |---|---|---|
-| D1 | Default secret path | **ESO + eso-sops-provider** become the public default for app Secrets. Argo CD no longer applies `SopsSecret` CRs. The same paths (`secretsPath` of the seven app rows, the CNPG directory rows and the `app-homepage` directory row) now hold each app's `ExternalSecret` objects, with no secret material; the per-namespace `SecretStore` and its identity live in the Argo bootstrap (D12). The public repo keeps the unencrypted `*.yaml.example` templates (ADR-034 §4); the private secrets repo holds only the encrypted `SopsSecret` files. sops-secrets-operator is removed from the default after the cutover (D9). |
-| D2 | Secrets repo | A **new private repo that holds only `SopsSecret` files**. Its layout keeps today's paths (`argocd/<app>/…`, `argocd/apps/<app>/secrets/…`, `argocd/apps/homepage/sopssecret-homepage-auth.yaml`). The consumer repo of ADR-034 keeps tfvars and overlays only. |
+| D1 | Default secret path | **ESO + eso-sops-provider** become the public default for app Secrets. Argo CD no longer applies `SopsSecret` CRs. The same paths (`secretsPath` of the seven app rows, the CNPG directory rows and the `app-homepage` directory row) now hold each app's `ExternalSecret` objects, with no secret material. On the owner's deployment `app-homepage` syncs the consumer overlay `terraform-k8s/overlay/homepage`, so that Application applies the Homepage `ExternalSecret`s, including `homepage-mcp`. The per-namespace `SecretStore` and its identity live in the Argo bootstrap (D12). The public repo keeps the unencrypted `*.yaml.example` templates (ADR-034 §4); the private secrets repo holds only the encrypted `SopsSecret` files. sops-secrets-operator is removed from the default after the cutover (D9). |
+| D2 | Secrets repo | A **new private repo that holds only `SopsSecret` files**. Its layout keeps today's code-repo encrypted paths and filenames (`argocd/<app>/…`, `argocd/apps/<app>/secrets/…`, `argocd/apps/homepage/sopssecret-homepage-auth.enc.yaml`). The consumer overlay file `sopssecret-homepage-mcp.enc.yaml` is copied under that same filename. The consumer repo of ADR-034 keeps tfvars and non-secret overlays only; the Homepage overlay stops applying a `SopsSecret`. |
 | D3 | Git host | The secrets repo is hosted on **Forgejo in a different cluster** from the one that consumes it, reachable over HTTPS. A Forgejo inside the consuming cluster would need its own Secrets before it could serve them (bootstrap and DR loop). The in-cluster Forgejo from ADR-043 is **not** the secrets host; the concrete external host is set in the private overlay, not here. |
-| D4 | Migration of files | Before the provider is enabled, all **19** encrypted files are copied **as is** into the secrets repo: no re-encryption with new values and no regenerated passwords (CNPG role password continuity, ADR-005). Switching the live deployment's code source stays with ADR-034 Phase 5. |
-| D5 | Install | Terraform `helm_release` for both, gated by one variable each, default `false`: ESO in namespace `external-secrets`, eso-sops-provider in `eso-sops-provider-system`. Both namespaces are Terraform-owned (operators with cluster-wide Secret access, not ADR-019 shared namespaces). Chart versions and image tags are pinned: ESO `2.15.0`; eso-sops-provider at its first signed release `v0.1.0` (released 2026-12-19, so the prerequisite is met). This is the same ADR-002 exception sops-secrets-operator has today: Secrets must exist before Argo CD syncs apps. |
+| D4 | Migration of files | Before the provider is enabled, the **19** code-repo encrypted files and the consumer overlay `sopssecret-homepage-mcp.enc.yaml` are copied **as is** into the secrets repo: no re-encryption with new values and no regenerated passwords (CNPG role password continuity, ADR-005). Switching the live deployment's code source stays with ADR-034 Phase 5. |
+| D5 | Install | Terraform `helm_release` for both, gated by one variable each, default `false`: ESO in namespace `external-secrets`, eso-sops-provider in `eso-sops-provider-system`. Both namespaces are Terraform-owned (operators with cluster-wide Secret access, not ADR-019 shared namespaces). Chart versions and image tags are pinned: ESO `3.0.0` (owner confirmation, 2026-12-19; the supported minor). The earlier 2026-12-19 record named `2.15.0`; that minor reached end of life on 2026-12-18. eso-sops-provider is pinned at its first signed release `v0.1.0` (released 2026-12-19, so the prerequisite is met). This is the same ADR-002 exception sops-secrets-operator has today: Secrets must exist before Argo CD syncs apps. |
 | D6 | Bootstrap secrets | Terraform seeds two Secrets in `eso-sops-provider-system` from the consumer's private tfvars: the age private key (`ageKeySecretRef`) and a **read-only** Forgejo token for the clone (`gitTokenSecretRef`). Both end up in Terraform state, as the age key does today. |
-| D7 | Network and TLS | The provider polls Git (`pollInterval: 1m`); **no Git webhook** for now. ESO reaches the provider's secrets API through a **Tailscale Ingress** (Let's Encrypt certificate) whose host follows ADR-035 (`<name><ts_suffix>.<base_domain>`); the provider runs with `httpPlain: true` behind that proxy. ESO pods reach it through the existing hairpin pattern: DNSConfig + CoreDNS `ts.net` stub (`tailscale_dnsconfig_enabled`) and `local.tailscale_ingress_annotations` on the Ingress. **Tailscale ACLs** admit only the consuming clusters' tags from the tailnet; in-cluster hairpin traffic does not cross the tailnet, so inside the cluster TokenReview (D8) is the boundary. The chart's example NetworkPolicy on the provider pod is **not** an enforced boundary on prod: ADR-019 records that Talos + flannel does not enforce NetworkPolicy, and `network_policies_enabled` defaults to `false`; it only counts once the CNI ADR turns enforcement on. The certificate budget check in `docs/agents/tailscale-certificates.md` runs before the Ingress is created. |
+| D7 | Network and TLS | The provider polls Git (`pollInterval: 1m`); **no Git webhook** for now. ESO reaches the provider's secrets API through a **Tailscale Ingress** (Let's Encrypt certificate) whose host follows ADR-035 (`<name><ts_suffix>.<base_domain>`); the provider runs with `httpPlain: true` behind that proxy. ESO pods reach it through the existing hairpin pattern: `DNSConfig` (`tailscale_dnsconfig_enabled` in `terraform/tailscale-dns.tf`), a CoreDNS `ts.net` stub (k3d: `examples/complete`, also enabled by `t3_relay_enabled`; Talos: outside this module), and `local.tailscale_ingress_annotations` on the Ingress. **Tailscale ACLs** admit only the consuming clusters' tags from the tailnet; in-cluster hairpin traffic does not cross the tailnet, so inside the cluster TokenReview (D8) is the boundary. The chart's example NetworkPolicy on the provider pod is **not** an enforced boundary on prod: ADR-019 records that Talos + flannel does not enforce NetworkPolicy, and `network_policies_enabled` defaults to `false`; it only counts once the CNI ADR turns enforcement on. The certificate budget check in `docs/agents/tailscale-certificates.md` runs before the Ingress is created. |
 | D8 | Access | One `ClusterGitRepository` for the secrets repo with `allowOwnNamespace: true`. Each app namespace gets a ServiceAccount, a `kubernetes.io/service-account-token` Secret labelled `external-secrets.io/type: webhook`, and its own `SecretStore` (defined in the bootstrap, D12); the provider authenticates it with TokenReview. A namespace can read only its own templates. |
-| D9 | Cutover | **One release** switches all 19 Secrets. Because the operator is the controller owner of every generated Secret, the `SopsSecret` CRs are removed **with orphan propagation** (Argo CD `PrunePropagationPolicy=orphan` on the affected rows for that sync: the seven app rows with `secretsPath`, the CNPG directory rows and the `app-homepage` directory row), which also strips the owner reference; only then can each `ExternalSecret` (`creationPolicy: Owner`) take over the existing Secret by name. Until the prune runs, ESO reports the Secret as owned by another controller and retries. sops-secrets-operator and its age key Secret stay installed for **one more release** so a revert of the cutover PR restores the old path; the following release removes them. |
+| D9 | Cutover | **One release** switches every owner Secret from D4: the 19 code-repo Secrets and overlay `homepage-mcp`. Because the operator is the controller owner of every generated Secret, the `SopsSecret` CRs are removed **with orphan propagation** (Argo CD `PrunePropagationPolicy=orphan` on the affected rows for that sync: the seven app rows with `secretsPath`, the CNPG directory rows, and `app-homepage`, including the consumer overlay that applies `homepage-mcp`), which also strips the owner reference; only then can each `ExternalSecret` (`creationPolicy: Owner`) take over the existing Secret by name. Until the prune runs, ESO reports the Secret as owned by another controller and retries. sops-secrets-operator and its age key Secret stay installed for **one more release** so a revert of the cutover PR restores the old path; the following release removes them. |
 | D10 | Secret shape | Secret names and keys do not change, so app values and **Reloader annotations (ADR-015) stay as they are**. The seven CNPG role Secrets set `type: kubernetes.io/basic-auth` and label `cnpg.io/reload: "true"` through `spec.target.template` on their `ExternalSecret`. The two new operators need **no Reloader annotations**: the provider watches the Secrets it references and mounts none with `httpPlain: true`; ESO reads its auth Secrets through the API. |
 | D12 | SecretStores in the bootstrap | The per-namespace `ServiceAccount`, token Secret and `SecretStore` (named `eso-sops`) live in `argocd/bootstrap/secretstores.yaml` and sync with the `root` Application in the **first wave** (`argocd.argoproj.io/sync-wave: "-1"`, like `namespaces.yaml`), before any ApplicationSet app and its `ExternalSecret`s. The k3d profile inherits them through its bootstrap base. The provider host is **not hard-coded**: Git keeps the placeholder `eso-sops-provider.invalid`, and Terraform adds one kustomize patch to `root` (`spec.source.kustomize.patches`, the mechanism that already carries ADR-035 cluster parameters in `terraform/argocd.tf`) that targets every `SecretStore` and sets `spec.provider.webhook.url` with host `eso-sops-provider<ts_suffix>.<base_domain>`, the same value Terraform uses for the provider's Tailscale Ingress. ESO cannot take the host from a Secret or ConfigMap: it checks the literal `url` for reachability before templating ([webhook docs](https://external-secrets.io/latest/provider/webhook/)). Adding a namespace means adding its three objects to that file. Owner decision, 2026-12-19. |
 | D11 | k3d sandbox | The sandbox clones the **same** secrets repo with the same key, as it decrypts the same files today. Separate sandbox secrets are a later, separate decision. |
@@ -241,9 +265,11 @@ spec:
     - extract: {key: postgresql/postgresql-atuin-role}
 ```
 
-The provider (chart `forceSync`, default `true`) sets ESO's
-`reconcile.external-secrets.io/force-sync` annotation on `ExternalSecret`s whose
-referenced keys changed in Git, so a long `refreshInterval` is enough.
+The provider (chart `forceSync`, default `true`) writes
+`reconcile.external-secrets.io/force-sync` on `ExternalSecret`s whose
+referenced keys changed in Git. That key is not ESO's
+`external-secrets.io/force-sync`. ESO refreshes an `ExternalSecret` when an
+annotation changes, so a long `refreshInterval` is enough.
 
 ### Not applicable
 
@@ -271,10 +297,10 @@ referenced keys changed in Git, so a long `refreshInterval` is enough.
   serving its last good snapshot and existing Secrets stay; new Secrets or
   changes wait. Its own backups now protect every app Secret.
 - **Secrets propagate in 1–2 minutes** (poll interval plus resync), not on push.
-- **Big-bang cutover risk.** A cascading `SopsSecret` delete would remove all
-  19 Secrets at once (the operator is their controller owner). D9 uses orphan
-  propagation and keeps the old operator for one release; the k3d run proves
-  both before prod.
+- **Big-bang cutover risk.** A cascading `SopsSecret` delete would remove
+  every generated Secret at once, including overlay `homepage-mcp` (the
+  operator is their controller owner). D9 uses orphan propagation and keeps
+  the old operator for one release; the k3d run proves both before prod.
 - **ESO and provider upgrades become platform work**, pinned in Terraform like
   sops-secrets-operator was.
 - **The sandbox still holds prod secrets** (D11), as it does today.
@@ -284,8 +310,9 @@ referenced keys changed in Git, so a long `refreshInterval` is enough.
   `eso-sops-provider.invalid` until the next `terraform apply` (the same caveat
   ADR-035 records for hostnames). On a fresh cluster a store reports not ready
   until the provider Ingress answers; ESO re-validates on its own.
-- **ADR-005 is superseded and ADR-034 §4 is amended** when this ADR is
-  accepted; both files get a pointer to this one in the implementation PR.
+- **ADR-005 is superseded after the D9 cutover. ADR-034 §4 is amended** when
+  this ADR is accepted. Both files get a pointer to this one in the
+  implementation PR.
 
 ## Test plan
 
@@ -296,24 +323,30 @@ skill; evidence goes in the implementation PR.
 1. Terraform plan shows ESO and eso-sops-provider releases, the two bootstrap
    Secrets and the Tailscale Ingress, and **no** replace or destroy of an
    existing Ingress, namespace or `ts-*` proxy.
-2. `ClusterGitRepository` is `Ready` with the expected commit and 19 templates.
+2. `ClusterGitRepository` is `Ready` with the expected commit and one template
+   per copied file (19 code-repo files, plus `homepage-mcp` when that overlay
+   file is in the secrets repo).
 3. From an ESO pod, request
-   `https://<provider-name>.<tailnet>.ts.net/v1/secrets/<ns>/<name>` with that
-   namespace's ESO auth token: the Let's Encrypt certificate validates and the
-   response carries the template's `data`. From a tailnet device outside the ACL
-   the same URL is refused. (`/healthz` is on the controller-runtime probe port
-   8081, which the secrets Service and Ingress do not expose.)
+   `https://eso-sops-provider<ts_suffix>.<base_domain>/v1/secrets/<ns>/<name>`
+   with that namespace's ESO auth token: the Let's Encrypt certificate
+   validates and the response carries the template's `data`. From a tailnet
+   device outside the ACL the same URL is refused. (`/healthz` is on the
+   controller-runtime probe port 8081, which the secrets Service and Ingress
+   do not expose.)
 4. Before cutover: operator-generated Secrets carry a controller
    `ownerReference` to their `SopsSecret`; after the cutover sync they carry
    the `ExternalSecret` as controller instead.
-5. Cutover sync: every one of the 19 Secrets keeps its name, `resourceVersion`
-   history shows no deletion, and each value matches `sops -d` of its file
-   (hash comparison, no values in logs).
+5. Cutover sync: every Secret from D4, including `homepage-mcp` when that
+   overlay is applied, keeps its name, `resourceVersion` history shows no
+   deletion, and each value matches `sops -d` of its file (hash comparison,
+   no values in logs).
 6. The seven CNPG role Secrets have `type: kubernetes.io/basic-auth` and `cnpg.io/reload`;
    each CNPG role still logs in; Pocket ID, Atuin, Coder, Backstage,
    OneTimeSecret, Vaultwarden, Forgejo and Homepage pods stay `Ready`.
-7. Change one value in the secrets repo: the Secret updates within two poll
-   intervals and Reloader rolls the workload.
+7. Change one value of an app Secret in a Reloader-watched namespace
+   (`homepage`, `platform-apps`, `atuin`, `coder`, `pocket-id`,
+   `vaultwarden`): the Secret updates within two poll intervals and Reloader
+   rolls the workload.
 8. A `SecretStore` in namespace A asking for a template of namespace B gets 403.
 9. Revert the cutover PR: the old operator path restores the Secrets.
 10. After the first `root` sync on a fresh cluster, every `eso-sops`
