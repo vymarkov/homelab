@@ -15,6 +15,10 @@ grep -q 'httpPlain = false' terraform/eso-sops-provider.tf || fail "httpPlain mu
 grep -A20 'resource "helm_release" "eso_sops_provider"' terraform/eso-sops-provider.tf | grep -q 'wait *= *false' || fail "provider Helm wait must be false so first apply can create ClusterGitRepository"
 grep -q 'eso-sops-provider-system' docs/best-practices/terraform-k8s.md || fail "namespace exception missing"
 grep -q 'https://example.invalid/secrets.git' argocd/bootstrap/eso-sops/clustergitrepository.yaml || fail "ClusterGitRepository must use the placeholder URL"
+grep -q 'external_secrets_enabled *= *true' examples/complete/main.tf || fail "examples/complete must enable ESO"
+grep -q 'eso_sops_provider_enabled *= *true' examples/complete/main.tf || fail "examples/complete must enable eso-sops-provider"
+grep -q 'sops_secrets_operator_enabled *= *false' examples/complete/main.tf || fail "examples/complete must leave sops-secrets-operator off"
+grep -q 'secrets_repo_path *= *"examples/complete/secrets"' examples/complete/main.tf || fail "examples/complete must read dummy secrets from examples/complete/secrets"
 grep -q 'allowOwnNamespace: true' argocd/bootstrap/eso-sops/clustergitrepository.yaml || fail "allowOwnNamespace must be true"
 
 if grep -RInE 'https://[^[:space:]]+\.ts\.net' --include='*.tf' --include='*.yaml' --include='*.md' \

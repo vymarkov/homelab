@@ -7,9 +7,10 @@
 
 ## Scope
 
-Public module flags default off. `examples/complete` keeps
-sops-secrets-operator. Encrypted files already live in the private secrets
-repo. This public document uses placeholders only.
+Public module flags default off. `examples/complete` enables ESO and
+eso-sops-provider and reads dummy secrets from this public repo.
+A consumer still keeps encrypted files in a private secrets repo.
+This public document uses placeholders only.
 
 ## Prerequisites
 

@@ -18,8 +18,9 @@ Existing checkouts that ran `init` before #124 (when this root had an explicit `
 ## Prerequisites
 
 1. Age private key available (`SOPS_AGE_KEY` or `~/.config/sops/age/keys.txt`).
-2. Edit secrets when needed: `sops examples/complete/secrets.enc.yaml`
-3. Cluster: `just k3d-up` then `eval "$(just k3d-env)"` — see
+2. Dummy SopsSecret age key at `examples/complete/secrets/age.key` (`just dummy-secrets-init` creates it if missing).
+3. Edit secrets when needed: `sops examples/complete/secrets.enc.yaml`
+4. Cluster: `just k3d-up` then `eval "$(just k3d-env)"` — see
    [k3d-dev-cluster.md](../../docs/k3d-dev-cluster.md).
 
 ```bash
@@ -67,7 +68,7 @@ platform CRDs and a Healthy Pocket ID:
 | `postgresql_backup_enabled` | `true` (k3d GitOps CNPG → Garage). Secret is Terraform; Cluster spec is `features.k3d.yaml` → `values-k3d.yaml`. **Not** a `terraform/` / prod default. |
 
 Hardcoded in `main.tf`: Tailscale operator, Argo CD (+ UI),
-sops-secrets-operator, `coder_external_auth_enabled = true`,
+ESO + eso-sops-provider, `coder_external_auth_enabled = true`,
 cursor self-hosted agents (`enabled = true`),
 `object_storage_enabled = true` (`terraform/` default remains `false`),
 and `object_storage_buckets` default `["argocd", "verdaccio", "cnpg"]`.

@@ -1,5 +1,5 @@
 # External Secrets Operator (ADR-052). Chart 3.0.0 is the supported minor
-# as of 2026-12-19. Default off; examples/complete stays on sops-secrets-operator.
+# as of 2026-12-19. Default off; examples/complete enables it with dummy secrets.
 
 resource "helm_release" "external_secrets" {
   count = var.external_secrets_enabled ? 1 : 0

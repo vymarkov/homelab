@@ -118,13 +118,29 @@ locals {
     },
     {
       target = { group = "eso-sops-provider.vymarkov.github.io", version = "v1alpha1", kind = "ClusterGitRepository", name = "secrets-repo" }
-      patch = yamlencode([
-        {
-          op    = "replace"
-          path  = "/spec/url"
-          value = var.secrets_repo_clone_url
-        },
-      ])
+      patch = yamlencode(concat(
+        [
+          {
+            op    = "replace"
+            path  = "/spec/url"
+            value = var.secrets_repo_clone_url
+          },
+        ],
+        var.secrets_repo_branch == "" ? [] : [
+          {
+            op    = "replace"
+            path  = "/spec/branch"
+            value = var.secrets_repo_branch
+          },
+        ],
+        var.secrets_repo_path == "" ? [] : [
+          {
+            op    = "add"
+            path  = "/spec/path"
+            value = var.secrets_repo_path
+          },
+        ],
+      ))
     },
   ] : []
 

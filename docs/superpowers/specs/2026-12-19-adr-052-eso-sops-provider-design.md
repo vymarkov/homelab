@@ -10,7 +10,7 @@ ADR PR: https://github.com/vymarkov/homelab/pull/12.
 Ship the public module and GitOps objects so a consumer can install ESO +
 eso-sops-provider, materialize app Secrets from a private secrets repo, and
 cut over from sops-secrets-operator without changing Secret names or keys.
-`examples/complete` and public CI stay on the operator (D3). Prod stays off
+`examples/complete` uses ESO with dummy secrets. Public CI `examples/minimal` stays unchanged. Prod stays off
 until the owner enables the new flags.
 
 ## Goals
@@ -24,14 +24,14 @@ until the owner enables the new flags.
   `eso-sops-provider-system`; clone URL injected into `ClusterGitRepository`.
 - Hybrid SecretStores, per-namespace ServiceAccount + token Secret, and
   `ExternalSecret` objects whose names and keys match today's templates.
-- `examples/complete` keeps `sops_secrets_operator_enabled = true` and does
-  not enable the new operators.
+- `examples/complete` enables ESO and eso-sops-provider and reads dummy
+  secrets from `examples/complete/secrets/`.
 - Public files never name the private Forgejo host, owner or repository.
 
 ## Non-goals
 
 - Accepting ADR-052.
-- Switching `examples/complete` or public CI to the new default (D3).
+- Switching public CI `examples/minimal` to the new default.
 - Separate sandbox secrets (D11).
 - Release N+1 (remove sops-secrets-operator) in this PR.
 - Encrypting Terraform state (D13 accepted risk).
@@ -162,8 +162,7 @@ SOPS token age; the module cannot see Forgejo.
 ADR tests 1–3, 8, 10–11, 16 run on a consumer cluster with the new flags.
 Tests 4–7 and 9 need the owner's encrypted files and a cutover. Tests 12–13
 are runbook drills. Test 14 is recorded as a provider limitation. Test 15
-is release N+1. Default `examples/complete` k3d stays on the operator, so
-the public sandbox proves only that the new flags default off and the
-module plans. Full cutover proof uses the owner's consumer root and the
+is release N+1. `examples/complete` k3d proves the public example on ESO
+with dummy secrets. A consumer cutover still uses the owner's private
 secrets repo; clone URL and token come from owner SOPS, never from this
 public repo.

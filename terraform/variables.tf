@@ -586,8 +586,8 @@ variable "sops_age_private_key" {
   default     = ""
 }
 
-# ADR-052: External Secrets Operator. Default off; examples/complete stays on
-# sops-secrets-operator until a later decision (ADR-052 D3).
+# ADR-052: External Secrets Operator. Default off in the reusable module.
+# examples/complete enables ESO and reads dummy SopsSecrets from this repo.
 variable "external_secrets_enabled" {
   description = "Enable External Secrets Operator Helm release in namespace external-secrets (ADR-052)"
   type        = bool
@@ -627,6 +627,18 @@ variable "secrets_repo_read_token" {
   description = "Read-only Git token for the secrets repo clone (ADR-052 D6). Ends up in Terraform state."
   type        = string
   sensitive   = true
+  default     = ""
+}
+
+variable "secrets_repo_branch" {
+  description = "Git branch of the secrets repo. Empty keeps the bootstrap default (main)."
+  type        = string
+  default     = ""
+}
+
+variable "secrets_repo_path" {
+  description = "Optional path prefix inside the secrets repo. Empty walks the whole clone."
+  type        = string
   default     = ""
 }
 
