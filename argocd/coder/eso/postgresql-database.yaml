@@ -1,0 +1,11 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: coder
+  namespace: postgresql
+spec:
+  cluster:
+    name: postgresql
+  name: coder
+  owner: coder
+  ensure: present

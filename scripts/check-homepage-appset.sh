@@ -50,14 +50,14 @@ printf '%s\n' "$patch" > "$tmpdir/patch.tmpl"
 
 # Base git generator values (ADR-035) as the controller merges them into each
 # features.yaml item; sample cluster parameters, not a real domain.
-gen_values() { printf 'values:\n  baseDomain: example.test\n  tsSuffix: -w1\n  codeRepoUrl: https://example.test/code.git\n  codeRevision: v9.9.9\n  overlayRepoUrl: ""\n  overlayRevision: HEAD\n  overlayPath: overlay\n'; }
+gen_values() { printf 'values:\n  baseDomain: example.test\n  tsSuffix: -w1\n  codeRepoUrl: https://example.test/code.git\n  codeRevision: v9.9.9\n  overlayRepoUrl: ""\n  overlayRevision: HEAD\n  overlayPath: overlay\n  secretsBackend: sops\n  esoSopsCutover: "false"\n'; }
 
 render() {
   local name="$1"
   local item="$2"
   printf '%s\n' "$item" > "$tmpdir/${name}.item.yaml"
   # The controller merges the generator values into every item (Phase 2: code repo).
-  yq -i '.values.codeRepoUrl = (.values.codeRepoUrl // "https://example.test/code.git") | .values.codeRevision = (.values.codeRevision // "v9.9.9") | .values.overlayRepoUrl = (.values.overlayRepoUrl // "") | .values.overlayRevision = (.values.overlayRevision // "HEAD") | .values.overlayPath = (.values.overlayPath // "overlay")' "$tmpdir/${name}.item.yaml"
+  yq -i '.values.codeRepoUrl = (.values.codeRepoUrl // "https://example.test/code.git") | .values.codeRevision = (.values.codeRevision // "v9.9.9") | .values.overlayRepoUrl = (.values.overlayRepoUrl // "") | .values.overlayRevision = (.values.overlayRevision // "HEAD") | .values.overlayPath = (.values.overlayPath // "overlay") | .values.secretsBackend = (.values.secretsBackend // "sops") | .values.esoSopsCutover = (.values.esoSopsCutover // "false")' "$tmpdir/${name}.item.yaml"
   (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/${name}.item.yaml") > "$tmpdir/${name}.yaml"
 }
 
@@ -166,6 +166,23 @@ EOF
 )"
 yq -e '.spec.sources | length == 3' "$tmpdir/with-secrets.yaml" >/dev/null
 yq -e '(.spec.sources[2].repoURL == "https://example.test/code.git") and (.spec.sources[2].targetRevision == "v9.9.9") and (.spec.sources[2].path == "argocd/apps/demo/secrets")' "$tmpdir/with-secrets.yaml" >/dev/null
+render with-eso-secrets "$(cat << 'EOF'
+name: app-with-secrets
+autoSync: "false"
+sourceKind: helm
+chartRepo: https://example.com
+chart: demo
+chartVersion: "1.0.0"
+valuesPath: argocd/apps/demo
+valueFile: values.yaml
+secretsPath: argocd/apps/demo/secrets
+esoSecretsPath: argocd/apps/demo/externalsecrets
+values:
+  secretsBackend: eso
+  esoSopsCutover: "false"
+EOF
+)"
+yq -e '.spec.sources[2].path == "argocd/apps/demo/externalsecrets"' "$tmpdir/with-eso-secrets.yaml" >/dev/null
 yq -e '(.spec.sources[2] | has("chart") | not) and (.spec.sources[2] | has("ref") | not)' "$tmpdir/with-secrets.yaml" >/dev/null
 for app in app-atuin:atuin platform-pocket-id:pocket-id platform-coder:coder app-backstage:backstage app-onetimesecret:onetimesecret; do
   row=${app%%:*}; dir=${app##*:}
@@ -399,7 +416,7 @@ yq -e '.spec.generators[0].merge.generators[0].git.values | ((.cloudflarePublicE
 # ADR-036: clusterParams directory app (local chart) gets every value as
 # helm valuesObject.global; other directory apps get no helm block.
 yq -e '.[] | select(.name == "platform-cloudflare-public-edge")' "$root/argocd/config/features.yaml" > "$tmpdir/edge.item.yaml"
-printf 'values:\n  baseDomain: example.test\n  tsSuffix: -w1\n  cloudflarePublicEnabled: "true"\n  publicDomain: example.org\n  atuinPublicSubdomain: atuin\n  cloudflareAccountId: acc\n  codeRepoUrl: https://example.test/code.git\n  codeRevision: v9.9.9\n' >> "$tmpdir/edge.item.yaml"
+printf 'values:\n  baseDomain: example.test\n  tsSuffix: -w1\n  cloudflarePublicEnabled: "true"\n  publicDomain: example.org\n  atuinPublicSubdomain: atuin\n  cloudflareAccountId: acc\n  codeRepoUrl: https://example.test/code.git\n  codeRevision: v9.9.9\n  overlayRepoUrl: ""\n  overlayRevision: HEAD\n  overlayPath: overlay\n  secretsBackend: sops\n  esoSopsCutover: "false"\n' >> "$tmpdir/edge.item.yaml"
 (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/edge.item.yaml") > "$tmpdir/edge.yaml"
 eg='.spec.source.helm.valuesObject.global'
 yq -e ".spec.source.path == \"helm/charts/cloudflare-public-edge\"" "$tmpdir/edge.yaml" >/dev/null

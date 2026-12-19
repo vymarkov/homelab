@@ -1,0 +1,14 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: onetimesecret
+  namespace: postgresql
+spec:
+  cluster:
+    name: postgresql
+  name: onetimesecret
+  owner: onetimesecret
+  ensure: present
+  extensions:
+    - name: citext
+      ensure: present

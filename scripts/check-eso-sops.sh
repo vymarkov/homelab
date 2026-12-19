@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# ADR-052: public-module contract for ESO + eso-sops-provider. Offline.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+fail() { echo "check-eso-sops: $*" >&2; exit 1; }
+
+grep -q 'version *= *"3.0.0"' terraform/external-secrets.tf || fail "ESO chart pin must be 3.0.0"
+grep -q 'eso_sops_provider_chart_version = "0.1.0"' terraform/eso-sops-provider.tf || fail "provider chart pin must be 0.1.0"
+grep -q 'eso_sops_provider_image_tag *= *"v0.1.0"' terraform/eso-sops-provider.tf || fail "provider image pin must be v0.1.0"
+grep -q 'httpPlain = false' terraform/eso-sops-provider.tf || fail "httpPlain must stay false"
+grep -q 'eso-sops-provider-system' docs/best-practices/terraform-k8s.md || fail "namespace exception missing"
+grep -q 'https://example.invalid/secrets.git' argocd/bootstrap/eso-sops/clustergitrepository.yaml || fail "ClusterGitRepository must use the placeholder URL"
+grep -q 'allowOwnNamespace: true' argocd/bootstrap/eso-sops/clustergitrepository.yaml || fail "allowOwnNamespace must be true"
+
+if grep -RInE 'https://[^[:space:]]+\.ts\.net' --include='*.tf' --include='*.yaml' --include='*.md' \
+  terraform/eso-sops-provider.tf terraform/external-secrets.tf terraform/argocd.tf \
+  argocd/bootstrap/eso-sops argocd/bootstrap-eso argocd/apps/homepage-eso \
+  docs/rollouts/ADR-052-eso-sops-provider.md docs/runbooks/eso-sops-provider.md \
+  >/dev/null 2>&1; then
+  fail "public ADR-052 files must not name a private Git host"
+fi
+
+for f in \
+  argocd/apps/atuin/externalsecrets/externalsecret-atuin-db.yaml \
+  argocd/apps/homepage-eso/externalsecret-homepage-auth.yaml \
+  argocd/atuin/eso/externalsecret-postgresql-atuin-role.yaml \
+  argocd/postgresql/eso/externalsecret-postgresql-app.yaml
+do
+  [[ -f $f ]] || fail "missing $f"
+done
+
+yq -e '.spec.target.template.type == "kubernetes.io/basic-auth"' argocd/atuin/eso/externalsecret-postgresql-atuin-role.yaml >/dev/null \
+  || fail "CNPG role ExternalSecret must set basic-auth type"
+yq -e '.spec.refreshInterval == "1m"' argocd/apps/atuin/externalsecrets/externalsecret-atuin-db.yaml >/dev/null \
+  || fail "ExternalSecret refreshInterval must be 1m"
+
+for f in configmap.yaml deployment.yaml rbac.yaml service.yaml serviceaccount.yaml; do
+  cmp -s "argocd/apps/homepage/$f" "argocd/apps/homepage-eso/$f" || fail "homepage-eso/$f drifted from parent"
+done
+for app in atuin pocket-id vaultwarden forgejo coder onetimesecret; do
+  cmp -s "argocd/$app/postgresql-database.yaml" "argocd/$app/eso/postgresql-database.yaml" \
+    || fail "$app/eso/postgresql-database.yaml drifted from parent"
+done
+cmp -s argocd/postgresql/scheduled-backup.yaml argocd/postgresql/eso/scheduled-backup.yaml \
+  || fail "postgresql/eso/scheduled-backup.yaml drifted from parent"
+
+echo "check-eso-sops: ok"

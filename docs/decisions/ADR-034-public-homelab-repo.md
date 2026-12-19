@@ -141,6 +141,9 @@ it for `sourceKind: helm` (`ref: values`); this extends the pattern:
 
 - Each user generates their own age key and `.sops.yaml`. ADR-005 is unchanged
   (sops-secrets-operator, `sops/sops-age-key-file`); only the recipient differs.
+- [ADR-052](ADR-052-eso-sops-provider.md) moves encrypted `SopsSecret` files
+  to a dedicated private secrets repo; this public repo still ships only
+  unencrypted `*.yaml.example` templates.
 - The public repo contains **only** unencrypted `*.yaml.example` `SopsSecret`
   templates with placeholders. Never `*.enc.yaml`.
 - **Examples in this repo stay as they are.** `examples/complete/secrets.enc.yaml`

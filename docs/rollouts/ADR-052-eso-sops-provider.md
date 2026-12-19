@@ -1,0 +1,50 @@
+# ADR-052 rollout — ESO + eso-sops-provider
+
+- ADR: [ADR-052](../decisions/ADR-052-eso-sops-provider.md) (stays Proposed
+  until the owner accepts it)
+- Implementation branch: `feat/adr-052-eso-sops`
+- Target: release N (cutover). Release N+1 removes sops-secrets-operator.
+
+## Scope
+
+Public module flags default off. `examples/complete` keeps
+sops-secrets-operator. Encrypted files already live in the private secrets
+repo. This public document uses placeholders only.
+
+## Prerequisites
+
+- Signed eso-sops-provider chart that disables the Git webhook listener
+  ([PR #5](https://github.com/vymarkov/eso-sops-provider/pull/5)) before
+  relying on ADR test 16. Until then chart `0.1.0` still opens port 8080.
+- Consumer SOPS keys `secrets_repo.clone_url` and `secrets_repo.read_token`.
+- Age private key already used by sops-secrets-operator.
+- Consumer overlay for `postgresql` SecretStore objects from
+  `argocd/eso/postgresql/`, with `caBundle` patched to the cluster CA.
+- Homepage overlay: remote-base `argocd/apps/homepage-eso` and apply
+  `homepage-mcp` as an `ExternalSecret`.
+
+## Upgrade (release N)
+
+1. Keep `sops_secrets_operator_enabled = true`.
+2. Set `external_secrets_enabled = true` and `eso_sops_provider_enabled = true`.
+3. Pass clone URL and read token from consumer SOPS. Never put them in the
+   public repo.
+4. `terraform plan` from the consumer root. Expect ESO, provider, CA, TLS
+   Secret, bootstrap Secrets, and a root path change to the `*-eso`
+   kustomize directory. Stop if the plan replaces or destroys an Ingress,
+   Namespace, or `ts-*` proxy.
+5. Apply. Wait until `ClusterGitRepository/secrets-repo` is `Ready`.
+6. Set `eso_sops_cutover = true` and apply. Affected Applications orphan-prune
+   `SopsSecret`s. Confirm each live Secret keeps its name and value hash.
+7. Leave the old operator installed until release N+1.
+
+## Rollback (release N window)
+
+1. Set `eso_sops_cutover = false` and both ESO flags `false`.
+2. Apply. Root returns to the SopsSecret paths. The operator recreates
+   controller ownerReferences.
+
+## Release N+1
+
+Restore normal sync options, set ExternalSecret refresh if desired, then set
+`sops_secrets_operator_enabled = false` and remove the operator age Secret.
