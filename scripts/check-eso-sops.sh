@@ -7,8 +7,10 @@ cd "$root"
 fail() { echo "check-eso-sops: $*" >&2; exit 1; }
 
 grep -q 'version *= *"3.0.0"' terraform/external-secrets.tf || fail "ESO chart pin must be 3.0.0"
-grep -q 'eso_sops_provider_chart_version = "0.1.0"' terraform/eso-sops-provider.tf || fail "provider chart pin must be 0.1.0"
-grep -q 'eso_sops_provider_image_tag *= *"v0.1.0"' terraform/eso-sops-provider.tf || fail "provider image pin must be v0.1.0"
+grep -q 'eso_sops_provider_chart_version = "0.1.2"' terraform/eso-sops-provider.tf || fail "provider chart pin must be 0.1.2"
+grep -q 'eso_sops_provider_image_tag *= *"v0.1.2"' terraform/eso-sops-provider.tf || fail "provider image pin must be v0.1.2"
+grep -q 'eso_sops_additional_ca_pems' terraform/variables.tf || fail "CA rotation needs eso_sops_additional_ca_pems"
+grep -q 'eso_sops_ca_cert_pem' terraform/variables.tf || fail "CA rotation needs eso_sops_ca_cert_pem"
 grep -q 'httpPlain = false' terraform/eso-sops-provider.tf || fail "httpPlain must stay false"
 grep -A20 'resource "helm_release" "eso_sops_provider"' terraform/eso-sops-provider.tf | grep -q 'wait *= *false' || fail "provider Helm wait must be false so first apply can create ClusterGitRepository"
 grep -q 'eso-sops-provider-system' docs/best-practices/terraform-k8s.md || fail "namespace exception missing"
@@ -26,6 +28,7 @@ fi
 for f in \
   argocd/apps/atuin/externalsecrets/externalsecret-atuin-db.yaml \
   argocd/apps/homepage-eso/externalsecret-homepage-auth.yaml \
+  argocd/apps/homepage-eso/externalsecret-homepage-mcp.yaml \
   argocd/atuin/eso/externalsecret-postgresql-atuin-role.yaml \
   argocd/postgresql/eso/externalsecret-postgresql-app.yaml
 do

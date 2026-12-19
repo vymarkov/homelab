@@ -4,12 +4,24 @@
 locals {
   eso_sops_provider_namespace     = "eso-sops-provider-system"
   eso_sops_provider_tls_secret    = "eso-sops-provider-secrets-api-tls"
-  eso_sops_provider_chart_version = "0.1.0"
-  eso_sops_provider_image_tag     = "v0.1.0"
+  eso_sops_provider_chart_version = "0.1.2"
+  eso_sops_provider_image_tag     = "v0.1.2"
   eso_sops_provider_sans = [
     "eso-sops-provider-secrets.eso-sops-provider-system.svc",
     "eso-sops-provider-secrets.eso-sops-provider-system.svc.cluster.local",
   ]
+  # Decide the override from the cert only: the key is sensitive, and a
+  # sensitive condition would mark the public caBundle output as sensitive.
+  eso_sops_ca_override = var.eso_sops_ca_cert_pem != ""
+  eso_sops_ca_cert_pem = var.eso_sops_provider_enabled ? (
+    local.eso_sops_ca_override ? var.eso_sops_ca_cert_pem : tls_self_signed_cert.eso_sops_ca[0].cert_pem
+  ) : ""
+  eso_sops_ca_key_pem = var.eso_sops_provider_enabled ? (
+    local.eso_sops_ca_override ? var.eso_sops_ca_key_pem : tls_private_key.eso_sops_ca[0].private_key_pem
+  ) : ""
+  eso_sops_ca_bundle_pem = var.eso_sops_provider_enabled ? join("\n", [
+    for pem in concat([local.eso_sops_ca_cert_pem], var.eso_sops_additional_ca_pems) : trimspace(pem)
+  ]) : ""
 }
 
 resource "kubernetes_namespace_v1" "eso_sops_provider" {
@@ -72,8 +84,8 @@ resource "tls_locally_signed_cert" "eso_sops_server" {
   count = var.eso_sops_provider_enabled ? 1 : 0
 
   cert_request_pem      = tls_cert_request.eso_sops_server[0].cert_request_pem
-  ca_private_key_pem    = tls_private_key.eso_sops_ca[0].private_key_pem
-  ca_cert_pem           = tls_self_signed_cert.eso_sops_ca[0].cert_pem
+  ca_private_key_pem    = local.eso_sops_ca_key_pem
+  ca_cert_pem           = local.eso_sops_ca_cert_pem
   validity_period_hours = 8760
   early_renewal_hours   = 720
   allowed_uses          = ["digital_signature", "key_encipherment", "server_auth"]
@@ -152,7 +164,7 @@ resource "helm_release" "eso_sops_provider" {
   version          = local.eso_sops_provider_chart_version
   namespace        = kubernetes_namespace_v1.eso_sops_provider[0].metadata[0].name
   create_namespace = false
-  # Chart v0.1.0 readiness stays failing until ClusterGitRepository syncs.
+  # Chart readiness stays failing until ClusterGitRepository syncs.
   # Root depends_on this release so CRDs exist, then creates that CR.
   # Helm wait=true would deadlock first apply. ESO Helm still waits.
   wait    = false
@@ -184,7 +196,7 @@ resource "helm_release" "eso_sops_provider" {
 
 output "eso_sops_provider_ca_bundle" {
   description = "Base64 CA certificate for SecretStore webhook caBundle (ADR-052 D12/D13). Empty when the provider is off."
-  value       = var.eso_sops_provider_enabled ? base64encode(tls_self_signed_cert.eso_sops_ca[0].cert_pem) : ""
+  value       = var.eso_sops_provider_enabled ? base64encode(local.eso_sops_ca_bundle_pem) : ""
   sensitive   = false
 }
 

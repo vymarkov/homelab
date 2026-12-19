@@ -630,6 +630,30 @@ variable "secrets_repo_read_token" {
   default     = ""
 }
 
+variable "eso_sops_additional_ca_pems" {
+  description = "Extra CA PEMs trusted in every SecretStore caBundle during ADR-052 D13 CA rotation. Empty in steady state."
+  type        = list(string)
+  default     = []
+}
+
+variable "eso_sops_ca_cert_pem" {
+  description = "Optional CA certificate PEM for ADR-052 D13 rotation. Empty uses the Terraform-generated CA."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = (var.eso_sops_ca_cert_pem == "") == (var.eso_sops_ca_key_pem == "")
+    error_message = "Set both eso_sops_ca_cert_pem and eso_sops_ca_key_pem, or leave both empty."
+  }
+}
+
+variable "eso_sops_ca_key_pem" {
+  description = "Optional CA private key PEM matching eso_sops_ca_cert_pem. Empty uses the Terraform-generated key."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 # Pocket ID OIDC clients (ADR-006 Layer 3) — trozz/pocketid provider
 variable "pocketid_oidc_enabled" {
   description = "Manage Pocket ID OIDC clients via trozz/pocketid (requires Healthy IdP with STATIC_API_KEY; see docs/oidc-pocket-id.md). Default false so platform plans do not call the Pocket ID API."

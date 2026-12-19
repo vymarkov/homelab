@@ -112,7 +112,7 @@ locals {
         {
           op    = "replace"
           path  = "/spec/provider/webhook/caBundle"
-          value = base64encode(tls_self_signed_cert.eso_sops_ca[0].cert_pem)
+          value = base64encode(local.eso_sops_ca_bundle_pem)
         },
       ])
     },
