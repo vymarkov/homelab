@@ -112,7 +112,6 @@ spec:
     {{- end }}
     {{- end }}
     {{- $overlay := and (hasKey . "overlayValues") (eq .overlayValues "true") (ne .values.overlayRepoUrl "") }}
-    {{- /* ADR-052 D9: ExternalSecret paths only when backend eso AND cutover true; backend alone keeps SopsSecret paths. */ -}}
     {{- $eso := and (eq .values.secretsBackend "eso") (eq .values.esoSopsCutover "true") }}
     {{- $secretsPath := "" }}
     {{- if $eso }}
@@ -126,7 +125,6 @@ spec:
     {{- if hasKey . "sourcePath" }}
     {{- $srcPath = .sourcePath }}
     {{- end }}
-    {{- /* A consumer source override (sourceRepoUrl) keeps its own sourcePath (ADR-052 D1: the overlay remote-bases the ESO directory). */ -}}
     {{- if and $eso (hasKey . "esoSourcePath") .esoSourcePath (not (and (hasKey . "sourceRepoUrl") .sourceRepoUrl)) }}
     {{- $srcPath = .esoSourcePath }}
     {{- end }}
