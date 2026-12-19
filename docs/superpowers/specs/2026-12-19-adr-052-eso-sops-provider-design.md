@@ -41,7 +41,7 @@ until the owner enables the new flags.
 
 | # | ADR text | Found | Resolution |
 | --- | --- | --- | --- |
-| R1 | D1: the same paths hold `ExternalSecret`s; D3: examples keep the operator | Public directories still apply consumer `*.enc.yaml` `SopsSecret`s. Putting both kinds in one directory would make two writers. | Cluster value `secretsBackend` (`sops` default, `eso` when both new flags are on). ApplicationSet picks SopsSecret paths or ExternalSecret paths. |
+| R1 | D1: the same paths hold `ExternalSecret`s; D3: examples keep the operator | Public directories still apply consumer `*.enc.yaml` `SopsSecret`s. Putting both kinds in one directory would make two writers. | Cluster value `secretsBackend` (`sops` default, `eso` only when both new flags and `eso_sops_cutover` are on). ApplicationSet picks ExternalSecret paths only when `secretsBackend=eso` and `esoSopsCutover=true`; otherwise SopsSecret paths. |
 | R2 | D5: pin provider `v0.1.0`; D7: chart disables Git webhook | Chart `0.1.0` always opened port 8080. [PR #5](https://github.com/vymarkov/eso-sops-provider/pull/5) is merged and signed release `v0.1.2` / chart `0.1.2` defaults `webhook.enabled: false` and passes `--git-webhook-addr=off`. | Pin chart `0.1.2` / image `v0.1.2`. Terraform values keep `webhook.enabled: false` and `httpPlain: false`. |
 | R3 | D12: SecretStores and `ClusterGitRepository` live in the Argo bootstrap | Public clusters without ESO/provider CRDs would fail `root` if those CRs always sync. Argo CD Application `kustomize` cannot add resources. | Files live under `argocd/bootstrap/eso-sops/`. When both new flags are on, Terraform points `root` at `argocd/bootstrap-eso` (prod) or `argocd/profiles/k3d-eso`, each of which includes the current bootstrap plus `eso-sops`. |
 | R4 | D8: TokenReview + own namespace | `ClusterGitRepository.spec.allowOwnNamespace: true` lets a TokenReview client read only its own namespace without an `AccessPolicy`. | No `AccessPolicy` objects. Cross-namespace read is HTTP 403. |
@@ -123,7 +123,7 @@ out of this repo.
 | --- | --- | --- |
 | `external_secrets_enabled` | `false` | ESO Helm release |
 | `eso_sops_provider_enabled` | `false` | Provider namespace, TLS, bootstrap Secrets, Helm release |
-| `eso_sops_cutover` | `false` | Release N: `Force=true`, `PrunePropagationPolicy=orphan`, ExternalSecret `refreshInterval: 1m` |
+| `eso_sops_cutover` | `false` | Release N: requires both ESO flags; switches paths to ExternalSecrets (`secretsBackend=eso`) and orphan-prunes SopsSecrets (`Force=true`, `PrunePropagationPolicy=orphan`) in the same apply; ExternalSecret `refreshInterval: 1m` |
 | `secrets_repo_clone_url` | `""` | Required non-empty when provider is on |
 | `secrets_repo_read_token` | `""` | Sensitive; required when provider is on |
 | `eso_sops_additional_ca_pems` | `[]` | Extra CA PEMs in every `caBundle` during D13 rotation |
@@ -131,8 +131,11 @@ out of this repo.
 | `sops_age_private_key` | existing | Reused for `secrets-repo-age-key` while both operators can be on |
 
 Provider on requires ESO on, a non-empty age key, clone URL and token.
-Both new flags on sets `secretsBackend=eso` and includes the bootstrap
-directory. `examples/complete` does not set the new flags.
+Both new flags on install ESO and the provider and point `root` at the `*-eso`
+bootstrap directory (SecretStores, `ClusterGitRepository`); `secretsBackend`
+stays `sops`, so Applications keep SopsSecret paths. Only `eso_sops_cutover`
+sets `secretsBackend=eso`. `examples/complete` removes the operator, so it sets
+both flags and `eso_sops_cutover = true`.
 
 Add `hashicorp/time` `~> 0.12` for `time_rotating` (`rotation_days = 300`).
 Reuse `hashicorp/tls` `~> 4.1`. Server cert `early_renewal_hours = 720`.
@@ -140,11 +143,17 @@ CA `validity_period_hours = 87600`. Server `validity_period_hours = 8760`.
 
 ## Cutover (this PR = release N shape)
 
-When `eso_sops_cutover` is true and `secretsBackend` is `eso`, the
-ApplicationSet template adds `Force=true` and
+When `eso_sops_cutover` is true, Terraform sets `secretsBackend=eso` and
+`esoSopsCutover=true` together. The ApplicationSet template switches to
+`esoSecretsPath` / `esoSourcePath` only when both hold, and adds `Force=true` and
 `PrunePropagationPolicy=orphan` on the seven `secretsPath` apps, the CNPG
-directory rows, and `app-homepage`. Every ExternalSecret in this PR already
-carries `refreshInterval: 1m` (R7). This PR ships the machinery; the owner
+directory rows, and `app-homepage` in the same render, so the path switch and
+the orphan prune cannot happen in separate applies. An app whose generator item
+has a non-empty `sourceRepoUrl` (the prod `app-homepage` through
+`argocd_app_source_overrides`) keeps its `sourcePath`; the consumer overlay
+remote-bases `argocd/apps/homepage-eso`. Without a source override (k3d, public
+default) `app-homepage` uses `argocd/apps/homepage-eso`. Every ExternalSecret
+in this PR already carries `refreshInterval: 1m` (R7). This PR ships the machinery; the owner
 turns `eso_sops_cutover` on for the cutover apply.
 
 `sops_secrets_operator_enabled` stays independently true through release N.

@@ -11,8 +11,9 @@
 
 **Architecture:** Two Terraform Helm releases (defaults off), Terraform CA
 and TLS Secret, Argo bootstrap objects gated by the root kustomize include,
-and ApplicationSet `secretsBackend` so SopsSecret and ExternalSecret never
-write the same Secret.
+and ApplicationSet `secretsBackend` + `esoSopsCutover` so SopsSecret and
+ExternalSecret never write the same Secret. Both ESO flags keep SopsSecret
+paths; `eso_sops_cutover` switches paths and orphan-prunes in one apply.
 
 **Tech Stack:** Terraform (`hashicorp/helm` 3.1.1, `hashicorp/tls` ~> 4.1,
 `hashicorp/time` ~> 0.12, `hashicorp/kubernetes` ~> 2.35), ESO chart
@@ -28,8 +29,9 @@ ApplicationSet, SOPS.
 - ADR-052 stays `Proposed`.
 - Never write the private Forgejo host, owner or repository into this repo.
 - Never print secret values, tokens, age keys, or URIs with credentials.
-- `examples/complete/main.tf` keeps `sops_secrets_operator_enabled = true` and
-  does not add `external_secrets_enabled` / `eso_sops_provider_enabled` literals.
+- `examples/complete/main.tf` runs on ESO dummy secrets: operator off, both
+  ESO flags and `eso_sops_cutover = true` as literals (the operator is gone,
+  so it must not stay on SopsSecret paths).
 - Do not add a `variable` block under `examples/`.
 - Every new `helm_release` is gated by `<component>_enabled` default `false`.
 - `create_namespace = true` on ESO; provider namespace is a Terraform exception.
@@ -152,7 +154,7 @@ ApplicationSet, SOPS.
 - Create: `argocd/eso/postgresql/` SecretStore objects + overlay patch docs
 - Modify: `argocd/config/features.yaml` (`esoSecretsPath` / `esoSourcePath`)
 - Modify: `argocd/bootstrap/applicationset.yaml` (select paths by
-  `secretsBackend`)
+  `secretsBackend` and `esoSopsCutover`)
 - Modify: `scripts/check-secrets-path.sh`
 
 **Interfaces:**
@@ -164,7 +166,9 @@ ApplicationSet, SOPS.
   namespace; CNPG roles require basic-auth type and `cnpg.io/reload`.
 - [ ] **Step 2: Write** one ExternalSecret per template. `creationPolicy: Owner`.
 - [ ] **Step 3: ApplicationSet** uses `esoSecretsPath` / `esoSourcePath` only
-  when `secretsBackend` is `eso`.
+  when `secretsBackend` is `eso` AND `esoSopsCutover` is `"true"`. An app with
+  a non-empty `sourceRepoUrl` (consumer source override, prod `app-homepage`)
+  keeps its `sourcePath`.
 - [ ] **Step 4: `kustomize build`** every new overlay; `check-secrets-path.sh`.
 
 ### Task 6: Cutover sync options, docs, ADR pointers, rollout
@@ -186,7 +190,8 @@ ApplicationSet, SOPS.
 - Produces: rollout steps for consumer SOPS, certificate bootstrap, cutover,
   rollback; runbook for cert and token rotation.
 
-- [ ] **Step 1: Checker** asserts cutover patch paths exist in `argocd.tf`.
+- [ ] **Step 1: Checker** asserts cutover patch paths exist in `argocd.tf`
+  and that `secretsBackend` is `eso` only with `eso_sops_cutover`.
 - [ ] **Step 2: Write** the runbook and rollout. Rollout uses placeholders
   only.
 - [ ] **Step 3: Add** ADR pointers without marking ADR-052 Accepted.

@@ -179,10 +179,93 @@ secretsPath: argocd/apps/demo/secrets
 esoSecretsPath: argocd/apps/demo/externalsecrets
 values:
   secretsBackend: eso
-  esoSopsCutover: "false"
+  esoSopsCutover: "true"
 EOF
 )"
 yq -e '.spec.sources[2].path == "argocd/apps/demo/externalsecrets"' "$tmpdir/with-eso-secrets.yaml" >/dev/null
+# ADR-052 D9: backend eso alone (cutover false) keeps the SopsSecret path.
+render eso-no-cutover "$(cat << 'EOF'
+name: app-with-secrets
+autoSync: "true"
+sourceKind: helm
+chartRepo: https://example.com
+chart: demo
+chartVersion: "1.0.0"
+valuesPath: argocd/apps/demo
+valueFile: values.yaml
+secretsPath: argocd/apps/demo/secrets
+esoSecretsPath: argocd/apps/demo/externalsecrets
+values:
+  secretsBackend: eso
+  esoSopsCutover: "false"
+EOF
+)"
+yq -e '.spec.sources[2].path == "argocd/apps/demo/secrets"' "$tmpdir/eso-no-cutover.yaml" >/dev/null
+if grep -qE 'PrunePropagationPolicy=orphan|Force=true' "$tmpdir/eso-no-cutover.yaml"; then
+  echo "cutover false must not add orphan prune or Force" >&2
+  exit 1
+fi
+# Cutover true: ExternalSecret path and orphan prune in the same render.
+render eso-cutover "$(cat << 'EOF'
+name: app-with-secrets
+autoSync: "true"
+sourceKind: helm
+chartRepo: https://example.com
+chart: demo
+chartVersion: "1.0.0"
+valuesPath: argocd/apps/demo
+valueFile: values.yaml
+secretsPath: argocd/apps/demo/secrets
+esoSecretsPath: argocd/apps/demo/externalsecrets
+values:
+  secretsBackend: eso
+  esoSopsCutover: "true"
+EOF
+)"
+yq -e '.spec.sources[2].path == "argocd/apps/demo/externalsecrets"' "$tmpdir/eso-cutover.yaml" >/dev/null
+yq -e '.spec.syncPolicy.syncOptions | (contains(["PrunePropagationPolicy=orphan"]) and contains(["Force=true"]))' "$tmpdir/eso-cutover.yaml" >/dev/null
+# Cutover true on the sops backend (not reachable from Terraform) must not switch paths.
+render sops-cutover "$(cat << 'EOF'
+name: app-with-secrets
+autoSync: "true"
+sourceKind: helm
+chartRepo: https://example.com
+chart: demo
+chartVersion: "1.0.0"
+valuesPath: argocd/apps/demo
+valueFile: values.yaml
+secretsPath: argocd/apps/demo/secrets
+esoSecretsPath: argocd/apps/demo/externalsecrets
+values:
+  secretsBackend: sops
+  esoSopsCutover: "true"
+EOF
+)"
+yq -e '.spec.sources[2].path == "argocd/apps/demo/secrets"' "$tmpdir/sops-cutover.yaml" >/dev/null
+# app-homepage (directory source) from the real features.yaml row.
+hp_render() {
+  local name="$1"
+  yq -e '.[] | select(.name == "app-homepage")' "$root/argocd/config/features.yaml" > "$tmpdir/$name.item.yaml"
+  yq -i "$2" "$tmpdir/$name.item.yaml"
+  yq -i '.values.codeRepoUrl = "https://example.test/code.git" | .values.codeRevision = "v9.9.9" | .values.overlayRepoUrl = "" | .values.overlayRevision = "HEAD" | .values.overlayPath = "overlay"' "$tmpdir/$name.item.yaml"
+  (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/$name.item.yaml") > "$tmpdir/$name.yaml"
+}
+# eso backend, cutover false: still argocd/apps/homepage.
+hp_render hp-eso-no-cutover '.values = {"secretsBackend": "eso", "esoSopsCutover": "false"}'
+yq -e '.spec.source.path == "argocd/apps/homepage"' "$tmpdir/hp-eso-no-cutover.yaml" >/dev/null
+# Default homepage (no sourceRepoUrl), cutover true: homepage-eso on the code repo.
+hp_render hp-eso-cutover '.values = {"secretsBackend": "eso", "esoSopsCutover": "true"}'
+yq -e '(.spec.source.path == "argocd/apps/homepage-eso") and (.spec.source.repoURL == "https://example.test/code.git")' "$tmpdir/hp-eso-cutover.yaml" >/dev/null
+yq -e '.spec.syncPolicy.syncOptions | contains(["PrunePropagationPolicy=orphan"])' "$tmpdir/hp-eso-cutover.yaml" >/dev/null
+# Consumer source override (sourceRepoUrl + overlay sourcePath), cutover true:
+# the overlay path and repo stay; the overlay remote-bases homepage-eso itself.
+hp_render hp-override-cutover '.sourceRepoUrl = "https://example.test/overlay.git" | .sourceRevision = "main" | .sourcePath = "apps/homepage" | .values = {"secretsBackend": "eso", "esoSopsCutover": "true"}'
+yq -e '(.spec.source.path == "apps/homepage") and (.spec.source.repoURL == "https://example.test/overlay.git") and (.spec.source.targetRevision == "main")' "$tmpdir/hp-override-cutover.yaml" >/dev/null
+if grep -q 'argocd/apps/homepage-eso' "$tmpdir/hp-override-cutover.yaml"; then
+  echo "app-homepage with a source override must keep its overlay path after cutover" >&2
+  exit 1
+fi
+yq -e '.spec.syncPolicy.syncOptions | contains(["PrunePropagationPolicy=orphan"])' "$tmpdir/hp-override-cutover.yaml" >/dev/null
 yq -e '(.spec.sources[2] | has("chart") | not) and (.spec.sources[2] | has("ref") | not)' "$tmpdir/with-secrets.yaml" >/dev/null
 for app in app-atuin:atuin platform-pocket-id:pocket-id platform-coder:coder app-backstage:backstage app-onetimesecret:onetimesecret; do
   row=${app%%:*}; dir=${app##*:}

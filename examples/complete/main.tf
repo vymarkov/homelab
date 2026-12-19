@@ -98,7 +98,7 @@ module "k8s" {
   sops_secrets_operator_enabled = false
   external_secrets_enabled      = true
   eso_sops_provider_enabled     = true
-  eso_sops_cutover              = false
+  eso_sops_cutover              = true
   secrets_repo_clone_url        = "https://github.com/vymarkov/homelab.git"
   secrets_repo_read_token       = local.secrets.argocd.github_token
   secrets_repo_branch           = "master"

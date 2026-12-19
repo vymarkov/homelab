@@ -18,6 +18,13 @@ grep -q 'https://example.invalid/secrets.git' argocd/bootstrap/eso-sops/clusterg
 grep -q 'external_secrets_enabled *= *true' examples/complete/main.tf || fail "examples/complete must enable ESO"
 grep -q 'eso_sops_provider_enabled *= *true' examples/complete/main.tf || fail "examples/complete must enable eso-sops-provider"
 grep -q 'sops_secrets_operator_enabled *= *false' examples/complete/main.tf || fail "examples/complete must leave sops-secrets-operator off"
+if grep -q 'sops_secrets_operator_enabled *= *false' examples/complete/main.tf; then
+  grep -q 'eso_sops_cutover *= *true' examples/complete/main.tf || fail "examples/complete has the operator off, so it must set eso_sops_cutover = true"
+fi
+grep -qF 'secretsBackend = (local.eso_sops_gitops_enabled && var.eso_sops_cutover) ? "eso" : "sops"' terraform/argocd.tf || fail "secretsBackend must be eso only when both ESO flags and eso_sops_cutover are on (ADR-052 D9)"
+grep -qF 'esoSopsCutover = var.eso_sops_cutover ? "true" : "false"' terraform/argocd.tf || fail "esoSopsCutover must follow eso_sops_cutover"
+grep -qF 'local.eso_sops_gitops_enabled ? "${local.argocd_root_source_path_base}-eso"' terraform/argocd.tf || fail "root *-eso path must follow the two ESO flags, not cutover"
+grep -qF '$eso := and (eq .values.secretsBackend "eso") (eq .values.esoSopsCutover "true")' argocd/bootstrap/applicationset.yaml || fail "ApplicationSet must switch paths only when backend eso AND cutover true"
 grep -q 'secrets_repo_path *= *"examples/complete/secrets"' examples/complete/main.tf || fail "examples/complete must read dummy secrets from examples/complete/secrets"
 grep -q 'allowOwnNamespace: true' argocd/bootstrap/eso-sops/clustergitrepository.yaml || fail "allowOwnNamespace must be true"
 

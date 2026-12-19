@@ -68,7 +68,8 @@ platform CRDs and a Healthy Pocket ID:
 | `postgresql_backup_enabled` | `true` (k3d GitOps CNPG → Garage). Secret is Terraform; Cluster spec is `features.k3d.yaml` → `values-k3d.yaml`. **Not** a `terraform/` / prod default. |
 
 Hardcoded in `main.tf`: Tailscale operator, Argo CD (+ UI),
-ESO + eso-sops-provider, `coder_external_auth_enabled = true`,
+ESO + eso-sops-provider with `eso_sops_cutover = true` (the operator is off,
+so apps stay on ExternalSecrets), `coder_external_auth_enabled = true`,
 cursor self-hosted agents (`enabled = true`),
 `object_storage_enabled = true` (`terraform/` default remains `false`),
 and `object_storage_buckets` default `["argocd", "verdaccio", "cnpg"]`.

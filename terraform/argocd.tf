@@ -162,8 +162,10 @@ locals {
               overlayRepoUrl  = var.argocd_overlay_repo_url
               overlayRevision = local.argocd_overlay_revision_effective
               overlayPath     = trim(var.argocd_overlay_path, "/")
-              secretsBackend  = local.eso_sops_gitops_enabled ? "eso" : "sops"
-              esoSopsCutover  = var.eso_sops_cutover ? "true" : "false"
+              # ADR-052 D9: the backend and the orphan prune switch together, in
+              # the cutover apply. Both ESO flags alone keep SopsSecret paths.
+              secretsBackend = (local.eso_sops_gitops_enabled && var.eso_sops_cutover) ? "eso" : "sops"
+              esoSopsCutover = var.eso_sops_cutover ? "true" : "false"
             },
             local.cloudflare_public_values,
           )
