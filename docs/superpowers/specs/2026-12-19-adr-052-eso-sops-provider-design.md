@@ -42,7 +42,7 @@ until the owner enables the new flags.
 | # | ADR text | Found | Resolution |
 | --- | --- | --- | --- |
 | R1 | D1: the same paths hold `ExternalSecret`s; D3: examples keep the operator | Public directories still apply consumer `*.enc.yaml` `SopsSecret`s. Putting both kinds in one directory would make two writers. | Cluster value `secretsBackend` (`sops` default, `eso` when both new flags are on). ApplicationSet picks SopsSecret paths or ExternalSecret paths. |
-| R2 | D5: pin provider `v0.1.0`; D7: chart disables Git webhook | Published chart is `0.1.0` / image `v0.1.0` and always passes `--git-webhook-addr=:8080`. [PR #5](https://github.com/vymarkov/eso-sops-provider/pull/5) adds `webhook.enabled` (default `false`) and `--git-webhook-addr=off`; not merged or released. | Terraform values set `webhook.enabled: false` and `httpPlain: false`. Pin stays chart `0.1.0` / image `v0.1.0` until a signed release includes the disable. Test 16 waits on that release. |
+| R2 | D5: pin provider `v0.1.0`; D7: chart disables Git webhook | Chart `0.1.0` always opened port 8080. [PR #5](https://github.com/vymarkov/eso-sops-provider/pull/5) is merged and signed release `v0.1.2` / chart `0.1.2` defaults `webhook.enabled: false` and passes `--git-webhook-addr=off`. | Pin chart `0.1.2` / image `v0.1.2`. Terraform values keep `webhook.enabled: false` and `httpPlain: false`. |
 | R3 | D12: SecretStores and `ClusterGitRepository` live in the Argo bootstrap | Public clusters without ESO/provider CRDs would fail `root` if those CRs always sync. Argo CD Application `kustomize` cannot add resources. | Files live under `argocd/bootstrap/eso-sops/`. When both new flags are on, Terraform points `root` at `argocd/bootstrap-eso` (prod) or `argocd/profiles/k3d-eso`, each of which includes the current bootstrap plus `eso-sops`. |
 | R4 | D8: TokenReview + own namespace | `ClusterGitRepository.spec.allowOwnNamespace: true` lets a TokenReview client read only its own namespace without an `AccessPolicy`. | No `AccessPolicy` objects. Cross-namespace read is HTTP 403. |
 | R5 | D6: URL and token from consumer SOPS | Owner consumer SOPS already has `secrets_repo.clone_url` and `secrets_repo.read_token`. | Module variables `secrets_repo_clone_url` and `secrets_repo_read_token`. Public examples do not pass them. |
@@ -82,7 +82,7 @@ supports it. Chart NetworkPolicy stays off.
 | ClusterGitRepository | `secrets-repo`, branch `main`, `pollInterval: 1m` |
 | Reader SA / token / store | `eso-sops-reader`, `eso-sops-reader-token`, `eso-sops` |
 | Bootstrap namespaces | `atuin`, `pocket-id`, `homepage`, `vaultwarden`, `coder`, `platform-apps` |
-| Overlay namespace | `postgresql` (created only when CNPG or backup Secret is on) |
+| Overlay namespace | `postgresql` (created only when CNPG or backup Secret is on). k3d profile `k3d-eso` includes `argocd/eso/postgresql` because the sandbox has no consumer overlay. |
 
 Git `ClusterGitRepository.spec.url` is the placeholder
 `https://example.invalid/secrets.git`. Terraform replaces it. The
@@ -111,7 +111,7 @@ CNPG roles set `target.template.type: kubernetes.io/basic-auth` and label
 | `vaultwarden` | `vaultwarden-db` |
 | `platform-apps` | `backstage-env`, `forgejo-db`, `forgejo-admin`, `onetimesecret` |
 | `coder` | `coder-db-url` |
-| `homepage` | `homepage-auth`; consumer overlay adds `homepage-mcp` |
+| `homepage` | `homepage-auth` and `homepage-mcp` (`homepage-eso`; k3d has no consumer overlay). Prod overlay remote-bases `homepage-eso` and must not add a second `homepage-mcp`. |
 | `postgresql` | `postgresql-app`, `postgresql-superuser`, seven `postgresql-*-role` Secrets |
 
 Public repo keeps every `sopssecret-*.yaml.example`. Encrypted files stay
@@ -126,6 +126,8 @@ out of this repo.
 | `eso_sops_cutover` | `false` | Release N: `Force=true`, `PrunePropagationPolicy=orphan`, ExternalSecret `refreshInterval: 1m` |
 | `secrets_repo_clone_url` | `""` | Required non-empty when provider is on |
 | `secrets_repo_read_token` | `""` | Sensitive; required when provider is on |
+| `eso_sops_additional_ca_pems` | `[]` | Extra CA PEMs in every `caBundle` during D13 rotation |
+| `eso_sops_ca_cert_pem` / `eso_sops_ca_key_pem` | `""` | Optional signing CA override for D13 phase 2 |
 | `sops_age_private_key` | existing | Reused for `secrets-repo-age-key` while both operators can be on |
 
 Provider on requires ESO on, a non-empty age key, clone URL and token.

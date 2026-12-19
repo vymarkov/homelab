@@ -16,7 +16,7 @@ write the same Secret.
 
 **Tech Stack:** Terraform (`hashicorp/helm` 3.1.1, `hashicorp/tls` ~> 4.1,
 `hashicorp/time` ~> 0.12, `hashicorp/kubernetes` ~> 2.35), ESO chart
-`3.0.0`, eso-sops-provider chart `0.1.0` / image `v0.1.0`, Argo CD
+`3.0.0`, eso-sops-provider chart `0.1.2` / image `v0.1.2`, Argo CD
 ApplicationSet, SOPS.
 
 **Spec:** [2026-12-19-adr-052-eso-sops-provider-design.md](../specs/2026-12-19-adr-052-eso-sops-provider-design.md).
@@ -98,7 +98,7 @@ ApplicationSet, SOPS.
   `var.secrets_repo_clone_url`, `var.secrets_repo_read_token`.
 - Produces: namespace `eso-sops-provider-system`; Secrets
   `eso-sops-provider-secrets-api-tls`, `secrets-repo-age-key`,
-  `secrets-repo-token`; `helm_release.eso_sops_provider` chart `0.1.0`,
+  `secrets-repo-token`; `helm_release.eso_sops_provider` chart `0.1.2`,
   values `httpPlain: false`, `webhook.enabled: false`,
   `tls.secretName: eso-sops-provider-secrets-api-tls`; output
   `eso_sops_provider_ca_bundle` (base64 CA PEM) and

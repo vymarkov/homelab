@@ -13,15 +13,17 @@ repo. This public document uses placeholders only.
 
 ## Prerequisites
 
-- Signed eso-sops-provider chart that disables the Git webhook listener
-  ([PR #5](https://github.com/vymarkov/eso-sops-provider/pull/5)) before
-  relying on ADR test 16. Until then chart `0.1.0` still opens port 8080.
+- Signed eso-sops-provider chart `0.1.2` / image `v0.1.2`
+  ([PR #5](https://github.com/vymarkov/eso-sops-provider/pull/5),
+  release [v0.1.2](https://github.com/vymarkov/eso-sops-provider/releases/tag/v0.1.2)).
+  Default `webhook.enabled: false` creates no Git webhook Service or port 8080.
 - Consumer SOPS keys `secrets_repo.clone_url` and `secrets_repo.read_token`.
 - Age private key already used by sops-secrets-operator.
 - Consumer overlay for `postgresql` SecretStore objects from
   `argocd/eso/postgresql/`, with `caBundle` patched to the cluster CA.
-- Homepage overlay: remote-base `argocd/apps/homepage-eso` and apply
-  `homepage-mcp` as an `ExternalSecret`.
+- Homepage overlay: remote-base `argocd/apps/homepage-eso` (already includes
+  the `homepage-mcp` ExternalSecret) and keep the MCP component. Do not add a
+  second `homepage-mcp` object. Stop applying `sopssecret-homepage-mcp`.
 
 ## Upgrade (release N)
 
@@ -33,7 +35,7 @@ repo. This public document uses placeholders only.
    Secret, bootstrap Secrets, and a root path change to the `*-eso`
    kustomize directory. Stop if the plan replaces or destroys an Ingress,
    Namespace, or `ts-*` proxy.
-5. Apply. The provider Helm release does not wait for Ready: chart `v0.1.0`
+5. Apply. The provider Helm release does not wait for Ready: the chart
    stays unready until a repository syncs. Wait until
    `ClusterGitRepository/secrets-repo` is `Ready`.
 6. Set `eso_sops_cutover = true` and apply. Affected Applications orphan-prune

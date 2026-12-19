@@ -21,11 +21,15 @@ Server rotation does not change `caBundle`.
 
 Three applies, not one:
 
-1. Put old+new CA PEMs in every `caBundle` (root patch and the `postgresql`
-   overlay patch). Sync until every `SecretStore` is `Ready`.
-2. Issue the server certificate from the new CA and update the TLS Secret.
-3. Remove the old CA from every `caBundle` after stores validate the new
-   server certificate.
+1. Keep the current signing CA. Put the new CA PEM in
+   `eso_sops_additional_ca_pems` and apply so every `caBundle` trusts old+new.
+   Sync until every `SecretStore` is `Ready`.
+2. Set `eso_sops_ca_cert_pem` and `eso_sops_ca_key_pem` to the new CA, keep
+   the old CA PEM in `eso_sops_additional_ca_pems`, and apply. The server
+   certificate and TLS Secret now come from the new CA.
+3. Empty `eso_sops_additional_ca_pems` and apply after stores validate the new
+   server certificate. Leave the CA override in place; the generated CA
+   resource stays unused.
 
 A rebuilt cluster gets a new CA from Terraform. Do not copy CA material
 between clusters.
