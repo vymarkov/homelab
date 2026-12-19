@@ -1,6 +1,7 @@
 # ADR-034: Public reusable `homelab` repo; private deployments consume it (Terraform module by tag + Argo CD multi-source)
 
-- Status: Proposed
+- Status: Proposed (amended 2026-12-19: ADR-052 — encrypted `SopsSecret`
+  files live in a dedicated private secrets repo, not in the consumer repo)
 - Date: 2026-11-15 (updated 2026-11-20)
 - Deciders: repository owner (owner decisions 2026-11-15 and 2026-11-20)
 - Related:
@@ -9,6 +10,7 @@
   - [ADR-003](ADR-003-two-command-platform-bootstrap.md) (bootstrap; unchanged)
   - [ADR-005](ADR-005-sops-in-cluster.md) (SOPS operator stays; key becomes
     per user)
+  - [ADR-052](ADR-052-eso-sops-provider.md) (amends §4: secrets repo location)
   - [ADR-027](ADR-027-github-self-hosted-runners.md) (self-hosted runners stay
     private)
   - [ADR-032](ADR-032-semantic-release-changelog.md) (semantic-release; new repo
@@ -314,3 +316,15 @@ live cluster first.
 - Implementation PRs, repo creation, workflow changes.
 - Retiring `k8s-homelab` (Phase 6).
 - Any change to `homelab-infra/terraform-k8s`.
+
+## Amendment (owner, 2026-12-19)
+
+Accepted [ADR-052](ADR-052-eso-sops-provider.md) changes §4. Encrypted
+`SopsSecret` files live in a dedicated private secrets-only repository
+(ADR-052 D2), not in this public repo and not next to the consumer's
+Terraform roots or non-secret overlays. The public repo still ships only
+unencrypted `*.yaml.example` templates. Argo CD no longer syncs those
+encrypted files; `eso-sops-provider` clones the secrets repo. The consumer
+repo keeps tfvars, overlays and the clone URL plus read-only token in its
+private SOPS file. `sops-secrets-operator` remains until the ADR-052 D9
+cutover completes.

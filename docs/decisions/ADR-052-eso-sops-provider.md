@@ -1,6 +1,6 @@
 # ADR-052: External Secrets Operator + eso-sops-provider replace sops-secrets-operator
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-19)
 - Date: 2026-12-19
 - Deciders: owner
 - Related:
