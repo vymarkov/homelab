@@ -345,6 +345,13 @@ variable "hermes_api_server_key" {
   default     = ""
 }
 
+variable "hermes_mcp_gateway_key" {
+  description = "LiteLLM MCP gateway virtual key for Hermes (sent as x-litellm-api-key: Bearer <key>; MCP_GATEWAY_KEY in Secret hermes-leader). k3d: hermes.mcp_gateway_key in examples/complete/secrets.enc.yaml. Prod: hermes.mcp_gateway_key in the private homelab-infra repo's SOPS secrets.yaml. Never Helm values."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "hermes_telegram_allowed_users" {
   description = "Comma-separated Telegram numeric user IDs for TELEGRAM_ALLOWED_USERS (ADR-029). Empty keeps pairing-only admission. Written to ConfigMap hermes-config."
   type        = string

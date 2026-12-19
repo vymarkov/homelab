@@ -58,6 +58,7 @@ module "k8s" {
   hermes_openrouter_api_key     = try(local.secrets.hermes.openrouter_api_key, "")
   hermes_telegram_bot_token     = try(local.secrets.hermes.telegram_bot_token, "")
   hermes_api_server_key         = try(local.secrets.hermes.api_server_key, "")
+  hermes_mcp_gateway_key        = try(local.secrets.hermes.mcp_gateway_key, "")
   hermes_telegram_allowed_users = try(local.secrets.hermes.telegram.allowed_users, "")
 
   verdaccio_enabled  = var.verdaccio_enabled
