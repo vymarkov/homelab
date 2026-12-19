@@ -49,5 +49,12 @@ ENV PATH="/home/node/.local/share/mise/shims:${PATH}"
 # mise installs tools as node, but the image's cache parent is owned by root.
 RUN install -d -o node -g node /home/node/.cache/mise
 
+# The cursor-agent feature installs as root and leaves root-owned files in
+# ~/.cursor; its onCreate hook then moves that dir aside as node. On overlayfs
+# (plain Docker overlay2, e.g. a fresh DevPod VM) mv falls back to copy+delete
+# and fails with "Permission denied" inside a root-owned dir. A node-owned dir
+# lets the delete succeed.
+RUN install -d -o node -g node /home/node/.cursor
+
 USER node
 WORKDIR /home/node
