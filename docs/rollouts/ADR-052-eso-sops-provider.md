@@ -33,7 +33,9 @@ repo. This public document uses placeholders only.
    Secret, bootstrap Secrets, and a root path change to the `*-eso`
    kustomize directory. Stop if the plan replaces or destroys an Ingress,
    Namespace, or `ts-*` proxy.
-5. Apply. Wait until `ClusterGitRepository/secrets-repo` is `Ready`.
+5. Apply. The provider Helm release does not wait for Ready: chart `v0.1.0`
+   stays unready until a repository syncs. Wait until
+   `ClusterGitRepository/secrets-repo` is `Ready`.
 6. Set `eso_sops_cutover = true` and apply. Affected Applications orphan-prune
    `SopsSecret`s. Confirm each live Secret keeps its name and value hash.
 7. Leave the old operator installed until release N+1.
@@ -43,6 +45,10 @@ repo. This public document uses placeholders only.
 1. Set `eso_sops_cutover = false` and both ESO flags `false`.
 2. Apply. Root returns to the SopsSecret paths. The operator recreates
    controller ownerReferences.
+3. If root stays `Progressing` on deletion of an `ExternalSecret` or
+   `ClusterGitRepository`, the operator that owns the finalizer is already
+   gone. Remove that finalizer, then wait until the SopsSecrets are Healthy.
+   Chart uninstall can leave ESO and provider CRDs.
 
 ## Release N+1
 

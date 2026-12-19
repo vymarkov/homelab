@@ -152,8 +152,11 @@ resource "helm_release" "eso_sops_provider" {
   version          = local.eso_sops_provider_chart_version
   namespace        = kubernetes_namespace_v1.eso_sops_provider[0].metadata[0].name
   create_namespace = false
-  wait             = true
-  timeout          = 600
+  # Chart v0.1.0 readiness stays failing until ClusterGitRepository syncs.
+  # Root depends_on this release so CRDs exist, then creates that CR.
+  # Helm wait=true would deadlock first apply. ESO Helm still waits.
+  wait    = false
+  timeout = 600
 
   values = [yamlencode({
     image = {
