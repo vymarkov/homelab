@@ -8,7 +8,8 @@ override knobs for greenfield live in `variables.tf`.
 This is complementary to [ADR-005](../../docs/decisions/ADR-005-sops-in-cluster.md):
 the SOPS Terraform provider decrypts **Terraform inputs** at plan/apply; the
 in-cluster sops-secrets-operator materializes day-2 Kubernetes Secrets from
-encrypted `SopsSecret` CRs.
+encrypted `SopsSecret` CRs. Dummy `SopsSecret` files for this example live in
+[`secrets/`](secrets/README.md) and use a separate local age key.
 
 Use this root only. `terraform/` is a backend-free module; this root keeps local state (`terraform.tfstate`). `examples/disaster-recovery/` is a local-state k3d example.
 

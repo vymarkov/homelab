@@ -50,4 +50,6 @@ done
 cmp -s argocd/postgresql/scheduled-backup.yaml argocd/postgresql/eso/scheduled-backup.yaml \
   || fail "postgresql/eso/scheduled-backup.yaml drifted from parent"
 
+bash "$root/scripts/check-dummy-secrets.sh"
+
 echo "check-eso-sops: ok"

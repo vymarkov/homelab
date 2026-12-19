@@ -308,7 +308,9 @@ ownerReference adoption is not triggered by this annotation.
 - **The public repo carries no encrypted material and no secrets source.** It
   ships the Terraform module, the `ExternalSecret`/`SecretStore` manifests and
   the `*.yaml.example` templates; each consumer points the
-  `ClusterGitRepository` at their own private repo.
+  `ClusterGitRepository` at their own private repo. The ADR-034 exception
+  (2026-12-19) allows dummy `SopsSecret` files in `examples/complete/secrets/`,
+  encrypted to a dedicated uncommitted age key.
 - **Public example and CI switch are deferred.** `examples/complete` and public
   CI keep `sops-secrets-operator` until a separate decision; the external
   Forgejo host must be reachable over HTTPS from the consuming cluster and from

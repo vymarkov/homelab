@@ -145,7 +145,8 @@ it for `sourceKind: helm` (`ref: values`); this extends the pattern:
   to a dedicated private secrets repo; this public repo still ships only
   unencrypted `*.yaml.example` templates.
 - The public repo contains **only** unencrypted `*.yaml.example` `SopsSecret`
-  templates with placeholders. Never `*.enc.yaml`.
+  templates with placeholders. Never `*.enc.yaml`, except the dummy files in
+  `examples/complete/secrets/` (amendment 2026-12-19).
 - **Examples in this repo stay as they are.** `examples/complete/secrets.enc.yaml`
   and `examples/disaster-recovery/secrets.enc.yaml` remain in `k8s-homelab`
   unchanged (owner decision). Phase 1's "no `*.enc.*` files" criterion applies
@@ -311,6 +312,13 @@ live cluster first.
 5. Does `k8s-homelab` itself ever go public? Default: no; it stays private
    until Phase 6 retires it. Publishing it would need a full history rewrite
    (encrypted blobs, author emails, owner identifiers in docs).
+
+## Amendment (2026-12-19)
+
+Owner confirmed: dummy `SopsSecret` files for `examples/complete` live in
+`examples/complete/secrets/`. They are encrypted to a dedicated age key that
+is never committed. This exception covers only those dummy files.
+`argocd/` still ships only `*.yaml.example`.
 
 ## Out of scope
 
