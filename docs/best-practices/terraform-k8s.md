@@ -57,7 +57,9 @@ Creating a namespace separately is acceptable when:
 
 In this repo the namespace exceptions are: `sops`
 (`terraform/sops-secrets-operator.tf`, `create_namespace = false` so the age key
-Secret exists first), PostgreSQL (namespace created separately), `garage`
+Secret exists first), `eso-sops-provider-system`
+(`terraform/eso-sops-provider.tf`, `create_namespace = false` so the TLS,
+age-key and Git-token Secrets exist first), PostgreSQL (namespace created separately), `garage`
 (`helm_release.garage` in `terraform/object-storage.tf`), namespaces Terraform
 writes into before Argo syncs (`coder`, `homepage`, `pocket-id`, `vaultwarden`), TF-owned
 `arc-systems` / `arc-runners` (ADR-027, `github_actions_runners_enabled`;

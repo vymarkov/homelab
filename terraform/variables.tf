@@ -586,6 +586,50 @@ variable "sops_age_private_key" {
   default     = ""
 }
 
+# ADR-052: External Secrets Operator. Default off; examples/complete stays on
+# sops-secrets-operator until a later decision (ADR-052 D3).
+variable "external_secrets_enabled" {
+  description = "Enable External Secrets Operator Helm release in namespace external-secrets (ADR-052)"
+  type        = bool
+  default     = false
+}
+
+variable "eso_sops_provider_enabled" {
+  description = "Enable eso-sops-provider, its namespace, TLS material and bootstrap Secrets (ADR-052). Requires external_secrets_enabled."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.eso_sops_provider_enabled || var.external_secrets_enabled
+    error_message = "eso_sops_provider_enabled requires external_secrets_enabled."
+  }
+}
+
+variable "eso_sops_cutover" {
+  description = "ADR-052 release N: orphan-prune SopsSecrets and keep ExternalSecret refresh at 1m. Requires both ESO flags. Leave false after cutover (release N+1)."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.eso_sops_cutover || (var.external_secrets_enabled && var.eso_sops_provider_enabled)
+    error_message = "eso_sops_cutover requires external_secrets_enabled and eso_sops_provider_enabled."
+  }
+}
+
+variable "secrets_repo_clone_url" {
+  description = "HTTPS clone URL of the private secrets repo (ADR-052 D3/D6). Empty unless eso_sops_provider_enabled. Never commit a real URL to this public module."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "secrets_repo_read_token" {
+  description = "Read-only Git token for the secrets repo clone (ADR-052 D6). Ends up in Terraform state."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 # Pocket ID OIDC clients (ADR-006 Layer 3) — trozz/pocketid provider
 variable "pocketid_oidc_enabled" {
   description = "Manage Pocket ID OIDC clients via trozz/pocketid (requires Healthy IdP with STATIC_API_KEY; see docs/oidc-pocket-id.md). Default false so platform plans do not call the Pocket ID API."
