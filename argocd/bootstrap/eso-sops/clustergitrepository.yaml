@@ -1,0 +1,17 @@
+apiVersion: eso-sops-provider.vymarkov.github.io/v1alpha1
+kind: ClusterGitRepository
+metadata:
+  name: secrets-repo
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  url: https://example.invalid/secrets.git
+  branch: main
+  pollInterval: 1m
+  allowOwnNamespace: true
+  gitTokenSecretRef:
+    name: secrets-repo-token
+    key: token
+  ageKeySecretRef:
+    name: secrets-repo-age-key
+    key: keys.txt

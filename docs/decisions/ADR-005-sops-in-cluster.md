@@ -4,6 +4,9 @@
 
 Accepted
 
+Superseded by [ADR-052](ADR-052-eso-sops-provider.md) after the ADR-052
+release N+1 cutover. Until then this operator stays installed.
+
 ## Date
 
 2026-09-14

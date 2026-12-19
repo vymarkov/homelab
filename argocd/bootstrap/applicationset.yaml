@@ -78,6 +78,8 @@ spec:
                 overlayRepoUrl: ""
                 overlayRevision: HEAD
                 overlayPath: overlay
+                secretsBackend: sops
+                esoSopsCutover: "false"
           - git:
               repoURL: https://github.com/vymarkov/homelab.git
               revision: HEAD
@@ -110,6 +112,23 @@ spec:
     {{- end }}
     {{- end }}
     {{- $overlay := and (hasKey . "overlayValues") (eq .overlayValues "true") (ne .values.overlayRepoUrl "") }}
+    {{- $eso := and (eq .values.secretsBackend "eso") (eq .values.esoSopsCutover "true") }}
+    {{- $secretsPath := "" }}
+    {{- if $eso }}
+    {{- if and (hasKey . "esoSecretsPath") .esoSecretsPath }}
+    {{- $secretsPath = .esoSecretsPath }}
+    {{- end }}
+    {{- else if and (hasKey . "secretsPath") .secretsPath }}
+    {{- $secretsPath = .secretsPath }}
+    {{- end }}
+    {{- $srcPath := "" }}
+    {{- if hasKey . "sourcePath" }}
+    {{- $srcPath = .sourcePath }}
+    {{- end }}
+    {{- if and $eso (hasKey . "esoSourcePath") .esoSourcePath (not (and (hasKey . "sourceRepoUrl") .sourceRepoUrl)) }}
+    {{- $srcPath = .esoSourcePath }}
+    {{- end }}
+    {{- $cutover := and $eso (or (ne $secretsPath "") (and (hasKey . "esoSourcePath") .esoSourcePath) (eq .name "app-homepage")) }}
     spec:
       {{- if eq .sourceKind "helm" }}
       sources:
@@ -150,10 +169,10 @@ spec:
         - repoURL: {{ .values.codeRepoUrl | toJson }}
           targetRevision: {{ .values.codeRevision | toJson }}
           ref: values
-        {{- if and (hasKey . "secretsPath") .secretsPath }}
+        {{- if $secretsPath }}
         - repoURL: {{ .values.codeRepoUrl | toJson }}
           targetRevision: {{ .values.codeRevision | toJson }}
-          path: {{ .secretsPath | toJson }}
+          path: {{ $secretsPath | toJson }}
         {{- end }}
         {{- if $overlay }}
         - repoURL: {{ .values.overlayRepoUrl | toJson }}
@@ -174,7 +193,7 @@ spec:
       sources:
         - repoURL: {{ $srcRepo | toJson }}
           targetRevision: {{ $srcRev | toJson }}
-          path: {{ .sourcePath | toJson }}
+          path: {{ $srcPath | toJson }}
           helm:
             valueFiles:
               - {{ printf "$overlay/%s/%s.yaml" .values.overlayPath .name | toJson }}
@@ -195,7 +214,7 @@ spec:
       source:
         repoURL: {{ $srcRepo | toJson }}
         targetRevision: {{ $srcRev | toJson }}
-        path: {{ .sourcePath | toJson }}
+        path: {{ $srcPath | toJson }}
         {{- if $clusterParams }}
         helm:
           valuesObject:
@@ -218,6 +237,10 @@ spec:
           - CreateNamespace={{ $createNamespace }}
           {{- if eq .sourceKind "helm" }}
           - ServerSideApply=true
+          {{- end }}
+          {{- if $cutover }}
+          - Force=true
+          - PrunePropagationPolicy=orphan
           {{- end }}
       {{- end }}
       # One list: Reloader (ADR-015) for every app, plus CNPG extras below.
