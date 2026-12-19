@@ -34,8 +34,10 @@ config:
   # config so a re-seed keeps it. litellm is the shared LiteLLM MCP gateway
   # (argocd/neon/homepage/tailscale upstreams) on the workstation's tailnet
   # IP; the pod cannot resolve the machine's MagicDNS name, so the address is
-  # a literal. The gateway key arrives via ${VAR} substitution from
-  # Secret hermes-leader (never a literal here).
+  # a literal. Hermes interpolates ${MCP_GATEWAY_KEY} in url/headers only from
+  # the runtime .env (HERMES_HOME/.env on the PVC, per-profile scope) — not
+  # from container env; Secret hermes-leader keeps the value for CLI paths.
+  # Never a literal here.
   mcp_servers:
     holiday:
       url: https://holiday.omikuji.dev/mcp
