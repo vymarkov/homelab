@@ -28,6 +28,22 @@ config:
     default: openrouter/auto
   terminal:
     backend: local
+  # MCP clients (Hermes mcp_servers). Seeded into config.yaml only when the
+  # volume is first seeded (bootstrap.overwrite=false); runtime edits to the
+  # live pod config are preserved. holiday is reproduced from the prod pod
+  # config so a re-seed keeps it.
+  #
+  # litellm (the shared LiteLLM MCP gateway on the workstation's tailnet IP)
+  # is NOT set here: ApplicationSet hermes-roster injects the whole entry from
+  # the Terraform hermes_mcp_gateway_url value (ADR-035 cluster parameter),
+  # the same way it builds ingress hosts. Its header uses ${MCP_GATEWAY_KEY}:
+  # Hermes interpolates it only from the runtime .env (HERMES_HOME/.env on the
+  # PVC, per-profile scope) — not from container env; Secret hermes-leader
+  # keeps the value for CLI paths. Never a literal here.
+  mcp_servers:
+    holiday:
+      url: https://holiday.omikuji.dev/mcp
+      enabled: true
 
 dashboard:
   enabled: true
@@ -78,7 +94,8 @@ deploymentAnnotations:
   secret.reloader.stakater.com/reload: "hermes-leader"
   configmap.reloader.stakater.com/reload: "hermes-config"
 
-# Secret hermes-leader (TF): OPENROUTER_API_KEY, TELEGRAM_BOT_TOKEN, API_SERVER_KEY.
+# Secret hermes-leader (TF): OPENROUTER_API_KEY, TELEGRAM_BOT_TOKEN,
+# API_SERVER_KEY, MCP_GATEWAY_KEY.
 # ConfigMap hermes-config (TF): OIDC_*, hosts/URLs, TELEGRAM_ALLOWED_USERS.
 extraEnvFrom:
   - secretRef:

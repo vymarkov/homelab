@@ -506,12 +506,13 @@ yq -e ".spec.source.path == \"helm/charts/cloudflare-public-edge\"" "$tmpdir/edg
 yq -e "($eg.cloudflarePublicEnabled == \"true\") and ($eg.publicDomain == \"example.org\") and ($eg.atuinPublicSubdomain == \"atuin\") and ($eg.cloudflareAccountId == \"acc\") and ($eg.baseDomain == \"example.test\")" "$tmpdir/edge.yaml" >/dev/null
 yq -e '.syncPolicy.syncOptions[] | select(. == "CreateNamespace=false")' <(yq '.spec' "$tmpdir/edge.yaml") >/dev/null
 yq -e '.[] | select(.name == "platform-cloudflare-operator") | ((.enabled == "true") and (.createNamespace == "false") and ((has("clusterParams")) | not))' "$root/argocd/config/features.yaml" >/dev/null
-yq -e '.spec.generators[0].matrix.generators[1].list.elements[0] | ((.baseDomain == "") and (.tsSuffix == ""))' "$roster" >/dev/null
+yq -e '.spec.generators[0].matrix.generators[1].list.elements[0] | ((.baseDomain == "") and (.tsSuffix == "") and (.mcpGatewayUrl == ""))' "$roster" >/dev/null
 
 # hermes-roster: chart does not tpl() hosts, so the templatePatch builds them.
+# mcpGatewayUrl feeds the litellm MCP entry; empty omits it (no noisy entry).
 {
   cat "$root/argocd/apps/hermes-agent/roster/leader.yaml"
-  printf 'profileValues: values-k3d.yaml\nbaseDomain: example.test\ntsSuffix: -w1\ncodeRepoUrl: https://example.test/code.git\ncodeRevision: v9.9.9\n'
+  printf 'profileValues: values-k3d.yaml\nbaseDomain: example.test\ntsSuffix: -w1\nmcpGatewayUrl: http://gw.example.test:4000/mcp\ncodeRepoUrl: https://example.test/code.git\ncodeRevision: v9.9.9\n'
 } > "$tmpdir/hermes.item.yaml"
 yq -r '.spec.templatePatch' "$roster" > "$tmpdir/hermes.tmpl"
 (cd "$render_pkg" && go run . "$tmpdir/hermes.tmpl" "$tmpdir/hermes.item.yaml") > "$tmpdir/hermes.yaml"
@@ -523,6 +524,15 @@ yq -e "($hv.ingress.hosts[0].host == \"hermes-w1\") and ($hv.ingress.tls[0].host
 yq -e "$hv.extraResources[0].spec.rules[0].host == \"hermes-api-w1\"" "$tmpdir/hermes.yaml" >/dev/null
 yq -e "$hv.extraResources[0].spec.tls[0].hosts[0] == \"hermes-api-w1\"" "$tmpdir/hermes.yaml" >/dev/null
 yq -e "$hv.extraResources[0].metadata.name == \"hermes-leader-api\"" "$tmpdir/hermes.yaml" >/dev/null
+yq -e '.spec.sources[0].helm.valuesObject.config.mcp_servers.litellm.url == "http://gw.example.test:4000/mcp"' "$tmpdir/hermes.yaml" >/dev/null
+yq -e '.spec.sources[0].helm.valuesObject.config.mcp_servers.litellm.headers["x-litellm-api-key"] == "Bearer ${MCP_GATEWAY_KEY}"' "$tmpdir/hermes.yaml" >/dev/null
+yq -e '.spec.sources[0].helm.valuesObject.config.mcp_servers.litellm.enabled == "true"' "$tmpdir/hermes.yaml" >/dev/null
+{
+  cat "$root/argocd/apps/hermes-agent/roster/leader.yaml"
+  printf 'profileValues: values-k3d.yaml\nbaseDomain: example.test\ntsSuffix: -w1\nmcpGatewayUrl: ""\ncodeRepoUrl: https://example.test/code.git\ncodeRevision: v9.9.9\n'
+} > "$tmpdir/hermes-nogw.item.yaml"
+(cd "$render_pkg" && go run . "$tmpdir/hermes.tmpl" "$tmpdir/hermes-nogw.item.yaml") > "$tmpdir/hermes-nogw.yaml"
+yq -e "$hv | (has(\"config\") | not)" "$tmpdir/hermes-nogw.yaml" >/dev/null
 
 # No tailnet, worker or base-domain literal in Argo config/values (comments
 # excluded). Hosts end in {{ baseDomain }}, so any literal .ts.net is a

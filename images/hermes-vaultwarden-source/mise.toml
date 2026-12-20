@@ -1,0 +1,9 @@
+# Tools baked into images/hermes-vaultwarden-source (ADR-053).
+# The OSS build only: bw-linux-* is the commercial build and must not be
+# redistributed (Bitwarden licence, section 2.3).
+[tools."github:bitwarden/clients"]
+version = "cli-v2026.6.0"
+asset_pattern = "bw-oss-linux-2026.6.0.zip"
+
+[settings]
+lockfile = true
