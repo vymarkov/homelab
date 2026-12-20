@@ -165,6 +165,9 @@ and reviewer brief: [REVIEW.md](REVIEW.md). Done when the synthesis leaves no
 Must-fix in the ADR text — each remaining item is an open question or a Test
 plan gate — and the Status is still `Proposed`.
 
+The coordinator runs this step. A child that drafted the ADR stops after
+step 4 and returns the draft; it launches no reviewers itself.
+
 ## Red flags
 
 | Thought | Reality |
