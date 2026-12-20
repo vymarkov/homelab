@@ -29,8 +29,9 @@ model executes each step's bounded task (see **Model choice**).
 
 1. **ADR.** Write it with
    [`writing-an-adr`](skills/writing-an-adr/SKILL.md) (deciders and the
-   open-question format live there). It stays `Proposed` until the owner says
-   it is accepted; a go to implement does not accept it.
+   open-question format live there). The coordinator then runs that skill's
+   review (step 6) on the returned draft before step 2. It stays `Proposed`
+   until the owner says it is accepted; a go to implement does not accept it.
 2. **PR with the owner's questions.** Open a PR for the ADR and list every
    open question, with its options and recommendation, in the PR description.
 3. **Owner's go.** Wait for the owner's review. Implementation starts when the
@@ -58,21 +59,20 @@ not CI/CD stages or any other numbered list), the coordinator launches a
 **new subagent with a concrete model ID in the tool's model-selection field**.
 Switching the primary session's model, naming a model only in the prompt,
 inheriting a default, or reusing a previous step's child does not satisfy this.
-Small tasks outside the Pipeline (preference 3 below) are exempt from this
+Small tasks outside the Pipeline are exempt from this
 launch mandate: select their model in the primary session, or delegate them
 to a child with a concrete model ID.
 
-Before each launch, check the runtime/provider's available models and resolve
-the preferences below to an exact supported ID. Record the step, task,
-provider and model ID in `STATUS:`. Pass the child a bounded task, relevant
-ADR/spec/plan and previous evidence, allowed scope, required skills,
-deliverables and completion checks. Verify the launch result's selected
-model where exposed; report an unverifiable selection rather than claiming
-it was confirmed. Inspect the returned evidence before advancing.
+Before each launch, resolve the step's model class to a concrete model with
+[docs/agents/model-choice.md](../docs/agents/model-choice.md). Record the
+step, task, provider and model ID in `STATUS:`. Pass the child a bounded task,
+relevant ADR/spec/plan and previous evidence, allowed scope, required skills,
+deliverables and completion checks. Inspect the returned evidence before
+advancing.
 
-| Step | Model preference | Child's task and completion evidence |
+| Step | Model class | Child's task and completion evidence |
 | --- | --- | --- |
-| 1. ADR | Planning | Proposed ADR, alternatives and owner questions |
+| 1. ADR | Planning | Proposed ADR, alternatives and owner questions; the coordinator adds the review synthesis |
 | 2. PR | Planning | PR with the ADR and all questions, options and recommendations |
 | 3. Owner's go | Planning | Summarize actual owner feedback and identify whether explicit implementation go exists; only the owner grants it |
 | 4a. Spec and plan | Planning | Spec and committed plan |
@@ -91,34 +91,12 @@ task itself; it does not recursively delegate because it reads this file.
 Further delegation requires an explicit instruction in its brief. Review,
 implementation go and merge approval retain their existing meanings.
 
-Model preferences (classes must be resolved to concrete IDs before launch):
-
-1. **Planning** — steps 1–3 and step 4a: the strongest planning-class model
-   (opus-class, for example `claude-opus-5-5`), or the frontier model offered
-   by Cursor, Claude Code, Codex or Antigravity.
-2. **Implementation** — steps 4b, 5 and 6: prefer the local
-   `qwen/qwen3.6-35b-a3b` (LM Studio, via OpenCode). If it is unavailable,
-   use a mid-tier execution-class model (sonnet-class) and say so in the
-   `STATUS:` block.
-3. **Small tasks** — typos, link fixes, one-line edits, commit-message bodies,
-   committing and pushing, outside the pipeline:
-   `qwen/qwen3.6-35b-a3b`, then `composer-2.5` (Cursor), then
-   `claude-haiku-5-5`.
-
-Do not write a plan on qwen or implement on an opus-class model unless the
-owner asks for it. For an allowed fallback, select its exact available ID and
-report the reason before launching. If the owner explicitly requests a model,
-obtain approval before substituting another. If no suitable model or explicit
-model-selection capability is available, report the limitation and stop that
-task; do not silently perform it in the primary agent.
-
 ### Common mistakes
 
 | Thought | Required action |
 | --- | --- |
 | "The primary already has the right model" | Launch a new child with the model explicitly selected. |
 | "Reuse the implementation child for proof and cleanup to save time" | Launch a new child for each step; carry forward evidence in its brief. |
-| "The launch says sonnet-class" | Resolve that class to an available concrete ID before invoking. |
 | "The child approved proceeding" | Check the owner's actual go; a child's summary grants no authority. |
 
 ## Owner rules

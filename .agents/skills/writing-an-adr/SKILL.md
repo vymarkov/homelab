@@ -42,7 +42,7 @@ both files.
   - [ADR-0XX](ADR-0XX-….md) (why it matters here)
 
 ## Context            (with "### Findings (checked YYYY-MM-DD)": versions, docs, edition)
-## Options            (each with the cost, not only the benefit)
+## Options            (each with its cost; include ones rejected in earlier ADRs or threads)
 ## Decision
 ## Consequences
 ## Open questions for the owner   (omit when none; format in step 4)
@@ -60,10 +60,21 @@ Status changes to `Accepted (owner, YYYY-MM-DD)` only when the owner says so.
   provider; more need Premium
   ([external auth](https://coder.com/docs/admin/external-auth)).
 - **App mounts Secrets / ConfigMaps → Reloader (ADR-015)** in Decision: name
-  every Secret and ConfigMap on the workload metadata annotations; say the
-  namespace is already watched (`homepage`, `platform-apps`, `atuin`, `coder`,
-  `pocket-id`) or why Reloader is out of scope. "Manual rollout restart" is
-  not the default path.
+  every Secret and ConfigMap the **rendered** workload reads on its metadata
+  annotations — `helm template` the pinned chart, since charts add their own
+  (`<fullname>-config`, `<fullname>-env`) that values never mention. Say the
+  namespace is already watched
+  ([reloader values](../../../argocd/platform/reloader/values.yaml)) or why
+  Reloader is out of scope. "Manual rollout restart" is not the default path.
+- **Swapping a source (secret, config, data) → cutover** in Decision: which
+  source wins while both run, when each legacy copy is removed, how a failed
+  new source surfaces instead of hiding behind old values, and rollback after
+  removal. A new secret path is an ADR-005 exception: name the
+  [secret-exceptions.md](../../../docs/agents/secret-exceptions.md) update and
+  who else in a shared namespace (ADR-019) can mount the Secret.
+- **Files the decision adds to a pod** (plugin, binary, seeded config): name
+  where each lives, how the app discovers it, and that it survives pod
+  recreation and PVC rebuild.
 - **Database → one URI** in one Secret key (`changing-app-secrets`). Chart
   only takes split host/user/password → an open question for the owner, not a
   decision.
@@ -86,7 +97,8 @@ Status changes to `Accepted (owner, YYYY-MM-DD)` only when the owner says so.
     setup) go in Consequences, not only in the PR.
 - **Facts are checked, not remembered.** Versions, chart names, env vars and
   edition limits come from docs or the published artifact, with the date in
-  Findings. Unchecked → say so in Open questions.
+  Findings. Docs silent → read the source at the pinned tag. Only what neither
+  settles goes to Open questions, with the Test plan step that will settle it.
 
 ## 4. Open questions — ask, don't guess
 
@@ -99,6 +111,8 @@ When the decision needs the owner, ask in the session instead of assuming:
 - mark your recommendation and why;
 - record the answer in Decision (or keep it under "Open questions for the
   owner" while it is unanswered). Never mark the ADR Accepted yourself.
+
+The owner sees the draft only after the review in step 6.
 
 ```markdown
 ## Open questions for the owner
@@ -142,6 +156,18 @@ and state their execution order or independence, including migration-free
 changes. A link to an ADR or PR alone does not supply these artifacts.
 Preparing them does not authorize merging, publishing or upgrading a deployment.
 
+## 6. Review before the owner
+
+Every draft gets two independent reviewers on different model providers, then
+a required [`cross-critique`](../cross-critique/SKILL.md) round, before the PR
+puts questions to the owner. Procedure
+and reviewer brief: [REVIEW.md](REVIEW.md). Done when the synthesis leaves no
+Must-fix in the ADR text — each remaining item is an open question or a Test
+plan gate — and the Status is still `Proposed`.
+
+The coordinator runs this step. A child that drafted the ADR stops after
+step 4 and returns the draft; it launches no reviewers itself.
+
 ## Red flags
 
 | Thought | Reality |
@@ -154,3 +180,7 @@ Preparing them does not authorize merging, publishing or upgrading a deployment.
 | "The owner is busy — pick a sensible default" | Ask with options (step 4); an unanswered question stays open, not decided. |
 | "CI and k3d passed; an optional output needs no delivery document" | Every completed ADR implementation needs the plan and PR section, including migration-free changes (step 5). |
 | "The release already links the ADR and PR; no assets are needed" | Publish the Markdown plan as a release asset and link it from the release description (step 5). |
+| "I reviewed it myself; that's enough" | Two reviewers on different providers, then cross-critique (step 6). |
+| "The reviewers agree; skip round 2" | Cross-critique is required for every ADR (step 6). |
+| "A reviewer said it, so relay it" | Check the cited source before a finding changes the Decision or an open question. |
+| "Unverified — ask the owner" | Read the source at the pinned tag first; ask only what code and docs cannot settle. |
