@@ -44,7 +44,7 @@ for p in argocd/bootstrap argocd/profiles/k3d; do mise exec -- kustomize build "
 ```bash
 mise exec -- k3d cluster list                 # expect homelab-sandbox, running
 # state checkout: the copy with the HIGHEST serial wins; keep ONE live copy; symlinks to it are fine
-find /workspaces "$HOME" /tmp/opencode -maxdepth 7 -path '*/examples/complete/terraform.tfstate' 2>/dev/null \
+find /tmp /workspaces "$HOME" -maxdepth 7 -path '*/examples/complete/terraform.tfstate' 2>/dev/null \
   | while read f; do echo "$(jq .serial "$f") $(stat -c %y "$f" | cut -c1-16) $f"; done | sort -rn
 # a DevPod workspace checkout lives inside its VM, invisible to that find — probe over the SSH alias:
 ssh <ws>.devpod 'for f in $(find /workspaces -maxdepth 7 -path "*/examples/complete/terraform.tfstate" 2>/dev/null); do
@@ -63,7 +63,7 @@ kubectl -n argocd get application root -o jsonpath='{.spec.source.targetRevision
   there**. A fresh worktree has no state and would try to create everything;
   an older copy (lower serial) would roll the cluster back.
 - Keep ONE live checkout. If the highest serial sits in a throwaway session
-  clone (e.g. `/tmp/opencode/homelab`), migrate that state into the DevPod
+  clone (e.g. a scratch copy under `/tmp`), migrate that state into the DevPod
   workspace checkout at the next post-merge reset (step 8). Convention and
   workspace inventory:
   [docs/agents/sandbox-testing.md](../../../docs/agents/sandbox-testing.md).
