@@ -66,8 +66,8 @@ workspace serves defaults to its own name (`just provision` falls back to
 `homepage-homelab-sandbox-105`. Which workspace is free: the `devpod-lease`
 agent skill.
 
-- **One live copy.** A throwaway session clone on the host (e.g.
-  `/tmp/opencode/homelab`) may temporarily hold the highest serial. At the
+- **One live copy.** A throwaway session clone on the host (e.g. a scratch
+  copy under `/tmp`) may temporarily hold the highest serial. At the
   next post-merge reset (skill step 8) migrate that state into the workspace
   checkout and delete the session clone — never keep two writable copies.
 - The host cannot see inside a workspace VM; locate those copies over the
