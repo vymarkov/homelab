@@ -64,8 +64,7 @@ kubectl -n argocd get application root -o jsonpath='{.spec.source.targetRevision
   an older copy (lower serial) would roll the cluster back.
 - Keep ONE live checkout. If the highest serial sits in a throwaway session
   clone (e.g. a scratch copy under `/tmp`), migrate that state into the DevPod
-  workspace checkout at the next post-merge reset (step 8). Convention and
-  workspace inventory:
+  workspace checkout at the next post-merge reset (step 8). Convention:
   [docs/agents/sandbox-testing.md](../../../docs/agents/sandbox-testing.md).
 - Root not on `master` and not on a deleted branch? Someone else is testing.
   Coordinate before you point it elsewhere. On a deleted branch → do step 8
