@@ -207,6 +207,11 @@ locals {
         },
         {
           op    = "replace"
+          path  = "/spec/generators/0/matrix/generators/1/list/elements/0/mcpGatewayUrl"
+          value = var.hermes_mcp_gateway_url
+        },
+        {
+          op    = "replace"
           path  = "/spec/generators/0/matrix/generators/0/git/repoURL"
           value = var.argocd_github_repo_url
         },

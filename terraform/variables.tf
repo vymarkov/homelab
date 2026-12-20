@@ -352,6 +352,12 @@ variable "hermes_mcp_gateway_key" {
   default     = ""
 }
 
+variable "hermes_mcp_gateway_url" {
+  description = "LiteLLM MCP gateway URL injected into Hermes config.mcp_servers.litellm by ApplicationSet hermes-roster (ADR-035 cluster parameter; the URL is not secret). Empty omits the litellm entry. k3d: the literal in examples/complete/main.tf. Prod: the deployment repo's main.tf."
+  type        = string
+  default     = ""
+}
+
 variable "hermes_telegram_allowed_users" {
   description = "Comma-separated Telegram numeric user IDs for TELEGRAM_ALLOWED_USERS (ADR-029). Empty keeps pairing-only admission. Written to ConfigMap hermes-config."
   type        = string

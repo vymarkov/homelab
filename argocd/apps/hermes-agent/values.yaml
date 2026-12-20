@@ -31,21 +31,18 @@ config:
   # MCP clients (Hermes mcp_servers). Seeded into config.yaml only when the
   # volume is first seeded (bootstrap.overwrite=false); runtime edits to the
   # live pod config are preserved. holiday is reproduced from the prod pod
-  # config so a re-seed keeps it. litellm is the shared LiteLLM MCP gateway
-  # (argocd/neon/homepage/tailscale upstreams) on the workstation's tailnet
-  # IP; the pod cannot resolve the machine's MagicDNS name, so the address is
-  # a literal. Hermes interpolates ${MCP_GATEWAY_KEY} in url/headers only from
-  # the runtime .env (HERMES_HOME/.env on the PVC, per-profile scope) — not
-  # from container env; Secret hermes-leader keeps the value for CLI paths.
-  # Never a literal here.
+  # config so a re-seed keeps it.
+  #
+  # litellm (the shared LiteLLM MCP gateway on the workstation's tailnet IP)
+  # is NOT set here: ApplicationSet hermes-roster injects the whole entry from
+  # the Terraform hermes_mcp_gateway_url value (ADR-035 cluster parameter),
+  # the same way it builds ingress hosts. Its header uses ${MCP_GATEWAY_KEY}:
+  # Hermes interpolates it only from the runtime .env (HERMES_HOME/.env on the
+  # PVC, per-profile scope) — not from container env; Secret hermes-leader
+  # keeps the value for CLI paths. Never a literal here.
   mcp_servers:
     holiday:
       url: https://holiday.omikuji.dev/mcp
-      enabled: true
-    litellm:
-      url: http://100.79.19.67:4000/mcp
-      headers:
-        x-litellm-api-key: "Bearer ${MCP_GATEWAY_KEY}"
       enabled: true
 
 dashboard:
