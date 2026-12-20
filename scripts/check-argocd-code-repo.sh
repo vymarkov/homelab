@@ -25,6 +25,9 @@ yq -e ".spec.generators[0].merge.generators[0].git.values | ((.codeRepoUrl == \"
 # ADR-040: overlay keys default off in Git (Terraform replaces the whole map).
 yq -e '.spec.generators[0].merge.generators[0].git.values | ((.overlayRepoUrl == "") and (.overlayRevision == "HEAD") and (.overlayPath == "overlay"))' "$appset" >/dev/null \
   || fail "$appset: generator values need overlayRepoUrl \"\", overlayRevision HEAD, overlayPath overlay"
+# ADR-052: public default stays on SopsSecrets until a consumer turns ESO on.
+yq -e '.spec.generators[0].merge.generators[0].git.values | ((.secretsBackend == "sops") and (.esoSopsCutover == "false"))' "$appset" >/dev/null \
+  || fail "$appset: generator values need secretsBackend sops and esoSopsCutover false"
 yq -e ".spec.generators[0].matrix.generators[0].git | ((.repoURL == \"$url\") and has(\"revision\"))" "$roster" >/dev/null \
   || fail "$roster: matrix generator 0 git.repoURL/revision"
 yq -e ".spec.generators[0].matrix.generators[1].list.elements[0] | ((.codeRepoUrl == \"$url\") and (.codeRevision == \"HEAD\"))" "$roster" >/dev/null \
@@ -52,6 +55,8 @@ for p in '/spec/generators/0/merge/generators/0/git/repoURL' '/spec/generators/0
 done
 grep -q 'codeRepoUrl *=' terraform/argocd.tf && grep -q 'codeRevision *=' terraform/argocd.tf \
   || fail "argocd.tf must set codeRepoUrl/codeRevision in the homelab generator values"
+grep -q 'secretsBackend *=' terraform/argocd.tf && grep -q 'esoSopsCutover *=' terraform/argocd.tf \
+  || fail "argocd.tf must set secretsBackend/esoSopsCutover in the homelab generator values"
 
 # Build for real: take every code-repo patch path from argocd.tf, apply it as a
 # JSON6902 replace on `kustomize build argocd/bootstrap`, then assert that no

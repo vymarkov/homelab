@@ -1,3 +1,21 @@
+## [0.4.0](https://github.com/vymarkov/homelab/compare/v0.3.0...v0.4.0) (2026-12-20)
+
+### Features
+
+* **writing-an-adr:** require two-provider review and cross-critique ([#18](https://github.com/vymarkov/homelab/issues/18)) ([87f72ac](https://github.com/vymarkov/homelab/commit/87f72acd8d0b2b8e9675858be0505be5485837c0))
+
+## [0.3.0](https://github.com/vymarkov/homelab/compare/v0.2.0...v0.3.0) (2026-12-20)
+
+### Features
+
+* **hermes:** point Hermes at the LiteLLM MCP gateway ([#17](https://github.com/vymarkov/homelab/issues/17)) ([e341285](https://github.com/vymarkov/homelab/commit/e341285474af3c50579b27b8af3282e06b456ff1))
+
+## [0.2.0](https://github.com/vymarkov/homelab/compare/v0.1.0...v0.2.0) (2026-12-20)
+
+### Features
+
+* **hermes:** add Vaultwarden source artifact image (ADR-053 PR 1) ([#19](https://github.com/vymarkov/homelab/issues/19)) ([2c7aa69](https://github.com/vymarkov/homelab/commit/2c7aa699293a6c118af1649e67afdb0c7864d034))
+
 ## [0.16.1](https://github.com/vymarkov/k8s-homelab/compare/v0.16.0...v0.16.1) (2026-12-10)
 
 ### Bug Fixes

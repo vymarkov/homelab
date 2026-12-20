@@ -28,6 +28,8 @@ resource "kubernetes_namespace_v1" "platform_apps" {
   depends_on = [
     helm_release.argocd,
     helm_release.sops_secrets_operator,
+    helm_release.external_secrets,
+    helm_release.eso_sops_provider,
     helm_release.tailscale_operator,
   ]
 }
@@ -40,6 +42,8 @@ resource "kubernetes_namespace_v1" "platform_system" {
   depends_on = [
     helm_release.argocd,
     helm_release.sops_secrets_operator,
+    helm_release.external_secrets,
+    helm_release.eso_sops_provider,
     helm_release.tailscale_operator,
   ]
 }

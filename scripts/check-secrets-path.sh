@@ -11,20 +11,23 @@ fail=0
 violation() { echo "check-secrets-path: $1: $2" >&2; fail=1; }
 
 # Parse first: a YAML error must fail the guard, not pass silently.
-if ! rows=$(yq -r '.[] | select(has("secretsPath")) | [.name, .sourceKind, .secretsPath] | @tsv' "$features" 2>&1); then
+if ! rows=$(yq -r '.[] | select(has("secretsPath") or has("esoSecretsPath")) | [.name, .sourceKind, (.secretsPath // ""), (.esoSecretsPath // "")] | @tsv' "$features" 2>&1); then
   violation "$features" "not parseable YAML: ${rows%%$'\n'*}"
   exit 1
 fi
 
-while IFS=$'\t' read -r name kind path; do
+while IFS=$'\t' read -r name kind path eso_path; do
   [[ -n $name ]] || continue
   [[ $kind == helm ]] || violation "$name" "secretsPath is only supported on sourceKind: helm (got '$kind')"
-  case $path in
-    /* | *..*) violation "$name" "secretsPath must be a relative path inside the repo: $path"; continue ;;
-    argocd/*) ;;
-    *) violation "$name" "secretsPath must be under argocd/: $path"; continue ;;
-  esac
-  [[ -d $path ]] || violation "$name" "secretsPath directory does not exist: $path"
+  for p in "$path" "$eso_path"; do
+    [[ -n $p ]] || continue
+    case $p in
+      /* | *..*) violation "$name" "secrets path must be a relative path inside the repo: $p"; continue ;;
+      argocd/*) ;;
+      *) violation "$name" "secrets path must be under argocd/: $p"; continue ;;
+    esac
+    [[ -d $p ]] || violation "$name" "secrets path directory does not exist: $p"
+  done
 done <<<"$rows"
 
 exit "$fail"

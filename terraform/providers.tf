@@ -45,6 +45,11 @@ terraform {
       source  = "hashicorp/tls"
       version = "~> 4.1"
     }
+    # ADR-052: server-certificate renewal trigger (eso-sops-provider.tf).
+    time = {
+      source  = "hashicorp/time"
+      version = "~> 0.12"
+    }
   }
 }
 

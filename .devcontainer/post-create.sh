@@ -3,10 +3,15 @@ set -e
 
 echo "Running post-create setup for k8s-homelab devcontainer..."
 
-if [ -d /home/node/.local ]; then
-    echo "Updating ownership of /home/node/.local to node user..."
-    sudo chown -R node:node /home/node/.local/
-fi
+# Dev Container features install as root with HOME=/home/node, so they leave
+# root-owned files in the user's cache, state and npm dirs. Tools then fail with
+# EACCES (opencode: mkdir ~/.cache/opencode; mise npm: backends).
+for dir in /home/node/.local /home/node/.cache /home/node/.npm; do
+    if [ -d "$dir" ]; then
+        echo "Updating ownership of $dir to node user..."
+        sudo chown -R node:node "$dir"
+    fi
+done
 
 if [ ! -f .env ]; then
     echo "Creating .env from .env.example..."

@@ -4,9 +4,10 @@
 # ID client — no OIDC Secret.
 #
 # ADR-005 exception (same class as Verdaccio / GHA runners): OpenRouter,
-# Telegram, and API_SERVER_KEY are per-cluster bootstrap material. k3d:
-# examples/complete/secrets.enc.yaml hermes.* mapped in main.tf. Prod:
-# hermes_* in that cluster's tfvars (private homelab-infra repo). Never Helm values.
+# Telegram, API_SERVER_KEY, and the LiteLLM MCP gateway key are per-cluster
+# bootstrap material. k3d: examples/complete/secrets.enc.yaml hermes.* mapped
+# in main.tf. Prod: hermes_* in that cluster's tfvars (private homelab-infra
+# repo). Never Helm values.
 
 locals {
   hermes_dashboard_ts_host = "hermes${local.ts_suffix}"
@@ -83,6 +84,7 @@ resource "kubernetes_secret_v1" "hermes_leader" {
     OPENROUTER_API_KEY = var.hermes_openrouter_api_key
     TELEGRAM_BOT_TOKEN = var.hermes_telegram_bot_token
     API_SERVER_KEY     = var.hermes_api_server_key
+    MCP_GATEWAY_KEY    = var.hermes_mcp_gateway_key
   }
 
   lifecycle {
@@ -90,9 +92,10 @@ resource "kubernetes_secret_v1" "hermes_leader" {
       condition = (
         length(var.hermes_openrouter_api_key) > 0 &&
         length(var.hermes_telegram_bot_token) > 0 &&
-        length(var.hermes_api_server_key) > 0
+        length(var.hermes_api_server_key) > 0 &&
+        length(var.hermes_mcp_gateway_key) > 0
       )
-      error_message = "hermes_agent_enabled is true but one of hermes_openrouter_api_key, hermes_telegram_bot_token, hermes_api_server_key is empty. k3d: set hermes.* in examples/complete/secrets.enc.yaml. Prod: set hermes_* in that cluster's tfvars (private homelab-infra repo)."
+      error_message = "hermes_agent_enabled is true but one of hermes_openrouter_api_key, hermes_telegram_bot_token, hermes_api_server_key, hermes_mcp_gateway_key is empty. k3d: set hermes.* in examples/complete/secrets.enc.yaml. Prod: set hermes_* in that cluster's tfvars (private homelab-infra repo)."
     }
   }
 }

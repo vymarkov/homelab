@@ -46,11 +46,15 @@ Exceptions (document clearly when they apply):
   `examples/*`. Never Helm values.
 - **Hermes Agent keys** (ADR-029): TF `Secret/hermes-leader` in
   `platform-apps` (`OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN`,
-  `API_SERVER_KEY`) from `hermes_openrouter_api_key` /
-  `hermes_telegram_bot_token` / `hermes_api_server_key`. k3d: YAML
-  `hermes.*` in committed `examples/complete/secrets.enc.yaml`. Prod:
-  those vars in that cluster’s tfvars (private repo). Workload is Argo
-  `hermes-roster`; never Helm values.
+  `API_SERVER_KEY`, `MCP_GATEWAY_KEY`) from `hermes_openrouter_api_key` /
+  `hermes_telegram_bot_token` / `hermes_api_server_key` /
+  `hermes_mcp_gateway_key`. k3d: YAML `hermes.*` in the local (gitignored)
+  `examples/complete/secrets.enc.yaml`. Prod: those vars in that cluster’s
+  tfvars (private repo). Workload is Argo `hermes-roster`; never Helm values.
+  The `config.yaml` `mcp_servers.litellm` header is `${MCP_GATEWAY_KEY}`:
+  Hermes interpolates it only from the runtime `HERMES_HOME/.env` on the PVC
+  (600, per-profile scope), not from container env — after a PVC or cluster
+  rebuild, re-add `MCP_GATEWAY_KEY=<value>` there from the Secret.
 - **Vaultwarden OIDC client** (ADR-041): TF `Secret/vaultwarden-oidc` in
   `vaultwarden` (keys `client_id`, `client_secret`), same per-cluster pattern as
   `coder-oidc`: the Pocket ID provider returns the client secret only at create

@@ -42,7 +42,7 @@ both files.
   - [ADR-0XX](ADR-0XX-….md) (why it matters here)
 
 ## Context            (with "### Findings (checked YYYY-MM-DD)": versions, docs, edition)
-## Options            (each with the cost, not only the benefit)
+## Options            (each with its cost; include ones rejected in earlier ADRs or threads)
 ## Decision
 ## Consequences
 ## Open questions for the owner   (omit when none; format in step 4)
@@ -60,10 +60,21 @@ Status changes to `Accepted (owner, YYYY-MM-DD)` only when the owner says so.
   provider; more need Premium
   ([external auth](https://coder.com/docs/admin/external-auth)).
 - **App mounts Secrets / ConfigMaps → Reloader (ADR-015)** in Decision: name
-  every Secret and ConfigMap on the workload metadata annotations; say the
-  namespace is already watched (`homepage`, `platform-apps`, `atuin`, `coder`,
-  `pocket-id`) or why Reloader is out of scope. "Manual rollout restart" is
-  not the default path.
+  every Secret and ConfigMap the **rendered** workload reads on its metadata
+  annotations — `helm template` the pinned chart, since charts add their own
+  (`<fullname>-config`, `<fullname>-env`) that values never mention. Say the
+  namespace is already watched
+  ([reloader values](../../../argocd/platform/reloader/values.yaml)) or why
+  Reloader is out of scope. "Manual rollout restart" is not the default path.
+- **Swapping a source (secret, config, data) → cutover** in Decision: which
+  source wins while both run, when each legacy copy is removed, how a failed
+  new source surfaces instead of hiding behind old values, and rollback after
+  removal. A new secret path is an ADR-005 exception: name the
+  [secret-exceptions.md](../../../docs/agents/secret-exceptions.md) update and
+  who else in a shared namespace (ADR-019) can mount the Secret.
+- **Files the decision adds to a pod** (plugin, binary, seeded config): name
+  where each lives, how the app discovers it, and that it survives pod
+  recreation and PVC rebuild.
 - **Database → one URI** in one Secret key (`changing-app-secrets`). Chart
   only takes split host/user/password → an open question for the owner, not a
   decision.
@@ -86,19 +97,75 @@ Status changes to `Accepted (owner, YYYY-MM-DD)` only when the owner says so.
     setup) go in Consequences, not only in the PR.
 - **Facts are checked, not remembered.** Versions, chart names, env vars and
   edition limits come from docs or the published artifact, with the date in
-  Findings. Unchecked → say so in Open questions.
+  Findings. Docs silent → read the source at the pinned tag. Only what neither
+  settles goes to Open questions, with the Test plan step that will settle it.
+- **Network path the workload uses** (ClusterIP, Ingress, tailnet): scheme,
+  who terminates TLS, and whether the client rejects HTTP. A "check later"
+  note is not a Decision.
+- **Publishing a binary or image** → license and digest path in Decision:
+  in-repo image/workflow pattern, whether `workflow_dispatch` already exists
+  on the default branch, and whether a public ghcr package may carry that
+  binary.
 
-## 4. Open questions — ask, don't guess
+### Research before any owner question
 
-When the decision needs the owner, ask in the session instead of assuming:
+Finish this pass **before** the first owner question and **before** drafting
+Decision. A question whose options still depend on an unresearched fact is
+not ready — look it up, then ask.
 
-- one question at a time, with 2–4 concrete options;
-- each option states its cost and what it rules out, not only the benefit;
-- always include a free-form "something else" option for the owner's own
-  answer;
+1. Render the pinned chart (`helm template`): objects the pod reads, probes,
+   `extraInitContainers` vs `initContainers`, which container each
+   volumeMount hits, `bootstrap.overwrite` / seeded files.
+2. GitOps path for any new Secret or ConfigMap: ApplicationSet sources,
+   `secretsPath` / `esoSecretsPath`, public repo vs `*.enc.yaml` (ADR-034).
+3. Files added to the pod: discovery path, PVC overlay of that path, whether
+   they survive rebuild.
+4. Source at the pinned tag: auth (SSO vs API key), secret precedence,
+   generated-if-missing secrets, fail-open start.
+5. Image contents vs assumed tools (`bw`, `mise`, plugins).
+6. In-repo house style for images, mise, workflows.
+7. Reloader annotations from the **rendered** objects, not from values.
+8. DR vs sync-wave / auto-sync: what actually holds the app down.
+
+Then classify every remaining gap:
+
+| Kind | Where it goes | Ask the owner? |
+|---|---|---|
+| Lookup (code, chart, docs, license, GitHub Actions) | Findings or Decision | No |
+| House style that does not violate an ADR | Decision, with the pattern named | No |
+| Owner policy: trust, irreversible exception, product goal, who operates a step | One intake set (step 4) | Yes, once |
+
+## 4. Open questions — one intake, not a drip
+
+Ask **after** the research pass, **before** drafting Decision. Assemble the
+**complete** owner-policy set first; then ask one at a time:
+
+- 2–4 concrete options, each with cost and what it rules out;
+- a free-form "something else" option;
 - mark your recommendation and why;
-- record the answer in Decision (or keep it under "Open questions for the
-  owner" while it is unanswered). Never mark the ADR Accepted yourself.
+- record the answer in Decision. Never mark the ADR Accepted yourself.
+
+Do **not** start asking until every option is a real path you already
+checked (chart key, GitOps source, image pattern, license). Splitting a
+question mid-intake because the first options were guesses means the
+research pass was incomplete — stop, look up, then resume with the
+corrected set.
+
+After the owner answers the set:
+
+- draft Decision with those answers; omit "Open questions" if none remain;
+- leftover lookup gaps become Test plan gates or Findings "unknown", not
+  new questions;
+- do not re-ask an answered choice after a review cycle.
+
+**No new owner questions mid-process** except a verified review finding
+that is owner-policy **and** the research checklist could not have caught.
+Lookup Must-fix from review → you edit. Do not ask "fix" / "go" when
+the owner already told you to draft or fix.
+
+The owner **accepts** the draft only after the review in step 6. Intake
+before the draft is required; sending an unanswered-questions draft for
+acceptance is not.
 
 ```markdown
 ## Open questions for the owner
@@ -142,6 +209,21 @@ and state their execution order or independence, including migration-free
 changes. A link to an ADR or PR alone does not supply these artifacts.
 Preparing them does not authorize merging, publishing or upgrading a deployment.
 
+## 6. Review before the owner
+
+Every draft gets two independent reviewers on different model providers, then
+a required [`cross-critique`](../cross-critique/SKILL.md) round, before the
+owner accepts the draft. Intake (step 4) already happened. Procedure
+and reviewer brief: [REVIEW.md](REVIEW.md). Done when the synthesis leaves no
+Must-fix in the ADR text — leftover lookup is edited, leftover unknown is a
+Test plan gate, and only a policy choice the research checklist could not
+have caught stays as a follow-up question — and the Status is still
+`Proposed`.
+
+The coordinator runs this step. A child that drafted the ADR does steps 1–4
+and returns the draft with Decision filled from the intake; it launches no
+reviewers itself.
+
 ## Red flags
 
 | Thought | Reality |
@@ -154,3 +236,12 @@ Preparing them does not authorize merging, publishing or upgrading a deployment.
 | "The owner is busy — pick a sensible default" | Ask with options (step 4); an unanswered question stays open, not decided. |
 | "CI and k3d passed; an optional output needs no delivery document" | Every completed ADR implementation needs the plan and PR section, including migration-free changes (step 5). |
 | "The release already links the ADR and PR; no assets are needed" | Publish the Markdown plan as a release asset and link it from the release description (step 5). |
+| "I reviewed it myself; that's enough" | Two reviewers on different providers, then cross-critique (step 6). |
+| "The reviewers agree; skip round 2" | Cross-critique is required for every ADR (step 6). |
+| "A reviewer said it, so relay it" | Check the cited source before a finding changes the Decision or an open question. |
+| "Unverified — ask the owner" | Read the source at the pinned tag first; ask only what code and docs cannot settle. |
+| "Ask now, research the options after they pick" | Options must be real paths. Research first (step 3); then one intake (step 4). |
+| "Review found a gap, so ask how to handle it" | Lookup and house style are edits. New owner questions only if the checklist could not have caught a policy choice. |
+| "Remind them of Q1 so we can proceed" | Do not re-ask an answered choice. Record it in Decision. |
+| "One more question, then the set is done" | The set is assembled before the first ask. Growth after intake is a failed research pass. |
+| "House style is unclear, ask which image pattern" | Name the in-repo pattern in Decision. Ask only when two patterns conflict or one would violate an ADR. |

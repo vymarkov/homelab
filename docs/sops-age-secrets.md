@@ -7,7 +7,10 @@ This project uses [SOPS](https://github.com/getsops/sops) with [age](https://git
 The repo ships **templates** (`argocd/**/sopssecret-*.yaml.example`) and no
 secrets of its own. You bring your own age key; `just secrets-init` turns the
 templates into encrypted `SopsSecret` files that Argo CD syncs and the
-sops-secrets-operator decrypts (ADR-005, ADR-034 phase 3).
+sops-secrets-operator decrypts (ADR-005, ADR-034 phase 3). ADR-052 adds an
+optional ESO path. `examples/complete` uses that path with dummy
+`SopsSecret` files in `examples/complete/secrets/` and a separate local age
+key (`just dummy-secrets-init`).
 
 > The `.yaml.example` extension is deliberate: Argo applies every `*.yaml`
 > in a synced directory, so a `*.example.yaml` would be applied with placeholders.

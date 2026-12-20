@@ -72,9 +72,9 @@
       ]
     },
     "ghcr.io/vymarkov/devcontainer-features/cursor-agent:1": {
-      "version": "1.0.0",
-      "resolved": "ghcr.io/vymarkov/devcontainer-features/cursor-agent@sha256:1ceacdbe829d232f0d1a4acce45854177f92490813388e39d8551f91048ca0cd",
-      "integrity": "sha256:1ceacdbe829d232f0d1a4acce45854177f92490813388e39d8551f91048ca0cd"
+      "version": "1.0.1",
+      "resolved": "ghcr.io/vymarkov/devcontainer-features/cursor-agent@sha256:e28850c7d9d2c44956ff12c3d72543486252bb342525b38f5f83f50748b69922",
+      "integrity": "sha256:e28850c7d9d2c44956ff12c3d72543486252bb342525b38f5f83f50748b69922"
     },
     "ghcr.io/vymarkov/devcontainer-features/pmx-cli:1": {
       "version": "1.0.0",
