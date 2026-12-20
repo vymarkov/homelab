@@ -1,3 +1,9 @@
+## [0.4.0](https://github.com/vymarkov/homelab/compare/v0.3.0...v0.4.0) (2026-12-20)
+
+### Features
+
+* **writing-an-adr:** require two-provider review and cross-critique ([#18](https://github.com/vymarkov/homelab/issues/18)) ([87f72ac](https://github.com/vymarkov/homelab/commit/87f72acd8d0b2b8e9675858be0505be5485837c0))
+
 ## [0.3.0](https://github.com/vymarkov/homelab/compare/v0.2.0...v0.3.0) (2026-12-20)
 
 ### Features
