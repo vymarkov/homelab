@@ -160,7 +160,7 @@ After the owner answers the set:
 
 **No new owner questions mid-process** except a verified review finding
 that is owner-policy **and** the research checklist could not have caught.
-Lookup Must-fix from review → you edit. Do not ask "виправ" / "go" when
+Lookup Must-fix from review → you edit. Do not ask "fix" / "go" when
 the owner already told you to draft or fix.
 
 The owner **accepts** the draft only after the review in step 6. Intake

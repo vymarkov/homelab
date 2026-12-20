@@ -48,7 +48,7 @@ Classify each remaining item before it reaches the owner:
 
 Each leftover unknown is a Test plan gate or that single follow-up.
 Edit on the owner's go when they asked for a fix; do not wait for
-"виправ". Review again after the owner answers the follow-up set, not
+"fix". Review again after the owner answers the follow-up set, not
 after every edit, and not to re-ask answered choices.
 
 ## Reviewer brief
