@@ -33,9 +33,23 @@ report, not its own, through the same child, which keeps its context.
 ## 5. Synthesis
 
 Use cross-critique's final answer template, verdict first, and add a table of
-findings by both reviewers and by one. Each remaining unknown becomes a Test
-plan gate or an open question. Edit the ADR on the owner's go; review again
-after the owner answers the open questions, not after every edit.
+findings by both reviewers and by one.
+
+Classify each remaining item before it reaches the owner:
+
+- Lookup or house style (chart, source at the pinned tag, in-repo image
+  pattern, Reloader, GitOps path) → coordinator edits the ADR. Not a new
+  open question.
+- Already answered by the owner → check the ADR records it; do not reopen.
+- Caught by SKILL.md step 3's research checklist → you missed the pass;
+  look it up now.
+- Owner policy the checklist could not have caught → one follow-up
+  question, added to Open questions with cost and a recommendation.
+
+Each leftover unknown is a Test plan gate or that single follow-up.
+Edit on the owner's go when they asked for a fix; do not wait for
+"fix". Review again after the owner answers the follow-up set, not
+after every edit, and not to re-ask answered choices.
 
 ## Reviewer brief
 
@@ -47,7 +61,7 @@ Fill the placeholders and pass it as each round-1 task:
 > Check against `AGENTS.md`, `.agents/skills/writing-an-adr/SKILL.md` steps
 > 2–4, `docs/agents/secret-exceptions.md` and every repo file the ADR cites.
 > Verify every factual claim and link against the repo and external sources
-> at the pinned versions (docs, release notes, source code at the tag).
+at the pinned versions (docs, release notes, source code at the tag).
 > Hunt gaps: security and blast radius, failure modes (dependency outage,
 > fail-open start, DR order), rotation, cutover and rollback, Test plan
 > coverage, open questions with honest costs.
