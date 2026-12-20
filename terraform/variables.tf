@@ -619,7 +619,7 @@ variable "eso_sops_provider_enabled" {
 }
 
 variable "eso_sops_cutover" {
-  description = "ADR-052 release N: switch secret paths to ExternalSecrets and orphan-prune SopsSecrets in the same apply, and keep ExternalSecret refresh at 1m. Requires both ESO flags. Both flags alone keep SopsSecret paths. Leave false after cutover (release N+1)."
+  description = "ADR-052 release N: adds the orphan-prune syncOptions for the cutover apply. Requires both ESO flags. `secretsBackend=eso` alone selects the ExternalSecret paths. Leave false after cutover (release N+1)."
   type        = bool
   default     = false
 

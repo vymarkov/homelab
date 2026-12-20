@@ -200,7 +200,7 @@ values:
   esoSopsCutover: "false"
 EOF
 )"
-yq -e '.spec.sources[2].path == "argocd/apps/demo/secrets"' "$tmpdir/eso-no-cutover.yaml" >/dev/null
+yq -e '.spec.sources[2].path == "argocd/apps/demo/externalsecrets"' "$tmpdir/eso-no-cutover.yaml" >/dev/null
 if grep -qE 'PrunePropagationPolicy=orphan|Force=true' "$tmpdir/eso-no-cutover.yaml"; then
   echo "cutover false must not add orphan prune or Force" >&2
   exit 1
@@ -250,9 +250,9 @@ hp_render() {
   yq -i '.values.codeRepoUrl = "https://example.test/code.git" | .values.codeRevision = "v9.9.9" | .values.overlayRepoUrl = "" | .values.overlayRevision = "HEAD" | .values.overlayPath = "overlay"' "$tmpdir/$name.item.yaml"
   (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/$name.item.yaml") > "$tmpdir/$name.yaml"
 }
-# eso backend, cutover false: still argocd/apps/homepage.
+# eso backend, cutover false: homepage-eso (steady state).
 hp_render hp-eso-no-cutover '.values = {"secretsBackend": "eso", "esoSopsCutover": "false"}'
-yq -e '.spec.source.path == "argocd/apps/homepage"' "$tmpdir/hp-eso-no-cutover.yaml" >/dev/null
+yq -e '(.spec.source.path == "argocd/apps/homepage-eso") and (.spec.source.repoURL == "https://example.test/code.git")' "$tmpdir/hp-eso-no-cutover.yaml" >/dev/null
 # Default homepage (no sourceRepoUrl), cutover true: homepage-eso on the code repo.
 hp_render hp-eso-cutover '.values = {"secretsBackend": "eso", "esoSopsCutover": "true"}'
 yq -e '(.spec.source.path == "argocd/apps/homepage-eso") and (.spec.source.repoURL == "https://example.test/code.git")' "$tmpdir/hp-eso-cutover.yaml" >/dev/null
