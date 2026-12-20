@@ -23,6 +23,7 @@ the primary agent.
 | Class | Used for | Preference |
 | --- | --- | --- |
 | Planning | ADR, PR, owner's go, spec and plan (`coder` steps 1–3, 4a) | The strongest planning-class model (opus-class, for example `claude-opus-5-5`), or the frontier model offered by Cursor, Claude Code, Codex or Antigravity |
+| Review | ADR review ([writing-an-adr step 6](../../.agents/skills/writing-an-adr/REVIEW.md)) | Two Planning-class models from two different providers |
 | Implementation | Code, sandbox proof, cleanup (`coder` steps 4b, 5, 6) | Local `qwen/qwen3.6-35b-a3b` (LM Studio, via OpenCode); if unavailable, a mid-tier execution-class model (sonnet-class), said in `STATUS:` |
 | Small tasks | Typos, link fixes, one-line edits, commit-message bodies, committing and pushing | `qwen/qwen3.6-35b-a3b`, then `composer-2.5` (Cursor), then `claude-haiku-5-5` |
 

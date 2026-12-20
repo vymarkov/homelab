@@ -29,8 +29,9 @@ model executes each step's bounded task (see **Model choice**).
 
 1. **ADR.** Write it with
    [`writing-an-adr`](skills/writing-an-adr/SKILL.md) (deciders and the
-   open-question format live there). It stays `Proposed` until the owner says
-   it is accepted; a go to implement does not accept it.
+   open-question format live there) and run its review (step 6) before step 2.
+   It stays `Proposed` until the owner says it is accepted; a go to implement
+   does not accept it.
 2. **PR with the owner's questions.** Open a PR for the ADR and list every
    open question, with its options and recommendation, in the PR description.
 3. **Owner's go.** Wait for the owner's review. Implementation starts when the
@@ -71,7 +72,7 @@ advancing.
 
 | Step | Model class | Child's task and completion evidence |
 | --- | --- | --- |
-| 1. ADR | Planning | Proposed ADR, alternatives and owner questions |
+| 1. ADR | Planning | Proposed ADR, alternatives, owner questions and review synthesis |
 | 2. PR | Planning | PR with the ADR and all questions, options and recommendations |
 | 3. Owner's go | Planning | Summarize actual owner feedback and identify whether explicit implementation go exists; only the owner grants it |
 | 4a. Spec and plan | Planning | Spec and committed plan |
