@@ -53,6 +53,30 @@ Pick the cluster by purpose:
   age key at `~/.config/sops/age/keys.txt` before `just provision`; the owner
   decides where it comes from.
 
+## DevPod test-checkout inventory
+
+The sandbox's Terraform checkout — the **test-checkout**, the copy whose
+`examples/complete/terraform.tfstate` has the highest serial — lives in
+DevPod workspace **`homelab-sandbox-105`** at `/workspaces/homelab-sandbox-105`
+(repo root). The fleet `homelab-sandbox-101`…`106` (docker provider) each
+hold a homelab GitOps checkout (a workspace's recorded `devpod list` source
+can lag repo renames — trust the checkout's own `git remote -v`); the ENV a
+workspace serves defaults to its own name (`just provision` falls back to
+`DEVPOD_WORKSPACE_ID`), which is why the sandbox Ingress host reads e.g.
+`homepage-homelab-sandbox-105`. Which workspace is free: the `devpod-lease`
+agent skill.
+
+- **One live copy.** A throwaway session clone on the host (e.g.
+  `/tmp/opencode/homelab`) may temporarily hold the highest serial. At the
+  next post-merge reset (skill step 8) migrate that state into the workspace
+  checkout and delete the session clone — never keep two writable copies.
+- The host cannot see inside a workspace VM; locate those copies over the
+  SSH alias, as in the skill's step 2 `ssh <ws>.devpod …` probe.
+- Snapshot 2026-12-20: the live state is serial 204 in the host session
+  clone `/tmp/opencode/homelab` (branch `feat/eso-sops-steady-state`);
+  workspace 105 still holds serial 99 on `feat/atlas-phase1` — migrate it
+  at the next post-merge reset.
+
 ## Procedure: `testing-app-changes` skill
 
 The step-by-step procedure — static checks, locating the state checkout and
