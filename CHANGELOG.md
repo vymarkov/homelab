@@ -1,3 +1,9 @@
+## [0.2.0](https://github.com/vymarkov/homelab/compare/v0.1.0...v0.2.0) (2026-12-20)
+
+### Features
+
+* **hermes:** add Vaultwarden source artifact image (ADR-053 PR 1) ([#19](https://github.com/vymarkov/homelab/issues/19)) ([2c7aa69](https://github.com/vymarkov/homelab/commit/2c7aa699293a6c118af1649e67afdb0c7864d034))
+
 ## [0.16.1](https://github.com/vymarkov/k8s-homelab/compare/v0.16.0...v0.16.1) (2026-12-10)
 
 ### Bug Fixes
