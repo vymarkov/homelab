@@ -1,3 +1,9 @@
+## [0.3.0](https://github.com/vymarkov/homelab/compare/v0.2.0...v0.3.0) (2026-12-20)
+
+### Features
+
+* **hermes:** point Hermes at the LiteLLM MCP gateway ([#17](https://github.com/vymarkov/homelab/issues/17)) ([e341285](https://github.com/vymarkov/homelab/commit/e341285474af3c50579b27b8af3282e06b456ff1))
+
 ## [0.2.0](https://github.com/vymarkov/homelab/compare/v0.1.0...v0.2.0) (2026-12-20)
 
 ### Features
