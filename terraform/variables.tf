@@ -316,6 +316,16 @@ variable "forgejo_backup_bucket" {
   }
 }
 
+# LiteLLM (ADR-047) — TF owns ConfigMap litellm-public, the Tailscale Ingress,
+# the Pocket ID group/client and Secret/litellm-oidc in platform-apps (ADR-019).
+# The workload is the Argo app app-litellm.
+variable "litellm_enabled" {
+  description = "Enable LiteLLM TF objects (ConfigMap litellm-public, Tailscale Ingress, OIDC group/client/Secret in platform-apps). The workload is the Argo app app-litellm."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
 # Hermes Agent (ADR-029) — TF owns hermes-config ConfigMap, Secret hermes-leader,
 # and public Pocket ID client in platform-apps (ADR-019). Workload is Argo hermes-roster.
 variable "hermes_agent_enabled" {

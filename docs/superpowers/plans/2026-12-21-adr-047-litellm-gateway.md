@@ -329,11 +329,11 @@ proxy_config: {}   # spec "config.yaml": model_list, litellm_settings, router_se
 - Modify: `terraform/network-policies.tf`
 - Modify: `scripts/check-homepage-tf.sh` (three `grep -q` lines like Forgejo)
 
-- [ ] **Step 1: Failing check.** Add to `check-homepage-tf.sh`:
+- [x] **Step 1: Failing check.** Add to `check-homepage-tf.sh`:
   `merge(local.tailscale_ingress_annotations, local.homepage_annotations\["litellm"\])`
   in `terraform/litellm.tf`, `litellm\${local.ts_suffix}` and
   `app.kubernetes.io/instance=app-litellm` in `terraform/locals.tf`. Run — FAIL.
-- [ ] **Step 2: Variable:**
+- [x] **Step 2: Variable:**
 
 ```hcl
 # LiteLLM (ADR-047) — TF owns ConfigMap litellm-public, the Tailscale Ingress,
@@ -346,7 +346,7 @@ variable "litellm_enabled" {
 }
 ```
 
-- [ ] **Step 3: `terraform/litellm.tf`** — copy `terraform/forgejo.tf`'s
+- [x] **Step 3: `terraform/litellm.tf`** — copy `terraform/forgejo.tf`'s
   header, locals, ConfigMap and Ingress (drop S3). Locals:
   `litellm_ts_host = "litellm${local.ts_suffix}"`, `litellm_fqdn`,
   `litellm_url`, `litellm_service = "litellm"`, `litellm_port = 4000`.
@@ -364,11 +364,11 @@ variable "litellm_enabled" {
   Ingress `litellm` (`count` adds `&& var.tailscale_operator_enabled`),
   `tls.hosts = [local.litellm_ts_host]`, backend `litellm:4000`,
   `depends_on = [kubernetes_config_map_v1.litellm_public]`.
-- [ ] **Step 4: Homepage local** `litellm = { … }` (spec Terraform section)
+- [x] **Step 4: Homepage local** `litellm = { … }` (spec Terraform section)
   and NetworkPolicy `litellm_allow_ingress` copied from `forgejo_allow_ingress`
   (selector `app.kubernetes.io/instance = "app-litellm"`,
   `app.kubernetes.io/name = "litellm"`, port `local.litellm_port`).
-- [ ] **Step 5: Run** `bash scripts/check-homepage-tf.sh`,
+- [x] **Step 5: Run** `bash scripts/check-homepage-tf.sh`,
   `mise exec -- terraform -chdir=terraform fmt -check -recursive`,
   `init -backend=false`, `validate`.
 
@@ -377,11 +377,11 @@ variable "litellm_enabled" {
 **Files:**
 - Modify: `terraform/pocketid-oidc.tf` (after the Forgejo block)
 
-- [ ] **Step 1: Write** the three resources from the spec "Pocket ID"
+- [x] **Step 1: Write** the three resources from the spec "Pocket ID"
   section. Comments: confidential client (D15); membership of
   `litellm-admins` is the sign-in gate; admin role is `PROXY_ADMIN_ID`;
   ADR-005 exception for the Secret (same as `forgejo-oidc`).
-- [ ] **Step 2: Run** `validate` and `bash scripts/check-terraform-module.sh`.
+- [x] **Step 2: Run** `validate` and `bash scripts/check-terraform-module.sh`.
   Grep that every new `count` contains `var.litellm_enabled` and
   `var.pocketid_oidc_enabled`.
 
@@ -517,3 +517,7 @@ master key read into a shell variable from the Secret (never echoed):
   started locally in Docker with the spec flags and listen on loopback;
   `argocd-mcp` starts with an empty `ARGOCD_API_TOKEN`, and `tailscale-mcp`
   needs a bearer token of 32+ characters (ours is 64).
+- Task 6: no `depends_on` on `kubernetes_secret_v1.litellm_oidc` (terraform-skill
+  review: the client reference already orders it).
+- Task 5: `scripts/test-terraform-native.sh` fails on the Hermes roster check
+  on `master` too (pre-existing, not from this branch).
