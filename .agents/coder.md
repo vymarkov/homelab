@@ -47,7 +47,7 @@ model executes each step's bounded task (see **Model choice**).
 5. **Sandbox proof.** An app or platform change is done when
    [`testing-app-changes`](skills/testing-app-changes/SKILL.md) evidence from
    the owner's reused k3d sandbox is in the PR. Take the sandbox through the
-   `devpod-lease` skill when it is available. Test on the owner's machines and
+   `using-devpod` skill when it is available. Test on the owner's machines and
    that sandbox only; cloud Kubernetes is out of scope.
 6. **Cleanup.** Once the PR is merged or closed: release the devpod lease and
    point the sandbox Argo root back at `master` (`testing-app-changes`, step 8).
