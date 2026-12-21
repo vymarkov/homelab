@@ -84,7 +84,7 @@ v1alpha3), Stakater Reloader, Tailscale operator Ingress, Garage S3, devbox
 
 ## Task 0 — Preflight (no repo changes)
 
-- [ ] **0.1 Lease and locate the sandbox.** If the `devpod-lease` skill is
+- [ ] **0.1 Lease and locate the sandbox.** If the `using-devpod` skill is
   installed on the host, follow it (`status`, sweep, `claim <ws> --ticket
   vymarkov/k8s-homelab#103`); otherwise stop and ask the owner which sandbox
   to use. Then `testing-app-changes` step 2: running `homelab-sandbox`, state
@@ -312,7 +312,7 @@ owner's word.
 
 Deviations from the plan above, in the order they happened:
 
-- **Lease.** `devpod-lease` lives in the owner's dotfiles (not in this repo): the only pool
+- **Lease.** `using-devpod` lives in the owner's dotfiles (not in this repo): the only pool
   workspace `homelab-sandbox-103` was held by the finished Vaultwarden thread (settled, 0 open
   PRs, verdict `done`); released it with `--force` per the skill and claimed it for #103.
 - **Task 0.3.** Forgejo 15 facts: PKCE is undocumented, so the client is created with

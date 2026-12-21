@@ -112,7 +112,8 @@ spec:
     {{- end }}
     {{- end }}
     {{- $overlay := and (hasKey . "overlayValues") (eq .overlayValues "true") (ne .values.overlayRepoUrl "") }}
-    {{- $eso := and (eq .values.secretsBackend "eso") (eq .values.esoSopsCutover "true") }}
+    {{- $eso := eq .values.secretsBackend "eso" }}
+    {{- $cutoverFlag := eq .values.esoSopsCutover "true" }}
     {{- $secretsPath := "" }}
     {{- if $eso }}
     {{- if and (hasKey . "esoSecretsPath") .esoSecretsPath }}
@@ -128,7 +129,7 @@ spec:
     {{- if and $eso (hasKey . "esoSourcePath") .esoSourcePath (not (and (hasKey . "sourceRepoUrl") .sourceRepoUrl)) }}
     {{- $srcPath = .esoSourcePath }}
     {{- end }}
-    {{- $cutover := and $eso (or (ne $secretsPath "") (and (hasKey . "esoSourcePath") .esoSourcePath) (eq .name "app-homepage")) }}
+    {{- $cutover := and $eso $cutoverFlag (or (ne $secretsPath "") (and (hasKey . "esoSourcePath") .esoSourcePath) (eq .name "app-homepage")) }}
     spec:
       {{- if eq .sourceKind "helm" }}
       sources:

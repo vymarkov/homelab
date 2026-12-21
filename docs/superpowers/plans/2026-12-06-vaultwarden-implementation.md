@@ -66,7 +66,7 @@ v1alpha3), Stakater Reloader 2.2.18, Tailscale operator Ingress, Garage S3
   table) as the first commit of PR T1. If any is unanswered: ask, and stop
   before the task that depends on it (OQ2/OQ6 block T1; OQ5 blocks T2;
   OQ1/OQ3/OQ4 block T4).
-- [ ] **0.2 Lease a sandbox.** Follow the `devpod-lease` skill on the host:
+- [ ] **0.2 Lease a sandbox.** Follow the `using-devpod` skill on the host:
   `status --repo vymarkov/k8s-homelab`, sweep finished leases, show the table,
   `claim <ws> --ticket vymarkov/k8s-homelab#71 --link '<thread link>'`. No
   free workspace → ask the owner. Record each PR with `$lease pr <ws> <url>`.
@@ -430,7 +430,7 @@ is the recommended path (CronJob + S3 tarball, CNPG barman PITR).
   R1–R7 deviations with a link to the spec.
 - [ ] `TODO.md`: Vaultwarden on k3d done; prod enablement remains (owner).
 - [ ] Evidence, ready, wait for owner merge, sandbox back to `master`,
-  `devpod-lease` release (only when every PR is merged or closed).
+  `using-devpod` release (only when every PR is merged or closed).
 
 ## Owner-only steps (not for the agent)
 
