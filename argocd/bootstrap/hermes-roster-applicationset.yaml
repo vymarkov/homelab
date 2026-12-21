@@ -7,11 +7,12 @@
 # (argocd/profiles/k3d) test+replaces it with values-k3d.yaml.
 #
 # Cluster parameters (ADR-035): the same list element carries baseDomain +
-# tsSuffix (empty in Git; Terraform sets them via Application/root
-# spec.source.kustomize.patches). The hermes-agent chart does not tpl()
-# ingress hosts, annotations or dashboard.publicUrl, and its values schema
-# rejects a global key, so this template builds them (and the API Ingress in
-# extraResources) from the roster entry's host / apiHost.
+# tsSuffix + mcpGatewayUrl (empty in Git; Terraform sets them via
+# Application/root spec.source.kustomize.patches). The hermes-agent chart does
+# not tpl() ingress hosts, annotations or dashboard.publicUrl, and its values
+# schema rejects a global key, so this template builds them (and the API
+# Ingress in extraResources, and the litellm MCP entry) from the roster
+# entry's host / apiHost and the element's mcpGatewayUrl.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -36,6 +37,7 @@ spec:
                 - profileValues: values-prod.yaml
                   baseDomain: ""
                   tsSuffix: ""
+                  mcpGatewayUrl: ""
                   codeRepoUrl: https://github.com/vymarkov/homelab.git
                   codeRevision: HEAD
       selector:
@@ -70,6 +72,15 @@ spec:
             {{- $apiHost := printf "%s%s" .apiHost .tsSuffix }}
             {{- $url := printf "https://%s.%s" $host .baseDomain }}
             valuesObject:
+              {{- if .mcpGatewayUrl }}
+              config:
+                mcp_servers:
+                  litellm:
+                    url: {{ .mcpGatewayUrl | toJson }}
+                    headers:
+                      x-litellm-api-key: "Bearer ${MCP_GATEWAY_KEY}"
+                    enabled: true
+              {{- end }}
               dashboard:
                 publicUrl: {{ $url | toJson }}
               ingress:

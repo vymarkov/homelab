@@ -34,7 +34,7 @@ backend:
 integrations:
   github:
     - host: github.com
-      # Fine-grained PAT, Contents: read on vymarkov/k8s-homelab (ADR-018 §5).
+      # Fine-grained PAT, Contents: read on vymarkov/homelab (ADR-018 §5).
       token: ${GITHUB_TOKEN}
 
 # No guest provider: sign-in is Pocket ID only, also in development.

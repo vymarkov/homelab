@@ -37,12 +37,12 @@ k3d-status:
       KUBECONFIG="$kubeconfig" {{kubectl}} get nodes
     fi
 
-# Create the local k3d cluster and write its kubeconfig (repo root).
 # vfs snapshotter: nested Docker on vfs cannot mount overlayfs (Cursor workers).
 # disable servicelb: klipper-lb treats missing lsmod nf_tables as iptables-legacy;
 # this Talos kernel is nft-only, so svclb CrashLoopBackOff. k3d's proxy is the LB.
 # bridge MTU: match the host default-route NIC. Docker defaults to 1500; Cloud Agent
 # eth0 is 1450, so TLS to ghcr.io hangs (handshake timeout) until the bridge matches.
+# Create the local k3d cluster and write its kubeconfig (repo root).
 [group('k3d')]
 k3d-up:
     #!/usr/bin/env bash
@@ -98,10 +98,13 @@ provision env=(environment):
 
 # Delete Pocket ID clients while the API is up, destroy examples/complete, then delete k3d.
 [group('k3d')]
-destroy:
+destroy env=(environment):
     #!/usr/bin/env bash
     set -euo pipefail
     cd {{quote(repo_root)}}
+    # Same environment name as provision, or `apply` below renames the Tailscale
+    # Ingresses to the variable default and issues new certificates.
+    export TF_VAR_env={{quote(env)}}
     [[ -f {{quote(secrets_file)}} ]] || { echo "Missing {{secrets_file}} (age-encrypted secrets)" >&2; exit 1; }
     eval "$(just k3d-env)"
     terraform -chdir={{tf_dir}} init -input=false

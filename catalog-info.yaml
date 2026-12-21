@@ -15,7 +15,7 @@ metadata:
     # argocd/apps/backstage/values.yaml); this file stays host-agnostic.
     - title: Open in Codespaces
       icon: github
-      url: https://codespaces.new/vymarkov/k8s-homelab
+      url: https://codespaces.new/vymarkov/homelab
 spec:
   type: service
   lifecycle: production

@@ -7,7 +7,7 @@
   [ADR-015](ADR-015-stakater-reloader.md) (Reloader does not watch `garage`),
   [ADR-019](ADR-019-shared-platform-namespaces.md) (shared namespaces),
   [ADR-023](ADR-023-mailpit-k3d.md) (Mailpit k3d-only placement is **not** followed),
-  `docs/hetzner-object-storage.md`, `terraform/s3.tf`.
+  `docs/object-storage.md`, `terraform/s3.tf`.
   Follow-up: **ADR-026** (Verdaccio): `verdaccio-s3`, Reloader annotation,
   Hetzner values, secret-change restart test. Those are **out of scope**
   here (owner option B, 2026-10-30).

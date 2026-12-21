@@ -11,6 +11,7 @@ Secrets are encrypted with SOPS + age.
 
 | Topic | File |
 | --- | --- |
+| First-time cluster setup: CLIs, Tailscale, fork, SOPS + age secrets (skill) | [.agents/skills/setup-cluster/SKILL.md](.agents/skills/setup-cluster/SKILL.md) |
 | Toolchain, Docker engine per environment, Proxmox `pmx`, Cursor CLI | [docs/agents/environment.md](docs/agents/environment.md) |
 | Argo CD apps, `root` field-manager conflict recovery, SSO, MCP | [docs/agents/argocd.md](docs/agents/argocd.md) |
 | Shared `platform-apps` / `platform-system` review checklist (ADR-019) | [docs/agents/shared-namespaces.md](docs/agents/shared-namespaces.md) |
@@ -24,7 +25,8 @@ Secrets are encrypted with SOPS + age.
 | PostgreSQL backup work: paths to verify before calling it done | [docs/agents/postgresql-backups.md](docs/agents/postgresql-backups.md) |
 | Proving an app change on k3d, PR evidence, post-merge sandbox reset (skill) | [.agents/skills/testing-app-changes/SKILL.md](.agents/skills/testing-app-changes/SKILL.md) |
 | Commit subjects, `[skip ci]`, pushing and asking for review (skill) | [.agents/skills/committing-and-pushing/SKILL.md](.agents/skills/committing-and-pushing/SKILL.md) |
-| Owner process: ADR-first pipeline, owner's go, merge approval, secrets, `STATUS:` reports, model choice (`coder` agent; see invoke table in that file for Claude Code, OpenCode, Cursor, Codex) | [.agents/coder.md](.agents/coder.md) |
+| Choosing a subagent's model: classes, concrete IDs, fallbacks | [docs/agents/model-choice.md](docs/agents/model-choice.md) |
+| Owner process: ADR-first pipeline, owner's go, merge approval, secrets, `STATUS:` reports (`coder` agent; see invoke table in that file for Claude Code, OpenCode, Cursor, Codex) | [.agents/coder.md](.agents/coder.md) |
 
 Skills own **procedures**; docs own **facts, inventories and public setup**.
 Do not copy a skill's steps into a doc — link the skill and keep only what the
@@ -32,8 +34,8 @@ doc itself has to state.
 
 ## Toolchain
 
-All tools are pinned in `devbox.json`; run commands (Terraform included) inside
-`devbox shell` or with `devbox run --`. Docker engine startup differs per
+All tools are pinned in `mise.toml` (+ `mise.lock`); run commands (Terraform
+included) with `mise exec --` or in an activated shell. Docker engine startup differs per
 environment: [docs/agents/environment.md](docs/agents/environment.md).
 
 ## Local Kubernetes testing

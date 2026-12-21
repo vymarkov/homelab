@@ -44,12 +44,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Only the small tool set needed by this example; don't install the
-      # repository-wide devbox environment (Coder and other large packages).
-      - uses: jetify-com/devbox-install-action@v0.16.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          project-path: examples/minimal
-          enable-cache: true
+          version: 2026.12.6
 
       - uses: hashicorp/setup-terraform@v3
         with:
@@ -95,10 +92,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.config/sops/age"
-          devbox run --config examples/minimal -- age-keygen -o "$HOME/.config/sops/age/keys.txt"
-          # secrets-init lives in the root justfile. Run it from the repo root;
-          # JUST_JUSTFILE still points plain `just` at the minimal justfile.
-          devbox run --config examples/minimal -- bash -c 'cd ../.. && just --justfile justfile secrets-init'
+          mise exec -- age-keygen -o "$HOME/.config/sops/age/keys.txt"
+          # secrets-init lives in the root justfile, and this step already runs
+          # in the repo root: --justfile names the root justfile explicitly,
+          # while JUST_JUSTFILE points plain `just` at the minimal one. Do not
+          # `cd`: mise exec keeps the step's working directory (devbox used to
+          # chdir into --config).
+          mise exec -- just --justfile justfile secrets-init
           # The generated *.enc.yaml files are the consumer's own artifacts;
           # they exist for this run and must never be committed.
           test -f argocd/postgresql/sopssecret-postgresql-app.enc.yaml
@@ -123,13 +123,13 @@ jobs:
                 username: "${GHCR_USERNAME}"
                 password: "${GHCR_TOKEN}"
           EOF
-          devbox run --config examples/minimal -- just k3d-up
+          mise exec -- just k3d-up
 
       - name: Provision examples/minimal (staged greenfield applies)
-        run: devbox run --config examples/minimal -- just provision
+        run: mise exec -- just provision
 
       - name: Verify the app set is Ready
-        run: devbox run --config examples/minimal -- just verify
+        run: mise exec -- just verify
 
       - name: Dump cluster diagnostics on failure
         if: failure()
@@ -138,25 +138,25 @@ jobs:
           export KUBECONFIG="$K3D_KUBECONFIG"
           {
             echo "--- argocd applications"
-            kubectl -n argocd get applications.argoproj.io
+            mise exec -- kubectl -n argocd get applications.argoproj.io
             echo "--- pods (all namespaces)"
-            kubectl get pods -A -o wide
+            mise exec -- kubectl get pods -A -o wide
             echo "--- platform-apps pods (describe)"
-            kubectl -n platform-apps describe pods
+            mise exec -- kubectl -n platform-apps describe pods
             echo "--- recent events"
-            kubectl get events -A --sort-by=.lastTimestamp | tail -80
+            mise exec -- kubectl get events -A --sort-by=.lastTimestamp | tail -80
           } 2>&1 || true
 
       - name: Tear down Terraform
         if: always()
-        run: devbox run --config examples/minimal -- just destroy
+        run: mise exec -- just destroy
 
       - name: Delete the k3d cluster
         if: always()
         run: |
           set -euo pipefail
           teardown_status=0
-          devbox run --config examples/minimal -- just k3d-down || teardown_status=$?
+          mise exec -- just k3d-down || teardown_status=$?
           rm -f examples/minimal/ci_override.tf \
             examples/minimal/terraform.tfstate \
             examples/minimal/terraform.tfstate.backup \

@@ -58,12 +58,13 @@ Vault: `homelab-vault` (default). Item title: `terraform` (default).
 | `tailnet_network_name` | `tailnet_network_name` | no (`nonsensitive()`) |
 | `tailscale_oauth_client_id` | `tailscale_oauth_client_id` | yes |
 | `tailscale_oauth_client_secret` | `tailscale_oauth_client_secret` | yes |
-| `argocd_github_token` | `argocd_github_token` (read-only PAT, Contents: read on this repo) | yes |
+| `argocd_github_token` | `argocd_github_token` (read-only PAT, Contents: read on this repo; private repo only, the label may be absent) | yes |
 | `pocketid_api_token` | `pocketid_api_token` (UUID, ≥ 16 chars) | yes |
 | `sops_age_private_key` | `sops_age_private_key` (the repo's SOPS age key, `AGE-SECRET-KEY-…`) | yes |
 
-Every field above must exist **before `plan`** — `main.tf` indexes the item by
-label, so a missing label fails the plan with `Invalid index`.
+Every field above except `argocd_github_token` must exist **before `plan`** —
+`main.tf` indexes the item by label, so a missing label fails the plan with
+`Invalid index`.
 
 Labels must be unique on the item. Put them in any custom section; `main.tf`
 flattens every section.
@@ -90,9 +91,9 @@ Kubernetes use `KUBE_CONFIG_PATH`; set `KUBECONFIG` as well.
 export KUBECONFIG=/absolute/path/to/kubeconfig
 export KUBE_CONFIG_PATH="$KUBECONFIG"
 kubectl get nodes
-devbox run -- terraform -chdir=examples/onepassword init
-devbox run -- terraform -chdir=examples/onepassword plan
-devbox run -- terraform -chdir=examples/onepassword apply
+mise exec -- terraform -chdir=examples/onepassword init
+mise exec -- terraform -chdir=examples/onepassword plan
+mise exec -- terraform -chdir=examples/onepassword apply
 ```
 
 Or use the shared provision recipe (`examples/justfile.common`), which runs
@@ -100,7 +101,7 @@ the same phased Argo CD / Pocket ID bootstrap as `examples/complete` and
 exports `KUBECONFIG`/`KUBE_CONFIG_PATH` for you:
 
 ```bash
-devbox run -- just --justfile examples/onepassword/justfile provision
+mise exec -- just --justfile examples/onepassword/justfile provision
 ```
 
 > **Greenfield:** a bare `plan`/`apply` on a fresh k3d cluster fails while the

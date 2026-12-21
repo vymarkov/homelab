@@ -2,7 +2,7 @@
 # argocd/apps/homepage/kustomization.yaml does not list this component.
 # A consumer opts in from its own overlay, with the SAME ref as the base:
 #   components:
-#     - https://github.com/vymarkov/k8s-homelab//argocd/apps/homepage/components/mcp?ref=<tag>
+#     - https://github.com/vymarkov/homelab//argocd/apps/homepage/components/mcp?ref=<tag>
 # and its own SopsSecret: Secret homepage-mcp, key HOMEPAGE_MCP_TOKEN
 # (>= 32 characters; ADR-005). Name and key are a public contract.
 # Requires a healthy homepage-oidc Secret (else /api/mcp answers 500).

@@ -6,6 +6,14 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 guard="$root/scripts/check-fork-safe-workflows.sh"
 failed=0
 
+# Each case runs the guard against a mktemp dir. A mise shim there cannot pick
+# a tool version (no mise.toml above it), so run the guard through `mise exec`
+# from the repo root, where the pinned yq resolves.
+guard_cmd=(bash "$guard")
+if command -v mise >/dev/null 2>&1 && (cd "$root" && mise exec -- true) >/dev/null 2>&1; then
+  guard_cmd=(mise exec -- bash "$guard")
+fi
+
 # run_case <name> <expected-exit> <workflow-yaml>
 run_case() {
   local name=$1 want=$2 content=$3 tmp got
@@ -13,7 +21,7 @@ run_case() {
   mkdir -p "$tmp/.github/workflows"
   printf '%s\n' "$content" >"$tmp/.github/workflows/w.yml"
   got=0
-  bash "$guard" "$tmp" >/dev/null 2>&1 || got=$?
+  (cd "$root" && "${guard_cmd[@]}" "$tmp") >/dev/null 2>&1 || got=$?
   rm -rf "$tmp"
   if [[ $got -eq $want ]]; then
     echo "ok: $name"

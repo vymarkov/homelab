@@ -28,7 +28,7 @@ fi
 DOCKERD_BIN="$(command -v dockerd || true)"
 if [[ -z "$DOCKERD_BIN" ]]; then
   log "dockerd is not installed."
-  log "  Cloud Agent: dockerd comes from ghcr.io/vymarkov/k8s-homelab/devcontainer (not install.sh)."
+  log "  Cloud Agent: dockerd comes from ghcr.io/vymarkov/homelab/devcontainer (not install.sh)."
   log "  DevContainer: use docker-outside-of-docker (host sock) and rebuild the container."
   log "  Host macOS/Windows: start Docker Desktop — this script cannot launch it."
   exit 1
@@ -69,7 +69,7 @@ for i in $(seq 1 30); do
   if [[ -S "$SOCK_PATH" ]]; then
     # Current login may not yet have the docker group; world-rw the socket
     # so `docker info` works immediately for the agent user and for
-    # `devbox run -- docker`.
+    # `mise exec -- docker`.
     sudo_if chmod 666 "$SOCK_PATH" || true
   fi
   if docker_ok; then

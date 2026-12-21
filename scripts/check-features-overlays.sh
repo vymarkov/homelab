@@ -432,7 +432,7 @@ echo "$prod_build" | yq -r '.spec.templatePatch' >"$vf_tmp/patch.yaml"
 NAME=app-atuin yq -r '.[] | select(.name == strenv(NAME))' "$features" >"$vf_tmp/item.yaml"
 yq -i '.valueFiles = ["values.yaml"]' "$vf_tmp/item.yaml"
 # Base git generator values (ADR-035), as the controller merges them in.
-yq -i '.values = {"baseDomain": "example.test", "tsSuffix": "-w1", "cloudflarePublicEnabled": "false", "publicDomain": "", "atuinPublicSubdomain": "", "cloudflareAccountId": "", "codeRepoUrl": "https://example.invalid/code.git", "codeRevision": "HEAD"}' "$vf_tmp/item.yaml"
+yq -i '.values = {"baseDomain": "example.test", "tsSuffix": "-w1", "cloudflarePublicEnabled": "false", "publicDomain": "", "atuinPublicSubdomain": "", "cloudflareAccountId": "", "codeRepoUrl": "https://example.invalid/code.git", "codeRevision": "HEAD", "overlayRepoUrl": "", "overlayRevision": "HEAD", "overlayPath": "overlay", "secretsBackend": "sops", "esoSopsCutover": "false"}' "$vf_tmp/item.yaml"
 (cd "$render_pkg" && go run . "$vf_tmp/patch.yaml" "$vf_tmp/item.yaml") >"$vf_tmp/out.yaml"
 vf_paths=$(yq -r '.spec.sources[0].helm.valueFiles[]' "$vf_tmp/out.yaml" | grep -c '^\$values/argocd/apps/atuin/' || true)
 if [[ "$vf_paths" -ne 2 ]]; then
@@ -498,7 +498,7 @@ adr035_items='map(with(select(.homepage.href != null); .homepage |= with_entries
 # createNamespace (its Namespace is now declared in argocd/bootstrap/namespaces.yaml).
 secrets_removed='map(select(.name != "app-atuin-secrets" and .name != "platform-pocket-id-secrets" and .name != "platform-coder-secrets" and .name != "app-backstage-secrets" and .name != "app-onetimesecret-secrets"))'
 adr035_items="$adr035_items | $secrets_removed"
-current_norm='map(del(.secretsPath)) | del(.[] | select(.name == "app-atuin") | .createNamespace)'
+current_norm='map(del(.secretsPath) | del(.esoSecretsPath) | del(.esoSourcePath)) | del(.[] | select(.name == "app-atuin") | .createNamespace)'
 # Normalise ${against} the same way: once #119 is on master it carries secretsPath too,
 # and a one-sided del() turns every secretsPath row into a false "changed" diff.
 adr035_items="$adr035_items | $current_norm"
@@ -665,6 +665,29 @@ tp = re.sub(
     count=1,
     flags=re.S,
 )
+# ADR-052: secretsBackend / cutover hooks; strip so the zero-diff proof holds.
+tp = re.sub(
+    r"\n[ \t]*\{\{- \$eso := .*?\n[ \t]*\{\{- \$cutover := [^\n]*\}\}",
+    "",
+    tp,
+    count=1,
+    flags=re.S,
+)
+tp = tp.replace("{{ $srcPath | toJson }}", "{{ .sourcePath | toJson }}")
+tp = re.sub(
+    r"\n[ \t]*\{\{- if \$secretsPath \}\}.*?\{\{- end \}\}(?=\n)",
+    "",
+    tp,
+    count=1,
+    flags=re.S,
+)
+tp = re.sub(
+    r"\n[ \t]*\{\{- if \$cutover \}\}.*?\{\{- end \}\}(?=\n)",
+    "",
+    tp,
+    count=1,
+    flags=re.S,
+)
 if "spec" in doc:
     doc["spec"]["templatePatch"] = tp
 # ADR-034 phase 2: annotation keys lost the owner prefix; map back to master.
@@ -700,7 +723,7 @@ render_patches() {
   i=0
   while [[ $i -lt $len ]]; do
     # Base git generator values (ADR-035); empty as in Git.
-    echo "$items_json" | yq -P ".[$i] | .values = (.values // {\"baseDomain\": \"\", \"tsSuffix\": \"\", \"cloudflarePublicEnabled\": \"false\", \"publicDomain\": \"\", \"atuinPublicSubdomain\": \"\", \"cloudflareAccountId\": \"\", \"codeRepoUrl\": \"https://example.invalid/code.git\", \"codeRevision\": \"HEAD\"})" >"$tmpdir/item.yaml"
+    echo "$items_json" | yq -P ".[$i] | .values = (.values // {\"baseDomain\": \"\", \"tsSuffix\": \"\", \"cloudflarePublicEnabled\": \"false\", \"publicDomain\": \"\", \"atuinPublicSubdomain\": \"\", \"cloudflareAccountId\": \"\", \"codeRepoUrl\": \"https://example.invalid/code.git\", \"codeRevision\": \"HEAD\", \"overlayRepoUrl\": \"\", \"overlayRevision\": \"HEAD\", \"overlayPath\": \"overlay\", \"secretsBackend\": \"sops\", \"esoSopsCutover\": \"false\"})" >"$tmpdir/item.yaml"
     name=$(yq -r '.name' "$tmpdir/item.yaml")
     (cd "$render_pkg" && go run . "$patch" "$tmpdir/item.yaml") >"$tmpdir/patch.out.yaml"
     NAME="$name" PATCH="$tmpdir/patch.out.yaml" yq -n -o=json '

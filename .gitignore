@@ -7,9 +7,6 @@ result
 # Environment variables
 .env
 
-# Devbox local state
-.devbox/
-
 # Terraform
 # Local .terraform directories
 **/.terraform/*
@@ -53,6 +50,10 @@ terraform.rc
 # just secrets-init renders argocd/**/*.yaml.example into encrypted files with
 # the user's own key (ADR-034): consumer artifacts, never committed.
 *.enc.yaml
+# ADR-034 exception: dummy SopsSecrets for examples/complete. The matching
+# age private key stays local.
+!examples/complete/secrets/*.enc.yaml
+examples/complete/secrets/age.key
 
 # Root Node toolchain for commitlint / semantic-release (ADR-032)
 node_modules/

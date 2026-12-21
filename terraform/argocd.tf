@@ -104,7 +104,47 @@ locals {
     },
   ] : []
 
-  argocd_root_kustomize_patches = [
+  eso_sops_gitops_enabled = var.external_secrets_enabled && var.eso_sops_provider_enabled
+  eso_sops_root_kustomize_patches = local.eso_sops_gitops_enabled ? [
+    {
+      target = { group = "external-secrets.io", version = "v1", kind = "SecretStore", name = "eso-sops" }
+      patch = yamlencode([
+        {
+          op    = "replace"
+          path  = "/spec/provider/webhook/caBundle"
+          value = base64encode(local.eso_sops_ca_bundle_pem)
+        },
+      ])
+    },
+    {
+      target = { group = "eso-sops-provider.vymarkov.github.io", version = "v1alpha1", kind = "ClusterGitRepository", name = "secrets-repo" }
+      patch = yamlencode(concat(
+        [
+          {
+            op    = "replace"
+            path  = "/spec/url"
+            value = var.secrets_repo_clone_url
+          },
+        ],
+        var.secrets_repo_branch == "" ? [] : [
+          {
+            op    = "replace"
+            path  = "/spec/branch"
+            value = var.secrets_repo_branch
+          },
+        ],
+        var.secrets_repo_path == "" ? [] : [
+          {
+            op    = "add"
+            path  = "/spec/path"
+            value = var.secrets_repo_path
+          },
+        ],
+      ))
+    },
+  ] : []
+
+  argocd_root_kustomize_patches = concat([
     {
       target = { group = "argoproj.io", kind = "ApplicationSet", name = "homelab" }
       patch = yamlencode(concat([
@@ -122,6 +162,10 @@ locals {
               overlayRepoUrl  = var.argocd_overlay_repo_url
               overlayRevision = local.argocd_overlay_revision_effective
               overlayPath     = trim(var.argocd_overlay_path, "/")
+              # ADR-052 D9: the backend and the orphan prune switch together, in
+              # the cutover apply. Both ESO flags alone keep SopsSecret paths.
+              secretsBackend = (local.eso_sops_gitops_enabled && var.eso_sops_cutover) ? "eso" : "sops"
+              esoSopsCutover = var.eso_sops_cutover ? "true" : "false"
             },
             local.cloudflare_public_values,
           )
@@ -163,6 +207,11 @@ locals {
         },
         {
           op    = "replace"
+          path  = "/spec/generators/0/matrix/generators/1/list/elements/0/mcpGatewayUrl"
+          value = var.hermes_mcp_gateway_url
+        },
+        {
+          op    = "replace"
           path  = "/spec/generators/0/matrix/generators/0/git/repoURL"
           value = var.argocd_github_repo_url
         },
@@ -183,17 +232,20 @@ locals {
         },
       ])
     },
-  ]
+  ], local.eso_sops_root_kustomize_patches)
 
   # root-app.yaml is the source; Terraform adds the cluster-parameter patches
   # (every profile) and, off prod, swaps spec.source.path to the profile dir.
-  argocd_root_app_file = yamldecode(file("${path.module}/../argocd/root-app.yaml"))
+  # ADR-052: both ESO flags on selects the *-eso kustomize path so SecretStores
+  # and ClusterGitRepository sync with root.
+  argocd_root_app_file         = yamldecode(file("${path.module}/../argocd/root-app.yaml"))
+  argocd_root_source_path_base = var.argocd_features_profile == "prod" ? local.argocd_root_app_file.spec.source.path : "argocd/profiles/${var.argocd_features_profile}"
   argocd_root_app = merge(local.argocd_root_app_file, {
     spec = merge(local.argocd_root_app_file.spec, {
       source = merge(local.argocd_root_app_file.spec.source, {
         repoURL        = var.argocd_github_repo_url
         targetRevision = local.argocd_code_revision_effective
-        path           = var.argocd_features_profile == "prod" ? local.argocd_root_app_file.spec.source.path : "argocd/profiles/${var.argocd_features_profile}"
+        path           = local.eso_sops_gitops_enabled ? "${local.argocd_root_source_path_base}-eso" : local.argocd_root_source_path_base
         kustomize      = { patches = local.argocd_root_kustomize_patches }
       })
     })
@@ -341,9 +393,11 @@ resource "helm_release" "argocd" {
   }
 }
 
-# Private GitHub clone credentials for Application/ApplicationSet sources.
-# Set argocd_github_token via sops in the deployment tfvars (private homelab-infra repo) (classic repo
-# scope or fine-grained Contents: Read on the repo). Empty token skips this Secret.
+# Private clone credentials for Application/ApplicationSet sources, any Git
+# host over HTTPS. Set argocd_github_token via sops in the deployment tfvars
+# (private homelab-infra repo) (GitHub classic repo scope or fine-grained
+# Contents: Read; a read token on other hosts) and argocd_repo_username if the
+# host wants a specific name. Empty token skips this Secret.
 resource "kubernetes_secret_v1" "argocd_repo_homelab" {
   count = var.argocd_enabled && length(var.argocd_github_token) > 0 ? 1 : 0
 
@@ -358,7 +412,7 @@ resource "kubernetes_secret_v1" "argocd_repo_homelab" {
   data = {
     type     = "git"
     url      = var.argocd_github_repo_url
-    username = "x-access-token"
+    username = var.argocd_repo_username
     password = var.argocd_github_token
   }
 
@@ -401,6 +455,8 @@ resource "kubernetes_manifest" "argocd_root" {
 
   depends_on = [
     helm_release.argocd,
+    helm_release.external_secrets,
+    helm_release.eso_sops_provider,
     kubernetes_secret_v1.argocd_repo_homelab,
     kubernetes_secret_v1.verdaccio_s3,
     kubernetes_secret_v1.verdaccio_htpasswd,

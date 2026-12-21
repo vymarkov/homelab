@@ -9,6 +9,8 @@
 # helm: chartRepo, chart, chartVersion (optional ""), valuesPath, valueFile
 # optional secretsPath (helm): repo directory with the app's SopsSecrets, synced as a
 #   third source of the same Application (no separate *-secrets row; #119)
+# optional esoSecretsPath (helm) / esoSourcePath (directory): ExternalSecret path
+#   used when ApplicationSet values.secretsBackend is "eso" (ADR-052).
 # optional homepage on chart app-template: name, group, icon, description, href, podSelector
 #   -> ingress.main.annotations (ADR-013). Ignored on other charts and on directory apps.
 # optional createNamespace: "false" when Terraform owns the namespace (default: create)
@@ -25,6 +27,7 @@
   autoSync: "true"
   sourceKind: directory
   sourcePath: argocd/postgresql
+  esoSourcePath: argocd/postgresql/eso
   namespace: postgresql
   wave: "0"
 
@@ -33,6 +36,7 @@
   autoSync: "true"
   sourceKind: directory
   sourcePath: argocd/atuin
+  esoSourcePath: argocd/atuin/eso
   namespace: postgresql
   wave: "5"
 
@@ -43,6 +47,7 @@
   autoSync: "true"
   sourceKind: directory
   sourcePath: argocd/pocket-id
+  esoSourcePath: argocd/pocket-id/eso
   namespace: postgresql
   wave: "4"
 
@@ -55,6 +60,7 @@
   autoSync: "true"
   sourceKind: directory
   sourcePath: argocd/vaultwarden
+  esoSourcePath: argocd/vaultwarden/eso
   namespace: postgresql
   wave: "4"
 
@@ -130,6 +136,7 @@
   valuesPath: argocd/apps/atuin
   valueFile: values.yaml
   secretsPath: argocd/apps/atuin/secrets
+  esoSecretsPath: argocd/apps/atuin/externalsecrets
   namespace: atuin
   createNamespace: "false"
   wave: "10"
@@ -179,6 +186,7 @@
   valuesPath: argocd/apps/pocket-id
   valueFile: values.yaml
   secretsPath: argocd/apps/pocket-id/secrets
+  esoSecretsPath: argocd/apps/pocket-id/externalsecrets
   namespace: pocket-id
   wave: "5"
 
@@ -196,6 +204,7 @@
   valuesPath: argocd/apps/vaultwarden
   valueFile: values.yaml
   secretsPath: argocd/apps/vaultwarden/secrets
+  esoSecretsPath: argocd/apps/vaultwarden/externalsecrets
   namespace: vaultwarden
   createNamespace: "false"
   wave: "10"
@@ -209,6 +218,7 @@
   autoSync: "true"
   sourceKind: directory
   sourcePath: argocd/forgejo
+  esoSourcePath: argocd/forgejo/eso
   namespace: postgresql
   wave: "4"
 
@@ -229,6 +239,7 @@
   valuesPath: argocd/apps/forgejo
   valueFile: values.yaml
   secretsPath: argocd/apps/forgejo/secrets
+  esoSecretsPath: argocd/apps/forgejo/externalsecrets
   namespace: platform-apps
   createNamespace: "false"
   wave: "10"
@@ -239,6 +250,7 @@
   autoSync: "true"
   sourceKind: directory
   sourcePath: argocd/coder
+  esoSourcePath: argocd/coder/eso
   namespace: postgresql
   wave: "4"
 
@@ -252,6 +264,7 @@
   valuesPath: argocd/apps/coder
   valueFile: values.yaml
   secretsPath: argocd/apps/coder/secrets
+  esoSecretsPath: argocd/apps/coder/externalsecrets
   namespace: coder
   createNamespace: "false"
   wave: "10"
@@ -264,6 +277,7 @@
   autoSync: "true"
   sourceKind: directory
   sourcePath: argocd/apps/homepage
+  esoSourcePath: argocd/apps/homepage-eso
   namespace: homepage
   createNamespace: "false"
   wave: "10"
@@ -277,6 +291,7 @@
   autoSync: "true"
   sourceKind: directory
   sourcePath: argocd/backstage
+  esoSourcePath: argocd/backstage/eso
   namespace: postgresql
   createNamespace: "false"
   wave: "4"
@@ -291,6 +306,7 @@
   valuesPath: argocd/apps/backstage
   valueFile: values.yaml
   secretsPath: argocd/apps/backstage/secrets
+  esoSecretsPath: argocd/apps/backstage/externalsecrets
   namespace: platform-apps
   createNamespace: "false"
   wave: "10"
@@ -352,6 +368,7 @@
   autoSync: "true"
   sourceKind: directory
   sourcePath: argocd/onetimesecret
+  esoSourcePath: argocd/onetimesecret/eso
   namespace: postgresql
   createNamespace: "false"
   wave: "5"
@@ -368,6 +385,7 @@
   valuesPath: argocd/apps/onetimesecret
   valueFile: values.yaml
   secretsPath: argocd/apps/onetimesecret/secrets
+  esoSecretsPath: argocd/apps/onetimesecret/externalsecrets
   namespace: platform-apps
   createNamespace: "false"
   wave: "10"
