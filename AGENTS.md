@@ -197,3 +197,6 @@ Beyond the hard rules above:
 - Do not add Mullvad exit node IPs to reusable Terraform modules.
 - Do not recreate the k3d cluster, or delete or rename a Tailscale Ingress, to
   get a clean state ([docs/agents/tailscale-certificates.md](docs/agents/tailscale-certificates.md)).
+  Exception, owner-approved: the `rebuilding-sandbox` skill's prune step
+  deletes offline devices and renames online `-N` devices of a sandbox it is
+  rebuilding, after a dry run the owner reads.
