@@ -55,7 +55,7 @@ yq -e '.spec.refreshInterval == "1h"' argocd/apps/atuin/externalsecrets/external
 for f in configmap.yaml deployment.yaml rbac.yaml service.yaml serviceaccount.yaml; do
   cmp -s "argocd/apps/homepage/$f" "argocd/apps/homepage-eso/$f" || fail "homepage-eso/$f drifted from parent"
 done
-for app in atuin pocket-id vaultwarden forgejo coder onetimesecret; do
+for app in atuin pocket-id vaultwarden forgejo coder onetimesecret litellm; do
   cmp -s "argocd/$app/postgresql-database.yaml" "argocd/$app/eso/postgresql-database.yaml" \
     || fail "$app/eso/postgresql-database.yaml drifted from parent"
 done

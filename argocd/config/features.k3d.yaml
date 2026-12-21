@@ -24,3 +24,7 @@
   enabled: "true"
   valueFiles:
     - values-k3d.yaml
+- name: app-litellm-database
+  enabled: "true"
+- name: app-litellm
+  enabled: "true"

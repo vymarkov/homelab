@@ -390,6 +390,36 @@
   createNamespace: "false"
   wave: "10"
 
+# LiteLLM gateway (ADR-047). CNPG Database CR + role ExternalSecret; wave 5.
+- name: app-litellm-database
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/litellm
+  esoSourcePath: argocd/litellm/eso
+  namespace: postgresql
+  createNamespace: "false"
+  wave: "5"
+
+# LiteLLM (ADR-047). Official chart, not app-template: no global.tsSuffix, so
+# Terraform owns ConfigMap litellm-public and the Tailscale Ingress
+# (terraform/litellm.tf), as Forgejo (ADR-043). chartRepo has no oci://
+# prefix (Argo OCI probe, as the ARC rows). Wave 10: after Pocket ID.
+- name: app-litellm
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: ghcr.io/berriai
+  chart: litellm-helm
+  chartVersion: "1.110.4"
+  valuesPath: argocd/apps/litellm
+  valueFile: values.yaml
+  secretsPath: argocd/apps/litellm/secrets
+  esoSecretsPath: argocd/apps/litellm/externalsecrets
+  namespace: platform-apps
+  createNamespace: "false"
+  wave: "10"
+
 # T3 Connect relay (ADR-038): k3d-only opt-in. Off here and in every overlay;
 # examples/complete turns it on per cluster via argocd_app_enable_overrides
 # when t3_relay_enabled. Image is built locally (docs/runbooks/t3-relay-k3d.md).

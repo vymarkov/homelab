@@ -75,7 +75,7 @@ Ingress). MCP upstreams are `extraContainers` on loopback.
 **Interfaces:**
 - Produces: rows `app-litellm-database`, `app-litellm`.
 
-- [ ] **Step 1: Add the rows** (base `enabled: "false"`):
+- [x] **Step 1: Add the rows** (base `enabled: "false"`):
 
 ```yaml
 # LiteLLM gateway (ADR-047). CNPG Database CR + role ExternalSecret; wave 5.
@@ -109,17 +109,17 @@ Ingress). MCP upstreams are `extraContainers` on loopback.
   wave: "10"
 ```
 
-- [ ] **Step 2: k3d overlay** — append `{name: app-litellm-database, enabled: "true"}`
+- [x] **Step 2: k3d overlay** — append `{name: app-litellm-database, enabled: "true"}`
   and `{name: app-litellm, enabled: "true"}` (no `valueFiles`).
-- [ ] **Step 3: Run** `mise exec -- bash scripts/check-features-overlays.sh` —
+- [x] **Step 3: Run** `mise exec -- bash scripts/check-features-overlays.sh` —
   expect FAIL naming the two new rows.
-- [ ] **Step 4: Allowlists.** In every `allowed.json` / `prod-allowed.json` /
+- [x] **Step 4: Allowlists.** In every `allowed.json` / `prod-allowed.json` /
   `_prod_allowed` list that compares against `master` (`--against`), add
   `"app-litellm-database", "app-litellm"`, and add
   `and .name != "app-litellm-database" and .name != "app-litellm"` to each
   matching `select(...)` filter next to them (lines ~261–264, ~499–563,
   ~754–755 today). Leave the base-vs-overlay block alone.
-- [ ] **Step 5: Run** the script again — expect `ok`. Run
+- [x] **Step 5: Run** the script again — expect `ok`. Run
   `mise exec -- kustomize build argocd/profiles/k3d >/dev/null`.
 
 ### Task 2: CNPG database, role, ExternalSecrets, templates
@@ -136,17 +136,17 @@ Ingress). MCP upstreams are `extraContainers` on loopback.
 - Modify: `argocd/platform/cnpg-cluster/values.yaml` (role `litellm`, spec Q4)
 - Modify: `scripts/check-eso-sops.sh` (add `litellm` to the `for app in …` drift loop)
 
-- [ ] **Step 1: Copy** the four `argocd/onetimesecret/**` files and
+- [x] **Step 1: Copy** the four `argocd/onetimesecret/**` files and
   `argocd/apps/onetimesecret/externalsecrets/*`, renaming
   `onetimesecret` → `litellm`. Database: no `extensions` block.
   ExternalSecrets keep `refreshInterval: 1h`, `Replace=true`,
   `creationPolicy: Owner`; keys `postgresql/postgresql-litellm-role` and
   `platform-apps/litellm`.
-- [ ] **Step 2: Role entry** after `forgejo` in `cluster.roles`
+- [x] **Step 2: Role entry** after `forgejo` in `cluster.roles`
   (`ensure: present, login: true, inherit: true, connectionLimit: -1,
   passwordSecret.name: postgresql-litellm-role`). Add `litellm` to the
   comment listing Database CRs under `argocd/*/`.
-- [ ] **Step 3: App template** `sopssecret-litellm.yaml.example` (header
+- [x] **Step 3: App template** `sopssecret-litellm.yaml.example` (header
   comment as OTS; `Replace=true` annotation):
 
 ```yaml
@@ -180,9 +180,9 @@ spec:
         PROXY_ADMIN_ID: '{{ template "user" "LITELLM_PROXY_ADMIN_ID" }}'
 ```
 
-- [ ] **Step 4: Role template** = OTS role template renamed, `username: litellm`,
+- [x] **Step 4: Role template** = OTS role template renamed, `username: litellm`,
   `password: '{{ template "password" "litellm" }}'` (same id as the URI).
-- [ ] **Step 5: Run** `mise exec -- bash scripts/check-secret-templates.sh`,
+- [x] **Step 5: Run** `mise exec -- bash scripts/check-secret-templates.sh`,
   `kustomize build argocd/litellm/eso` and `argocd/apps/litellm/externalsecrets`.
 
 ### Task 3: Encrypted sandbox sources (spec R8, Q1)
