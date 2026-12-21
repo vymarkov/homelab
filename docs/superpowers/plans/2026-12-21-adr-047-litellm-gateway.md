@@ -196,7 +196,7 @@ spec:
   `LITELLM_MASTER_KEY|UI_PASSWORD|[A-Z_]*_API_KEY|ARGOCD_API_TOKEN` to the
   plaintext-field regex; `DATABASE_URL` and `password` are already there)
 
-- [ ] **Step 1: Render both in one run** (one `SECRETS_SEED`, so role and URI
+- [x] **Step 1: Render both in one run** (one `SECRETS_SEED`, so role and URI
   share the password). Owner-supplied keys: if the owner is present, they
   `read -rs` + `export` each key in this shell first; otherwise they stay
   empty and the owner fills them in Step 3. Never put a value on argv.
@@ -217,10 +217,10 @@ for tpl in argocd/apps/litellm/secrets/sopssecret-litellm.yaml.example \
 done'
 ```
 
-- [ ] **Step 2: Verify without printing values:** decoded role password ==
+- [x] **Step 2: Verify without printing values:** decoded role password ==
   password inside `DATABASE_URL` (compare in a subshell, print only
   `match`/`mismatch`); every `stringData` value starts with `ENC[`.
-- [ ] **Step 3: Owner values.** Post `STATUS: WAITING ON OWNER` naming the
+- [x] **Step 3: Owner values.** Post `STATUS: WAITING ON OWNER` naming the
   keys (`GROQ_API_KEY`, `CLOUDFLARE_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`,
   `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `ZAI_API_KEY`, `ENTRIM_API_KEY`,
   `TAILSCALE_API_KEY`, `ARGOCD_API_TOKEN` = sandbox `cursor-mcp`,
@@ -235,7 +235,7 @@ unset VAL
 ```
 
   Do not block Tasks 4–8 on it. Entrim credit expires ~2026-12-24 (D7).
-- [ ] **Step 4: Run** `bash scripts/check-dummy-secrets.sh` and
+- [x] **Step 4: Run** `bash scripts/check-dummy-secrets.sh` and
   `bash scripts/check-eso-sops.sh` — expect `ok`.
 
 ### Task 4: Chart values (`argocd/apps/litellm/values.yaml`)
@@ -493,3 +493,23 @@ master key read into a shell variable from the Secret (never echoed):
   provider branch), apply, confirm `root` `master` Synced/Healthy and the
   `ClusterGitRepository` on `master`. Keep the LiteLLM Ingress (D15).
 - [ ] Follow-up PR when the owner confirms SSO: `disable_env_credential_login: true`.
+
+## Deviations
+
+- Task 3, owner values (owner permission, standing automation prompt section 7):
+  no `WAITING ON OWNER` stop. Provider and Tailscale keys were read from the
+  POC `.env` without printing them. `TAILSCALE_TAILNET` stays the literal `-`
+  in values (non-secret, the API key's own tailnet). The POC
+  `ARGOCD_API_TOKEN` (production) and its `DATABASE_URL` were not used.
+- Task 9/10 must, before test 6, `sops set` `ARGOCD_API_TOKEN` (sandbox
+  `cursor-mcp` token) and `PROXY_ADMIN_ID` (owner's sandbox Pocket ID `sub`,
+  read with the sandbox `STATIC_API_KEY`); both are empty now.
+  `sops set` / `decrypt` needs `examples/complete/secrets/age.key`, which this
+  worktree does not have.
+- Task 3 Step 1: `sops --config …/.sops.yaml` matches no rule (the path regex
+  is relative to the config file), so the files were encrypted as
+  `dummy-secrets-init.sh` does: `--age <public recipient>` with the same
+  `encrypted_regex`. Later edits need
+  `SOPS_AGE_KEY_FILE` only; `sops set` reads the recipient from the file. Role/URI password equality was checked
+  on the plaintext before it was deleted.
+
