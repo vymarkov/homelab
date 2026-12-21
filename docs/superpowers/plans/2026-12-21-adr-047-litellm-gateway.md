@@ -527,4 +527,3 @@ master key read into a shell variable from the Secret (never echoed):
 - Task 8: shared-namespace checklist passes (names `litellm*` only; SA
   `litellm`, `createNamespace: "false"`; namespace from
   `terraform/namespaces.tf`; no CRDs, operators, Role or ClusterRole).
-
