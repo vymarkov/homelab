@@ -322,16 +322,43 @@ CNPG.
 
 ## Decision
 
-No owner answers are recorded on Forgejo `vymarkov/homelab`. The November
-Decision (operator `0.16.3`, new generated client ids, Pocket ID `v2.15.0`)
-does not match this tree: the current operator requires Pocket ID v3, Layer
-3 now has Vaultwarden, Forgejo, T3 relay, and pinned client ids, and ADR-052
-changed Pocket ID's own Secret delivery.
+Owner answers were recorded on 2026-12-21 (see
+[Owner answers](#owner-answers-2026-12-21)). The November Decision
+(operator `0.16.3`, new generated client ids, Pocket ID `v2.15.0`) is
+replaced.
 
-This ADR stays **Proposed**. Implementation stays deferred. The recommended
-path, if the owner wants GitOps clients, is **Option C**, and only after a
-Pocket ID v3 upgrade is accepted. Until those answers exist, the live
-decision remains ADR-006 Layer 3 (Option A).
+The chosen path is **Option C**: Pocket ID moves to v3, then operator
+1.2.0 manages OIDC clients and groups. The v3 upgrade needs its own ADR
+or amendment first. That is why this ADR stays **Proposed**: it can be
+accepted only after that upgrade decision. Until then, ADR-006 Layer 3
+(Option A) stays the live path.
+
+The implementation has **two plans** with the same end state:
+
+1. **Existing prod (migration).** Terraform forgets clients and groups
+   with `removed { destroy = false }`. The operator then adopts them with
+   the same `spec.clientID` and group names. Login and group membership
+   stay in place.
+2. **Cluster from zero (greenfield).** The operator creates clients and
+   groups. Client ids are pinned in the CRs (`argocd`, `coder`,
+   `t3-code`, …), the same as today.
+
+Choices that hold in both plans:
+
+- Operator chart and image are pinned by digest. Each bump needs a read
+  of the release notes. The cluster-wide Secret write risk is accepted.
+- Client secrets are mixed. By default the operator generates them. A
+  consumer outside the cluster, or one where the secret is pasted by
+  hand (Immich), uses `spec.clientSecretRef` from the ADR-052 path.
+- Group names stay the same. `spec.users` stays unset, so membership is
+  managed in the Pocket ID UI.
+- Secret names and keys stay the same (`coder-oidc`, `forgejo-oidc` with
+  `key` / `secret`, …) through `spec.secret.name` and `spec.secret.keys`.
+  Reloader lists do not change.
+- OneTimeSecret `cookie_secret` moves to an ExternalSecret (ADR-052). In
+  the prod plan the current value is copied first, so sessions stay.
+- Client secrets are rotated by hand only. `clientSecretRotation` stays
+  off.
 
 House-style notes for a later implementation PR, **not** owner decisions:
 
@@ -363,19 +390,23 @@ House-style notes for a later implementation PR, **not** owner decisions:
 
 ## Consequences
 
-Until the owner answers:
+Until the Pocket ID v3 upgrade is accepted:
 
 - Terraform Layer 3, `pocketid_oidc_enabled`, and the seed group stay.
 - ADR-038's reservation note stays historically true and factually stale
   until a later docs edit.
 - k8s-homelab PR 127 stays open.
 
-If Option C is later accepted:
+When Option C is implemented:
 
 - Pocket ID v3 is a separate, irreversible upgrade with its own backup and
   rollback-by-restore.
-- Client cutover changes Secret names or pins `spec.clientID` /
-  `spec.secret.name` so Argo CD, Hermes, T3 relay, and Forgejo keep working.
+- The cutover pins `spec.clientID` and `spec.secret.name` so Argo CD,
+  Hermes, T3 relay, and Forgejo keep working.
+- Pocket ID stores only a hash of each client secret. An adopted
+  confidential client probably gets a new operator-generated secret once.
+  The prod plan must prove this on k3d and list the consumers that
+  restart.
 - Client secrets can leave Terraform state. The operator then holds
   cluster-wide Secret write.
 - ApplicationSet children still sync independently (ADR-006): client CRs
@@ -388,99 +419,29 @@ If Option C is later accepted:
 - LiteLLM OIDC, when implemented, would be another client on whichever
   path is live.
 
-## Open questions for the owner
+## Owner answers (2026-12-21)
 
-1. Which path should this lab take?
-   - A: Keep Terraform Layer 3 on Pocket ID v2.15.0 — cost: second apply and
-     secrets in state; rules out the operator for now.
-   - B: Pin operator 0.16.x on Pocket ID v2 — cost: unsupported operator
-     line; rules out operator 1.2.0 until a later upgrade.
-   - C: Upgrade Pocket ID to v3, then operator 1.2.0 — cost: one-way IdP
-     upgrade plus operator in the login path; rules out staying on v2.
-   - D: Upgrade Pocket ID to v3 and keep Terraform with provider 3.x —
-     cost: IdP upgrade without GitOps clients; rules out the operator.
-   - Something else: owner's answer
-   - Recommendation: **C**, after a dedicated Pocket ID v3 upgrade is
-     accepted, because operator 1.2.0 refuses v2.15.0 and 0.16.x is a dead
-     line. Do not start C until that upgrade ADR or amendment exists.
+1. Path: **C**. Pocket ID v3 first, through its own ADR or amendment,
+   then operator 1.2.0.
+2. Operator in the login path: **yes**, with chart and image digests
+   pinned and release notes read on every bump.
+3. Today's Terraform clients: **two plans**.
+   - Prod: `removed { destroy = false }`, then the operator adopts with
+     the same ids.
+   - Greenfield: ids pinned in the CRs, the same as today.
+4. Client secrets: **mixed**. Operator-generated by default;
+   `spec.clientSecretRef` from ADR-052 for consumers outside the cluster
+   or with a hand-pasted secret (Immich).
+5. Groups: **same names, members in the UI**. `spec.users` unset.
+6. Secret names and keys: **keep today's** through `spec.secret.name` /
+   `spec.secret.keys`.
+7. OneTimeSecret `cookie_secret`: **ExternalSecret** (ADR-052).
+8. Client-secret rotation: **by hand only**.
+9. Test clusters: **greenfield on a separate disposable k3d**; the prod
+   migration plan on the reused `homelab-sandbox`. The sandbox is not
+   recreated.
 
-2. Is a v1alpha1 operator from one main maintainer, with cluster-wide
-   Secret write, acceptable in the login path?
-   - A: Yes, pin chart and image digests and read release notes on every
-     bump — cost: supply-chain and RBAC risk remains.
-   - B: No — cost: stay on Terraform (Option A or D).
-   - Something else: owner's answer
-   - Recommendation: **A** only if question 1 is C; otherwise **B**.
-
-3. After a cutover, what happens to today's Terraform clients?
-   - A: Pin `spec.clientID` to today's ids (`coder`, `argocd`, `t3-code`,
-     …) and adopt or recreate with the same ids — cost: CR names and
-     Pocket ID names must be planned so adoption does not grab the wrong
-     object; keeps Argo CD Helm `clientID: argocd` and T3 audience
-     `t3-code`.
-   - B: Let Pocket ID generate new ids and update every consumer — cost:
-     breaking login change; Immich (if still used) needs a manual paste.
-   - C: `removed { destroy = true }` on the Terraform clients in the same
-     apply that drops Layer 3 — cost: logins fail until the operator
-     recreates clients; provider must stay for that apply.
-   - Something else: owner's answer
-   - Recommendation: **A**, because several consumers hard-code the client
-     id.
-
-4. Client secrets: operator-generated Kubernetes Secrets, or
-   `spec.clientSecretRef` from an ExternalSecret / SopsSecret?
-   - A: Operator-generated — cost: secret exists only in the cluster;
-     rebuild creates new secrets unless clients are adopted.
-   - B: `spec.clientSecretRef` from the ADR-052 secrets path — cost: one
-     secret per confidential client in the private secrets repo; public
-     clients stay secret-less.
-   - Something else: owner's answer
-   - Recommendation: **A** for in-cluster consumers that already read a
-     Kubernetes Secret; **B** only if a consumer must survive cluster
-     rebuild with the same secret (Immich).
-
-5. Groups: keep today's names (`coder-users`, `argocd-admins`, …) so
-   membership and the Argo CD RBAC claim stay, or rename for a clean start?
-   - A: Keep names; leave `spec.users` unset so membership stays in the UI.
-   - B: Rename groups and re-add members by hand.
-   - C: Put usernames in `spec.users` in private consumer values.
-   - Something else: owner's answer
-   - Recommendation: **A**.
-
-6. Secret names and keys: keep today's Secret names (`coder-oidc`,
-   `forgejo-oidc` with keys `key`/`secret`, …) via `spec.secret.name` /
-   `spec.secret.keys`, or switch consumers to `<client>-oidc-credentials`?
-   - A: Keep today's names and keys — cost: extra CR fields; Reloader lists
-     stay the same.
-   - B: Move every consumer to operator default names — cost: values,
-     Reloader annotations, and check scripts all change in one PR.
-   - Something else: owner's answer
-   - Recommendation: **A**.
-
-7. OneTimeSecret `cookie_secret`: keep the Terraform `random_password`
-   Secret, or move the cookie to the ADR-052 secrets path?
-   - A: Keep Terraform `random_password` in its own Secret if
-     `onetimesecret-oidc` is replaced.
-   - B: Store the cookie in an ExternalSecret.
-   - Something else: owner's answer
-   - Recommendation: **A** (same value, smallest change).
-
-8. Scheduled client-secret rotation (`clientSecretRotation` plus Reloader),
-   or rotate by hand only?
-   - A: Hand rotation only.
-   - B: Enable operator rotation with overlap; Reloader already watches
-     the confidential-client namespaces except `t3-relay` (public client).
-   - Something else: owner's answer
-   - Recommendation: **A** until Reloader coverage and overlap are proven
-     on k3d.
-
-9. Allow a fresh k3d cluster on the reused sandbox for a greenfield proof
-   of the chosen path?
-   - A: Yes, owner-approved recreate.
-   - B: No; test only on the existing cluster.
-   - Something else: owner's answer
-   - Recommendation: **B** unless the owner asks for a recreate
-     (`docs/agents/tailscale-certificates.md`).
+Still open, outside this ADR: the Pocket ID v3 upgrade ADR or amendment.
 
 ## Test plan
 
@@ -514,7 +475,11 @@ reused k3d sandbox (`testing-app-changes`), with Secret values redacted:
    (Layer 3 still present, or provider gone).
 7. Rollback steps in the implementation PR restore login.
 
+Run the greenfield plan on a separate disposable k3d cluster and the
+prod migration plan on the reused `homelab-sandbox` (owner answer 9).
+The prod plan must also prove that adoption keeps the client ids and
+group membership, and record which consumers restart on a new secret.
+
 Stop if Pocket ID, Argo CD SSO, or the sandbox Git revision is wrong. Do
-not recreate the sandbox unless question 9 is answered yes. The
-disposable-cluster PoC does not answer question 9 and does not upgrade
+not recreate the sandbox. The disposable-cluster PoC does not upgrade
 the sandbox IdP.
