@@ -34,6 +34,9 @@ dep=$work/dep.yaml
 yq 'select(.kind == "Deployment")' "$out" >"$dep"
 pod='.spec.template.spec'
 
+# The NetworkPolicy (terraform/network-policies.tf) and the Homepage pod-selector use these.
+is "pod labels" "$(yq '.spec.template.metadata.labels | [.["app.kubernetes.io/instance"], .["app.kubernetes.io/name"]] | join(",")' "$dep")" "app-litellm,litellm"
+
 is "Reloader secret annotation" "$(yq '.metadata.annotations["secret.reloader.stakater.com/reload"]' "$dep")" "litellm,litellm-oidc"
 is "Reloader configmap annotation" "$(yq '.metadata.annotations["configmap.reloader.stakater.com/reload"]' "$dep")" "litellm-config,litellm-public"
 reads=$(yq '[.. | select(has("secretKeyRef")) | .secretKeyRef.name] + [.. | select(has("secretRef")) | .secretRef.name] + [.. | select(has("secret")) | .secret.secretName] | join(",")' "$dep" | sorted)

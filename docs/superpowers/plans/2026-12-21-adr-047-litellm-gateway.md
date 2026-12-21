@@ -406,16 +406,16 @@ variable "litellm_enabled" {
 
 ### Task 8: Self-review and Terraform review
 
-- [ ] **Step 1: Shared-namespace checklist** (`docs/agents/shared-namespaces.md`)
+- [x] **Step 1: Shared-namespace checklist** (`docs/agents/shared-namespaces.md`)
   on the render + Terraform; record each bullet as pass in the PR
   description: names `litellm*` only; `createNamespace: "false"` and SA
   `litellm`; no name clash with an existing app key; namespace only from
   `terraform/namespaces.tf`; no CRDs/operators; no Role/ClusterRole (chart
   renders none with these values).
-- [ ] **Step 2: `terraform-skill`** on the Terraform diff, at least twice;
+- [x] **Step 2: `terraform-skill`** on the Terraform diff, at least twice;
   fix every finding after each run until a run reports nothing new.
-- [ ] **Step 3: `ponytail-review`** on the full diff; fix Must-fix.
-- [ ] **Step 4: Commit** in logical commits (rows + DB; secrets; values +
+- [x] **Step 3: `ponytail-review`** on the full diff; fix Must-fix.
+- [x] **Step 4: Commit** in logical commits (rows + DB; secrets; values +
   check; Terraform; docs). Push to `github` and `origin`. Wait for CI green
   on the head before asking for review (`committing-and-pushing`).
 
@@ -521,3 +521,10 @@ master key read into a shell variable from the Secret (never echoed):
   review: the client reference already orders it).
 - Task 5: `scripts/test-terraform-native.sh` fails on the Hermes roster check
   on `master` too (pre-existing, not from this branch).
+- Task 7/9: `tailscale-mcp` exits with an empty `TAILSCALE_API_KEY`, so a
+  cluster with freshly generated secrets has a not-Ready LiteLLM pod until the
+  key is set (documented in `setup-cluster/apps.md`).
+- Task 8: shared-namespace checklist passes (names `litellm*` only; SA
+  `litellm`, `createNamespace: "false"`; namespace from
+  `terraform/namespaces.tf`; no CRDs, operators, Role or ClusterRole).
+
