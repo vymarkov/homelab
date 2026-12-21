@@ -49,9 +49,11 @@ Pick the cluster by purpose:
   the DevPod credentials server (`localhost:12049`) starts. Plain
   `docker exec` has no credential helper; avoid `devpod ssh <ws> -- cmd`
   (broken tunnel / no helper).
-- A new sandbox without `examples/complete/terraform.tfstate` needs the SOPS
-  age key at `~/.config/sops/age/keys.txt` before `just provision`; the owner
-  decides where it comes from.
+- A new sandbox gets its dummy age key and `examples/complete/secrets.enc.yaml`
+  from the `SOPS_AGE_KEY` and `K3D_SECRETS_ENC_YAML_B64` lines of a sandbox's
+  `.env`, the only copies: the
+  [`rebuilding-a-sandbox`](../../.agents/skills/rebuilding-a-sandbox/SKILL.md)
+  skill.
 
 ## DevPod test-checkout
 

@@ -51,6 +51,25 @@ do not recreate it.**
 7. **If a name is already rate-limited, tell the owner.** Do not rename it
    silently and do not work around it by recreating the cluster.
 
+## Rebuilt sandbox: stale names and registrations
+
+A rebuild (new workspace and cluster, same environment name) is the one case
+that does create new proxies, so two facts apply:
+
+- **Stale devices keep the names.** The old cluster's proxies stay on the
+  tailnet as offline `<app>-<env>` devices. The new proxies register as
+  `<app>-<env>-1`, and `just provision` waits on a name nobody serves. Free
+  the names before provision with the
+  [`rebuilding-a-sandbox`](../../.agents/skills/rebuilding-a-sandbox/SKILL.md)
+  skill (step 4). Deleting offline devices of a cluster that no longer exists
+  is not a hostname change.
+- **Registrations run out before certificates.** Every new proxy registers its
+  own ACME account. On 2026-12-21 the third rebuild from one host within 90
+  minutes got `429 too many new registrations` (Let's Encrypt caps new
+  accounts per IP over a few hours). Space rebuilds from one host hours
+  apart; after a `429`, wait for the "retry after" in the `ts-*` pod log and
+  probe once.
+
 ## Quick check after a change
 
 ```bash
