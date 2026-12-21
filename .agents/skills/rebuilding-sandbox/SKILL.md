@@ -40,7 +40,7 @@ as `.env` lines (mode `600`, loaded by mise `_.file`), or both:
 | Variable | Holds | Becomes |
 | --- | --- | --- |
 | `SOPS_AGE_KEY` | the dummy age key (`age1v5z7…`) | `examples/complete/secrets/age.key` (`main.tf` reads the file) |
-| `K3D_SECRETS_ENC_YAML_B64` | base64 of `examples/complete/secrets.enc.yaml`, encrypted to that key; holds the real Tailscale OAuth client | `examples/complete/secrets.enc.yaml` |
+| `K3D_SECRETS_ENC_YAML_B64` | base64 of `examples/complete/secrets.enc.yaml`, encrypted to that key; holds the real Tailscale OAuth client; **not in Git** (gitignored `*.enc.yaml`) | `examples/complete/secrets.enc.yaml` |
 
 `devpod delete` wipes the files and `.env`, so step 1 saves both. Every
 sandbox carries the same pair: a lost one is restored from any running
