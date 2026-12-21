@@ -6,6 +6,6 @@
 name: leader
 role: leader
 releaseName: hermes-leader
-enabled: "true"
+enabled: "false"
 host: hermes
 apiHost: hermes-api
