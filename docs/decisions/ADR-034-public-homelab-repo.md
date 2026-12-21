@@ -337,5 +337,7 @@ Terraform roots or non-secret overlays. The public repo still ships only
 unencrypted `*.yaml.example` templates. Argo CD no longer syncs those
 encrypted files; `eso-sops-provider` clones the secrets repo. The consumer
 repo keeps tfvars, overlays and the clone URL plus read-only token in its
-private SOPS file. `sops-secrets-operator` remains until the ADR-052 D9
-cutover completes.
+private SOPS file. Since [PR #22](https://github.com/vymarkov/homelab/pull/22) the ESO path is the module's steady state
+(ADR-052 D9 release N); `sops-secrets-operator` and its age key stay only
+until release N+1 sets `sops_secrets_operator_enabled = false` and removes
+them.
