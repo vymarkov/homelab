@@ -91,7 +91,7 @@ No `KEY_SAVED`: take the same files from another running sandbox
 
 ### 2. Recreate (host)
 
-Keep the provider from `devpod list` (`docker`, `proxmox-pool`, …).
+Keep the provider from `devpod list`.
 `<repo-url>` is the Forgejo URL of the repo (the `origin` of a host clone),
 not the GitHub mirror. Older sandboxes still have the GitHub URL as `origin`,
 so do not read it from the workspace. The host clones it, so `git ls-remote
