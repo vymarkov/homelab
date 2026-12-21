@@ -54,6 +54,10 @@ module "k8s" {
   forgejo_data_bucket    = "forgejo-k3d-data"
   forgejo_backup_bucket  = "forgejo-k3d-backup"
 
+  # ADR-047: ConfigMap litellm-public, Tailscale Ingress and Pocket ID client for
+  # LiteLLM. The workload is the Argo app app-litellm (k3d overlay).
+  litellm_enabled = true
+
   hermes_agent_enabled          = false
   hermes_openrouter_api_key     = try(local.secrets.hermes.openrouter_api_key, "")
   hermes_telegram_bot_token     = try(local.secrets.hermes.telegram_bot_token, "")

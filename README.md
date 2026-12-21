@@ -32,7 +32,8 @@ them. No fork.
 
 You get a local k3d cluster reachable from your tailnet with Argo CD, single
 sign-on through Pocket ID, PostgreSQL and Homepage, plus the apps you pick:
-Vaultwarden and Forgejo are suggested; OneTimeSecret, Verdaccio, Hermes, Coder
+Vaultwarden, Forgejo and LiteLLM (needs your own
+provider keys) are suggested; OneTimeSecret, Verdaccio, Hermes, Coder
 and Backstage are optional. You need a Tailscale account; the secrets are
 encrypted with SOPS + age.
 

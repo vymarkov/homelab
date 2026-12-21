@@ -398,9 +398,9 @@ variable "litellm_enabled" {
 - Modify: `docs/testing/ui-checks.md` (row: `/ui` → Pocket ID; member lands as admin; non-member refused by Pocket ID)
 - Modify: `TODO.md` (item: deploy LiteLLM gateway, ADR-047, k3d first, prod off; follow-ups: `disable_env_credential_login: true` after SSO proof, Valkey before replicas, Hermes → cluster gateway, quota monitoring D10)
 
-- [ ] **Step 1: Make the edits.** Root `README.md` app list: add LiteLLM
+- [x] **Step 1: Make the edits.** Root `README.md` app list: add LiteLLM
   only if the sentence lists every optional app.
-- [ ] **Step 2: Run** `mise exec -- bash scripts/test-secrets-init.sh`,
+- [x] **Step 2: Run** `mise exec -- bash scripts/test-secrets-init.sh`,
   `go test ./scripts/check-setup-cluster-skill/...` (from its module dir),
   and the full static loop from `testing-app-changes` step 1.
 
