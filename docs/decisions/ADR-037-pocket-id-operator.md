@@ -53,10 +53,10 @@ the live tree and reopens the unanswered owner questions.
 
 **Repo and Git**
 
-- This checkout is Forgejo `origin/master` at `dcd758d`. Highest ADR on
-  `master` is ADR-053. `docs/decisions/` has ADR-036 and ADR-038 and no
-  ADR-037. Open PRs on Forgejo `vymarkov/homelab` and on the GitHub mirror:
-  none, so **037 stays free and reserved**.
+- This checkout started from Forgejo `origin/master` at `dcd758d`. Highest
+  ADR on `master` is ADR-053. `docs/decisions/` has ADR-036 and ADR-038 and
+  no ADR-037. This PR holds **037**. The GitHub mirror had no open PR for
+  that number when the rewrite started.
 - Canonical remote: `https://forgejo.tailc64409.ts.net/vymarkov/homelab.git`.
   GitHub `vymarkov/homelab` is the mirror. Argo CD ApplicationSets in Git
   still name `https://github.com/vymarkov/homelab.git`.
@@ -96,6 +96,18 @@ works with Pocket ID v3**; Pocket ID v2 stays on provider **2.x**
 (default `true`). Module default is `false`. `just provision` still stages
 applies with `pocketid_oidc_enabled=false` until Pocket ID is Healthy
 (`examples/justfile.common`).
+
+Layer 3 apply is synchronous. Terraform waits until Pocket ID has the
+groups and clients, and until the Terraform-seeded Secrets exist. The seed
+group `immich-users` is created first; every other group `depends_on` it
+because Pocket ID **v2** creates a synthetic `STATIC_API_KEY` user on the
+first authenticated call, and parallel first creates return HTTP 401
+(`terraform/pocketid-oidc.tf`). Each client sets
+`allowed_user_groups = [<group>.id]`. Each confidential-app Secret has
+`depends_on` on its client. Group membership is not managed in Terraform.
+Pocket ID **v3** authenticates `STATIC_API_KEY` without that synthetic
+user ([v3.0.0](https://github.com/pocket-id/pocket-id/releases/tag/v3.0.0),
+commit `40b648d`), so the v2 401 race is not a v3 constraint.
 
 Groups (each non-seed group `depends_on` `pocketid_group.immich_users`):
 
@@ -197,6 +209,65 @@ ConfigMap `hermes-config`.
   (`argocd`, `t3-code`, `hermes`, …).
 - Chart default `operator.autoGenerateLogos: true` fetches icons from
   `cdn.jsdelivr.net`.
+- Group and client creation is a reconcile loop, not an apply barrier.
+  Source at tag `v1.2.0`: `PocketIDUserGroup` and `PocketIDOIDCClient` are
+  separate controllers. Each runs one worker; the two kinds run in
+  parallel (`cmd/main.go`). A failed reconcile requeues after **15s**;
+  after create or adopt the next pass is **~100ms**
+  (`internal/controller/common/constants.go`). Dependents wait until
+  `PocketIDInstance` is Ready **and** `status.version` is known
+  (`ValidateInstanceReady`, `InstanceVersionBlocked`). An external
+  instance becomes Ready only after an authenticated
+  `GET /api/version/current`.
+- Group reconcile waits for the instance, then creates or adopts the
+  Pocket ID group by exact name. If `spec.users` is unset, membership is
+  left alone. The group–client join table is written only by the OIDC
+  client controller. A group may stay `Ready=False` with reason
+  `WaitingForOIDCClients`; `UserGroupUsable` still lets a client read
+  that group's id (`internal/controller/helpers/references.go`).
+- Client reconcile does **not** create the Pocket ID client until every
+  `spec.allowedUserGroups` CR is usable and has `status.groupID`. Create
+  then sends `isGroupRestricted` and **no** allowed-group list: the
+  create body has no group field (`oidcClientCreate`). The next reconcile
+  writes the groups, then sets restriction, then writes the credentials
+  Secret. `Ready=True` only after that Secret reconcile. A new Pocket ID
+  client with restriction on and no groups lets nobody sign in
+  ([Connect an app](https://pocket-id.org/docs/setup/connect-an-app)).
+- Applying a CR only stores desired state. Kubernetes, Argo CD sync of
+  the CR, and `kubectl apply` do not wait for the Pocket ID object or
+  the Secret.
+
+**PoC of that async order (2026-12-21)**
+
+The reused sandbox could not host this proof: `platform-pocket-id` was
+`CrashLoopBackOff` on `v2.15.0`, and operator 1.2.0 refuses v2. The proof
+ran on a disposable k3d cluster `pocketid-op-poc` (Pocket ID **v3.3.0**,
+chart **1.2.0**, external `PocketIDInstance`). The sandbox, its Ingresses,
+and its Pocket ID pin were left unchanged. The disposable cluster was
+deleted after the evidence was collected. No Secret values are recorded
+here.
+
+Observed order for client `poc-app-3` applied **before** group
+`poc-users-3`:
+
+1. `kubectl apply` of the client returned at once. The CR was
+   `Ready=False`. Pocket ID answered `404` for that client id. No
+   credentials Secret existed.
+2. After the group CR appeared, Pocket ID had the client with
+   `isGroupRestricted=true` and **0** allowed groups. The Secret still
+   did not exist.
+3. The next operator pass attached the group, wrote the Secret, and set
+   the client `Ready=True`. On that empty cluster the gap from group
+   apply to client Ready was about **0.6s**.
+4. On the earlier `poc-app` run, a pod with a required `secretKeyRef` on
+   Secret `poc-app-oidc` stayed `CreateContainerConfigError` /
+   `secret not found` until the Secret existed, then started.
+
+A simultaneous apply of group and client reached the same end state:
+restricted client, one allowed group, Secret present, both CRs Ready.
+The intermediate restricted-and-empty window was shorter than the first
+poll of that run; the client-before-group run is the one that captured
+it.
 
 Edition: Pocket ID, the operator, and the Terraform provider used here are
 the open-source editions. No paid tier is required.
@@ -281,6 +352,14 @@ House-style notes for a later implementation PR, **not** owner decisions:
 - `examples/complete` keeps enabling the same apps; an operator path would
   drop the Layer 3 wait from `just provision` only after the owner accepts
   that cutover.
+- An implementation must treat client `Ready=True` and the credentials
+  Secret as the readiness signal. Argo CD sync of the CR is not that
+  signal. Confidential consumers that already use a required
+  `secretKeyRef` stay down until the Secret exists. Homepage already
+  marks its OIDC keys `optional: true` and reloads `homepage-oidc`.
+  Public clients Hermes and T3 Code know the client id before any Secret
+  exists, so a login attempt can land in the restricted-and-empty window
+  and fail closed.
 
 ## Consequences
 
@@ -300,7 +379,10 @@ If Option C is later accepted:
 - Client secrets can leave Terraform state. The operator then holds
   cluster-wide Secret write.
 - ApplicationSet children still sync independently (ADR-006): client CRs
-  can appear before CRDs and retry.
+  can appear before CRDs and retry. Apply or sync of those CRs does not
+  mean the Pocket ID group, client, group restriction, or consumer Secret
+  already exist. The 2026-12-21 disposable-cluster PoC recorded that
+  order.
 - A deleted client CR deletes the Pocket ID client (finalizer). Destroy
   needs a finalizer plan.
 - LiteLLM OIDC, when implemented, would be another client on whichever
@@ -402,7 +484,18 @@ If Option C is later accepted:
 
 ## Test plan
 
-Docs-only. No cluster change in this PR.
+Docs-only. This PR changes no cluster that the lab uses.
+
+Already recorded on 2026-12-21, on disposable k3d `pocketid-op-poc`
+(Pocket ID v3.3.0, operator 1.2.0), not on `homelab-sandbox`:
+
+1. Client CR applied before its group: apply returned; Pocket ID had no
+   client; no Secret.
+2. After the group appeared: Pocket ID client existed restricted with
+   zero groups; Secret still absent.
+3. Then the group was attached, the Secret appeared, and the client CR
+   became Ready. On the earlier `poc-app` run, a required-`secretKeyRef`
+   pod started only after Secret `poc-app-oidc` existed.
 
 After the owner accepts a path, the implementation PR proves it on the
 reused k3d sandbox (`testing-app-changes`), with Secret values redacted:
@@ -411,11 +504,17 @@ reused k3d sandbox (`testing-app-changes`), with Secret values redacted:
 2. Every enabled client and group exists; callbacks match Terraform locals.
 3. Each consumer Secret has the keys that consumer reads; Reloader
    annotations list those Secrets.
-4. Browser login for Argo CD and Coder through Pocket ID (Mailpit OTP on
+4. If the path is the operator: a client CR applied before its group stays
+   not Ready and creates no Pocket ID client; after the group is Ready the
+   client is restricted to that group and the Secret exists. Evidence
+   records CR Ready, Secret presence, and redacted IdP group membership.
+5. Browser login for Argo CD and Coder through Pocket ID (Mailpit OTP on
    k3d).
-5. `terraform plan` from `examples/complete` matches the chosen path
+6. `terraform plan` from `examples/complete` matches the chosen path
    (Layer 3 still present, or provider gone).
-6. Rollback steps in the implementation PR restore login.
+7. Rollback steps in the implementation PR restore login.
 
 Stop if Pocket ID, Argo CD SSO, or the sandbox Git revision is wrong. Do
-not recreate the cluster unless question 9 is answered yes.
+not recreate the sandbox unless question 9 is answered yes. The
+disposable-cluster PoC does not answer question 9 and does not upgrade
+the sandbox IdP.
