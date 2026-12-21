@@ -1,0 +1,156 @@
+{
+  // Renovate repo config for vymarkov/homelab (ADR-054).
+  // Platform, token and schedule host are not stored here (ADR-005 / ADR-034).
+  // Hosted Mend cannot open PRs on Forgejo; hosting is an owner question in the ADR.
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+
+  // Scope: Terraform providers + helm_release, Argo chartVersion rows,
+  // .devcontainer, and mise pins. Other managers stay off.
+  "enabledManagers": ["terraform", "devcontainer", "dockerfile", "mise", "custom.regex"],
+
+  // Weekly on Monday before 06:00; at most 3 PRs at a time.
+  "schedule": ["before 6am on monday"],
+  "prConcurrentLimit": 3,
+  "dependencyDashboard": { "enabled": true },
+  // OSV covers a short datasource list (npm, pypi, go, …). Helm, Docker,
+  // terraform-provider and github-releases in this scope are outside it.
+  "osvVulnerabilityAlerts": true,
+
+  // Features live in devcontainer.build.json; default patterns skip that file.
+  "devcontainer": {
+    "managerFilePatterns": [
+      "/^\\.devcontainer/devcontainer\\.json$/",
+      "/^\\.devcontainer/devcontainer\\.build\\.json$/",
+    ],
+  },
+
+  // managerFilePatterns only add to defaults. Ignore the other Dockerfiles.
+  "dockerfile": {
+    "ignorePaths": [
+      "backstage/Dockerfile",
+      "images/**/Dockerfile",
+    ],
+  },
+
+  // custom.regex is only for files the native managers do not edit:
+  // features.yaml chartVersion, and the eso-sops-provider local pin.
+  // Terraform helm_release is handled by the terraform manager (Renovate 45).
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Argo CD helm row chartVersion, HTTPS chartRepo (argocd/config/features*.yaml)",
+      "managerFilePatterns": ["/^argocd/config/features[^/]*\\.yaml$/"],
+      "matchStrings": [
+        "chartRepo:\\s*(?<registryUrl>https?://\\S+)(?:\\s|#[^\\n]*)*chart:\\s*(?<depName>\\S+)(?:\\s|#[^\\n]*)*chartVersion:\\s*\"(?<currentValue>[^\"]+)\"",
+      ],
+      "datasourceTemplate": "helm",
+    },
+    {
+      "customType": "regex",
+      "description": "Argo CD helm row chartVersion, chartRepo without scheme = OCI (argocd/config/features*.yaml)",
+      "managerFilePatterns": ["/^argocd/config/features[^/]*\\.yaml$/"],
+      "matchStrings": [
+        "chartRepo:\\s*(?<registryHost>[a-z0-9.-]+)/(?<repoPath>\\S+)(?:\\s|#[^\\n]*)*chart:\\s*(?<chartName>\\S+)(?:\\s|#[^\\n]*)*chartVersion:\\s*\"(?<currentValue>[^\"]+)\"",
+      ],
+      "registryUrlTemplate": "https://{{{registryHost}}}",
+      "packageNameTemplate": "{{{repoPath}}}/{{{chartName}}}",
+      "datasourceTemplate": "docker",
+    },
+    {
+      "customType": "regex",
+      "description": "eso-sops-provider chart pin lives in a local, not in helm_release.version",
+      "managerFilePatterns": ["/^terraform/eso-sops-provider\\.tf$/"],
+      "matchStrings": [
+        "eso_sops_provider_chart_version\\s*=\\s*\"(?<currentValue>[^\"]+)\"",
+      ],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "ghcr.io/vymarkov/charts/eso-sops-provider",
+      "packageNameTemplate": "ghcr.io/vymarkov/charts/eso-sops-provider",
+    },
+  ],
+
+  // Grouping + merge policy. No automerge: every merge waits for the owner
+  // (.agents/coder.md). Majors additionally wait for dashboard approval.
+  "packageRules": [
+    {
+      "description": "Terraform manager also sees images, modules and provider blocks without versions",
+      "matchManagers": ["terraform"],
+      "matchDepTypes": [
+        "provider",
+        "required_version",
+        "module",
+        "kubernetes_deployment_v1",
+        "kubernetes_cron_job_v1",
+        "kubernetes_stateful_set_v1",
+      ],
+      "enabled": false,
+    },
+    {
+      "description": "One PR for Terraform provider constraints",
+      "matchManagers": ["terraform"],
+      "matchDepTypes": ["required_provider"],
+      "groupName": "terraform providers",
+    },
+    {
+      "description": "One PR for Terraform helm_release charts with a literal version",
+      "matchManagers": ["terraform"],
+      "matchDepTypes": ["helm_release"],
+      "groupName": "terraform helm charts",
+    },
+    {
+      "description": "helm_release version is a local; the regex manager bumps the literal",
+      "matchManagers": ["terraform"],
+      "matchDepNames": ["eso-sops-provider"],
+      "enabled": false,
+    },
+    {
+      "description": "Local chart path and unpinned Tailscale release are not registry bumps",
+      "matchManagers": ["terraform"],
+      "matchDepNames": ["tailscale-operator", "${path.module}/../helm/charts/garage"],
+      "enabled": false,
+    },
+    {
+      "description": "One PR for Argo CD chart rows",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["argocd/config/features*.yaml"],
+      "groupName": "argocd helm charts",
+    },
+    {
+      "description": "Argo CD chart needs a dashboard approval even for minor/patch",
+      "matchManagers": ["terraform"],
+      "matchDepNames": ["argo-cd"],
+      "dependencyDashboardApproval": true,
+    },
+    {
+      "description": "One PR for devcontainer image, features and Dockerfile base",
+      "matchManagers": ["devcontainer", "dockerfile"],
+      "matchFileNames": [".devcontainer/**"],
+      "groupName": "devcontainer",
+    },
+    {
+      "description": "One PR for mise tool pins (root mise.toml and image mise.toml files)",
+      "matchManagers": ["mise"],
+      "groupName": "mise tools",
+    },
+    {
+      "description": "eso-sops-provider local chart pin joins the Terraform Helm group",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["terraform/eso-sops-provider.tf"],
+      "groupName": "terraform helm charts",
+    },
+    {
+      "description": "Devcontainer patch updates wait for manual approval (owner rule)",
+      "matchManagers": ["devcontainer", "dockerfile"],
+      "matchFileNames": [".devcontainer/**"],
+      "matchUpdateTypes": ["patch"],
+      "automerge": false,
+    },
+    {
+      "description": "Major updates wait for a manual approval on the dependency dashboard",
+      "matchUpdateTypes": ["major"],
+      "automerge": false,
+      "dependencyDashboardApproval": true,
+    },
+  ],
+}
