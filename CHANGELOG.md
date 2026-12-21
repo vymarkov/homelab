@@ -1,3 +1,10 @@
+## [0.5.1](https://github.com/vymarkov/homelab/compare/v0.5.0...v0.5.1) (2026-12-21)
+
+### Bug Fixes
+
+* **hermes:** leave the roster off to match Terraform on master ([bfb47f2](https://github.com/vymarkov/homelab/commit/bfb47f203d7d276abaa809397fac9e624cda22d7))
+* **t3-relay:** pin the image published from this repo, not the k8s-homelab package ([5081d71](https://github.com/vymarkov/homelab/commit/5081d71faab60a387488cd02af29f07cd35ec509))
+
 ## [0.5.0](https://github.com/vymarkov/homelab/compare/v0.4.0...v0.5.0) (2026-12-21)
 
 ### Features
