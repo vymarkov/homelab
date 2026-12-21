@@ -33,18 +33,21 @@ repo and key is [setup-cluster](../setup-cluster/SKILL.md).
 
 The public repo ships the dummy `examples/complete/secrets/*.enc.yaml`
 (ADR-034 exception). Their key and the Terraform inputs are gitignored and live
-**only in each sandbox's `.env`** (mode `600`, loaded by mise `_.file`):
+**only inside the sandboxes**, as the files themselves
+(`examples/complete/secrets/age.key`, `examples/complete/secrets.enc.yaml`),
+as `.env` lines (mode `600`, loaded by mise `_.file`), or both:
 
 | Variable | Holds | Becomes |
 | --- | --- | --- |
 | `SOPS_AGE_KEY` | the dummy age key (`age1v5z7…`) | `examples/complete/secrets/age.key` (`main.tf` reads the file) |
 | `K3D_SECRETS_ENC_YAML_B64` | base64 of `examples/complete/secrets.enc.yaml`, encrypted to that key; holds the real Tailscale OAuth client | `examples/complete/secrets.enc.yaml` |
 
-`devpod delete` wipes `.env`, so step 1 saves it. Every sandbox carries the
-same pair: a lost one is restored from any running `homelab-sandbox-*`.
+`devpod delete` wipes the files and `.env`, so step 1 saves both. Every
+sandbox carries the same pair: a lost one is restored from any running
+`homelab-sandbox-*`.
 
-After `sops examples/complete/secrets.enc.yaml`, rewrite the variable in the
-same session, or the next rebuild loses the change:
+After `sops examples/complete/secrets.enc.yaml` in a sandbox that also keeps
+the `.env` line, rewrite it in the same session so the two forms agree:
 
 ```bash
 b=$(base64 -w0 examples/complete/secrets.enc.yaml)
@@ -60,7 +63,7 @@ sed -i "s|^K3D_SECRETS_ENC_YAML_B64=.*|K3D_SECRETS_ENC_YAML_B64=$b|" .env
 
 | # | Step | Done when |
 | --- | --- | --- |
-| 1 | Save | the backup holds `.env` with `SOPS_AGE_KEY=` |
+| 1 | Save | the backup holds the key, as `age.key` or a `SOPS_AGE_KEY=` line |
 | 2 | Recreate | the checkout is on `master` |
 | 3 | Restore secrets | `DECRYPTS` and `0` placeholders |
 | 4 | Free the tailnet names | `tailnet clean for <ws>` |
@@ -73,16 +76,18 @@ sed -i "s|^K3D_SECRETS_ENC_YAML_B64=.*|K3D_SECRETS_ENC_YAML_B64=$b|" .env
 
 Check the lease and the unpushed work with the `using-devpod` agent skill.
 Copy uncommitted diffs, stashes and untracked files the human wants to keep,
-then `.env`:
+then the secrets in both forms:
 
 ```bash
-b=~/.devpod/backups/$ws-$(date +%F); mkdir -p "$b"; chmod 700 "$b"
-ssh "$ws.devpod" "cat /workspaces/$ws/.env" > "$b/.env"; chmod 600 "$b/.env"
-grep -c '^SOPS_AGE_KEY=' "$b/.env"   # 1
+b=~/.devpod/backups/$ws-$(date +%F); mkdir -p "$b"; chmod 700 "$b"; umask 077
+for f in .env examples/complete/secrets/age.key examples/complete/secrets.enc.yaml; do
+  ssh "$ws.devpod" "test -f /workspaces/$ws/$f" && ssh "$ws.devpod" "cat /workspaces/$ws/$f" > "$b/${f##*/}"
+done
+{ [ -s "$b/age.key" ] || grep -q '^SOPS_AGE_KEY=' "$b/.env"; } && echo KEY_SAVED
 ```
 
-`0`: copy `.env` from another running sandbox instead
-(`ssh homelab-sandbox-<n>.devpod "cat /workspaces/homelab-sandbox-<n>/.env"`).
+No `KEY_SAVED`: take the same files from another running sandbox
+(`ssh homelab-sandbox-<n>.devpod "cat /workspaces/homelab-sandbox-<n>/<file>"`).
 
 ### 2. Recreate (host)
 
@@ -96,8 +101,13 @@ ssh "$ws.devpod" "git -C /workspaces/$ws log -1 --oneline"   # master head
 
 ### 3. Restore secrets
 
+Saved files go back first; the `.env` lines fill only what is still missing:
+
 ```bash
 ssh "$ws.devpod" "umask 077; cat > /workspaces/$ws/.env" < "$b/.env"
+for f in secrets/age.key secrets.enc.yaml; do
+  [ -s "$b/${f##*/}" ] && ssh "$ws.devpod" "umask 077; cat > /workspaces/$ws/examples/complete/$f" < "$b/${f##*/}"
+done
 ssh "$ws.devpod" "cd /workspaces/$ws && umask 077 && mise exec -- bash -c '
   cd examples/complete
   [ -s secrets/age.key ] || printf \"%s\n\" \"\$SOPS_AGE_KEY\" > secrets/age.key
@@ -175,4 +185,4 @@ commit, app table, Argo CD URL, and anything skipped.
 | `curl: (28)` loops; `ts-*` logs show `rateLimited` or `429 too many new registrations` | Let's Encrypt limit | wait for the logged "retry after", then probe once ([tailscale-certificates.md](../../../docs/agents/tailscale-certificates.md)) |
 | `Error locating chart oci://ghcr.io/…: unexpected end of JSON input` | DevPod `credsStore` in `~/.docker/config.json` | `DOCKER_CONFIG` as in step 6, rerun |
 | outputs and hosts say `-sandbox` instead of `-<ws>` | Terraform run outside `just provision` | rerun `just provision` |
-| `no identity matched any of the recipients`; Pocket ID never Healthy | `.env` not restored, or `age.key` not written | step 3 |
+| `no identity matched any of the recipients`; Pocket ID never Healthy | neither `age.key` nor the `.env` line was restored | step 3 |

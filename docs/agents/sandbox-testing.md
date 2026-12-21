@@ -50,8 +50,9 @@ Pick the cluster by purpose:
   `docker exec` has no credential helper; avoid `devpod ssh <ws> -- cmd`
   (broken tunnel / no helper).
 - A new sandbox gets its dummy age key and `examples/complete/secrets.enc.yaml`
-  from the `SOPS_AGE_KEY` and `K3D_SECRETS_ENC_YAML_B64` lines of a sandbox's
-  `.env`, the only copies: the
+  from another sandbox, the only copies: the files themselves or the
+  `SOPS_AGE_KEY` and `K3D_SECRETS_ENC_YAML_B64` lines of its `.env`. Procedure:
+  the
   [`rebuilding-a-sandbox`](../../.agents/skills/rebuilding-a-sandbox/SKILL.md)
   skill.
 
