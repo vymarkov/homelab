@@ -8,9 +8,14 @@
   - [ADR-002](ADR-002-argocd-gitops-minimal-terraform.md),
     [ADR-003](ADR-003-two-command-platform-bootstrap.md)
     (day-2 apps are Argo CD rows; deploy LiteLLM via Argo CD)
-  - [ADR-005](ADR-005-sops-in-cluster.md) (secrets via SopsSecret)
+  - [ADR-005](ADR-005-sops-in-cluster.md) (encrypted `SopsSecret` files;
+    superseded by ADR-052 after release N+1)
+  - [ADR-052](ADR-052-eso-sops-provider.md) (ESO + eso-sops-provider is the
+    default app Secret path; Reloader still watches the materialised Secret)
   - [ADR-015](ADR-015-stakater-reloader.md) (Reloader annotations)
   - [ADR-019](ADR-019-shared-platform-namespaces.md) (`platform-apps`)
+  - [ADR-029](ADR-029-hermes-agent.md) (Hermes consumes the LiteLLM MCP
+    gateway)
 
 ## Context
 
@@ -53,6 +58,39 @@ The local POC (files in [Local POC files](#local-poc-files), LiteLLM 1.113.0, im
 The official Helm chart is `litellm` from OCI
 `oci://ghcr.io/berriai/litellm/chart`
 ([Helm deploy](https://docs.litellm.ai/docs/proxy/deploy/helm)).
+
+### Currency check (2026-12-21)
+
+Checked against current `master` and the live k3d sandbox:
+
+- [ADR-052](ADR-052-eso-sops-provider.md) is Accepted (owner, 2026-12-20).
+  `examples/complete` already sets `sops_secrets_operator_enabled = false`
+  and the ESO flags on. The live sandbox ApplicationSet uses
+  `secretsBackend: eso`, 20 `ExternalSecret`s, and no `SopsSecret` CRs.
+  New LiteLLM Secrets follow that ESO path. Encrypted `SopsSecret` files
+  stay the source material. Reloader still watches the materialised Secret
+  (ADR-052 D10). sops-secrets-operator stays installed only until ADR-052
+  release N+1.
+- No LiteLLM Application or Ingress exists on the sandbox. Live Hermes
+  points `mcp_servers.litellm` at the workstation gateway
+  (`examples/complete` `hermes_mcp_gateway_url`), which answered
+  `/health/liveliness` on 2026-12-21. Cluster LiteLLM (D1) is still
+  unimplemented.
+- Live sandbox Tailscale suffix is `-homelab-sandbox-105`, not `-101`.
+  Ingress hosts use `litellm-<env>`, never a frozen worker suffix.
+- npm `@hexsleeves/tailscale-mcp-server@1.3.4` and `argocd-mcp@0.9.0` are
+  still the current published versions. GHCR
+  `ghcr.io/hexsleeves/tailscale-mcp-server` still returns `denied`.
+- OpenRouter MCP remains `https://mcp.openrouter.ai/mcp` and accepts an
+  OpenRouter API key as a Bearer token
+  ([mcp.md](https://openrouter.ai/mcp.md), checked 2026-12-21).
+- LiteLLM still documents `allowed_tools`, `/mcp`, `/mcp-rest/tools/list`,
+  generic OIDC with `GENERIC_USER_ID_ATTRIBUTE=sub`, and `PROXY_ADMIN_ID`
+  ([MCP permissions](https://docs.litellm.ai/docs/mcp_control),
+  [SSO](https://docs.litellm.ai/docs/proxy/admin_ui_sso),
+  [SSO permissions](https://docs.litellm.ai/docs/proxy/access_management/sso_permissions),
+  checked 2026-12-21). Sandbox Argo CD still has `cursor-mcp` as
+  `role:readonly`. `platform-apps` is still on Reloader's namespace list.
 
 ## Options considered
 
@@ -113,7 +151,7 @@ The official Helm chart is `litellm` from OCI
 | # | Decision | Details |
 |---|---|---|
 | D1 | Deployment | LiteLLM is deployed **only in Kubernetes via Argo CD** (tailnet-only access). |
-| D2 | Free providers in the chain | **Groq** (Zero Data Retention enabled, key never shared), **Cloudflare Workers AI**, **Gemini API free tier** (limits to be filled from AI Studio), **OpenRouter `:free` models**. Z.ai added later — see D12. |
+| D2 | Free providers in the chain | **Groq** (Zero Data Retention enabled, key never shared), **Cloudflare Workers AI**, **Gemini API free tier** (RPM/TPM unset, D16), **OpenRouter `:free` models**. Z.ai added later — see D12. |
 | D3 | GitHub Copilot | **NOT used** as a backend. |
 | D4 | GitHub Models | **Retired** (2026-07-30); do not reference as an option. |
 | D5 | OpenRouter credits | Buy OpenRouter credits once for **$10** to unlock **1000 free requests/day** instead of 50. **Amendment (owner, 2026-12-16):** the $10 credit is purchased. |
@@ -122,11 +160,11 @@ The official Helm chart is `litellm` from OCI
 | D8 | Replicas / Redis | Start with a **single LiteLLM replica without Redis**; add **Valkey** (Redis-compatible, per option 4) before scaling to more replicas (shared rate-limit counters and cooldowns). |
 | D9 | Rejected providers | Mistral, Cerebras, Together, Hugging Face — **considered, no usable free tier**. NVIDIA NIM and SambaNova — **not used at start**. |
 | D10 | Follow-up | Quota monitoring and quarterly review of free lists → tracked as a follow-up issue in this repository. |
-| D11 | Admin UI | Enable the LiteLLM Admin UI (`/ui`) from day one: it needs a master key and a connected **database** (PostgreSQL via CNPG; one URI in one Secret key per ADR-005). Sign-in uses `UI_USERNAME`/`UI_PASSWORD` (fallback: the master key itself as password); after creating per-user `proxy_admin` accounts, set `disable_env_credential_login: true`. To turn the UI off entirely, set the env var `DISABLE_ADMIN_UI=True` ([admin UI quickstart](https://docs.litellm.ai/docs/proxy/ui), checked 2026-12-09). |
+| D11 | Admin UI | Enable the LiteLLM Admin UI (`/ui`) from day one: it needs a master key and a connected **database** (PostgreSQL via CNPG; one URI in one Secret key). Sign-in uses `UI_USERNAME`/`UI_PASSWORD` (fallback: the master key itself as password); after creating per-user `proxy_admin` accounts, set `disable_env_credential_login: true`. To turn the UI off entirely, set the env var `DISABLE_ADMIN_UI=True` ([admin UI quickstart](https://docs.litellm.ai/docs/proxy/ui), checked 2026-12-09). |
 | D12 | Z.ai (Zhipu) added | **Z.ai added to the free chain** (amendment, owner, 2026-12-09): `glm-4.7-flash` and `glm-4.5-flash` are listed at **$0** on the official pricing page (checked 2026-11-23) — genuinely free models, not trial credits. Numeric rate limits are **not officially published** (third-party reports ~1 RPS; **unverified**). LiteLLM prefix `zai/`. China-based provider: data retention/training terms **unverified** — treat prompts like other free providers (see Consequences). |
-| D13 | MCP gateway | LiteLLM also aggregates upstream MCP servers behind one `/mcp` endpoint for all agent CLIs (config key `mcp_servers`). Upstreams at start: **Tailscale, ArgoCD and OpenRouter** (amendment, owner, 2026-12-16; verified in the local POC, see [Local POC files](#local-poc-files)). GitHub work uses the `gh` CLI directly, not an MCP upstream; Homepage MCP is not an upstream. **Tailscale MCP** runs `@hexsleeves/tailscale-mcp-server@1.3.4` on `node:22-alpine`, uses the Tailscale API key from the POC `.env`, sets `TAILSCALE_ALLOWED_TOOL_RISK=admin`, and LiteLLM restricts it with `allowed_tools: [list_devices, device_action]`. **ArgoCD MCP** runs pinned `argocd-mcp@0.9.0` on `node:22-alpine` (`http --stateless`), authenticates to sandbox Argo CD with the read-only `cursor-mcp` account/token (never a production token from the POC `.env`), and requires its own inbound `MCP_AUTH_TOKEN`. **OpenRouter MCP** uses `https://mcp.openrouter.ai/mcp` with the OpenRouter API key. |
-| D14 | Namespace, chart, Reloader | Namespace **`platform-apps`** (ADR-019; owner, 2026-12-10). Run the [shared-namespace checklist](../agents/shared-namespaces.md) in the implementation PR. Deploy with the official OCI chart `oci://ghcr.io/berriai/litellm/chart` (`litellm`), with the chart version and image tag pinned (never `main-stable`). Per ADR-015, the Deployment metadata carries Reloader annotations listing **every** Secret it reads (the LiteLLM SopsSecret: provider keys, `LITELLM_MASTER_KEY`, `DATABASE_URL`, UI and MCP credentials) and every ConfigMap it reads (the rendered `config.yaml`). Exact names are fixed in the implementation PR. `platform-apps` is already watched by Reloader. |
-| D15 | Admin UI login | **Pocket ID OIDC** for the Admin UI (owner, 2026-12-10), using LiteLLM's generic SSO provider (`GENERIC_CLIENT_ID`, `GENERIC_CLIENT_SECRET` and the `GENERIC_*_ENDPOINT` URLs, `GENERIC_SCOPE="openid profile email"`, `GENERIC_USER_ID_ATTRIBUTE="sub"`; [admin UI SSO](https://docs.litellm.ai/docs/proxy/admin_ui_sso), checked 2026-12-10). It is free in open source for up to **5 users** (see Findings). Terraform Layer 3 (`terraform/pocketid-oidc.tf`) creates a dedicated group **`litellm-admins`** and client **`litellm`**. The callback is `{litellm URL}/sso/callback` over HTTPS, and `PROXY_BASE_URL` must match it exactly. The group, client, TF-seeded Secret and outputs are gated on `var.pocketid_oidc_enabled && var.litellm_enabled` (issue #109), and the group `depends_on` the seed group (ADR-006). LiteLLM syncs at wave **≥ 10**, after Pocket ID is Healthy. `ui_access_mode: admin_only` limits the UI to admin roles. Until SSO works, the bootstrap login of D11 stays in place; after it works, set `disable_env_credential_login: true`. **Amendment (owner, 2026-12-16):** admin role mapping is `PROXY_ADMIN_ID` set to the owner's Pocket ID `sub`; the Pocket ID client gates sign-in with `allowed_user_groups = [litellm-admins]`, so non-members are refused. Group membership is managed in Pocket ID (UI or API), not in Terraform. A new Tailscale Ingress for LiteLLM on the k3d sandbox (`litellm-homelab-sandbox-101.<tailnet>.ts.net`) is allowed after checking the certificate budget in [docs/agents/tailscale-certificates.md](../agents/tailscale-certificates.md); keep the Ingress after testing. |
+| D13 | MCP gateway | LiteLLM also aggregates upstream MCP servers behind one `/mcp` endpoint for all agent CLIs (config key `mcp_servers`). Upstreams at start: **Tailscale, ArgoCD and OpenRouter** (amendment, owner, 2026-12-16; verified in the local POC, see [Local POC files](#local-poc-files)). GitHub work uses the `gh` CLI directly, not an MCP upstream; Homepage MCP is not an upstream. **Tailscale MCP** runs `@hexsleeves/tailscale-mcp-server@1.3.4` on `node:22-alpine`, uses the Tailscale API key from the POC `.env`, sets `TAILSCALE_ALLOWED_TOOL_RISK=admin`, and LiteLLM restricts it with `allowed_tools: [list_devices, device_action]`. **ArgoCD MCP** runs pinned `argocd-mcp@0.9.0` on `node:22-alpine` (`http --stateless`), authenticates to sandbox Argo CD with the read-only `cursor-mcp` account/token (never a production token from the POC `.env`), and requires its own inbound `MCP_AUTH_TOKEN`. **OpenRouter MCP** uses `https://mcp.openrouter.ai/mcp` with the OpenRouter API key as a Bearer token (OAuth is the interactive-client path; MCP OAuth keys expire after 7 days). |
+| D14 | Namespace, chart, Reloader | Namespace **`platform-apps`** (ADR-019; owner, 2026-12-10). Run the [shared-namespace checklist](../agents/shared-namespaces.md) in the implementation PR. Deploy with the official OCI chart `oci://ghcr.io/berriai/litellm/chart` (`litellm`), with the chart version and image tag pinned (never `main-stable`). Per ADR-015, the Deployment metadata carries Reloader annotations listing **every** Secret it reads (the LiteLLM Secret materialised by ESO from the encrypted `SopsSecret` files, ADR-052: provider keys, `LITELLM_MASTER_KEY`, `DATABASE_URL`, UI and MCP credentials) and every ConfigMap it reads (the rendered `config.yaml`). Exact names are fixed in the implementation PR. `platform-apps` is already watched by Reloader. |
+| D15 | Admin UI login | **Pocket ID OIDC** for the Admin UI (owner, 2026-12-10), using LiteLLM's generic SSO provider (`GENERIC_CLIENT_ID`, `GENERIC_CLIENT_SECRET` and the `GENERIC_*_ENDPOINT` URLs, `GENERIC_SCOPE="openid profile email"`, `GENERIC_USER_ID_ATTRIBUTE="sub"`; [admin UI SSO](https://docs.litellm.ai/docs/proxy/admin_ui_sso), checked 2026-12-10). It is free in open source for up to **5 users** (see Findings). Terraform Layer 3 (`terraform/pocketid-oidc.tf`) creates a dedicated group **`litellm-admins`** and client **`litellm`**. The callback is `{litellm URL}/sso/callback` over HTTPS, and `PROXY_BASE_URL` must match it exactly. The group, client, TF-seeded Secret and outputs are gated on `var.pocketid_oidc_enabled && var.litellm_enabled` (issue #109), and the group `depends_on` the seed group (ADR-006). LiteLLM syncs at wave **≥ 10**, after Pocket ID is Healthy. `ui_access_mode: admin_only` limits the UI to admin roles. Until SSO works, the bootstrap login of D11 stays in place; after it works, set `disable_env_credential_login: true`. **Amendment (owner, 2026-12-16):** admin role mapping is `PROXY_ADMIN_ID` set to the owner's Pocket ID `sub`; the Pocket ID client gates sign-in with `allowed_user_groups = [litellm-admins]`, so non-members are refused. Group membership is managed in Pocket ID (UI or API), not in Terraform. A new Tailscale Ingress for LiteLLM on the k3d sandbox (`litellm-<env>.<tailnet>.ts.net`) is allowed after checking the certificate budget in [docs/agents/tailscale-certificates.md](../agents/tailscale-certificates.md); keep the Ingress after testing. |
 | D16 | Gemini rate limits | **RPM and TPM for `gemini-3.8-flash` stay unset** (owner, 2026-12-11); only `rpd: 20` is set (Google's 429, 2026-12-10). Gemini answers 429 at its real limit; LiteLLM cools it down and retries the next deployment (`num_retries`). Revisit with the quota-monitoring follow-up. |
 
 ### Provider table (free models, limits, ToS/proxy note, LiteLLM prefix, source)
@@ -167,8 +205,9 @@ the Z.ai row is checked 2026-12-09 against the official z.ai pricing page.
   serverless rate limits are **unverified** (the site's FAQ answers were
   not readable).
 
-All keys reach the workload as env vars via SopsSecret (ADR-005) and are
-never committed (see Config notes).
+All keys reach the workload as env vars from the LiteLLM Secret
+(ESO + eso-sops-provider, ADR-052; encrypted `SopsSecret` files are the
+source) and are never committed (see Config notes).
 
 ### `config.yaml` example
 
@@ -298,7 +337,7 @@ mcp_servers:
 
 Config notes:
 - `os.environ/…` for `api_key` is a confirmed pattern in LiteLLM docs; in k8s
-  the keys reach the pod as env vars from a SopsSecret (ADR-005).
+  the keys reach the pod as env vars from the LiteLLM Secret (ADR-052).
 - OpenRouter `:free` daily limit is account-wide (FAQ: "Making additional
   accounts or API keys will not affect your rate limits"). The $10 credit
   purchase (≈ $10.80 with 5.5% fee; purchased, owner, 2026-12-16) raises the
@@ -308,7 +347,7 @@ Config notes:
   master key and a connected DB ([quickstart](https://docs.litellm.ai/docs/proxy/ui),
   checked 2026-12-09) — spend logs and usage stats persist in PostgreSQL
   (`general_settings.database_url`). The DB URI arrives as one full URI in one
-  Secret key via SopsSecret (ADR-005); it is not a split host/user/password
+  Secret key (ADR-052); it is not a split host/user/password
   config. The default `UI_USERNAME`/`UI_PASSWORD` env login (or the master key
   as password) is a shared cleartext credential — acceptable on tailnet-only
   access for bootstrap; create per-user `proxy_admin` accounts and set
@@ -432,7 +471,7 @@ model_list:
       model: openrouter/openrouter/free
       api_key: os.environ/OPENROUTER_API_KEY
       rpm: 20
-      rpd: 50
+      rpd: 50          # POC-era ceiling before the D5 $10 purchase; cluster config uses 1000
       order: 4
   - model_name: free
     litellm_params:
@@ -454,7 +493,7 @@ model_list:
       model: gemini/gemini-3.8-flash
       api_key: os.environ/GEMINI_API_KEY
       # rpd: 20 — free tier limit for gemini-3.8-flash (Google 429, 2026-12-10).
-      # rpm / tpm: FILL IN from AI Studio (unverified in docs)
+      # rpm / tpm: intentionally unset (D16); 429 falls through via num_retries
       rpd: 20
       order: 7
   # Entrim (EU/Slovenia, E3M d.o.o.) — $10 trial credit on one prepaid key,
@@ -536,7 +575,7 @@ mcp_servers:
   should use a paid model directly rather than routing through the free chain.
 - **MCP upstreams hold real credentials (D13).** Agents authenticate only to
   LiteLLM; upstream tokens (ArgoCD `cursor-mcp` read-only token, OpenRouter key,
-  Tailscale API key) live in LiteLLM's env via SopsSecret. `allowed_tools` is a
+  Tailscale API key) live in LiteLLM's env from the ADR-052 Secret. `allowed_tools` is a
   LiteLLM-side tool filter, not an authorization boundary — the upstream
   credential itself must be scoped: ArgoCD uses the read-only `cursor-mcp`
   account, while the Tailscale key is admin-scoped
@@ -615,8 +654,9 @@ skill; the evidence goes in the implementation PR.
 4. **Paid tail:** with every `free` deployment failing (invalid keys), the
    request is answered by `paid` (Entrim). The spend log shows a **non-zero**
    cost for that request, which proves `max_budget` sees it.
-5. **Reloader:** change a value in the LiteLLM SopsSecret; the Deployment
-   rolls out a new pod without a manual restart (ADR-015).
+5. **Reloader:** change a value in the LiteLLM Secret (encrypted source file,
+   then ESO refresh); the Deployment rolls out a new pod without a manual
+   restart (ADR-015).
 6. Admin UI `/ui` signs in through Pocket ID (D15) over the sandbox Tailscale
    Ingress for a `litellm-admins` member and refuses a non-member;
    `GET /mcp-rest/tools/list` shows all three D13 upstreams (Tailscale, ArgoCD,
@@ -628,3 +668,4 @@ skill; the evidence goes in the implementation PR.
 - [Local POC files](#local-poc-files) — sanitized local POC (`docker-compose.yml`, `litellm_config.yaml`)
 - [LiteLLM docs](https://docs.litellm.ai/docs/)
 - [Tailscale certificates on k3d](../agents/tailscale-certificates.md)
+- [ADR-052](ADR-052-eso-sops-provider.md) — current app Secret delivery path
