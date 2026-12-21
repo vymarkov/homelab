@@ -43,9 +43,12 @@ for p in argocd/bootstrap argocd/profiles/k3d; do mise exec -- kustomize build "
 
 ```bash
 mise exec -- k3d cluster list                 # expect homelab-sandbox, running
-# state checkout: the copy with the HIGHEST serial; symlinks to it are fine
-find /workspaces "$HOME" -maxdepth 5 -path '*/examples/complete/terraform.tfstate' 2>/dev/null \
+# state checkout: the copy with the HIGHEST serial wins; keep ONE live copy; symlinks to it are fine
+find /tmp /workspaces "$HOME" -maxdepth 7 -path '*/examples/complete/terraform.tfstate' 2>/dev/null \
   | while read f; do echo "$(jq .serial "$f") $(stat -c %y "$f" | cut -c1-16) $f"; done | sort -rn
+# a DevPod workspace checkout lives inside its VM, invisible to that find — probe over the SSH alias:
+ssh <ws>.devpod 'for f in $(find /workspaces -maxdepth 7 -path "*/examples/complete/terraform.tfstate" 2>/dev/null); do
+  echo "$(jq .serial "$f") $(stat -c %y "$f" | cut -c1-16) $f"; done'
 cd <state checkout>
 eval "$(mise exec -- just k3d-env)" && kubectl get nodes    # kubeconfig is per checkout: run this HERE
 mise exec -- printenv KUBECONFIG KUBE_CONFIG_PATH   # STOP unless this prints the k3d kubeconfig (mise loads .env and its values win)
@@ -59,6 +62,10 @@ kubectl -n argocd get application root -o jsonpath='{.spec.source.targetRevision
   provisioned this cluster (often `/workspaces/<env>/`). Run Terraform **only
   there**. A fresh worktree has no state and would try to create everything;
   an older copy (lower serial) would roll the cluster back.
+- Keep ONE live checkout. If the highest serial sits in a throwaway session
+  clone (e.g. a scratch copy under `/tmp`), migrate that state into the DevPod
+  workspace checkout at the next post-merge reset (step 8). Convention:
+  [docs/agents/sandbox-testing.md](../../../docs/agents/sandbox-testing.md).
 - Root not on `master` and not on a deleted branch? Someone else is testing.
   Coordinate before you point it elsewhere. On a deleted branch → do step 8
   first.

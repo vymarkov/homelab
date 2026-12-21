@@ -1,0 +1,15 @@
+# ESO backend for app-homepage: same workload as the parent directory, plus
+# homepage-auth and homepage-mcp as ExternalSecrets. Copies of the parent
+# manifests live here because Kustomize cannot load files above this directory.
+# homepage-mcp lives here so k3d needs no overlay. After cutover the prod
+# Homepage overlay remote-bases this path and must not add a second object.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - configmap.yaml
+  - deployment.yaml
+  - rbac.yaml
+  - service.yaml
+  - serviceaccount.yaml
+  - externalsecret-homepage-auth.yaml
+  - externalsecret-homepage-mcp.yaml

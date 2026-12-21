@@ -345,6 +345,19 @@ variable "hermes_api_server_key" {
   default     = ""
 }
 
+variable "hermes_mcp_gateway_key" {
+  description = "LiteLLM MCP gateway virtual key for Hermes (sent as x-litellm-api-key: Bearer <key>; MCP_GATEWAY_KEY in Secret hermes-leader). k3d: hermes.mcp_gateway_key in examples/complete/secrets.enc.yaml. Prod: hermes.mcp_gateway_key in the private homelab-infra repo's SOPS secrets.yaml. Never Helm values."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "hermes_mcp_gateway_url" {
+  description = "LiteLLM MCP gateway URL injected into Hermes config.mcp_servers.litellm by ApplicationSet hermes-roster (ADR-035 cluster parameter; the URL is not secret). Empty omits the litellm entry. k3d: the literal in examples/complete/main.tf. Prod: the deployment repo's main.tf."
+  type        = string
+  default     = ""
+}
+
 variable "hermes_telegram_allowed_users" {
   description = "Comma-separated Telegram numeric user IDs for TELEGRAM_ALLOWED_USERS (ADR-029). Empty keeps pairing-only admission. Written to ConfigMap hermes-config."
   type        = string
@@ -581,6 +594,86 @@ variable "sops_secrets_operator_enabled" {
 
 variable "sops_age_private_key" {
   description = "Age private key material for Secret sops-age-key-file (contents of keys.txt). Ends up in Terraform state. Prefer encrypted tfvars or TF_VAR_sops_age_private_key."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+# ADR-052: External Secrets Operator. Default off in the reusable module.
+# examples/complete enables ESO and reads dummy SopsSecrets from this repo.
+variable "external_secrets_enabled" {
+  description = "Enable External Secrets Operator Helm release in namespace external-secrets (ADR-052)"
+  type        = bool
+  default     = false
+}
+
+variable "eso_sops_provider_enabled" {
+  description = "Enable eso-sops-provider, its namespace, TLS material and bootstrap Secrets (ADR-052). Requires external_secrets_enabled."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.eso_sops_provider_enabled || var.external_secrets_enabled
+    error_message = "eso_sops_provider_enabled requires external_secrets_enabled."
+  }
+}
+
+variable "eso_sops_cutover" {
+  description = "ADR-052 release N: switch secret paths to ExternalSecrets and orphan-prune SopsSecrets in the same apply, and keep ExternalSecret refresh at 1m. Requires both ESO flags. Both flags alone keep SopsSecret paths. Leave false after cutover (release N+1)."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.eso_sops_cutover || (var.external_secrets_enabled && var.eso_sops_provider_enabled)
+    error_message = "eso_sops_cutover requires external_secrets_enabled and eso_sops_provider_enabled."
+  }
+}
+
+variable "secrets_repo_clone_url" {
+  description = "HTTPS clone URL of the private secrets repo (ADR-052 D3/D6). Empty unless eso_sops_provider_enabled. Never commit a real URL to this public module."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "secrets_repo_read_token" {
+  description = "Read-only Git token for the secrets repo clone (ADR-052 D6). Ends up in Terraform state."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "secrets_repo_branch" {
+  description = "Git branch of the secrets repo. Empty keeps the bootstrap default (main)."
+  type        = string
+  default     = ""
+}
+
+variable "secrets_repo_path" {
+  description = "Optional path prefix inside the secrets repo. Empty walks the whole clone."
+  type        = string
+  default     = ""
+}
+
+variable "eso_sops_additional_ca_pems" {
+  description = "Extra CA PEMs trusted in every SecretStore caBundle during ADR-052 D13 CA rotation. Empty in steady state."
+  type        = list(string)
+  default     = []
+}
+
+variable "eso_sops_ca_cert_pem" {
+  description = "Optional CA certificate PEM for ADR-052 D13 rotation. Empty uses the Terraform-generated CA."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = (var.eso_sops_ca_cert_pem == "") == (var.eso_sops_ca_key_pem == "")
+    error_message = "Set both eso_sops_ca_cert_pem and eso_sops_ca_key_pem, or leave both empty."
+  }
+}
+
+variable "eso_sops_ca_key_pem" {
+  description = "Optional CA private key PEM matching eso_sops_ca_cert_pem. Empty uses the Terraform-generated key."
   type        = string
   sensitive   = true
   default     = ""

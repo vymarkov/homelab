@@ -44,7 +44,7 @@ Pick the cluster by purpose:
   `devpod status <ws>` is `Running`, the block exists, and
   `ssh -G <ws>.devpod` shows a `proxycommand`. Then run commands as
   `ssh <ws>.devpod 'bash -c "cd /workspaces/<ws> && …"'`.
-  Details and lease rules: the `devpod-lease` agent skill.
+  Details and lease rules: the `using-devpod` agent skill.
 - GitHub **git** / **gh** from the sandbox checkout must use that SSH path so
   the DevPod credentials server (`localhost:12049`) starts. Plain
   `docker exec` has no credential helper; avoid `devpod ssh <ws> -- cmd`
@@ -52,6 +52,25 @@ Pick the cluster by purpose:
 - A new sandbox without `examples/complete/terraform.tfstate` needs the SOPS
   age key at `~/.config/sops/age/keys.txt` before `just provision`; the owner
   decides where it comes from.
+
+## DevPod test-checkout
+
+The sandbox's Terraform checkout — the **test-checkout**, the copy whose
+`examples/complete/terraform.tfstate` has the highest serial — should live in
+a DevPod workspace from this repo's sandbox pool. The pool is discovered, not
+listed here: every workspace from `devpod list` whose id contains `-sandbox-`
+and whose source is this repo; which one is free is the `using-devpod` agent
+skill. A workspace's recorded source can lag repo renames — trust the
+checkout's own `git remote -v`. The ENV it serves defaults to the workspace id
+(`just provision` falls back to `DEVPOD_WORKSPACE_ID`), so the sandbox Ingress
+hosts carry that id as their suffix.
+
+- **One live copy.** A throwaway session clone on the host (e.g. a scratch
+  copy under `/tmp`) may temporarily hold the highest serial. At the
+  next post-merge reset (skill step 8) migrate that state into the workspace
+  checkout and delete the session clone — never keep two writable copies.
+- The host cannot see inside a workspace VM; locate those copies over the
+  SSH alias, as in the skill's step 2 `ssh <ws>.devpod …` probe.
 
 ## Procedure: `testing-app-changes` skill
 

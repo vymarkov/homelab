@@ -22,8 +22,9 @@ module "k8s" {
 
   argocd_code_revision = "master"
 
-  argocd_github_token  = local.secrets.argocd.github_token
-  sops_age_private_key = local.secrets.sops_operator.age_private_key
+  argocd_github_token = local.secrets.argocd.github_token
+  # Dummy SopsSecrets use a separate local age key (ADR-034 exception).
+  sops_age_private_key = trimspace(file("${path.module}/secrets/age.key"))
   pocketid_api_token   = local.secrets.pocket_id.api_token
 
   coder_enabled                  = var.coder_enabled
@@ -57,6 +58,8 @@ module "k8s" {
   hermes_openrouter_api_key     = try(local.secrets.hermes.openrouter_api_key, "")
   hermes_telegram_bot_token     = try(local.secrets.hermes.telegram_bot_token, "")
   hermes_api_server_key         = try(local.secrets.hermes.api_server_key, "")
+  hermes_mcp_gateway_key        = try(local.secrets.hermes.mcp_gateway_key, "")
+  hermes_mcp_gateway_url        = "http://100.79.19.67:4000/mcp"
   hermes_telegram_allowed_users = try(local.secrets.hermes.telegram.allowed_users, "")
 
   verdaccio_enabled  = var.verdaccio_enabled
@@ -94,7 +97,14 @@ module "k8s" {
   argocd_backup_s3_region     = "us-east-1"
   argocd_backup_s3_endpoint   = ""
 
-  sops_secrets_operator_enabled = true
+  sops_secrets_operator_enabled = false
+  external_secrets_enabled      = true
+  eso_sops_provider_enabled     = true
+  eso_sops_cutover              = true
+  secrets_repo_clone_url        = "https://github.com/vymarkov/homelab.git"
+  secrets_repo_read_token       = local.secrets.argocd.github_token
+  secrets_repo_branch           = "master"
+  secrets_repo_path             = "examples/complete/secrets"
 
   network_policies_enabled = var.network_policies_enabled
 
