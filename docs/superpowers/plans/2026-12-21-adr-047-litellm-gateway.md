@@ -249,7 +249,7 @@ unset VAL
 - Consumes: Secrets `litellm`, `litellm-oidc`; ConfigMap `litellm-public`.
 - Produces: Deployment/Service/ServiceAccount `litellm`, ConfigMap `litellm-config`.
 
-- [ ] **Step 1: Write the failing check** `scripts/check-litellm.sh`: pull
+- [x] **Step 1: Write the failing check** `scripts/check-litellm.sh`: pull
   the chart (`helm template app-litellm oci://ghcr.io/berriai/litellm-helm
   --version 1.110.4 -n platform-apps -f argocd/apps/litellm/values.yaml`)
   and assert Review Focus 1–5 with `yq`: kinds are only Deployment,
@@ -262,7 +262,7 @@ unset VAL
   `config.yaml` parses and has `model_list` 6 entries, `num_retries: 5`,
   `max_budget: 10`, three `mcp_servers`, `ui_access_mode: admin_only`, and
   no `disable_env_credential_login`. Run it — expect FAIL (no values file).
-- [ ] **Step 2: Write values** (header comment: ADR-047, chart, R-refs):
+- [x] **Step 2: Write values** (header comment: ADR-047, chart, R-refs):
 
 ```yaml
 fullnameOverride: litellm
@@ -303,7 +303,7 @@ proxy_config: {}   # spec "config.yaml": model_list, litellm_settings, router_se
 
   Write `extraEnvVars` and `proxy_config` out in full (no comments standing
   in for content).
-- [ ] **Step 3: Sidecars** under `extraContainers` (two entries, spec
+- [x] **Step 3: Sidecars** under `extraContainers` (two entries, spec
   environment inventory): image `node:22-alpine@sha256:83d923b3…6400`,
   `command: [sh, -c, "exec npx -y <pkg>@<ver> …"]` as the spec, env as the
   spec (secrets by `secretKeyRef` to `litellm`), `HOME: /home/node`,
@@ -317,7 +317,7 @@ proxy_config: {}   # spec "config.yaml": model_list, litellm_settings, router_se
   `startupProbe` `failureThreshold: 30`, `periodSeconds: 10`, then
   liveness `periodSeconds: 30`. Resources `requests {cpu: 20m, memory: 96Mi}`,
   `limits {cpu: 300m, memory: 384Mi}`.
-- [ ] **Step 4: Run** `bash scripts/check-litellm.sh` — expect `ok`. Fix the
+- [x] **Step 4: Run** `bash scripts/check-litellm.sh` — expect `ok`. Fix the
   values, never the assertions, unless an assertion contradicts the spec.
 
 ### Task 5: Terraform — variable, ConfigMap, Ingress, Homepage, NetworkPolicy
@@ -512,4 +512,8 @@ master key read into a shell variable from the Secret (never echoed):
   `encrypted_regex`. Later edits need
   `SOPS_AGE_KEY_FILE` only; `sops set` reads the recipient from the file. Role/URI password equality was checked
   on the plaintext before it was deleted.
-
+- Task 4: `scripts/check-litellm.sh` renders with `--skip-tests` (the chart has
+  a `helm test` hook Pod that Argo CD does not apply). Both sidecars were
+  started locally in Docker with the spec flags and listen on loopback;
+  `argocd-mcp` starts with an empty `ARGOCD_API_TOKEN`, and `tailscale-mcp`
+  needs a bearer token of 32+ characters (ours is 64).
