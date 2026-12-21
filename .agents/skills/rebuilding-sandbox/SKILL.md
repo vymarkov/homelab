@@ -133,13 +133,14 @@ New proxies then come up as `<app>-<ws>-1`, and provision waits on
 ```bash
 mise exec -- sops -d examples/complete/secrets.enc.yaml \
   | mise exec -- yq -r '[.tailscale.oauth_client_id, .tailscale.oauth_client_secret] | .[]' \
-  | bash .agents/skills/rebuilding-sandbox/prune-tailnet.sh "$ws"          # then add --apply
+  | mise exec -- go -C .agents/skills/rebuilding-sandbox/prune-tailnet run . "$ws"   # then add --apply
 ```
 
-[`prune-tailnet.sh`](prune-tailnet.sh) deletes offline `<app>-<ws>[-N]`
-devices and renames online `<app>-<ws>-N` back to `<app>-<ws>`, so it also
-repairs a provision that already got `-1` names. Every planned line must name
-`<ws>`; anything else stops the run.
+[`prune-tailnet`](prune-tailnet/main.go) (Go, standard library only) deletes
+offline `<app>-<ws>[-N]` devices and renames online `<app>-<ws>-N` back to
+`<app>-<ws>`, so it also repairs a provision that already got `-1` names. It
+only matches names ending in `-<ws>` or `-<ws>-N`; the plan lists every device
+it will touch.
 
 ### 5. Cluster (workspace)
 
