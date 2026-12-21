@@ -12,6 +12,7 @@ Secrets are encrypted with SOPS + age.
 | Topic | File |
 | --- | --- |
 | First-time cluster setup: CLIs, Tailscale, fork, SOPS + age secrets (skill) | [.agents/skills/setup-cluster/SKILL.md](.agents/skills/setup-cluster/SKILL.md) |
+| Rebuilding a `homelab-sandbox-*` from zero: `.env` secrets, stale tailnet names, provision, verify (skill) | [.agents/skills/rebuilding-sandbox/SKILL.md](.agents/skills/rebuilding-sandbox/SKILL.md) |
 | Toolchain, Docker engine per environment, Proxmox `pmx`, Cursor CLI | [docs/agents/environment.md](docs/agents/environment.md) |
 | Argo CD apps, `root` field-manager conflict recovery, SSO, MCP | [docs/agents/argocd.md](docs/agents/argocd.md) |
 | Shared `platform-apps` / `platform-system` review checklist (ADR-019) | [docs/agents/shared-namespaces.md](docs/agents/shared-namespaces.md) |
@@ -196,3 +197,6 @@ Beyond the hard rules above:
 - Do not add Mullvad exit node IPs to reusable Terraform modules.
 - Do not recreate the k3d cluster, or delete or rename a Tailscale Ingress, to
   get a clean state ([docs/agents/tailscale-certificates.md](docs/agents/tailscale-certificates.md)).
+  Exception, owner-approved: the `rebuilding-sandbox` skill's prune step
+  deletes offline devices and renames online `-N` devices of a sandbox it is
+  rebuilding, after a dry run the owner reads.

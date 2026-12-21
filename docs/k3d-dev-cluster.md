@@ -8,7 +8,9 @@ imported by the repo-root `justfile`. Override the cluster name with
 `./kubeconfig` at the repo root).
 
 The homelab itself stays **k3s**, provisioned in the private `homelab-infra`
-repo. This cluster is create-and-tear-down.
+repo. This cluster is create-and-tear-down. Rebuilding a DevPod sandbox's
+cluster from zero: the
+[`rebuilding-sandbox`](../.agents/skills/rebuilding-sandbox/SKILL.md) skill.
 `examples/complete/` stores state in a local file and does not use the
 production (`terraform/`) Neon `pg` backend.
 

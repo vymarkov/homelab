@@ -52,7 +52,7 @@ platform CRDs and a Healthy Pocket ID:
 | `coder_enabled` | `true` |
 | `backstage_enabled` | `true` |
 | `onetimesecret_enabled` | `true` (ADR-028; ConfigMap `onetimesecret-config` + Pocket ID OIDC client/Secret in `platform-apps`; workload is Argo `app-onetimesecret`) |
-| Hermes (ADR-029) | Always on in `main.tf` (`hermes_agent_enabled = true`): ConfigMap `hermes-config` (incl. `TELEGRAM_ALLOWED_USERS`), Secret `hermes-leader`, Pocket ID group `hermes-users` and public client `hermes` in `platform-apps`; no OIDC Secret; workload is Argo `hermes-roster` |
+| Hermes (ADR-029) | Off in `main.tf` (`hermes_agent_enabled = false`; the roster in `argocd/apps/hermes-agent/roster/leader.yaml` is `enabled: "false"` to match). When on: ConfigMap `hermes-config` (incl. `TELEGRAM_ALLOWED_USERS`), Secret `hermes-leader`, Pocket ID group `hermes-users` and public client `hermes` in `platform-apps`; no OIDC Secret; workload is Argo `hermes-roster` |
 | `vaultwarden_enabled` | `true` (ADR-041; ConfigMap `vaultwarden-public`, Tailscale Ingress, Pocket ID group `vaultwarden-users` + client `vaultwarden` and Secret `vaultwarden-oidc` in namespace `vaultwarden`; workload is Argo `app-vaultwarden`) |
 | `forgejo_enabled` | `true` (ADR-043; ConfigMap `forgejo-public`, Tailscale Ingress, Pocket ID group `forgejo-users` + client `forgejo`, Secrets `forgejo-oidc`, `forgejo-s3` in `platform-apps`; buckets `forgejo-k3d-data` / `forgejo-k3d-backup`; workload is Argo `app-forgejo`) |
 | `forgejo_backup_enabled` | `false` (ADR-043, owner decision 2026-12-07: no backup CronJob on k3d; the restore drill turns it on, see `docs/runbooks/forgejo.md`) |
@@ -150,7 +150,7 @@ Nested keys consumed by `main.tf`:
 | `cursor.extra_env` | Extra agent env (SOPS); `main.tf` also merges `KUBE_CONFIG_PATH=/workspace/kubeconfig` (file not provisioned) |
 | `verdaccio.htpasswd` | Pre-built bcrypt lines for Secret `verdaccio-htpasswd` (user `ci`) |
 | `gha_runners.github_token` | Fine-grained PAT for ARC. YAML key in the **committed** SOPS `secrets.enc.yaml`; `examples/complete/main.tf` maps it to Terraform `gha_runner_github_token`. Required when `github_actions_runners_enabled=true` (precondition names this key); with the default-false flag, plan skips the Secret. |
-| `hermes.openrouter_api_key` / `telegram_bot_token` / `api_server_key` | Hermes Secret `hermes-leader` (ADR-029). Mapped to `hermes_*` Terraform vars. Required (Hermes is always enabled in this wrapper). |
+| `hermes.openrouter_api_key` / `telegram_bot_token` / `api_server_key` | Hermes Secret `hermes-leader` (ADR-029). Mapped to `hermes_*` Terraform vars. Required when `hermes_agent_enabled = true`. |
 
 ## Greenfield flags (CRD chicken-egg)
 
