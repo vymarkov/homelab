@@ -60,7 +60,7 @@ that does create new proxies, so two facts apply:
   tailnet as offline `<app>-<env>` devices. The new proxies register as
   `<app>-<env>-1`, and `just provision` waits on a name nobody serves. Free
   the names before provision with the
-  [`rebuilding-a-sandbox`](../../.agents/skills/rebuilding-a-sandbox/SKILL.md)
+  [`rebuilding-sandbox`](../../.agents/skills/rebuilding-sandbox/SKILL.md)
   skill (step 4). Deleting offline devices of a cluster that no longer exists
   is not a hostname change.
 - **Registrations run out before certificates.** Every new proxy registers its

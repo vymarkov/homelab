@@ -53,7 +53,7 @@ Pick the cluster by purpose:
   from another sandbox, the only copies: the files themselves or the
   `SOPS_AGE_KEY` and `K3D_SECRETS_ENC_YAML_B64` lines of its `.env`. Procedure:
   the
-  [`rebuilding-a-sandbox`](../../.agents/skills/rebuilding-a-sandbox/SKILL.md)
+  [`rebuilding-sandbox`](../../.agents/skills/rebuilding-sandbox/SKILL.md)
   skill.
 
 ## DevPod test-checkout

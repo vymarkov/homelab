@@ -1,6 +1,6 @@
 ---
-name: rebuilding-a-sandbox
-description: Use when a k8s-homelab DevPod sandbox (homelab-sandbox-*) is rebuilt from zero — `devpod delete` / `devpod up` of a sandbox, a recreated workspace missing `examples/complete/secrets/age.key` or `secrets.enc.yaml`, or a fresh `just provision` stuck on `<app>-<env>-1` Tailscale names, Let's Encrypt `429` or a GHCR `Error locating chart`.
+name: rebuilding-sandbox
+description: Use when a homelab DevPod sandbox (homelab-sandbox-*) is rebuilt from zero — `devpod delete` / `devpod up` of a sandbox, a recreated workspace missing `examples/complete/secrets/age.key` or `secrets.enc.yaml`, or a fresh `just provision` stuck on `<app>-<env>-1` Tailscale names, Let's Encrypt `429` or a GHCR `Error locating chart`.
 ---
 
 # Rebuilding a sandbox
@@ -91,11 +91,14 @@ No `KEY_SAVED`: take the same files from another running sandbox
 
 ### 2. Recreate (host)
 
-Keep the provider from `devpod list` (`docker`, `proxmox-pool`, …):
+Keep the provider from `devpod list` (`docker`, `proxmox-pool`, …).
+`<repo-url>` is the Forgejo URL of the repo (the `origin` of a host clone),
+not the GitHub mirror. Older sandboxes still have the GitHub URL as `origin`,
+so do not read it from the workspace.
 
 ```bash
 devpod delete "$ws" --force
-devpod up github.com/vymarkov/homelab@master --id "$ws" --provider <provider> --ide none
+devpod up <repo-url>@master --id "$ws" --provider <provider> --ide none
 ssh "$ws.devpod" "git -C /workspaces/$ws log -1 --oneline"   # master head
 ```
 
@@ -128,7 +131,7 @@ New proxies then come up as `<app>-<ws>-1`, and provision waits on
 ```bash
 mise exec -- sops -d examples/complete/secrets.enc.yaml \
   | mise exec -- yq -r '[.tailscale.oauth_client_id, .tailscale.oauth_client_secret] | .[]' \
-  | bash .agents/skills/rebuilding-a-sandbox/prune-tailnet.sh "$ws"          # then add --apply
+  | bash .agents/skills/rebuilding-sandbox/prune-tailnet.sh "$ws"          # then add --apply
 ```
 
 [`prune-tailnet.sh`](prune-tailnet.sh) deletes offline `<app>-<ws>[-N]`
