@@ -541,8 +541,12 @@ if [[ "$(yq -n 'load("'"$tmpdir/extras.json"'") - load("'"$tmpdir/allowed.json"'
   echo "k3d extras vs ${against} must be a subset of $(cat "$tmpdir/allowed.json"); got: $(cat "$tmpdir/extras.json")" >&2
   exit 1
 fi
+# ADR-052 release N+1: the operator retires on k3d (features.k3d.yaml drops its
+# enabled override; secretsBackend=eso made it redundant). Drop it from the
+# ${against} side; the field diff below already drops it on both sides.
+k3d_removed='map(select(.name != "platform-sops-secrets-operator"))'
 missing=$(yq -n -o=json '
-  (load("'"$tmpdir/before.json"'") | map(.name)) - (load("'"$tmpdir/k3d.json"'") | map(.name))
+  (load("'"$tmpdir/before.json"'") | '"$k3d_removed"' | map(.name)) - (load("'"$tmpdir/k3d.json"'") | map(.name))
 ')
 if [[ "$(echo "$missing" | yq 'length')" -ne 0 ]]; then
   echo "k3d dropped apps vs ${against}: $missing" >&2

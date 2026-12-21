@@ -19,12 +19,13 @@ grep -q 'external_secrets_enabled *= *true' examples/complete/main.tf || fail "e
 grep -q 'eso_sops_provider_enabled *= *true' examples/complete/main.tf || fail "examples/complete must enable eso-sops-provider"
 grep -q 'sops_secrets_operator_enabled *= *false' examples/complete/main.tf || fail "examples/complete must leave sops-secrets-operator off"
 if grep -q 'sops_secrets_operator_enabled *= *false' examples/complete/main.tf; then
-  grep -q 'eso_sops_cutover *= *true' examples/complete/main.tf || fail "examples/complete has the operator off, so it must set eso_sops_cutover = true"
+  grep -q 'eso_sops_cutover *= *false' examples/complete/main.tf || fail "examples/complete has the operator off, so it must set eso_sops_cutover = false"
 fi
-grep -qF 'secretsBackend = (local.eso_sops_gitops_enabled && var.eso_sops_cutover) ? "eso" : "sops"' terraform/argocd.tf || fail "secretsBackend must be eso only when both ESO flags and eso_sops_cutover are on (ADR-052 D9)"
+grep -qF 'secretsBackend = local.eso_sops_gitops_enabled ? "eso" : "sops"' terraform/argocd.tf || fail "secretsBackend must follow the two ESO flags, not the cutover flag"
 grep -qF 'esoSopsCutover = var.eso_sops_cutover ? "true" : "false"' terraform/argocd.tf || fail "esoSopsCutover must follow eso_sops_cutover"
 grep -qF 'local.eso_sops_gitops_enabled ? "${local.argocd_root_source_path_base}-eso"' terraform/argocd.tf || fail "root *-eso path must follow the two ESO flags, not cutover"
-grep -qF '$eso := and (eq .values.secretsBackend "eso") (eq .values.esoSopsCutover "true")' argocd/bootstrap/applicationset.yaml || fail "ApplicationSet must switch paths only when backend eso AND cutover true"
+grep -qF '$eso := eq .values.secretsBackend "eso"' argocd/bootstrap/applicationset.yaml || fail "ApplicationSet must switch paths on secretsBackend=eso"
+grep -qF '$cutover := and $eso $cutoverFlag' argocd/bootstrap/applicationset.yaml || fail "ApplicationSet must keep the orphan prune behind esoSopsCutover"
 grep -q 'secrets_repo_path *= *"examples/complete/secrets"' examples/complete/main.tf || fail "examples/complete must read dummy secrets from examples/complete/secrets"
 grep -q 'allowOwnNamespace: true' argocd/bootstrap/eso-sops/clustergitrepository.yaml || fail "allowOwnNamespace must be true"
 
@@ -48,8 +49,8 @@ done
 
 yq -e '.spec.target.template.type == "kubernetes.io/basic-auth"' argocd/atuin/eso/externalsecret-postgresql-atuin-role.yaml >/dev/null \
   || fail "CNPG role ExternalSecret must set basic-auth type"
-yq -e '.spec.refreshInterval == "1m"' argocd/apps/atuin/externalsecrets/externalsecret-atuin-db.yaml >/dev/null \
-  || fail "ExternalSecret refreshInterval must be 1m"
+yq -e '.spec.refreshInterval == "1h"' argocd/apps/atuin/externalsecrets/externalsecret-atuin-db.yaml >/dev/null \
+  || fail "ExternalSecret refreshInterval must be 1h after release N+1"
 
 for f in configmap.yaml deployment.yaml rbac.yaml service.yaml serviceaccount.yaml; do
   cmp -s "argocd/apps/homepage/$f" "argocd/apps/homepage-eso/$f" || fail "homepage-eso/$f drifted from parent"
