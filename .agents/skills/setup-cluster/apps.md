@@ -10,6 +10,7 @@ must agree: its Terraform arguments in `examples/complete/main.tf` (inside
 | --- | --- | --- | --- | --- |
 | Vaultwarden | on | `vaultwarden_enabled` | `app-vaultwarden`, `app-vaultwarden-database` | nothing |
 | Forgejo | on | `forgejo_enabled` | `app-forgejo`, `app-forgejo-database` | nothing |
+| LiteLLM | on | `litellm_enabled` | `app-litellm`, `app-litellm-database` | LLM provider keys and a Tailscale API key in Secret `litellm` (the pod is not Ready without the Tailscale key), an Argo CD read-only token for its MCP |
 | OneTimeSecret | off | `onetimesecret_enabled` | `app-onetimesecret`, `app-onetimesecret-database` | nothing |
 | Verdaccio | off | `verdaccio_enabled` | `app-verdaccio` | a real `verdaccio.htpasswd` line to log in |
 | Hermes | off | `hermes_agent_enabled` | `enabled` in `argocd/apps/hermes-agent/roster/leader.yaml` | an OpenRouter API key and a Telegram bot token |

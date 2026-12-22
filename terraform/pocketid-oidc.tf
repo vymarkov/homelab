@@ -325,6 +325,47 @@ resource "kubernetes_secret_v1" "forgejo_oidc" {
   depends_on = [pocketid_client.forgejo]
 }
 
+# Membership of litellm-admins is the only sign-in gate for the LiteLLM Admin UI
+# (ADR-047 D15); who is proxy admin is PROXY_ADMIN_ID in Secret litellm.
+resource "pocketid_group" "litellm_admins" {
+  count = var.pocketid_oidc_enabled && var.litellm_enabled ? 1 : 0
+
+  name          = "litellm-admins"
+  friendly_name = "LiteLLM admins"
+
+  depends_on = [pocketid_group.immich_users]
+}
+
+# Confidential client: LiteLLM's generic SSO sends the client secret; PKCE stays off
+# (not verified to be sent).
+resource "pocketid_client" "litellm" {
+  count = var.pocketid_oidc_enabled && var.litellm_enabled ? 1 : 0
+
+  name         = "LiteLLM"
+  client_id    = "litellm"
+  is_public    = false
+  pkce_enabled = false
+
+  callback_urls       = ["${local.litellm_url}/sso/callback"]
+  allowed_user_groups = [pocketid_group.litellm_admins[0].id]
+}
+
+# ADR-005 exception, same as Secret/forgejo-oidc: the provider returns the client
+# secret only at create time, so Terraform seeds it.
+resource "kubernetes_secret_v1" "litellm_oidc" {
+  count = var.pocketid_oidc_enabled && var.litellm_enabled && var.argocd_enabled ? 1 : 0
+
+  metadata {
+    name      = "litellm-oidc"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  data = {
+    client_id     = pocketid_client.litellm[0].id
+    client_secret = pocketid_client.litellm[0].client_secret
+  }
+}
+
 resource "pocketid_group" "hermes_users" {
   count = var.pocketid_oidc_enabled && var.hermes_agent_enabled ? 1 : 0
 

@@ -1,0 +1,11 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: litellm
+  namespace: postgresql
+spec:
+  cluster:
+    name: postgresql
+  name: litellm
+  owner: litellm
+  ensure: present

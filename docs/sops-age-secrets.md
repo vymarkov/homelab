@@ -64,7 +64,8 @@ ATUIN_DATABASE_URI='postgresql://user:pass@db.example.com:5432/atuin?sslmode=req
 
 Variables: `ATUIN_DATABASE_URI`, `POCKETID_DATABASE_URI`, `CODER_DATABASE_URI`,
 `BACKSTAGE_DATABASE_URI`, `ONETIMESECRET_DATABASE_URI`
-(`ONETIMESECRET_DATABASE_URI_MIGRATIONS` defaults to it), `VAULTWARDEN_DATABASE_URI`. The value is written
+(`ONETIMESECRET_DATABASE_URI_MIGRATIONS` defaults to it), `VAULTWARDEN_DATABASE_URI`,
+`LITELLM_DATABASE_URI`. The value is written
 verbatim (URL-encode special characters in the password yourself). Backstage
 creates one database per plugin (`backstage_plugin_<id>`), so its URI user needs
 `CREATEDB` or those databases must exist. The in-cluster CNPG role and database
@@ -123,7 +124,8 @@ unknown helpers, invalid YAML and hard-coded values.
 | `vaultwarden-db` (`vaultwarden`) | `DATABASE_URL` | `app-vaultwarden` (ADR-041) |
 | `forgejo-db` (`platform-apps`) | `DATABASE_URL` | `app-forgejo` (ADR-043) |
 | `forgejo-admin` (`platform-apps`) | `username`, `password` (local break-glass admin) | `app-forgejo` (ADR-043) |
-| `postgresql-{atuin,pocketid,coder,backstage,onetimesecret,vaultwarden,forgejo}-role` (`postgresql`) | `username`, `password` (CNPG basic-auth) | `*-database` Applications |
+| `litellm` (`platform-apps`) | `LITELLM_MASTER_KEY`, `DATABASE_URL`, `UI_PASSWORD`, `TAILSCALE_MCP_BEARER_TOKEN`, `ARGOCD_MCP_INBOUND_TOKEN`, `GROQ_API_KEY`, `CLOUDFLARE_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `ZAI_API_KEY`, `ENTRIM_API_KEY`, `TAILSCALE_API_KEY`, `ARGOCD_API_TOKEN`, `PROXY_ADMIN_ID` (set from `LITELLM_PROXY_ADMIN_ID` at render; the provider and Argo keys come from the env vars of the same name) | `app-litellm` (ADR-047) |
+| `postgresql-{atuin,pocketid,coder,backstage,onetimesecret,vaultwarden,forgejo,litellm}-role` (`postgresql`) | `username`, `password` (CNPG basic-auth) | `*-database` Applications |
 | `postgresql-app`, `postgresql-superuser` (`postgresql`) | `username`, `password` | CNPG cluster |
 
 The app Secrets sync inside the app's own Application (`secretsPath` in

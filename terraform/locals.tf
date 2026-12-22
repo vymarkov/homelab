@@ -78,5 +78,14 @@ locals {
       "gethomepage.dev/href"         = "https://forgejo${local.ts_suffix}.${local.base_domain}"
       "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=app-forgejo"
     }
+    litellm = {
+      "gethomepage.dev/enabled"      = "true"
+      "gethomepage.dev/name"         = "LiteLLM"
+      "gethomepage.dev/group"        = "Tools"
+      "gethomepage.dev/icon"         = "mdi-robot-outline"
+      "gethomepage.dev/description"  = "LLM + MCP gateway"
+      "gethomepage.dev/href"         = "https://litellm${local.ts_suffix}.${local.base_domain}"
+      "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=app-litellm"
+    }
   }
 }

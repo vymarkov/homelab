@@ -1,0 +1,257 @@
+# LiteLLM gateway (ADR-047), chart oci://ghcr.io/berriai/litellm-helm (row app-litellm).
+# Per-cluster URLs: ConfigMap litellm-public; host/Ingress: terraform/litellm.tf (spec R3).
+# Secrets: litellm (ESO) and litellm-oidc (Terraform).
+fullnameOverride: litellm
+replicaCount: 1  # D8: add Valkey before more replicas
+image:
+  repository: ghcr.io/berriai/litellm
+  tag: v1.113.0@sha256:fa0193a7d76e0c23df25d7dc1012724a18e833267242572001a7b470f4e1c982
+  pullPolicy: IfNotPresent
+serviceAccount: {create: true, automount: false, name: litellm}
+deploymentAnnotations:
+  secret.reloader.stakater.com/reload: "litellm,litellm-oidc"
+  configmap.reloader.stakater.com/reload: "litellm-config,litellm-public"
+masterkeySecretName: litellm   # R7: otherwise the chart creates its own key Secret
+masterkeySecretKey: LITELLM_MASTER_KEY
+# R4: DATABASE_URL is one URI from Secret litellm; the chart must emit no DB env.
+db: {useExisting: false, deployStandalone: false}
+migrationJob: {enabled: false}  # R5: PreSync hook would block on the ESO Secret
+ingress: {enabled: false}       # R3: Terraform owns the Tailscale Ingress
+environmentConfigMaps: [litellm-public]
+envVars:
+  UI_USERNAME: admin
+  GENERIC_SCOPE: "openid profile email"
+  GENERIC_USER_ID_ATTRIBUTE: sub
+# secretKeyRef per key, not envFrom: this container must not hold TAILSCALE_API_KEY
+# or ARGOCD_API_TOKEN.
+extraEnvVars:
+  - name: LITELLM_MASTER_KEY
+    valueFrom:
+      secretKeyRef: {name: litellm, key: LITELLM_MASTER_KEY}
+  - name: DATABASE_URL
+    valueFrom:
+      secretKeyRef: {name: litellm, key: DATABASE_URL}
+  - name: UI_PASSWORD
+    valueFrom:
+      secretKeyRef: {name: litellm, key: UI_PASSWORD}
+  - name: GROQ_API_KEY
+    valueFrom:
+      secretKeyRef: {name: litellm, key: GROQ_API_KEY}
+  - name: CLOUDFLARE_API_KEY
+    valueFrom:
+      secretKeyRef: {name: litellm, key: CLOUDFLARE_API_KEY}
+  - name: CLOUDFLARE_ACCOUNT_ID
+    valueFrom:
+      secretKeyRef: {name: litellm, key: CLOUDFLARE_ACCOUNT_ID}
+  - name: GEMINI_API_KEY
+    valueFrom:
+      secretKeyRef: {name: litellm, key: GEMINI_API_KEY}
+  - name: OPENROUTER_API_KEY
+    valueFrom:
+      secretKeyRef: {name: litellm, key: OPENROUTER_API_KEY}
+  - name: ZAI_API_KEY
+    valueFrom:
+      secretKeyRef: {name: litellm, key: ZAI_API_KEY}
+  - name: ENTRIM_API_KEY
+    valueFrom:
+      secretKeyRef: {name: litellm, key: ENTRIM_API_KEY}
+  - name: TAILSCALE_MCP_BEARER_TOKEN
+    valueFrom:
+      secretKeyRef: {name: litellm, key: TAILSCALE_MCP_BEARER_TOKEN}
+  - name: ARGOCD_MCP_INBOUND_TOKEN
+    valueFrom:
+      secretKeyRef: {name: litellm, key: ARGOCD_MCP_INBOUND_TOKEN}
+  - name: PROXY_ADMIN_ID
+    valueFrom:
+      secretKeyRef: {name: litellm, key: PROXY_ADMIN_ID}
+  - name: GENERIC_CLIENT_ID
+    valueFrom:
+      secretKeyRef: {name: litellm-oidc, key: client_id}
+  - name: GENERIC_CLIENT_SECRET
+    valueFrom:
+      secretKeyRef: {name: litellm-oidc, key: client_secret}
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities: {drop: [ALL]}
+resources:
+  requests: {cpu: 100m, memory: 512Mi}
+  limits: {cpu: "1", memory: 1536Mi}
+
+# ADR-047 config.yaml (cluster example, D2/D7/D13/D16). Only os.environ references.
+proxy_config:
+  model_list:
+    - model_name: free
+      litellm_params:
+        model: groq/openai/gpt-oss-120b
+        api_key: os.environ/GROQ_API_KEY
+        rpm: 30
+        tpm: 8000
+        rpd: 1000
+        tpd: 200000
+        order: 1
+    - model_name: free
+      litellm_params:
+        model: cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast
+        api_key: os.environ/CLOUDFLARE_API_KEY  # CLOUDFLARE_ACCOUNT_ID from env
+        rpm: 300
+        order: 2
+    - model_name: free
+      litellm_params:
+        model: gemini/gemini-3.8-flash
+        api_key: os.environ/GEMINI_API_KEY
+        rpd: 20  # free tier; rpm/tpm intentionally unset (D16)
+        order: 3
+    - model_name: free
+      litellm_params:
+        model: zai/glm-4.7-flash
+        api_key: os.environ/ZAI_API_KEY
+        order: 4  # limits unpublished
+    - model_name: free
+      litellm_params:
+        model: openrouter/openrouter/free
+        api_key: os.environ/OPENROUTER_API_KEY
+        rpm: 20
+        rpd: 1000  # 50 if purchased credits < $10; shared across all :free
+        order: 5
+    # Paid tail (D7): only reached through fallbacks.
+    - model_name: paid
+      litellm_params:
+        model: openai/deepseek-ai/DeepSeek-V4.1-Flash-1017
+        api_base: https://api.entrim.ai/v1
+        api_key: os.environ/ENTRIM_API_KEY
+      model_info:
+        # Without prices spend is logged as $0 and max_budget never triggers.
+        input_cost_per_token: 0.0000002
+        output_cost_per_token: 0.0000006
+  litellm_settings:
+    num_retries: 5  # >= free deployments - 1, or later providers stay unused
+    request_timeout: 60
+    fallbacks:
+      - {free: [paid]}
+    max_budget: 10  # USD, proxy-wide
+    budget_duration: 30d
+  router_settings:
+    routing_strategy: simple-shuffle
+    enable_pre_call_checks: true
+    optional_pre_call_checks:
+      - enforce_model_rate_limits
+    allowed_fails: 3
+    cooldown_time: 60
+  general_settings:
+    master_key: os.environ/LITELLM_MASTER_KEY
+    database_url: os.environ/DATABASE_URL
+    ui_access_mode: admin_only
+  mcp_servers:  # D13; sidecars on loopback (R6)
+    tailscale_mcp:
+      url: "http://localhost:3001/mcp"
+      transport: http
+      auth_type: bearer_token
+      auth_value: os.environ/TAILSCALE_MCP_BEARER_TOKEN
+      allow_all_keys: true
+      static_headers:
+        Host: localhost  # HexSleeves SDK rejects other Host headers
+      allowed_tools:  # LiteLLM-side filter, not an authorization boundary
+        - list_devices
+        - device_action
+    argocd_mcp:
+      url: "http://localhost:3000/mcp"
+      transport: http
+      auth_type: bearer_token
+      auth_value: os.environ/ARGOCD_MCP_INBOUND_TOKEN
+      allow_all_keys: true
+    openrouter_mcp:
+      url: "https://mcp.openrouter.ai/mcp"
+      transport: http
+      auth_type: bearer_token
+      auth_value: os.environ/OPENROUTER_API_KEY
+      allow_all_keys: true
+
+# Two npm MCP upstreams as sidecars, reachable only by LiteLLM (R6).
+extraContainers:
+  - name: tailscale-mcp
+    image: node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+    imagePullPolicy: IfNotPresent
+    command: [sh, -c, "exec npx -y @hexsleeves/tailscale-mcp-server@1.3.4 --http --host 127.0.0.1 --port 3001"]
+    env:
+      - name: TAILSCALE_API_KEY
+        valueFrom:
+          secretKeyRef: {name: litellm, key: TAILSCALE_API_KEY}
+      - name: MCP_HTTP_BEARER_TOKEN
+        valueFrom:
+          secretKeyRef: {name: litellm, key: TAILSCALE_MCP_BEARER_TOKEN}
+      # "-" is the tailnet of the API key itself (not a secret, not named here).
+      - {name: TAILSCALE_TAILNET, value: "-"}
+      - {name: TAILSCALE_ALLOWED_TOOL_RISK, value: "admin"}
+      - {name: MCP_TRANSPORT, value: "http"}
+      - {name: MCP_HTTP_BIND_HOST, value: "127.0.0.1"}
+      - {name: MCP_HTTP_PORT, value: "3001"}
+      - {name: MCP_ALLOWED_HOSTS, value: "localhost,127.0.0.1"}
+      - {name: HOME, value: /home/node}
+      - {name: npm_config_cache, value: /home/node/.npm}
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities: {drop: [ALL]}
+    volumeMounts:
+      - {name: tailscale-mcp-npm, mountPath: /home/node/.npm}
+      - {name: tailscale-mcp-tmp, mountPath: /tmp}
+    # exec probes: kubelet cannot reach a loopback-bound port.
+    startupProbe:
+      exec: {command: [nc, -z, 127.0.0.1, "3001"]}
+      periodSeconds: 10
+      failureThreshold: 30
+    livenessProbe:
+      exec: {command: [nc, -z, 127.0.0.1, "3001"]}
+      periodSeconds: 30
+    resources:
+      requests: {cpu: 20m, memory: 96Mi}
+      limits: {cpu: 300m, memory: 384Mi}
+  - name: argocd-mcp
+    image: node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+    imagePullPolicy: IfNotPresent
+    command: [sh, -c, "exec npx -y argocd-mcp@0.9.0 http --stateless --bind-address 127.0.0.1 --port 3000 --allowed-host-header localhost"]
+    env:
+      - name: ARGOCD_API_TOKEN
+        valueFrom:
+          secretKeyRef: {name: litellm, key: ARGOCD_API_TOKEN}
+      - name: MCP_AUTH_TOKEN
+        valueFrom:
+          secretKeyRef: {name: litellm, key: ARGOCD_MCP_INBOUND_TOKEN}
+      - {name: ARGOCD_BASE_URL, value: "http://argocd-server.argocd.svc.cluster.local"}
+      - {name: MCP_READ_ONLY, value: "true"}
+      - {name: MCP_BIND_ADDRESS, value: "127.0.0.1"}
+      - {name: HOME, value: /home/node}
+      - {name: npm_config_cache, value: /home/node/.npm}
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities: {drop: [ALL]}
+    volumeMounts:
+      - {name: argocd-mcp-npm, mountPath: /home/node/.npm}
+      - {name: argocd-mcp-tmp, mountPath: /tmp}
+    # exec probes: kubelet cannot reach a loopback-bound port.
+    startupProbe:
+      exec: {command: [nc, -z, 127.0.0.1, "3000"]}
+      periodSeconds: 10
+      failureThreshold: 30
+    livenessProbe:
+      exec: {command: [nc, -z, 127.0.0.1, "3000"]}
+      periodSeconds: 30
+    resources:
+      requests: {cpu: 20m, memory: 96Mi}
+      limits: {cpu: 300m, memory: 384Mi}
+volumes:
+  - name: tailscale-mcp-npm
+    emptyDir: {sizeLimit: 500Mi}
+  - name: tailscale-mcp-tmp
+    emptyDir: {sizeLimit: 500Mi}
+  - name: argocd-mcp-npm
+    emptyDir: {sizeLimit: 500Mi}
+  - name: argocd-mcp-tmp
+    emptyDir: {sizeLimit: 500Mi}

@@ -144,6 +144,41 @@ resource "kubernetes_network_policy_v1" "forgejo_allow_ingress" {
   }
 }
 
+# LiteLLM (ADR-047) is reached only through its Tailscale Ingress, whose proxy pod
+# runs in tailscale-system. Labels of the litellm-helm chart (release = Argo app name).
+resource "kubernetes_network_policy_v1" "litellm_allow_ingress" {
+  count = var.network_policies_enabled && var.litellm_enabled ? 1 : 0
+
+  metadata {
+    name      = "litellm-allow-ingress"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  spec {
+    pod_selector {
+      match_labels = {
+        "app.kubernetes.io/instance" = "app-litellm"
+        "app.kubernetes.io/name"     = "litellm"
+      }
+    }
+    policy_types = ["Ingress"]
+
+    ingress {
+      from {
+        namespace_selector {
+          match_labels = {
+            "kubernetes.io/metadata.name" = "tailscale-system"
+          }
+        }
+      }
+      ports {
+        protocol = "TCP"
+        port     = local.litellm_port
+      }
+    }
+  }
+}
+
 # Hermes leader (ADR-029) is reached only through Tailscale Ingress proxies in
 # tailscale-system: dashboard 9119 and API 8642. Selector assumes release name
 # hermes-leader; confirmed against helm template (pod label instance=hermes-leader).

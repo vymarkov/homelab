@@ -149,6 +149,16 @@ filesystem mirror / `TF_CLI_CONFIG_FILE` required.
     the human user to **forgejo-users**; the first login auto-registers the
     account. Local registration is closed.
 
+11. **LiteLLM (ADR-047):** with `litellm_enabled=true` (and `argocd_enabled`), the
+    same apply creates group **litellm-admins**, client **litellm** (confidential,
+    group-restricted) and `Secret/litellm-oidc` (keys `client_id`,
+    `client_secret`) in `platform-apps` (TF-managed, no Git SopsSecret). The pod
+    stays in `CreateContainerConfigError` until that Secret exists, so enable
+    `pocketid_oidc_enabled`. Callback is `{litellm URL}/sso/callback`
+    (`local.litellm_url`, equal to `PROXY_BASE_URL`). Only members of
+    **litellm-admins** can sign in (up to 5 users without a LiteLLM licence); the
+    proxy admin is the Pocket ID `sub` in `PROXY_ADMIN_ID` (Secret `litellm`).
+
 Rotate `STATIC_API_KEY`: put a new UUID in `.env` → `terraform apply` → restart
 the Pocket ID pod.
 

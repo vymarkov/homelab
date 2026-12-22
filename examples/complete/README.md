@@ -56,6 +56,7 @@ platform CRDs and a Healthy Pocket ID:
 | `vaultwarden_enabled` | `true` (ADR-041; ConfigMap `vaultwarden-public`, Tailscale Ingress, Pocket ID group `vaultwarden-users` + client `vaultwarden` and Secret `vaultwarden-oidc` in namespace `vaultwarden`; workload is Argo `app-vaultwarden`) |
 | `forgejo_enabled` | `true` (ADR-043; ConfigMap `forgejo-public`, Tailscale Ingress, Pocket ID group `forgejo-users` + client `forgejo`, Secrets `forgejo-oidc`, `forgejo-s3` in `platform-apps`; buckets `forgejo-k3d-data` / `forgejo-k3d-backup`; workload is Argo `app-forgejo`) |
 | `forgejo_backup_enabled` | `false` (ADR-043, owner decision 2026-12-07: no backup CronJob on k3d; the restore drill turns it on, see `docs/runbooks/forgejo.md`) |
+| `litellm_enabled` | `true` (ADR-047; ConfigMap `litellm-public`, Tailscale Ingress, Pocket ID group `litellm-admins` + client `litellm`, Secret `litellm-oidc` in `platform-apps`; workload is Argo `app-litellm` + `app-litellm-database`; needs provider, Tailscale and Argo CD keys in Secret `litellm`) |
 | `verdaccio_enabled` | `true` (ADR-026; Secrets/Ingress only — workload is Argo `app-verdaccio`) |
 | `github_actions_runners_enabled` | `false` (ADR-027; namespaces/Secret/NP; Argo runs the charts). Shared GitHub name `gha-runners` is opt-in — enable with `TF_VAR_github_actions_runners_enabled=true` on **one** cluster at a time and add both ARC entries to `features.k3d.yaml` (PAT in committed `examples/complete/secrets.enc.yaml` as `gha_runners.github_token`). |
 | `tailscale_dnsconfig_enabled` | `false` |
