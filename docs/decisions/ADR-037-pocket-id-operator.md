@@ -166,7 +166,7 @@ ConfigMap sets `OIDC_AUDIENCE=t3-code`. LiteLLM (ADR-047) reads
 `litellm-oidc`. Immich is outside this module.
 
 `examples/complete` enables by default: Coder, Backstage, OneTimeSecret,
-Vaultwarden, Forgejo, Argo CD, Homepage, Pocket ID OIDC. Hermes and T3
+Vaultwarden, Forgejo, LiteLLM, Argo CD, Homepage, Pocket ID OIDC. Hermes and T3
 relay stay off unless overridden.
 
 **Reloader (ADR-015)**
@@ -175,8 +175,8 @@ relay stay off unless overridden.
 `platform-apps`, `atuin`, `coder`, `pocket-id`, `vaultwarden`. Workloads
 already annotate the OIDC Secret they read (`coder-oidc`, `homepage-oidc`,
 `backstage-oidc`, `onetimesecret-oidc`, `vaultwarden-oidc`,
-`forgejo-oidc`). Reloader does **not** watch `t3-relay`. Hermes reloads
-ConfigMap `hermes-config`.
+`forgejo-oidc`, `litellm-oidc`). Reloader does **not** watch `t3-relay`.
+Hermes reloads ConfigMap `hermes-config`.
 
 **pocket-id-operator**
 
@@ -249,13 +249,18 @@ ConfigMap `hermes-config`.
 
 **PoC of that async order (2026-12-21)**
 
-The reused sandbox could not host this proof: `platform-pocket-id` was
-`CrashLoopBackOff` on `v2.15.0`, and operator 1.2.0 refuses v2. The proof
-ran on a disposable k3d cluster `pocketid-op-poc` (Pocket ID **v3.3.0**,
-chart **1.2.0**, external `PocketIDInstance`). The sandbox, its Ingresses,
-and its Pocket ID pin were left unchanged. The disposable cluster was
-deleted after the evidence was collected. No Secret values are recorded
-here.
+The reused sandbox on 2026-12-21 could not host this proof:
+`platform-pocket-id` was `CrashLoopBackOff` on `v2.15.0`, and operator
+1.2.0 refuses v2. The proof ran on a disposable k3d cluster
+`pocketid-op-poc` (Pocket ID **v3.3.0**, chart **1.2.0**, external
+`PocketIDInstance`). The sandbox, its Ingresses, and its Pocket ID pin
+were left unchanged. On 2026-12-22 the host k3d `homelab-sandbox` (env
+105) turned out to be an orphan (its tailnet names belong to DevPod
+`homelab-sandbox-105`), and its `pocketid` database was reset with owner
+approval; the working sandbox for implementation is
+`homelab-sandbox-103` (`vymarkov/homelab` master, ESO in place, Pocket ID
+healthy on `v2.15.0`). The disposable cluster was deleted after the
+evidence was collected. No Secret values are recorded here.
 
 Observed order for client `poc-app-3` applied **before** group
 `poc-users-3`:
@@ -580,7 +585,7 @@ When Option C is implemented:
 7. OneTimeSecret `cookie_secret`: **ExternalSecret** (ADR-052).
 8. Client-secret rotation: **by hand only**.
 9. Test clusters: **greenfield on a separate disposable k3d**; the prod
-   migration plan on the reused `homelab-sandbox`. The sandbox is not
+   migration plan on the reused `homelab-sandbox-103`. The sandbox is not
    recreated.
 10. (2026-12-22, after review) Operator chart: **version only, no digest
     check**. The ApplicationSet Helm row takes a version, and the repo
@@ -594,7 +599,10 @@ ADR waits until it is merged and live.
 Docs-only. This PR changes no cluster that the lab uses.
 
 Already recorded on 2026-12-21, on disposable k3d `pocketid-op-poc`
-(Pocket ID v3.3.0, operator 1.2.0), not on `homelab-sandbox`:
+(Pocket ID v3.3.0, operator 1.2.0), not on `homelab-sandbox`: the host
+k3d `homelab-sandbox` (env 105) was later found to be an orphan, and its
+`pocketid` database was reset with owner approval on 2026-12-22. The
+working sandbox is `homelab-sandbox-103`.
 
 1. Client CR applied before its group: apply returned; Pocket ID had no
    client; no Secret.
@@ -606,8 +614,11 @@ Already recorded on 2026-12-21, on disposable k3d `pocketid-op-poc`
 
 The implementation PR, after ADR-055 and this ADR are accepted, proves
 both plans with Secret values redacted. Migration runs on the reused
-`homelab-sandbox`; greenfield on a separate disposable k3d with its own
-kube context, state and `.env` (owner answer 9).
+`homelab-sandbox-103`; greenfield on a separate disposable k3d with its own
+kube context, state and `.env` (owner answer 9). The implementation PR
+commits `docs/rollouts/ADR-037-pocket-id-operator.md` and adds a **Rollout
+plan** section to its description (`writing-an-adr` step 5, gated since
+PR #6).
 
 1. Pocket ID healthy on v3; DB URI remains one key.
 2. Before and after adoption: client ids, allowed groups, membership,
@@ -629,5 +640,6 @@ kube context, state and `.env` (owner answer 9).
 9. `terraform plan` from `examples/complete` shows no `pocketid_*` and no
    Pocket ID provider.
 
-Stop if Pocket ID, Argo CD SSO, or the sandbox Git revision is wrong. Do
-not recreate the sandbox. After merge, point the sandbox back at `master`.
+Stop if Pocket ID, Argo CD SSO, or the `homelab-sandbox-103` Git revision
+is wrong. Do not recreate the sandbox. After merge, point
+`homelab-sandbox-103` back at `master`.
