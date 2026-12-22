@@ -31,6 +31,9 @@
     DB URI and encryption key are ExternalSecrets)
   - [ADR-038](ADR-038-t3-relay-k3d.md) (number **037** stayed reserved for this
     decision)
+  - ADR-055 (Pocket ID v2.15.0 → v3.3.0 upgrade; Proposed in
+    [Forgejo PR #4](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/4)).
+    Operator 1.2.0 depends on it.
 - Source draft: GitHub
   [k8s-homelab PR 127](https://github.com/vymarkov/k8s-homelab/pull/127)
   (`docs/pocket-id-operator-adr-037`, commit `0eba8df`, 2026-11-21). That PR
@@ -311,7 +314,7 @@ Switch the provider to `pocket-id/pocketid` `~> 3.1` after the IdP is on v3.
 
 ### E. Defer
 
-Leave Layer 3 as it is. Revisit after a Pocket ID v3 ADR.
+Leave Layer 3 as it is. Revisit after ADR-055 (Pocket ID v3).
 
 - Cost: archived Trozz module, November ADR stays unimplemented, 037 stays
   Proposed.
@@ -328,10 +331,14 @@ Owner answers were recorded on 2026-12-21 (see
 replaced.
 
 The chosen path is **Option C**: Pocket ID moves to v3, then operator
-1.2.0 manages OIDC clients and groups. The v3 upgrade needs its own ADR
-or amendment first. That is why this ADR stays **Proposed**: it can be
-accepted only after that upgrade decision. Until then, ADR-006 Layer 3
-(Option A) stays the live path.
+1.2.0 manages OIDC clients and groups. The operator path depends on the
+v3 upgrade proposed in ADR-055
+([Forgejo PR #4](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/4)).
+ADR-055's owner answers are already recorded there (2026-12-21: backup is a
+`pocketid` dump plus a CNPG Backup; `FILE_BACKEND=database`; prod pins
+`argocd_code_revision` before merge). This ADR stays **Proposed** until
+ADR-055 is accepted and live. Until then, ADR-006 Layer 3 (Option A) stays
+the live path.
 
 The implementation has **two plans** with the same end state:
 
@@ -390,7 +397,7 @@ House-style notes for a later implementation PR, **not** owner decisions:
 
 ## Consequences
 
-Until the Pocket ID v3 upgrade is accepted:
+Until ADR-055 (Pocket ID v3) is accepted and live:
 
 - Terraform Layer 3, `pocketid_oidc_enabled`, and the seed group stay.
 - ADR-038's reservation note stays historically true and factually stale
@@ -421,7 +428,7 @@ When Option C is implemented:
 
 ## Owner answers (2026-12-21)
 
-1. Path: **C**. Pocket ID v3 first, through its own ADR or amendment,
+1. Path: **C**. Pocket ID v3 first, through its own ADR (now ADR-055),
    then operator 1.2.0.
 2. Operator in the login path: **yes**, with chart and image digests
    pinned and release notes read on every bump.
@@ -441,7 +448,8 @@ When Option C is implemented:
    migration plan on the reused `homelab-sandbox`. The sandbox is not
    recreated.
 
-Still open, outside this ADR: the Pocket ID v3 upgrade ADR or amendment.
+Outside this ADR: ADR-055 (Pocket ID v3) has its owner answers and still
+needs review and acceptance.
 
 ## Test plan
 
