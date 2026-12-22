@@ -18,7 +18,7 @@ Secrets are encrypted with SOPS + age.
 | Shared `platform-apps` / `platform-system` review checklist (ADR-019) | [docs/agents/shared-namespaces.md](docs/agents/shared-namespaces.md) |
 | Day-2 secret exceptions (Backstage, Verdaccio, ARC runners, Hermes, T3 relay) | [docs/agents/secret-exceptions.md](docs/agents/secret-exceptions.md) |
 | Cluster prerequisites (HPA/metrics-server, known cases table) | [docs/agents/cluster-prereqs.md](docs/agents/cluster-prereqs.md) |
-| Writing or updating an ADR: number, shape, edition / Reloader / OIDC content (skill) | [.agents/skills/writing-an-adr/SKILL.md](.agents/skills/writing-an-adr/SKILL.md) |
+| Writing or updating an ADR: number, shape, edition / Reloader / OIDC content; the rollout plan an ADR implementation PR needs before merge (skill) | [.agents/skills/writing-an-adr/SKILL.md](.agents/skills/writing-an-adr/SKILL.md) |
 | Local k3d cluster and Tailscale certificate (Let's Encrypt) limits | [docs/agents/tailscale-certificates.md](docs/agents/tailscale-certificates.md) |
 | Sandbox testing: cluster selection, agent rules | [docs/agents/sandbox-testing.md](docs/agents/sandbox-testing.md) |
 | Changing or rotating app secrets, DB URIs, Reloader annotations (skill) | [.agents/skills/changing-app-secrets/SKILL.md](.agents/skills/changing-app-secrets/SKILL.md) |

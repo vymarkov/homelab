@@ -38,7 +38,8 @@ model executes each step's bounded task (see **Model choice**).
    owner says to proceed; a 👍 or "makes sense" is review, not a go.
 4. **Spec, plan, implementation.** Write a spec and a plan (a planning skill
    when available), then implement test-first, following the Terraform
-   conventions in AGENTS.md. When the PR changes Terraform code (`*.tf`,
+   conventions in AGENTS.md. The plan for an ADR implementation ends with a
+   rollout-plan task (step 5). When the PR changes Terraform code (`*.tf`,
    `*.tfvars`, `.terraform.lock.hcl`), run it through `terraform-skill` at
    least twice, fixing every finding after each run before the next; it is
    done when a run reports nothing new. A question the owner left open:
@@ -49,6 +50,11 @@ model executes each step's bounded task (see **Model choice**).
    the owner's reused k3d sandbox is in the PR. Take the sandbox through the
    `using-devpod` skill when it is available. Test on the owner's machines and
    that sandbox only; cloud Kubernetes is out of scope.
+   **Rollout plan:** an ADR implementation PR then also needs
+   `docs/rollouts/ADR-NNN-<slug>.md` and a **Rollout plan** section in its
+   description, per [`writing-an-adr`](skills/writing-an-adr/SKILL.md)
+   step 5 — even when no manual migration is needed. Until both exist the PR
+   stays a draft.
 6. **Cleanup.** Once the PR is merged or closed: release the devpod lease and
    point the sandbox Argo root back at `master` (`testing-app-changes`, step 8).
 
@@ -75,9 +81,9 @@ advancing.
 | 1. ADR | Planning | Proposed ADR, alternatives and owner questions; the coordinator adds the review synthesis |
 | 2. PR | Planning | PR with the ADR and all questions, options and recommendations |
 | 3. Owner's go | Planning | Summarize actual owner feedback and identify whether explicit implementation go exists; only the owner grants it |
-| 4a. Spec and plan | Planning | Spec and committed plan |
+| 4a. Spec and plan | Planning | Spec and committed plan; for an ADR, the plan's last task is the rollout plan |
 | 4b. Implementation | Implementation | Code, tests and required Terraform review evidence |
-| 5. Sandbox proof | Implementation | Evidence from the reused sandbox in the PR |
+| 5. Sandbox proof | Implementation | Evidence from the reused sandbox in the PR; for an ADR, `docs/rollouts/ADR-NNN-<slug>.md` and the PR's **Rollout plan** section |
 | 6. Cleanup | Implementation | Lease release and sandbox reset evidence after merge or closure |
 
 Step 4 requires separate launches for planning (4a) and implementation (4b).
@@ -97,6 +103,7 @@ implementation go and merge approval retain their existing meanings.
 | --- | --- |
 | "The primary already has the right model" | Launch a new child with the model explicitly selected. |
 | "Reuse the implementation child for proof and cleanup to save time" | Launch a new child for each step; carry forward evidence in its brief. |
+| "Sandbox is green and nothing migrates, so no rollout plan" | Every ADR implementation needs the plan and PR section; without them the PR is not ready. |
 | "The child approved proceeding" | Check the owner's actual go; a child's summary grants no authority. |
 
 ## Owner rules

@@ -111,6 +111,10 @@ so run them locally (step 1 below).
    not exist yet, wait for the checks (`gh pr checks --watch`), fix failures
    with normal commits.
 4. Only when every check is green: `gh pr ready` / ask for review.
+   An ADR implementation PR also needs `docs/rollouts/ADR-NNN-<slug>.md` and
+   a **Rollout plan** section in its description
+   ([`writing-an-adr`](../writing-an-adr/SKILL.md) step 5); green CI without
+   them is still a draft.
 
 The owner says "no need to wait for CI"? Do steps 2–3 anyway, tell them the PR
 stays a draft and you will mark it ready when the checks pass.
@@ -136,3 +140,4 @@ not docs-only should never have had the marker on its head.
 | "`[skip ci]` means nothing to verify" | The marker skips PR title lint, commitlint and the Terraform module guard. Run them locally. |
 | "Push the final commit together with the WIP commits" | One marker in the push skips it all. For a non-docs PR push the clean head on its own. |
 | "Ready for review now, CI will run later" | Non-docs: review starts on a green head. Draft until then. |
+| "CI is green, so the ADR implementation is ready" | Not without its rollout plan file and PR section. |
