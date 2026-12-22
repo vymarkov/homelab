@@ -1,6 +1,6 @@
 # ADR-055: Upgrade Pocket ID from v2.15.0 to v3
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-22)
 - Date: 2026-12-21
 - Deciders: owner
 - Related:
