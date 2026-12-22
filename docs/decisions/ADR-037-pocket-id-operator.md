@@ -25,8 +25,9 @@
   - [ADR-041](ADR-041-bitwarden-vaultwarden.md) (Vaultwarden OIDC Secret)
   - [ADR-043](ADR-043-forgejo-deploy.md) (Forgejo OIDC Secret keys `key` /
     `secret`)
-  - [ADR-047](ADR-047-litellm-gateway.md) (LiteLLM Admin UI OIDC is accepted
-    and not yet in `terraform/pocketid-oidc.tf`)
+  - [ADR-047](ADR-047-litellm-gateway.md) (LiteLLM Admin UI OIDC; group
+    `litellm-admins`, client `litellm`, Secret `litellm-oidc` in
+    `terraform/pocketid-oidc.tf` since 2026-12-22)
   - [ADR-052](ADR-052-eso-sops-provider.md) (ESO + eso-sops-provider; Pocket ID
     DB URI and encryption key are ExternalSecrets)
   - [ADR-038](ADR-038-t3-relay-k3d.md) (number **037** stayed reserved for this
@@ -127,6 +128,7 @@ Groups (each non-seed group `depends_on` `pocketid_group.immich_users`):
 | `forgejo-users` | `pocketid_oidc_enabled && forgejo_enabled` |
 | `hermes-users` | `pocketid_oidc_enabled && hermes_agent_enabled` |
 | `t3-relay-users` | `t3_relay_enabled && pocketid_oidc_enabled` |
+| `litellm-admins` | `pocketid_oidc_enabled && litellm_enabled` |
 
 Clients (`client_id` is pinned in Terraform):
 
@@ -139,6 +141,7 @@ Clients (`client_id` is pinned in Terraform):
 | `onetimesecret` | OneTimeSecret | no | yes | `{onetimesecret URL}/oauth2/callback` |
 | `vaultwarden` | Vaultwarden | no | yes | `{vaultwarden URL}/identity/connect/oidc-signin` |
 | `forgejo` | Forgejo | no | **no** | `{forgejo URL}/user/oauth2/pocket-id/callback` |
+| `litellm` | LiteLLM | no | **no** | `{litellm URL}/sso/callback` |
 | `hermes` | Hermes | **yes** | yes | `{hermes dashboard URL}/auth/callback` |
 | `t3-code` | T3 Code | **yes** | yes | `t3code://app/oidc/callback`, `http://127.0.0.1:34338/callback`, `t3code://oidc` |
 
@@ -153,14 +156,14 @@ Terraform-seeded OIDC Secrets (ADR-005 exceptions,
 | `onetimesecret-oidc` | `platform-apps` | `client_id`, `client_secret`, `cookie_secret` | oauth2-proxy sidecar |
 | `vaultwarden-oidc` | `vaultwarden` | `client_id`, `client_secret` | Vaultwarden |
 | `forgejo-oidc` | `platform-apps` | `key`, `secret` | Forgejo chart `gitea.oauth[0].existingSecret` |
+| `litellm-oidc` | `platform-apps` | `client_id`, `client_secret` | LiteLLM generic SSO |
 
 Argo CD reads the client secret from Helm
 `oidc.pocketid.clientSecret` (`terraform/argocd.tf`); `oidc.config` sets
 `clientID: argocd`. Hermes reads `OIDC_CLIENT_ID=hermes` from Terraform
 ConfigMap `hermes-config` (public client, no OIDC Secret). T3 relay
-ConfigMap sets `OIDC_AUDIENCE=t3-code`. LiteLLM group `litellm-admins` and
-client `litellm` are decided in ADR-047 and are **not** in the Terraform
-tree yet. Immich is outside this module.
+ConfigMap sets `OIDC_AUDIENCE=t3-code`. LiteLLM (ADR-047) reads
+`litellm-oidc`. Immich is outside this module.
 
 `examples/complete` enables by default: Coder, Backstage, OneTimeSecret,
 Vaultwarden, Forgejo, Argo CD, Homepage, Pocket ID OIDC. Hermes and T3
@@ -400,6 +403,7 @@ Choices that hold in both plans:
 | `onetimesecret` | `platform-apps` | `onetimesecret-users` | `onetimesecret-oidc` (`client_id`, `client_secret`) |
 | `vaultwarden` | `vaultwarden` | `vaultwarden-users` | `vaultwarden-oidc` (`client_id`, `client_secret`) |
 | `forgejo` | `platform-apps` | `forgejo-users` | `forgejo-oidc` (`key`, `secret`) |
+| `litellm` | `platform-apps` | `litellm-admins` | `litellm-oidc` (`client_id`, `client_secret`) |
 | `hermes` | `platform-apps` | `hermes-users` | none: `spec.secret.enabled: false` |
 | `t3-code` | `t3-relay` | `t3-relay-users` | none: `spec.secret.enabled: false` |
 
@@ -473,7 +477,7 @@ restart → only then the `onetimesecret` client CR.
    changes nothing in prod.
 2. Encrypted copies of the Terraform state and a `pocketid` dump; list
    each client's secrets and fields in Pocket ID.
-3. Terraform apply: label the six `kubernetes_secret_v1.*_oidc` Secrets
+3. Terraform apply: label the seven `kubernetes_secret_v1.*_oidc` Secrets
    with `managed-by: pocket-id-operator`, create `argocd-oidc` with today's
    value, move Argo CD to `$argocd-oidc:client_secret`. Login still works.
 4. Terraform apply: `removed { destroy = false }` for every
@@ -549,13 +553,13 @@ When Option C is implemented:
   operator with cluster-wide Secret access, not an ADR-019 shared
   namespace. `docs/agents/secret-exceptions.md` gains the operator as the
   source of the OIDC Secrets, and anything that can mount Secrets in
-  `platform-apps` can read the three there.
+  `platform-apps` can read the four there.
 - Operator down: existing clients and logins keep working; changes stop.
   IdP down: CRs go not Ready and deletions wait. A Pocket ID v4 makes the
   operator refuse the instance.
 - A deleted client CR deletes the Pocket ID client unless the instance was
   deleted first; `Prune=false,Delete=false` covers only Git removal.
-- LiteLLM OIDC, when implemented, is one more client CR.
+- LiteLLM OIDC is one more client CR (`litellm`).
 
 ## Owner answers (2026-12-21)
 
