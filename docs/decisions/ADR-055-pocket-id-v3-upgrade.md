@@ -112,7 +112,8 @@ restore.
 - Terraform provider: `trozz/pocketid ~> 2.4.2` (`terraform/providers.tf`).
 - HTTP callbacks in Terraform today: only `http://localhost:8085/auth/callback`
   (Argo CD CLI) and `http://127.0.0.1:34338/callback` (T3 relay). Both are
-  loopback. Hermes and the others are HTTPS. T3 also uses `t3code://`.
+  loopback. Hermes, LiteLLM (`${local.litellm_url}/sso/callback`, ADR-047) and
+  the others are HTTPS. T3 also uses `t3code://`.
   The Immich client left Terraform state with `destroy = false`
   (`terraform/pocketid-oidc.tf`) and stays live; its old default callbacks
   were `http://<LAN-IP>:30041/…`. Live prod callbacks are unknown here.
@@ -145,6 +146,12 @@ restore.
   different `ENCRYPTION_KEY`; the pod has crashed since. ADR-052 D4 copies
   prod's encrypted files as is, so prod should keep its key; a healthy v2
   pod proves the key matches.
+- On 2026-12-22 the host k3d `homelab-sandbox` (env 105) turned out to be an
+  orphan (its tailnet names belong to DevPod `homelab-sandbox-105`). Its
+  `pocketid` database was reset with the owner's approval, and Layer 3
+  recreates clients and groups there. The working sandbox for the
+  implementation is `homelab-sandbox-103`: `vymarkov/homelab` master, ESO in
+  place, Pocket ID healthy on v2.15.0.
 
 ### Experiment (2026-12-22, disposable Docker)
 
@@ -271,7 +278,11 @@ itself (pin before merge, bump after backups) stands.
 - Every root module runs `terraform state replace-provider trozz/pocketid
   pocket-id/pocketid` once, in the order below.
 - Layer 3 resources, gates and the seed group stay. ADR-037 removes
-  Layer 3 later; dropping the seed-group `depends_on` now is churn.
+  Layer 3 later; dropping the seed-group `depends_on` now is churn. Master's
+  LiteLLM client (ADR-047: group `litellm-admins`, client `litellm`, HTTPS
+  callback) uses the same `pocketid_client` / `pocketid_group` resources and
+  is covered by the provider switch, the callback inventory and the apply 2
+  no-change gate.
 - The static key keeps every admin scope. It stays the ADR-006 exception
   (Terraform-seeded `pocket-id-static-api`); rotation stays as today:
   change `POCKETID_API_TOKEN`, apply, Reloader restarts Pocket ID.
@@ -331,8 +342,9 @@ itself (pin before merge, bump after backups) stands.
 `-refresh=false` and `-target` are not used: apply 1 runs while v2 is
 still up, and `argocd_root` depends on `helm_release.argocd`, which reads
 `pocketid_client.argocd`. Forks and other consumers get the same order in
-the rollout plan (`docs/rollouts/ADR-055-pocket-id-v3-upgrade.md`, written
-in the implementation PR).
+the rollout plan (`docs/rollouts/ADR-055-pocket-id-v3-upgrade.md`, committed
+in the implementation PR with a Rollout plan section in its description;
+`writing-an-adr` step 5, gated since PR #6).
 
 **Rollback**
 
@@ -406,13 +418,10 @@ Two clusters, as ADR-037 owner answer 9 set:
 
 Evidence names the synced SHA and redacts every secret and login code.
 
-1. Sandbox Pocket ID is Healthy on v2.15.0 before the change. Today it is
-   not: its `ENCRYPTION_KEY` changed at the ADR-052 cutover (Findings).
-   Fix it first, with the owner's go, by one of: put back the key the
-   `pocketid` database was encrypted with, if the sandbox still has it; or
-   reset the sandbox `pocketid` database and let Layer 3 recreate clients
-   and groups (sandbox users are lost). Without one of them the migration
-   proof cannot start.
+1. Sandbox Pocket ID is Healthy on v2.15.0 before the change. On the
+   working sandbox `homelab-sandbox-103` it is. The crashed host k3d
+   `homelab-sandbox` was an orphan; its `pocketid` database was reset with
+   the owner's approval on 2026-12-22 (Findings).
 2. Backup set: URI pre-flight passes; the dump restores into a scratch
    database; the CNPG `Backup` reaches `completed` (or, on k3d without S3,
    record that this step was skipped and why); callback inventory has no
@@ -424,8 +433,8 @@ Evidence names the synced SHA and redacts every secret and login code.
 4. Apply 2: `replace-provider`, `init -upgrade`, full plan shows no change
    to any `pocketid_*` on the full `examples/complete` module (the
    experiment proved it for the `pocketid_*` resources only).
-5. Browser login through Pocket ID for Argo CD and Coder with an emailed
-   code from Mailpit for the owner admin account; a user outside the
+5. Browser login through Pocket ID for Argo CD, Coder and LiteLLM with an
+   emailed code from Mailpit for the owner admin account; a user outside the
    allowed group is refused. An Argo CD session opened before the upgrade
    is still valid after it.
 6. Argo CD CLI login on `http://localhost:8085/auth/callback`; the T3 relay
