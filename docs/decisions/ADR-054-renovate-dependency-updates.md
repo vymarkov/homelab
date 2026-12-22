@@ -36,18 +36,25 @@ on explicit owner approval).
 
 ### Findings (checked 2026-12-22)
 
-- **Repo and remotes.** Forgejo `origin/master` is `dcd758d`. GitHub
-  `vymarkov/homelab` `master` is `d6b5834` (`chore(release): 0.5.1`).
-  `git merge-base --is-ancestor github/master origin/master` succeeds, and
+- **Repo and remotes.** Forgejo `origin/master` is `920ca91`
+  (`chore(release): 0.6.0`). GitHub `vymarkov/homelab` `master` is the
+  same commit. `git merge-base --is-ancestor github/master origin/master`
+  succeeds, and
   `git rev-list --left-right --count origin/master...github/master` is
-  `9 0`: GitHub is 9 commits **behind** Forgejo, with no commits of its own.
-  `gh api repos/vymarkov/homelab` reports `mirror_url: null`. Highest ADR on
-  `master` is ADR-053. Open Forgejo PRs on 2026-12-22: this PR
+  `0 0`: the two `master` branches currently match. Earlier on 2026-12-22
+  GitHub was 9 commits behind Forgejo `dcd758d`; that gap closed when
+  GitHub caught up. `gh api repos/vymarkov/homelab` still reports
+  `mirror_url: null`, so the match is a snapshot, not a continuous mirror.
+  Highest ADR on `master` is ADR-053. Open Forgejo PRs on 2026-12-22:
+  this PR
   [#3](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/3) (ADR-054),
   [#2](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/2) (ADR-037)
   and [#4](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/4)
-  (ADR-055). Next free number remains **ADR-054**. Live Argo CD `root` on
-  prod and on the k3d sandbox clones
+  (ADR-055). [#5](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/5)
+  (ADR-047) and
+  [#6](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/6)
+  have merged. Next free number remains **ADR-054**. Live Argo CD `root`
+  on prod and on the k3d sandbox clones
   `https://github.com/vymarkov/homelab.git` (`argocd/root-app.yaml`). A merge
   on Forgejo does not deploy until GitHub `master` moves. ADR-043 (still
   Proposed) made Forgejo primary for `vymarkov/dotfiles` and said other
@@ -85,8 +92,9 @@ on explicit owner approval).
   config. `--dry-run=extract` on this tree with that config: devcontainer
   2 files / 14 deps, dockerfile 1 file / 3 deps, mise 1 file / 15 deps
   (root `mise.toml`; the Hermes image file is ignored), terraform 14 files
-  / 42 deps, regex fileCount 3 / 15 deps (`features.yaml` is counted once
-  per regex manager, plus `terraform/eso-sops-provider.tf`). Lookup
+  / 42 deps, regex fileCount 3 / 16 deps (`features.yaml` is counted once
+  per regex manager, plus `terraform/eso-sops-provider.tf`). The extra
+  regex dep is the LiteLLM `chartVersion` row from ADR-047. Lookup
   without a GitHub token skipped mise tools (`github-token-required`).
   The default image has no `mise` binary; Renovate installs tools at
   runtime (`binarySource=install`).
@@ -128,8 +136,9 @@ on explicit owner approval).
   Kubernetes images, Coder template modules and `required_version`; those
   depTypes are disabled in `renovate.json5`.
   `terraform/modules/cursor-self-hosted-agents/versions.tf` is extracted.
-- **`features.yaml`.** 14 `chartVersion` rows: 11 HTTPS `chartRepo`, 3
-  host-only OCI (`code.forgejo.org`, `ghcr.io` ×2). Overlay files
+- **`features.yaml`.** 15 `chartVersion` rows: 11 HTTPS `chartRepo`, 4
+  host-only OCI (`code.forgejo.org`, `ghcr.io` ×2, `ghcr.io/berriai`
+  LiteLLM `1.110.4` from ADR-047). Overlay files
   `features.k3d.yaml` and `features.prod.yaml` have no `chartVersion`.
   `platform-sops-secrets-operator` is `enabled: "false"` and marked
   reference-only while Terraform owns the release (ADR-003). The live pin
@@ -195,10 +204,11 @@ on explicit owner approval).
 
 - Benefit: no PAT to operate, no scheduler in the lab. Argo CD already
   clones GitHub, so a merged GitHub PR can deploy after that remote moves.
-- Cost: PRs open on GitHub, not on Forgejo `origin`. GitHub `master` is
-  currently 9 commits behind Forgejo. Merging a GitHub PR while Forgejo
-  stays ahead diverges the two branches. The App cannot write Forgejo.
-  Mend-hosted runners are not on this tailnet.
+- Cost: PRs open on GitHub, not on Forgejo `origin`. The two `master`
+  branches currently match at `920ca91`, and GitHub still has
+  `mirror_url: null`. Merging a GitHub PR while Forgejo later moves, or
+  merging on Forgejo without copying GitHub, diverges the branches. The
+  App cannot write Forgejo. Mend-hosted runners are not on this tailnet.
 
 ### B. Renovate OSS on a tailnet host the owner already uses (recommended host if the owner picks Forgejo)
 
@@ -319,9 +329,10 @@ ADR-046.
 
 1. **Where Renovate runs, and on which Git host it opens PRs.**
    - A: Mend-hosted GitHub App on GitHub `vymarkov/homelab` — no lab
-     scheduler; PRs land on GitHub; GitHub `master` is 9 commits behind
-     Forgejo `dcd758d`; merging a GitHub PR diverges the branches; Argo CD
-     already deploys from GitHub. Rules out Forgejo as the PR target.
+     scheduler; PRs land on GitHub; GitHub `master` currently matches
+     Forgejo `920ca91`, and `mirror_url` is still null; merging a GitHub
+     PR after Forgejo moves diverges the branches; Argo CD already
+     deploys from GitHub. Rules out Forgejo as the PR target.
    - B: Renovate OSS on a tailnet host the owner already uses, against
      `forgejo.tailc64409.ts.net` — PRs on Forgejo `origin`; needs a
      dedicated bot user, an account-wide PAT, a GitHub.com token, and a
@@ -385,7 +396,7 @@ No cluster change. Evidence for this ADR:
 
 - `renovate-config-validator` on `renovate.json5`.
 - Renovate 45.47.1 `--dry-run=extract` on this tree: native
-  `helm_release` pins, 14 `features.yaml` rows, root `mise.toml` only, no
+  `helm_release` pins, 15 `features.yaml` rows, root `mise.toml` only, no
   duplicate Terraform Helm regex hits, Hermes `mise.toml` ignored.
 - `--dry-run=lookup` without a GitHub token: `argo-cd` is not on
   `renovate/terraform-helm-charts`; provider constraint rewrites are
