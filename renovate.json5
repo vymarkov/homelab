@@ -4,6 +4,9 @@
   // Hosted Mend cannot open PRs on Forgejo; hosting is an owner question in the ADR.
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
+  "semanticCommits": "enabled",
+  "semanticCommitType": "chore",
+  "automerge": false,
 
   // Scope: Terraform providers + helm_release, Argo chartVersion rows,
   // .devcontainer, and mise pins. Other managers stay off.
@@ -31,6 +34,12 @@
       "backstage/Dockerfile",
       "images/**/Dockerfile",
     ],
+  },
+
+  // Hermes image pin also hard-codes asset_pattern and Dockerfile licence URLs.
+  // A version-only bump would desync those files (ADR-053).
+  "mise": {
+    "ignorePaths": ["images/hermes-vaultwarden-source/mise.toml"],
   },
 
   // custom.regex is only for files the native managers do not edit:
@@ -105,9 +114,9 @@
       "enabled": false,
     },
     {
-      "description": "Local chart path and unpinned Tailscale release are not registry bumps",
+      "description": "Unpinned Tailscale release is not a registry bump. Local chart paths skip as invalid-value.",
       "matchManagers": ["terraform"],
-      "matchDepNames": ["tailscale-operator", "${path.module}/../helm/charts/garage"],
+      "matchDepNames": ["tailscale-operator"],
       "enabled": false,
     },
     {
@@ -117,9 +126,16 @@
       "groupName": "argocd helm charts",
     },
     {
-      "description": "Argo CD chart needs a dashboard approval even for minor/patch",
+      "description": "Reference-only sops-secrets-operator row; Terraform owns the live pin (ADR-003)",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["sops-secrets-operator"],
+      "enabled": false,
+    },
+    {
+      "description": "Argo CD chart is its own dashboard-approved PR; grouping it with other helm_release charts would hold the whole branch",
       "matchManagers": ["terraform"],
       "matchDepNames": ["argo-cd"],
+      "groupName": "argo-cd",
       "dependencyDashboardApproval": true,
     },
     {
@@ -129,7 +145,7 @@
       "groupName": "devcontainer",
     },
     {
-      "description": "One PR for mise tool pins (root mise.toml and image mise.toml files)",
+      "description": "One PR for root mise.toml tool pins",
       "matchManagers": ["mise"],
       "groupName": "mise tools",
     },
@@ -138,13 +154,6 @@
       "matchManagers": ["custom.regex"],
       "matchFileNames": ["terraform/eso-sops-provider.tf"],
       "groupName": "terraform helm charts",
-    },
-    {
-      "description": "Devcontainer patch updates wait for manual approval (owner rule)",
-      "matchManagers": ["devcontainer", "dockerfile"],
-      "matchFileNames": [".devcontainer/**"],
-      "matchUpdateTypes": ["patch"],
-      "automerge": false,
     },
     {
       "description": "Major updates wait for a manual approval on the dependency dashboard",

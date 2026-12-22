@@ -6,11 +6,14 @@
 - Related:
   - [ADR-002](ADR-002-argocd-gitops-minimal-terraform.md) (Argo CD owns day-2 charts; Terraform owns `helm_release` pins)
   - [ADR-003](ADR-003-two-command-platform-bootstrap.md) (platform Helm rows in `features.yaml` are reference-only while Terraform owns the release)
-  - [ADR-005](ADR-005-sops-in-cluster.md) (a Renovate token is a secret; it does not go in Git)
+  - [ADR-005](ADR-005-sops-in-cluster.md) (in-cluster SOPS today; a Renovate token is a secret and does not go in Git)
+  - [ADR-032](ADR-032-semantic-release-changelog.md) (conventional commits; `fix:` cuts a patch release)
   - [ADR-033](ADR-033-prefer-git-over-runtime-scripts.md) (version bumps land as Git commits, not runtime writes)
   - [ADR-034](ADR-034-public-homelab-repo.md) (this repo is the public module; no secrets go into `renovate.json5`)
+  - [ADR-043](ADR-043-forgejo-deploy.md) (Forgejo deploy; Actions and any runner pool are out of scope)
   - [ADR-046](ADR-046-bootstrap-cli.md) (Accepted; Phase 1 still names a future `renovate.json` and a hosted GitHub App for `cli/atlas`)
-  - [ADR-052](ADR-052-eso-sops-provider.md) (ESO cutover; this number is taken — Renovate is **not** ADR-052)
+  - [ADR-052](ADR-052-eso-sops-provider.md) (Accepted; supersedes ADR-005 after the N+1 cutover; in-cluster secret path if the bot later runs in the cluster)
+  - [ADR-053](ADR-053-hermes-vaultwarden-secrets.md) (Hermes `bw` pin, OSS asset, and GPLv3 licence files move together)
   - Source proposal: [k8s-homelab PR 198](https://github.com/vymarkov/k8s-homelab/pull/198) (unmerged; that tree numbered the same text ADR-052)
 
 ## Context
@@ -21,49 +24,72 @@ Chart, provider and tool versions are pinned by hand in `terraform/*.tf`
 `mise.toml` under `images/hermes-vaultwarden-source/`. Nothing reports drift.
 
 The earlier proposal assumed a hosted Renovate GitHub App on
-`vymarkov/k8s-homelab`. Canonical Git for this tree is Forgejo
-(`origin` → `https://forgejo.tailc64409.ts.net/vymarkov/homelab.git`). GitHub
-`vymarkov/homelab` is a separate public remote. ADR-051 (mise replaces Devbox)
-is **not** on this `master`; the live pins are read from `mise.toml` itself.
+`vymarkov/k8s-homelab`. This checkout's `origin` is Forgejo
+(`https://forgejo.tailc64409.ts.net/vymarkov/homelab.git`). GitHub
+`vymarkov/homelab` is a separate public remote. Argo CD still clones GitHub.
+ADR-051 (mise replaces Devbox) is **not** on this `master`; the live pins are
+read from `mise.toml` itself.
 
 The owner wants a bot that opens weekly pull requests for those pins. Merging
 stays with the owner ([`.agents/coder.md`](../../.agents/coder.md): merge only
 on explicit owner approval).
 
-### Findings (checked 2026-12-21)
+### Findings (checked 2026-12-22)
 
-- **Repo and remotes.** `origin/master` is `dcd758d`. Highest ADR on `master`
-  is ADR-053. Open Forgejo PR
-  [#2](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/2) holds
-  ADR-037 and does not raise the max. Next free number is **ADR-054**.
-  GitHub `vymarkov/homelab` `master` is `d6b5834` (`chore(release): 0.5.1`),
-  **ahead of** Forgejo `master`. `gh api repos/vymarkov/homelab` reports
-  `mirror_url: null` (not a GitHub mirror object). Argo CD
-  (`argocd/root-app.yaml`) still clones
-  `https://github.com/vymarkov/homelab.git`.
+- **Repo and remotes.** Forgejo `origin/master` is `dcd758d`. GitHub
+  `vymarkov/homelab` `master` is `d6b5834` (`chore(release): 0.5.1`).
+  `git merge-base --is-ancestor github/master origin/master` succeeds, and
+  `git rev-list --left-right --count origin/master...github/master` is
+  `9 0`: GitHub is 9 commits **behind** Forgejo, with no commits of its own.
+  `gh api repos/vymarkov/homelab` reports `mirror_url: null`. Highest ADR on
+  `master` is ADR-053. Open Forgejo PRs on 2026-12-22: this PR
+  [#3](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/3) (ADR-054),
+  [#2](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/2) (ADR-037)
+  and [#4](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/4)
+  (ADR-055). Next free number remains **ADR-054**. Live Argo CD `root` on
+  prod and on the k3d sandbox clones
+  `https://github.com/vymarkov/homelab.git` (`argocd/root-app.yaml`). A merge
+  on Forgejo does not deploy until GitHub `master` moves. ADR-043 (still
+  Proposed) made Forgejo primary for `vymarkov/dotfiles` and said other
+  repositories stay on GitHub; this tree's `origin` is Forgejo anyway.
 - **Hosted Mend / edition.** [Mend Renovate Cloud-hosted](https://docs.renovatebot.com/mend-hosted/overview/)
-  (docs 45.47.1) lists GitHub, GitLab, Bitbucket Cloud and Azure DevOps.
-  Forgejo is absent. [Running Renovate](https://docs.renovatebot.com/getting-started/running/)
-  lists Mend Community Cloud as GitHub.com and Bitbucket Cloud; Mend
-  self-hosted CE/EE as GitHub, GitLab and Bitbucket Data Center. Community
-  Cloud is free for public and private GitHub repos
-  ([Marketplace](https://github.com/marketplace/renovate)). The GitHub App
+  (docs 45.48.3) lists GitHub, GitLab, Bitbucket Cloud and Azure DevOps.
+  Forgejo is absent. Community Cloud is a free tier for public and private
+  repositories on those platforms. [Running Renovate](https://docs.renovatebot.com/getting-started/running/)
+  lists Mend self-hosted CE/EE as GitHub.com, GitHub Enterprise Server,
+  GitLab.com, GitLab Self-Managed and Bitbucket Data Center. The GitHub App
   **cannot** open pull requests on Forgejo `vymarkov/homelab`. A GitHub-only
-  install would open PRs on the GitHub remote, which is not `origin` and is
-  currently on a different commit.
+  install would open PRs on the GitHub remote. Merging those PRs while
+  Forgejo stays ahead would diverge the two `master` branches.
 - **Forgejo platform (OSS CLI).** [Forgejo platform docs](https://docs.renovatebot.com/modules/platform/forgejo/)
-  (45.47.1): Renovate OSS supports `platform=forgejo` with a PAT
-  (`repo` read/write, `user` read, `issue` read/write on Forgejo ≥ 1.20).
-  The PAT is administrator config, not repo config. Forgejo here is on the
-  tailnet (`forgejo.tailc64409.ts.net`); the unauthenticated
-  `/api/v1/version` call returned `Only signed in user is allowed to call APIs`.
-  Mend-hosted runners are not on this tailnet.
+  (45.48.3): Renovate OSS supports `platform=forgejo` with a PAT:
+  `repo` read/write, `user` read, `issue` read/write, and `organization`
+  read, on Forgejo ≥ 1.20. The PAT is administrator config, not repo config.
+  [Forgejo 15 token scopes](https://forgejo.org/docs/v15.0/user/token-scope/):
+  a "Specific repositories" token may carry only `repository` and `issue`
+  scopes, so it cannot satisfy `user` read. The token must be account-wide
+  on its user. A dedicated bot user with write access to this repo only
+  keeps that blast radius off the owner account. `master` branch protection
+  on this Forgejo repo is unchecked. Forgejo here is on the tailnet
+  (`forgejo.tailc64409.ts.net`); the unauthenticated `/api/v1/version` call
+  returned `Only signed in user is allowed to call APIs`. Mend-hosted
+  runners are not on this tailnet. [Running Renovate](https://docs.renovatebot.com/getting-started/running/)
+  also asks a non-GitHub platform to set `RENOVATE_GITHUB_COM_TOKEN`.
+- **Forgejo Actions.** ADR-043 leaves Forgejo Actions and any runner pool
+  out of scope. On 2026-12-22 production Forgejo queued this PR's five
+  checks; `action_runner` had 0 registered runners, so the jobs stayed
+  Waiting. Forgejo Actions cannot host Renovate until a runner ADR lands.
+  GitHub-hosted Actions cannot reach the tailnet Forgejo API.
 - **CLI used for this check.** `ghcr.io/renovatebot/renovate:latest` =
-  **45.47.1**. `renovate-config-validator --strict` passed.
-  `--dry-run=extract` on this tree with the updated `renovate.json5`:
-  dockerfile 1 file, mise 2 files / 16 deps, terraform 14 files / 42 deps,
-  regex 3 files / 15 deps (14 `chartVersion` rows + the `0.1.2` local).
-  Lookup without a GitHub token skipped mise tools (`github-token-required`).
+  **45.47.1**. `renovate-config-validator --strict` passed on the updated
+  config. `--dry-run=extract` on this tree with that config: devcontainer
+  2 files / 14 deps, dockerfile 1 file / 3 deps, mise 1 file / 15 deps
+  (root `mise.toml`; the Hermes image file is ignored), terraform 14 files
+  / 42 deps, regex fileCount 3 / 15 deps (`features.yaml` is counted once
+  per regex manager, plus `terraform/eso-sops-provider.tf`). Lookup
+  without a GitHub token skipped mise tools (`github-token-required`).
+  The default image has no `mise` binary; Renovate installs tools at
+  runtime (`binarySource=install`).
 - **Native Terraform `helm_release`.** The
   [terraform manager](https://docs.renovatebot.com/modules/manager/terraform/)
   now extracts `helm_release` versions, including OCI charts. Extract of the
@@ -79,19 +105,36 @@ on explicit owner approval).
   `ghcr.io/vymarkov/charts/eso-sops-provider`. The literal is
   `eso_sops_provider_chart_version = "0.1.2"`; the image tag local is
   `v0.1.2`. `tailscale-operator` has no `version`. `garage` is a local
-  chart path.
+  chart path (`skipReason: invalid-value`). Lookup on 2026-12-22 proposed
+  `argo-cd` 9.3.7 → 9.7.1, `cluster` 0.8.1 → 0.9.0 and
+  `sops-secrets-operator` 0.22.0 → 0.30.2 on one
+  `renovate/terraform-helm-charts` branch until `argo-cd` got its own
+  `groupName`. Renovate sets branch-level dashboard approval when **any**
+  upgrade on the branch asks for it (`generate.js`).
 - **`required_providers`.** Eleven providers in `terraform/providers.tf`,
   most with `~>` ranges; `helm` is exact `3.1.1`. Lock file
   `terraform/.terraform.lock.hcl` is present. Terraform manager can update
-  that lock file ([terraform manager](https://docs.renovatebot.com/modules/manager/terraform/)).
-  Default `rangeStrategy: auto` updates the lock file inside a `~>` range
-  and rewrites the constraint when a new major appears. The same manager
-  also extracts Kubernetes images, Coder template modules and
-  `required_version`; those depTypes are disabled in `renovate.json5` so
-  the first PRs stay on providers and Helm charts.
+  that lock file. Default `rangeStrategy: auto` rewrites a constraint when
+  the allowed range no longer includes the new version: lookup proposed
+  `helm` `3.1.1` → `3.3.0`, `tailscale` `~> 0.18` → `~> 0.30`, `pocketid`
+  `~> 2.4.2` → `~> 2.5.0`. Renovate updates only a sibling or parent
+  `.terraform.lock.hcl`. `config:recommended` adds `**/examples/**` to
+  `ignorePaths`, so the three example lock files that pin `helm` 3.1.1
+  (`examples/{complete,minimal,onepassword}`) and
+  `examples/disaster-recovery/providers.tf` (`helm` exact `3.1.1`) stay
+  untouched. A throwaway copy of `examples/minimal` with the module pin
+  moved to `3.3.0` failed `terraform init`: locked provider `helm` 3.1.1
+  does not match constraint `3.3.0`. The same manager also extracts
+  Kubernetes images, Coder template modules and `required_version`; those
+  depTypes are disabled in `renovate.json5`.
+  `terraform/modules/cursor-self-hosted-agents/versions.tf` is extracted.
 - **`features.yaml`.** 14 `chartVersion` rows: 11 HTTPS `chartRepo`, 3
   host-only OCI (`code.forgejo.org`, `ghcr.io` ×2). Overlay files
   `features.k3d.yaml` and `features.prod.yaml` have no `chartVersion`.
+  `platform-sops-secrets-operator` is `enabled: "false"` and marked
+  reference-only while Terraform owns the release (ADR-003). The live pin
+  is `terraform/sops-secrets-operator.tf`. `cluster` and `app-template`
+  also appear in both Terraform and `features.yaml`.
 - **`.devcontainer`.** Runtime image is
   `ghcr.io/vymarkov/homelab/devcontainer:master` (mutable tag). Features
   live in `devcontainer.build.json`. Dockerfile base
@@ -99,17 +142,24 @@ on explicit owner approval).
   dockerfile patterns also match `backstage/Dockerfile` and
   `images/*/Dockerfile`. `managerFilePatterns` only adds to defaults, so
   this config sets dockerfile `ignorePaths` for `backstage/Dockerfile` and
-  `images/**/Dockerfile`.
+  `images/**/Dockerfile`. `.devcontainer/devcontainer-lock.json` is
+  committed; the 45.47.1 devcontainer manager documents no lock-file
+  update. Current `.devcontainer` pins are the mutable `:master` tag, the
+  `26-bookworm` image, and feature versions; none of those is a patch
+  version today.
 - **mise.** Root `mise.toml` pins 15 tools; extract reads `lockedVersion`
-  from `mise.lock`. A second file
-  `images/hermes-vaultwarden-source/mise.toml` pins
-  `github:bitwarden/clients` `cli-v2026.6.0`. Lookup without a GitHub token
-  skips those deps (`github-token-required`). The
+  from `mise.lock`. The
   [mise manager](https://docs.renovatebot.com/modules/manager/mise/)
   updates `mise.lock` by running `mise lock`. Safe mode (`MISE_SAFE=1`)
   needs mise ≥ 2026.7.12; this repo sets `min_version = "2026.12.0"`. If
   the Renovate runtime cannot use safe mode, a self-hosted admin must allow
   `mise` in `allowedUnsafeExecutions` or the lock file stays stale.
+  `images/hermes-vaultwarden-source/mise.toml` pins
+  `github:bitwarden/clients` `cli-v2026.6.0` **and**
+  `asset_pattern = "bw-oss-linux-2026.6.0.zip"`. The Dockerfile also
+  hard-codes `cli-v2026.6.0` in the GPLv3 licence URL, notice and image
+  label (ADR-053). The mise manager does not edit `asset_pattern` or the
+  Dockerfile, so this config ignores that `mise.toml`.
 - **OSV.** [`osvVulnerabilityAlerts`](https://docs.renovatebot.com/configuration-options/#osvvulnerabilityalerts)
   is experimental and queries OSV only for datasources such as `npm`,
   `pypi`, `go`, `maven`. Helm, Docker, `terraform-provider` and
@@ -117,12 +167,18 @@ on explicit owner approval).
 - **Forgejo labels.** [`labels`](https://docs.renovatebot.com/configuration-options/#labels)
   on Forgejo attach only labels that already exist. This PR does not create
   Forgejo labels, so `renovate.json5` sets none.
-- **CI pins of the same tools.** `.github/workflows/runner-probe.yaml`
-  hard-codes Terraform `1.15.0`, kubectl `1.33.3`, Helm `3.19.1`, k3d
-  `5.9.0`. `.github/workflows/examples-minimal.yaml` sets
-  `terraform_version: 1.15.0`. A mise Terraform bump fails those jobs until
-  the workflows change in the same PR. Forgejo `fj actions tasks` on this
-  repo returned **0 tasks** (no Actions runs recorded).
+- **CI pins of the same tools.** `images/gha-runner/smoke.sh` greps
+  Terraform `1.15.0`, kubectl `1.33.3` and Helm `v3.19.1`.
+  `.github/workflows/build-gha-runner-image.yml` triggers on `mise.toml` /
+  `mise.lock`. `.devcontainer/devcontainer.build.json` also pins Terraform
+  `1.15.0`. `.github/workflows/runner-probe.yaml` does not trigger on
+  `mise.toml`. `.github/workflows/examples-minimal.yaml` path filters
+  exclude `mise.toml`. `helm-charts.yaml` and `homepage-checks.yaml` do
+  trigger on `mise.toml`. This lookup resolved `semanticCommits` to
+  disabled (`score=0`); `renovate.json5` now sets
+  `"semanticCommits": "enabled"` and `"semanticCommitType": "chore"` so
+  titles match `conventional-commits.yaml` and a `fix:` commit does not
+  cut a patch release (ADR-032).
 - **ADR-046.** `cli/atlas/` is **not** on this `master`. ADR-046 still says
   Phase 1 adds `renovate.json` and that the owner installs the Renovate
   GitHub App. ADR-046 decision 18 already noted Renovate can run on
@@ -137,27 +193,41 @@ on explicit owner approval).
 
 ### A. Mend-hosted Renovate GitHub App on GitHub `vymarkov/homelab`
 
-- Benefit: no PAT to operate, no scheduler in the lab.
+- Benefit: no PAT to operate, no scheduler in the lab. Argo CD already
+  clones GitHub, so a merged GitHub PR can deploy after that remote moves.
 - Cost: PRs open on GitHub, not on Forgejo `origin`. GitHub `master` is
-  currently a different commit. The App cannot write Forgejo. Rules out
-  "canonical Git is Forgejo".
+  currently 9 commits behind Forgejo. Merging a GitHub PR while Forgejo
+  stays ahead diverges the two branches. The App cannot write Forgejo.
+  Mend-hosted runners are not on this tailnet.
 
-### B. Renovate OSS with `platform=forgejo` (recommended once the owner picks a host)
+### B. Renovate OSS on a tailnet host the owner already uses (recommended host if the owner picks Forgejo)
 
-- Benefit: PRs open on the canonical repo. Official Forgejo support.
-- Cost: a Forgejo PAT (ADR-005 if stored for automation), a GitHub.com
-  token for changelog/API rate limits
-  ([Running Renovate](https://docs.renovatebot.com/getting-started/running/)),
-  and a scheduler the lab operates. Mend-hosted does not offer this path.
-  The runner must reach `forgejo.tailc64409.ts.net`.
+- Benefit: PRs open on Forgejo `origin`. Official Forgejo support. No new
+  cluster workload and no in-cluster secret.
+- Cost: a dedicated Forgejo bot user, an account-wide PAT (`repo` write,
+  `user` read, `issue` write, `organization` read), a GitHub.com token for
+  changelog/API rate limits, a weekly schedule on a machine that can reach
+  `forgejo.tailc64409.ts.net`, and a separate step to copy merged Forgejo
+  `master` to GitHub before Argo CD deploys. Forgejo Actions cannot run
+  this job today (no runner; ADR-043).
 
-### C. Dependabot
+### C. Renovate OSS as an in-cluster CronJob
+
+- Benefit: same Forgejo PR target as B, with the schedule inside the lab.
+- Cost: everything in B, plus a SopsSecret (ADR-005 today; ADR-052
+  ExternalSecret after that cutover) or a new
+  [secret-exceptions.md](../agents/secret-exceptions.md) entry, Reloader
+  on every Secret the CronJob reads, and the Tailscale DNSConfig / CoreDNS
+  `ts.net` path ADR-052 records for pods that call a Tailscale Ingress.
+  A hosting ADR would own that workload. This ADR does not add it.
+
+### D. Dependabot
 
 - Benefit: built into GitHub.
 - Cost: GitHub-only; no `features.yaml` `chartVersion` support; same
-  canonical-Git problem as A.
+  GitHub-remote problem as A.
 
-### D. Do nothing
+### E. Do nothing
 
 - Benefit: no new token, no new PRs.
 - Cost: pins keep drifting.
@@ -166,30 +236,44 @@ on explicit owner approval).
 
 Use **Renovate** (not Dependabot) to propose the pin updates below.
 **Where the bot runs is open question 1.** This draft does **not** choose
-the hosted GitHub App: that App cannot open PRs on Forgejo.
+the hosted GitHub App: that App cannot open PRs on Forgejo. It also does
+**not** install a scheduler.
 
 Until the owner answers question 1, nobody installs an App, stores a PAT,
 or starts a scheduler. `renovate.json5` is the proposed repo config only.
+The defaults below are proposed, pending the matching open questions.
 
-Repo rules in `renovate.json5`:
+Proposed repo rules in `renovate.json5`:
 
 1. **Schedule:** weekly, `before 6am on monday`. At most 3 open PRs.
-2. **Grouping:** Terraform providers; Terraform Helm charts (native
-   `helm_release` plus the eso-sops-provider local pin); Argo CD
-   `features.yaml` rows; `.devcontainer`; mise pins (root and the Hermes
-   image file).
-3. **Automerge:** none. Every Renovate PR waits for the owner.
+2. **Grouping:** Terraform providers; Terraform Helm charts except
+   `argo-cd` (native `helm_release` plus the eso-sops-provider local pin);
+   `argo-cd` on its own dashboard-approved branch; Argo CD `features.yaml`
+   rows; `.devcontainer`; root mise pins.
+3. **Automerge:** none (proposed default, pending question 2). Every
+   Renovate PR waits for the owner.
 4. **Major updates:** dashboard approval, never automerged.
 5. **Scope:** managers `terraform`, `devcontainer`, `dockerfile` (other
-   Dockerfiles ignored), `mise`, `custom.regex` (`features.yaml` and the
-   eso-sops-provider local). GitHub Actions, Coder templates and Kubernetes
-   images in Terraform stay out (open questions).
+   Dockerfiles ignored), `mise` (root file only), `custom.regex`
+   (`features.yaml` except the reference-only sops-secrets-operator row,
+   and the eso-sops-provider local). GitHub Actions, Coder templates,
+   Kubernetes images in Terraform, and the Hermes image pin stay out
+   (open questions). Proposed default pending question 6.
 6. **Argo CD chart:** every `argo-cd` chart update waits for dashboard
-   approval.
+   approval and does not share a branch with other Terraform Helm charts.
 7. **`osvVulnerabilityAlerts`:** left on; Findings record that it does not
    cover the datasources in this scope.
+8. **Commits:** `semanticCommits` enabled, type `chore`.
 
-Renovate does not change the `:master` devcontainer tag (open question 3).
+Renovate does not change the `:master` devcontainer tag (proposed default,
+pending question 3).
+
+If question 1 picks B or C: dedicated bot user; PAT and GitHub.com token
+stay with the owner (ADR-005 / ADR-034); rotate by minting a new token and
+revoking the old one; stop by disabling the schedule, revoking the PAT and
+closing bot PRs. A missed Monday run is visible as a dashboard that did
+not update. C waits for a hosting ADR that names the Secret, Reloader list
+and tailnet DNS path.
 
 [ADR-046](ADR-046-bootstrap-cli.md) stays Accepted. Its Phase 1 line that
 "the owner installs the Renovate GitHub App" is **deferred** to question 1
@@ -200,43 +284,64 @@ ADR-046.
 
 - After hosting is chosen and the config is on `master`, bumps arrive as
   branches and PRs on **that** Git host. Merging always needs the owner.
+  A Forgejo merge does not move Argo CD until GitHub `master` is updated.
 - Helm bumps from `features.yaml` touch rows Argo CD reads; review
   `argocd app diff` before merge (`testing-app-changes`). Terraform
   `helm_release` bumps change live releases; run `terraform plan` from the
-  consumer root module, not from `terraform/`.
-- A mise Terraform / kubectl / Helm / k3d bump must update
-  `runner-probe.yaml` and `examples-minimal.yaml` in the same PR.
-  `kubectl` should stay within one minor of the cluster version.
+  consumer root module, not from `terraform/`. `cluster` and
+  `app-template` pins live in both Terraform and `features.yaml`; keep
+  those two rows in step by hand until a later grouping change.
+- A Terraform provider PR must also refresh
+  `examples/{complete,minimal,onepassword}/.terraform.lock.hcl` with
+  `terraform init -upgrade` and bump `examples/disaster-recovery/providers.tf`
+  when `helm` or `kubernetes` constraints change. Renovate will not edit
+  `examples/**` under `config:recommended`.
+- A mise Terraform / kubectl / Helm bump must update
+  `images/gha-runner/smoke.sh` and `.devcontainer/devcontainer.build.json`
+  in the same PR. `kubectl` should stay within one minor of the cluster
+  version.
 - An `eso-sops-provider` chart bump must keep
   `eso_sops_provider_image_tag` in step (`v` + chart version today).
+- A Hermes `bw` bump stays manual: `mise.toml`, `asset_pattern`,
+  `mise.lock`, and the Dockerfile licence URL / `BW_LICENSE_SHA256` /
+  notice / label (ADR-053).
 - If the first mise PR leaves `mise.lock` stale, run `mise lock` on the
-  branch before merge.
+  branch before merge. A devcontainer feature PR must refresh
+  `devcontainer-lock.json` by hand.
 - No cluster resource changes in this PR, so no k3d sandbox proof is
-  required for the ADR text. Evidence is the validator and extract below.
+  required for the ADR text. Evidence is the validator, extract and lookup
+  below.
 - Auth and OIDC: none for the bot. A PAT, if question 1 needs one, is an
-  owner-held secret.
+  owner-held secret. An expired PAT or a dead schedule looks like "no
+  updates" until someone checks the dashboard.
 
 ## Open questions for the owner
 
 1. **Where Renovate runs, and on which Git host it opens PRs.**
    - A: Mend-hosted GitHub App on GitHub `vymarkov/homelab` — no lab
-     scheduler; PRs land on GitHub, not Forgejo `origin`; GitHub `master`
-     is currently `d6b5834` vs Forgejo `dcd758d`. Rules out Forgejo as
-     the PR target.
-   - B: Renovate OSS, `platform=forgejo`, against
-     `forgejo.tailc64409.ts.net` — PRs on the canonical repo; needs a PAT,
-     a GitHub.com token for API limits, a host that can reach the tailnet,
-     and a schedule. Where that process runs (owner machine, CI, cluster)
-     is part of this answer.
-   - C: defer Renovate until Git remotes and Argo CD `repoURL` agree —
+     scheduler; PRs land on GitHub; GitHub `master` is 9 commits behind
+     Forgejo `dcd758d`; merging a GitHub PR diverges the branches; Argo CD
+     already deploys from GitHub. Rules out Forgejo as the PR target.
+   - B: Renovate OSS on a tailnet host the owner already uses, against
+     `forgejo.tailc64409.ts.net` — PRs on Forgejo `origin`; needs a
+     dedicated bot user, an account-wide PAT, a GitHub.com token, and a
+     schedule; a later step must copy Forgejo `master` to GitHub before
+     Argo CD deploys. Forgejo Actions cannot host this until a runner ADR
+     lands.
+   - C: Renovate OSS as an in-cluster CronJob — same Git host as B, plus a
+     Secret path, Reloader, tailnet DNS from pods, and a hosting ADR.
+   - D: defer Renovate until Git remotes and Argo CD `repoURL` agree —
      no bot until then.
    - Something else: owner's answer
-   - Recommendation: **B**, because canonical Git is Forgejo and Mend
-     hosted does not support Forgejo. Do not pick A silently.
+   - Recommendation: **B**, because this checkout's `origin` is Forgejo,
+     Mend hosted does not support Forgejo, and B needs no new cluster
+     Secret. Do not pick A silently.
 
 2. **Devcontainer patch automerge.** Config keeps `automerge: false`.
    - A: automerge devcontainer patches after checks — no owner step;
-     rules out "owner merges every change".
+     Forgejo has no running PR checks today, and no current
+     `.devcontainer` pin is a patch version. Rules out "owner merges every
+     change".
    - B: owner merges every Renovate PR.
    - Something else: owner's answer
    - Recommendation: **B** (matches `.agents/coder.md`).
@@ -251,12 +356,15 @@ ADR-046.
 
 4. **Pins Renovate still does not edit.** Feature option versions in
    `devcontainer.build.json`, `EGET_VERSION` / `STARSHIP_VERSION` in
-   `.devcontainer/Dockerfile`, `eso_sops_provider_image_tag`.
-   - A: add regex managers for the semver-shaped ones.
+   `.devcontainer/Dockerfile`, `eso_sops_provider_image_tag`, and the
+   Hermes `bw` pin plus its `asset_pattern` and Dockerfile licence files.
+   - A: add regex managers for the semver-shaped ones, and a coordinated
+     Hermes bump.
    - B: leave manual.
    - Something else: owner's answer
    - Recommendation: **B** now; add **A** later for the `*_VERSION` args
-     and the provider image tag.
+     and the provider image tag. Keep Hermes manual until one change can
+     edit the asset name and licence files together.
 
 5. **Tailscale operator chart.** `terraform/tailscale.tf` has no `version`.
    - A: pin a version, then Renovate can track it.
@@ -265,7 +373,7 @@ ADR-046.
    - Recommendation: **A**.
 
 6. **Widen scope later.** GitHub Actions, other Dockerfiles, Coder
-   template modules, Kubernetes images in Terraform.
+   template modules, Kubernetes images in Terraform, `examples/**`.
    - A: enable those managers/depTypes, extra groups.
    - B: keep the first-month scope in `renovate.json5`.
    - Something else: owner's answer
@@ -277,13 +385,19 @@ No cluster change. Evidence for this ADR:
 
 - `renovate-config-validator` on `renovate.json5`.
 - Renovate 45.47.1 `--dry-run=extract` on this tree: native
-  `helm_release` pins, 14 `features.yaml` rows, both mise files, no
-  duplicate Terraform Helm regex hits.
-- Lookup without a GitHub token is incomplete (`github-token-required`);
-  a later run with a token records proposed bumps.
+  `helm_release` pins, 14 `features.yaml` rows, root `mise.toml` only, no
+  duplicate Terraform Helm regex hits, Hermes `mise.toml` ignored.
+- `--dry-run=lookup` without a GitHub token: `argo-cd` is not on
+  `renovate/terraform-helm-charts`; provider constraint rewrites are
+  recorded; mise lookup stays incomplete (`github-token-required`).
+- Throwaway `examples/minimal` init with module `helm` `3.3.0` and the
+  current example lock fails until `terraform init -upgrade`.
 - After the owner answers question 1 and the bot is allowed to run: the
-  dependency dashboard lists the groups above, and the first weekly run
-  opens PRs on the chosen Git host. Attach that link to the implementation
-  PR.
+  dependency dashboard lists the groups above; a real Renovate PR title
+  passes `conventional-commits.yaml`; `argo-cd` stays on its own
+  dashboard-approved branch; a provider PR updates the example locks and
+  the disaster-recovery `helm` pin; `mise.lock` is regenerated; the first
+  weekly run opens PRs on the chosen Git host. Attach that link to the
+  implementation PR.
 - k3d: not required for this docs+config proposal. Required later if a
   merged chart bump changes a live Helm release.
