@@ -1,3 +1,14 @@
+## [0.6.0](https://github.com/vymarkov/homelab/compare/v0.5.1...v0.6.0) (2026-12-22)
+
+### Features
+
+* **agents:** rewrite the tailnet prune script in Go with tests ([c50e228](https://github.com/vymarkov/homelab/commit/c50e22863c50a85339ccfeff98286b813c0ea79c))
+* **litellm:** add chart values, MCP sidecars and render checks (ADR-047) ([32c437a](https://github.com/vymarkov/homelab/commit/32c437a2e1ce8afd3ca3944a1d478b45c6696f14))
+* **litellm:** add encrypted sandbox SopsSecrets for LiteLLM (ADR-047) ([4f19c61](https://github.com/vymarkov/homelab/commit/4f19c614b3781dac694900c27a46a94f684dd94a))
+* **litellm:** add LiteLLM Argo rows, CNPG database and secret templates (ADR-047) ([64d6216](https://github.com/vymarkov/homelab/commit/64d6216883fe235d44635ce82c7ccb8b32f16476))
+* **litellm:** add Terraform ConfigMap, Ingress, Pocket ID client and policy (ADR-047) ([e6e0a75](https://github.com/vymarkov/homelab/commit/e6e0a7591d16bee6fe9ee71b760b382c50d89b84))
+* **litellm:** enable LiteLLM in examples/complete and document it (ADR-047) ([f3f2a7c](https://github.com/vymarkov/homelab/commit/f3f2a7c67380625f884ad5de77e6ec1cb61cdc3e))
+
 ## [0.5.1](https://github.com/vymarkov/homelab/compare/v0.5.0...v0.5.1) (2026-12-21)
 
 ### Bug Fixes
