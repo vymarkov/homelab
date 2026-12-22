@@ -31,7 +31,8 @@
     DB URI and encryption key are ExternalSecrets)
   - [ADR-038](ADR-038-t3-relay-k3d.md) (number **037** stayed reserved for this
     decision)
-  - ADR-055 (Pocket ID v2.15.0 → v3.3.0 upgrade; Proposed in
+  - ADR-055 (Pocket ID v2.15.0 → v3.3.0 upgrade; accepted by the owner
+    2026-12-22 in
     [Forgejo PR #4](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/4)).
     Operator 1.2.0 depends on it.
 - Source draft: GitHub
@@ -335,12 +336,12 @@ replaced.
 
 The chosen path is **Option C**: Pocket ID moves to v3, then operator
 1.2.0 manages OIDC clients and groups. The operator path depends on the
-v3 upgrade proposed in ADR-055
+v3 upgrade in ADR-055
 ([Forgejo PR #4](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/4)).
 ADR-055's owner answers are already recorded there (2026-12-21: backup is a
 `pocketid` dump plus a CNPG Backup; `FILE_BACKEND=database`; prod pins
 `argocd_code_revision` before merge). This ADR stays **Proposed** until
-ADR-055 is accepted and live. Until then, ADR-006 Layer 3 (Option A) stays
+ADR-055 (accepted 2026-12-22) is merged and live. Until then, ADR-006 Layer 3 (Option A) stays
 the live path.
 
 The implementation has **two plans** with the same end state:
@@ -527,7 +528,7 @@ is already gone, delete `PocketIDInstance` first, as in rollback.
 
 ## Consequences
 
-Until ADR-055 (Pocket ID v3) is accepted and live:
+Until ADR-055 (Pocket ID v3) is merged and live:
 
 - Terraform Layer 3, `pocketid_oidc_enabled`, and the seed group stay.
 - ADR-038's reservation note stays historically true and factually stale
@@ -581,8 +582,8 @@ When Option C is implemented:
     check**. The ApplicationSet Helm row takes a version, and the repo
     avoids `oci://` sources. This narrows answer 2 to the image digest.
 
-Outside this ADR: ADR-055 (Pocket ID v3) still needs the owner's
-acceptance.
+Outside this ADR: ADR-055 (Pocket ID v3) was accepted on 2026-12-22; this
+ADR waits until it is merged and live.
 
 ## Test plan
 
