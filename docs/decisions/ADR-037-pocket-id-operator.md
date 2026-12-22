@@ -50,9 +50,9 @@ Terraform state and in Terraform-seeded Kubernetes Secrets (ADR-005
 exceptions). The November draft proposed replacing that path with
 `aclerici38/pocket-id-operator` while Pocket ID was `v2.15.0` and the
 operator was `v0.16.3`. Both of those pins have moved. This rewrite records
-the live tree and reopens the unanswered owner questions.
+the live tree and the owner answers of 2026-12-21.
 
-### Findings (checked 2026-12-21)
+### Findings (checked 2026-12-21, review facts 2026-12-22)
 
 **Repo and Git**
 
@@ -195,10 +195,13 @@ ConfigMap `hermes-config`.
   values set `pocket-id-instance.instance.enabled: false`, so the chart
   does **not** render a `PocketIDInstance` unless that flag is turned on.
   `--set pocket-id-instance.instance.enabled=true` renders one
-  `PocketIDInstance`. November values key `instance.enabled` is gone
-  (upgrade guide: use `pocket-id-instance.instance`).
-- ClusterRole writes Secrets, Deployments, StatefulSets, PVCs, Services
-  cluster-wide, plus the `pocketid.internal` CRDs and their finalizers.
+  `PocketIDInstance`. November values key `instance.enabled` is replaced
+  by `pocket-id-instance.instance`; `instance.enabled: false` is still
+  accepted (upgrade guide).
+- ClusterRole gets, lists, watches, writes and deletes Secrets, and manages
+  Deployments, StatefulSets, PVCs, Services, HTTPRoutes and PDBs
+  cluster-wide, plus the `pocketid.internal` CRDs and their finalizers
+  (`templates/rbac/manager-role.yaml`).
 - External instance: `PocketIDInstance.spec.external.url` (issuer) and
   optional `apiUrl` (in-cluster API, e.g.
   `http://platform-pocket-id.pocket-id.svc:1411`). Auth is
@@ -352,8 +355,10 @@ The implementation has **two plans** with the same end state:
 
 Choices that hold in both plans:
 
-- Operator chart and image are pinned by digest. Each bump needs a read
-  of the release notes. The cluster-wide Secret write risk is accepted.
+- Operator chart and image are pinned by digest (how the chart is pinned:
+  open question 1). Each bump needs a read of the release notes. The
+  cluster-wide Secret access risk is accepted (full scope in
+  Consequences).
 - Client secrets are mixed. By default the operator generates them. A
   consumer outside the cluster, or one where the secret is pasted by
   hand (Immich), uses `spec.clientSecretRef` from the ADR-052 path.
@@ -361,39 +366,164 @@ Choices that hold in both plans:
   managed in the Pocket ID UI.
 - Secret names and keys stay the same (`coder-oidc`, `forgejo-oidc` with
   `key` / `secret`, …) through `spec.secret.name` and `spec.secret.keys`.
-  Reloader lists do not change.
+  Argo CD gains Secret `argocd-oidc`; OneTimeSecret gains
+  `onetimesecret-cookie` in its Reloader list.
 - OneTimeSecret `cookie_secret` moves to an ExternalSecret (ADR-052). In
   the prod plan the current value is copied first, so sessions stay.
 - Client secrets are rotated by hand only. `clientSecretRotation` stays
   off.
 
-House-style notes for a later implementation PR, **not** owner decisions:
+**Where the CRs live** (house style, from the review of 2026-12-22)
 
-- Operator install would be an Argo Helm app, chart pin `1.2.0`,
+- The operator writes each credentials Secret in the namespace of its
+  client CR (`internal/controller/oidcclient/controller.go` at v1.2.0), so
+  every client CR lives in its consumer's namespace. The upstream
+  `pocket-id-instance` subchart renders into one namespace only, so it is
+  not used.
+- One local chart `helm/charts/pocket-id-clients`, one Argo row with
+  `clusterParams: "true"`, as `helm/charts/cloudflare-public-edge` does.
+  `global.baseDomain` and `global.tsSuffix` build the same callback URLs as
+  the Terraform locals. Each client and group is gated by the app's own
+  `enabled` value, replacing the `var.pocketid_oidc_enabled &&
+  var.<app>_enabled` gates (issue #109).
+- `PocketIDInstance` (`spec.external`) and the group CRs live in
+  `pocket-id`; clients reference groups across namespaces through
+  `allowedUserGroups[].namespace`.
+
+| Client | CR namespace | Group | Secret (keys) |
+| --- | --- | --- | --- |
+| `coder` | `coder` | `coder-users` | `coder-oidc` (`client_id`, `client_secret`) |
+| `argocd` | `argocd` | `argocd-admins` | `argocd-oidc` (`client_secret`), new |
+| `homepage` | `homepage` | `homepage-users` | `homepage-oidc` (`client_id`, `client_secret`) |
+| `backstage` | `platform-apps` | `backstage-users` | `backstage-oidc` (`client_id`, `client_secret`) |
+| `onetimesecret` | `platform-apps` | `onetimesecret-users` | `onetimesecret-oidc` (`client_id`, `client_secret`) |
+| `vaultwarden` | `vaultwarden` | `vaultwarden-users` | `vaultwarden-oidc` (`client_id`, `client_secret`) |
+| `forgejo` | `platform-apps` | `forgejo-users` | `forgejo-oidc` (`key`, `secret`) |
+| `hermes` | `platform-apps` | `hermes-users` | none: `spec.secret.enabled: false` |
+| `t3-code` | `t3-relay` | `t3-relay-users` | none: `spec.secret.enabled: false` |
+
+- Each CR carries every field Terraform sets today, including Argo CD
+  `logoutCallbackURLs` and group friendly names: adoption overwrites every
+  managed field, and an unset list becomes empty.
+- Client and group CRs carry `argocd.argoproj.io/sync-options:
+  Prune=false,Delete=false` from their first sync, as
+  `argocd/bootstrap/namespaces.yaml` does. Removing a CR from Git then
+  does not run the finalizer that deletes the client or group in Pocket
+  ID. A direct `kubectl delete` or a namespace delete still does.
+- The CR row syncs with an explicit `retry` and
+  `SkipDryRunOnMissingResource=true`; Argo CD stops after five failed
+  retries for one revision, so a sync that gave up needs a manual sync.
+  Order: CRDs `Established` → operator up and `PocketIDInstance` Ready →
+  groups and clients Ready with their Secrets → consumers.
+
+**Secrets on adoption** (operator v1.2.0 source and upstream e2e test
+`test/e2e/oidcclient_secret_rotation_test.go`)
+
+- A Secret that already exists, carries label
+  `managed-by: pocket-id-operator`, has no other controller owner, and
+  holds the current value under the key `spec.secret.keys` names: the
+  operator keeps that exact value.
+- Same Secret without the label: `SecretConflict`, CR not Ready, nothing
+  generated or revoked.
+- No Secret, or the configured key is missing or empty: the operator
+  generates a new secret and deletes the client's other secrets in Pocket
+  ID. That breaks the consumer still holding the old one.
+- So every CR names its Secret's real keys (Forgejo: `clientID: key`,
+  `clientSecret: secret`), and during prod adoption sets
+  `spec.secret.storeClientSecret: false`, which carries an existing value
+  but never generates one. It goes back to `true` after login is proven.
+- The operator replaces the whole `Secret.data` and adds keys
+  (`issuer_url`, `token_url`, …). Reloader hashes the whole Secret, so each
+  confidential consumer restarts once.
+- With `clientSecretRotation` off, the operator still regenerates a
+  generated secret that is missing or unrecognised. That is recovery, not
+  rotation; rotation stays by hand (owner answer 8).
+- Immich uses `spec.clientSecretRef` to its own ESO Secret in the CR
+  namespace. The first sync sends that value to Pocket ID and deletes the
+  client's other secrets, so the ESO value must equal the one pasted into
+  Immich before the CR exists; `status.clientSecretSourceVersion` proves
+  which version was applied.
+
+**Argo CD**
+
+Today Helm gets the secret straight from
+`pocketid_client.argocd[0].client_secret` (`terraform/argocd.tf`), with a
+precondition on it; no Secret exists. Without one, adoption would generate
+a new secret and revoke the working one. So: Secret `argocd-oidc` in
+`argocd` with labels `app.kubernetes.io/part-of: argocd` and
+`managed-by: pocket-id-operator`, `oidc.config` reads
+`$argocd-oidc:client_secret`, the Helm key and the precondition go. Argo CD
+re-reads that Secret itself (`argocd` is outside Reloader). If the Secret is
+missing, Argo CD logs a warning and SSO fails; the local `admin` login
+(ADR-012) stays the way in.
+
+**OneTimeSecret cookie** (owner answer 7)
+
+The operator would drop `cookie_secret` from `onetimesecret-oidc`. Order:
+ExternalSecret `onetimesecret-cookie` (prod: today's value; greenfield: a
+new random value in the secrets repo) is ready → `OAUTH2_PROXY_COOKIE_SECRET`
+reads it and the Deployment Reloader annotation adds `onetimesecret-cookie`
+(`argocd/apps/onetimesecret/values.yaml`) → an existing session survives a
+restart → only then the `onetimesecret` client CR.
+
+**Prod cutover** (plan 1)
+
+1. Before merge, prod pins `argocd_code_revision` (as in ADR-055). Merge
+   changes nothing in prod.
+2. Encrypted copies of the Terraform state and a `pocketid` dump; list
+   each client's secrets and fields in Pocket ID.
+3. Terraform apply: label the six `kubernetes_secret_v1.*_oidc` Secrets
+   with `managed-by: pocket-id-operator`, create `argocd-oidc` with today's
+   value, move Argo CD to `$argocd-oidc:client_secret`. Login still works.
+4. Terraform apply: `removed { destroy = false }` for every
+   `pocketid_client`, `pocketid_group` and those Secrets; the Pocket ID
+   provider leaves the root module.
+5. Bump `argocd_code_revision`: the operator adopts. Each client CR is
+   Ready, the secret hash in each Secret is unchanged, and a real login
+   (OIDC code exchange) works for every consumer.
+6. `storeClientSecret` back to `true`.
+
+**Rollback**
+
+- Before step 5: revert steps 3–4 in Terraform; nothing changed in Pocket
+  ID.
+- After step 5, keeping clients: scale the operator to 0. Clients and
+  Secrets stay; login keeps working; only changes stop.
+- After step 5, leaving the operator: stop auto-sync for the CR row;
+  delete `PocketIDInstance` first, so client and group finalizers release
+  without calling the IdP (`internal/controller/common/base_reconciler.go`);
+  stop the operator; remove `ownerReferences` from the Secrets so they
+  survive; delete the CRs; restore the saved state. If a secret changed,
+  the saved state is stale and `terraform import` does not return a
+  secret: recreate that client in Terraform and update its consumer.
+
+**Destroy** (greenfield teardown): client CRs → group CRs → then
+`PocketIDInstance`, operator and CRDs, all while the IdP is up. If the IdP
+is already gone, delete `PocketIDInstance` first, as in rollback.
+
+**Other**
+
+- `PocketIDInstance` with `spec.external` lives in `pocket-id`, so
+  `apiKeySecretRef` reads `pocket-id-static-api`. `external.url` is the
+  HTTPS `APP_URL`; `external.apiUrl` is
+  `http://platform-pocket-id.pocket-id.svc:1411` (HTTP inside the cluster;
+  clients keep the HTTPS issuer). It uses `STATIC_API_KEY`, which has every
+  admin scope, because Terraform already holds it; `clientCredentials` with
+  narrower scopes is a later hardening step.
+- Operator install: Argo Helm row, chart `1.2.0`,
   `pocket-id-instance.instance.enabled: false`, logos off, metrics off,
-  namespace `pocket-id-operator-system` (ADR-019: finalizer CRs).
-- `PocketIDInstance` with `spec.external` would live in namespace
-  `pocket-id` so `apiKeySecretRef` can read Secret `pocket-id-static-api`.
-  `external.url` would be the HTTPS `APP_URL`. `external.apiUrl` would be
-  `http://platform-pocket-id.pocket-id.svc:1411` (HTTP to the ClusterIP;
-  clients keep the public HTTPS issuer).
-- Pocket ID database stays one URI in `pocket-id-db`. The operator adds no
+  namespace `pocket-id-operator-system`. The image is pinned by digest in
+  the chart's own values; the render is checked. How the chart itself is
+  pinned by digest is the open question below.
+- Pocket ID database stays one URI in `pocket-id-db`; the operator adds no
   database.
-- Reloader: after any Secret rename, each rendered workload lists the new
-  Secret name. Reloader already watches `coder`, `homepage`,
-  `platform-apps`, `vaultwarden`, `pocket-id`. `t3-relay` is outside
-  Reloader today.
-- `examples/complete` keeps enabling the same apps; an operator path would
-  drop the Layer 3 wait from `just provision` only after the owner accepts
-  that cutover.
-- An implementation must treat client `Ready=True` and the credentials
-  Secret as the readiness signal. Argo CD sync of the CR is not that
-  signal. Confidential consumers that already use a required
-  `secretKeyRef` stay down until the Secret exists. Homepage already
-  marks its OIDC keys `optional: true` and reloads `homepage-oidc`.
-  Public clients Hermes and T3 Code know the client id before any Secret
-  exists, so a login attempt can land in the restricted-and-empty window
-  and fail closed.
+- Readiness signal for consumers is client `Ready=True` plus its Secret,
+  not Argo sync of the CR. Confidential consumers with a required
+  `secretKeyRef` wait for the Secret. Homepage keeps `optional: true`.
+  Public clients Hermes and T3 Code can hit the restricted-and-empty window
+  on greenfield and fail closed.
+- `examples/complete` keeps enabling the same apps; `just provision` drops
+  the Layer 3 wait.
 
 ## Consequences
 
@@ -402,29 +532,29 @@ Until ADR-055 (Pocket ID v3) is accepted and live:
 - Terraform Layer 3, `pocketid_oidc_enabled`, and the seed group stay.
 - ADR-038's reservation note stays historically true and factually stale
   until a later docs edit.
-- k8s-homelab PR 127 stays open.
+- k8s-homelab PR 127 stays open (its public link answers 404 without
+  login; status unconfirmed).
 
 When Option C is implemented:
 
-- Pocket ID v3 is a separate, irreversible upgrade with its own backup and
-  rollback-by-restore.
-- The cutover pins `spec.clientID` and `spec.secret.name` so Argo CD,
-  Hermes, T3 relay, and Forgejo keep working.
-- Pocket ID stores only a hash of each client secret. An adopted
-  confidential client probably gets a new operator-generated secret once.
-  The prod plan must prove this on k3d and list the consumers that
-  restart.
-- Client secrets can leave Terraform state. The operator then holds
-  cluster-wide Secret write.
-- ApplicationSet children still sync independently (ADR-006): client CRs
-  can appear before CRDs and retry. Apply or sync of those CRs does not
-  mean the Pocket ID group, client, group restriction, or consumer Secret
-  already exist. The 2026-12-21 disposable-cluster PoC recorded that
-  order.
-- A deleted client CR deletes the Pocket ID client (finalizer). Destroy
-  needs a finalizer plan.
-- LiteLLM OIDC, when implemented, would be another client on whichever
-  path is live.
+- Pocket ID v3 is a separate, irreversible upgrade (ADR-055).
+- Client secrets leave Terraform state. Adopted clients keep their secret
+  value; each confidential consumer restarts once for the added keys.
+- The operator's ClusterRole can get, list, watch and delete **every**
+  Secret in the cluster (including the age key and `argocd-secret`) and
+  manage Deployments, StatefulSets, PVCs, Services, HTTPRoutes and PDBs
+  (`charts/pocket-id-operator/templates/rbac/manager-role.yaml` at v1.2.0).
+  Its own namespace does not narrow that. Like ESO in ADR-052, it is an
+  operator with cluster-wide Secret access, not an ADR-019 shared
+  namespace. `docs/agents/secret-exceptions.md` gains the operator as the
+  source of the OIDC Secrets, and anything that can mount Secrets in
+  `platform-apps` can read the three there.
+- Operator down: existing clients and logins keep working; changes stop.
+  IdP down: CRs go not Ready and deletions wait. A Pocket ID v4 makes the
+  operator refuse the instance.
+- A deleted client CR deletes the Pocket ID client unless the instance was
+  deleted first; `Prune=false,Delete=false` covers only Git removal.
+- LiteLLM OIDC, when implemented, is one more client CR.
 
 ## Owner answers (2026-12-21)
 
@@ -448,8 +578,28 @@ When Option C is implemented:
    migration plan on the reused `homelab-sandbox`. The sandbox is not
    recreated.
 
-Outside this ADR: ADR-055 (Pocket ID v3) has its owner answers and still
-needs review and acceptance.
+Outside this ADR: ADR-055 (Pocket ID v3) still needs the owner's
+acceptance.
+
+## Open questions for the owner
+
+1. Owner answer 2 pins the operator **chart** by digest. The ApplicationSet
+   Helm row passes `chartVersion` as `targetRevision`, which takes a
+   version, not a digest, and the repo avoids `oci://` sources
+   (`argocd/config/features.yaml`, Argo OCI probe). How should the chart be
+   pinned?
+   - A: Version `1.2.0` in the Helm row, image pinned by digest in the
+     chart values, and a check in the implementation PR that `helm pull`
+     of `1.2.0` gives digest `sha256:a2868660…`. Cost: a re-pushed `1.2.0`
+     tag would not be caught between checks.
+   - B: Vendor the chart into `helm/charts/pocket-id-operator` (Git pins the
+     content). Cost: each bump copies the chart by hand.
+   - C: Add a native OCI source branch to the ApplicationSet template
+     (`repoURL: oci://…`, `targetRevision: sha256:…`). Cost: a new source
+     type for every row's template and the OCI probe the repo avoided.
+   - Something else: owner's answer
+   - Recommendation: **B**, because it pins the content in Git with a
+     pattern the repo already uses (`helm/charts/`).
 
 ## Test plan
 
@@ -466,28 +616,30 @@ Already recorded on 2026-12-21, on disposable k3d `pocketid-op-poc`
    became Ready. On the earlier `poc-app` run, a required-`secretKeyRef`
    pod started only after Secret `poc-app-oidc` existed.
 
-After the owner accepts a path, the implementation PR proves it on the
-reused k3d sandbox (`testing-app-changes`), with Secret values redacted:
+The implementation PR, after ADR-055 and this ADR are accepted, proves
+both plans with Secret values redacted. Migration runs on the reused
+`homelab-sandbox`; greenfield on a separate disposable k3d with its own
+kube context, state and `.env` (owner answer 9).
 
-1. Pocket ID stays Healthy on the chosen version; DB URI remains one key.
-2. Every enabled client and group exists; callbacks match Terraform locals.
-3. Each consumer Secret has the keys that consumer reads; Reloader
-   annotations list those Secrets.
-4. If the path is the operator: a client CR applied before its group stays
-   not Ready and creates no Pocket ID client; after the group is Ready the
-   client is restricted to that group and the Secret exists. Evidence
-   records CR Ready, Secret presence, and redacted IdP group membership.
-5. Browser login for Argo CD and Coder through Pocket ID (Mailpit OTP on
-   k3d).
-6. `terraform plan` from `examples/complete` matches the chosen path
-   (Layer 3 still present, or provider gone).
-7. Rollback steps in the implementation PR restore login.
-
-Run the greenfield plan on a separate disposable k3d cluster and the
-prod migration plan on the reused `homelab-sandbox` (owner answer 9).
-The prod plan must also prove that adoption keeps the client ids and
-group membership, and record which consumers restart on a new secret.
+1. Pocket ID healthy on v3; DB URI remains one key.
+2. Before and after adoption: client ids, allowed groups, membership,
+   group friendly names and claims, callback and logout URLs, PKCE and
+   client type are equal; each Secret's secret hash is unchanged.
+3. A real browser login (OIDC code exchange) works for every enabled
+   consumer, including Argo CD browser and CLI login and logout; a user
+   outside the allowed group is refused.
+4. OneTimeSecret: a session opened before the cookie move survives the
+   restart.
+5. Each consumer Secret has the keys that consumer reads; Reloader
+   annotations list them; each confidential consumer restarted once.
+6. Greenfield: CR before CRD recovers; a client CR before its group stays
+   not Ready; Argo CD before `argocd-oidc` exists keeps the local admin
+   login; all clients end Ready.
+7. Operator scaled to 0: existing logins still work.
+8. Rollback rehearsal after step 5 of the prod cutover, both variants;
+   greenfield teardown finishes without stuck finalizers.
+9. `terraform plan` from `examples/complete` shows no `pocketid_*` and no
+   Pocket ID provider.
 
 Stop if Pocket ID, Argo CD SSO, or the sandbox Git revision is wrong. Do
-not recreate the sandbox. The disposable-cluster PoC does not upgrade
-the sandbox IdP.
+not recreate the sandbox. After merge, point the sandbox back at `master`.
