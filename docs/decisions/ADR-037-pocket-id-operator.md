@@ -355,8 +355,8 @@ The implementation has **two plans** with the same end state:
 
 Choices that hold in both plans:
 
-- Operator chart and image are pinned by digest (how the chart is pinned:
-  open question 1). Each bump needs a read of the release notes. The
+- Operator image is pinned by digest; the chart is pinned by version only
+  (owner answer 10). Each bump needs a read of the release notes. The
   cluster-wide Secret access risk is accepted (full scope in
   Consequences).
 - Client secrets are mixed. By default the operator generates them. A
@@ -513,8 +513,8 @@ is already gone, delete `PocketIDInstance` first, as in rollback.
 - Operator install: Argo Helm row, chart `1.2.0`,
   `pocket-id-instance.instance.enabled: false`, logos off, metrics off,
   namespace `pocket-id-operator-system`. The image is pinned by digest in
-  the chart's own values; the render is checked. How the chart itself is
-  pinned by digest is the open question below.
+  the chart's own values; the render is checked. The chart is pinned by
+  version `1.2.0` only, with no digest check (owner answer 10).
 - Pocket ID database stays one URI in `pocket-id-db`; the operator adds no
   database.
 - Readiness signal for consumers is client `Ready=True` plus its Secret,
@@ -577,29 +577,12 @@ When Option C is implemented:
 9. Test clusters: **greenfield on a separate disposable k3d**; the prod
    migration plan on the reused `homelab-sandbox`. The sandbox is not
    recreated.
+10. (2026-12-22, after review) Operator chart: **version only, no digest
+    check**. The ApplicationSet Helm row takes a version, and the repo
+    avoids `oci://` sources. This narrows answer 2 to the image digest.
 
 Outside this ADR: ADR-055 (Pocket ID v3) still needs the owner's
 acceptance.
-
-## Open questions for the owner
-
-1. Owner answer 2 pins the operator **chart** by digest. The ApplicationSet
-   Helm row passes `chartVersion` as `targetRevision`, which takes a
-   version, not a digest, and the repo avoids `oci://` sources
-   (`argocd/config/features.yaml`, Argo OCI probe). How should the chart be
-   pinned?
-   - A: Version `1.2.0` in the Helm row, image pinned by digest in the
-     chart values, and a check in the implementation PR that `helm pull`
-     of `1.2.0` gives digest `sha256:a2868660…`. Cost: a re-pushed `1.2.0`
-     tag would not be caught between checks.
-   - B: Vendor the chart into `helm/charts/pocket-id-operator` (Git pins the
-     content). Cost: each bump copies the chart by hand.
-   - C: Add a native OCI source branch to the ApplicationSet template
-     (`repoURL: oci://…`, `targetRevision: sha256:…`). Cost: a new source
-     type for every row's template and the OCI probe the repo avoided.
-   - Something else: owner's answer
-   - Recommendation: **B**, because it pins the content in Git with a
-     pattern the repo already uses (`helm/charts/`).
 
 ## Test plan
 
