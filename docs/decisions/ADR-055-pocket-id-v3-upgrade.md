@@ -134,9 +134,56 @@ restore.
 - Argo CD syncs the code repo at `argocd_code_revision` (default `HEAD`,
   auto-sync with self-heal). A deployment on `HEAD` picks up an image bump
   on merge.
-- On 2026-12-21 the reused sandbox `homelab-sandbox` showed
-  `platform-pocket-id` in `CrashLoopBackOff` on v2.15.0 (seen during the
-  ADR-037 PoC; cause not recorded).
+- Sandbox `homelab-sandbox` (checked 2026-12-22, read-only):
+  `platform-pocket-id` is in `CrashLoopBackOff` on v2.15.0 (693 restarts in
+  2d10h). Log: `failed to create JWT service: error loading signing key:
+  failed to load key: failed to decrypt key: failed to decrypt data`. The
+  `pocketid` database dates from 2026-12-10, and its `kv` rows
+  `jwt_private_key.json` and `session_key.json` are encrypted with the key
+  of that time. Secret `pocket-id-encryption` was recreated by its
+  ExternalSecret on 2026-12-19 23:19, at the ADR-052 ESO cutover, with a
+  different `ENCRYPTION_KEY`; the pod has crashed since. ADR-052 D4 copies
+  prod's encrypted files as is, so prod should keep its key; a healthy v2
+  pod proves the key matches.
+
+### Experiment (2026-12-22, disposable Docker)
+
+Postgres 17 plus Pocket ID v2.15.0, then v3.3.0 at the pinned digest,
+`ANALYTICS_DISABLED=true`, same `ENCRYPTION_KEY` and `STATIC_API_KEY`. A
+minimal Terraform root with the same resource shapes as
+`terraform/pocketid-oidc.tf` and `terraform/t3-relay.tf` (seed group, three
+groups, confidential clients with and without PKCE, the Argo CD loopback
+callback, public client `t3-code`). The containers, keys, dump and state
+were deleted afterwards. No values are recorded.
+
+1. Provider 2.4.2 on v2: apply creates 8 resources; the next plan is empty.
+2. A test user in `t3-relay-users` got a Pocket ID session cookie and, by
+   device flow with `offline_access`, a refresh token for `t3-code`.
+3. `pg_dump -Fc` with owners, then v3.3.0: the log shows `Upgrading to
+   Pocket ID v3` / `Upgraded to Pocket ID v3`; `/healthz` = `204` in about
+   4 s on this tiny database.
+4. Sessions after the upgrade:
+   - the old Pocket ID session cookie: `401` (users sign in to Pocket ID
+     again);
+   - the old refresh token: `200` (apps that refresh keep their login);
+   - the JWKS `kid` is unchanged (ID tokens issued on v2 still verify).
+5. Provider 2.4.2 against v3: plan fails, `Error reading user group …
+   HTTP 404`.
+6. Apply 2: `state replace-provider` (8 resources), `init -upgrade` (installs
+   `pocket-id/pocketid` v3.1.0), full plan with refresh: **No changes**. The
+   client secret in state is unchanged.
+7. Rollback: v3 stopped; `DROP DATABASE … WITH (FORCE)`, `CREATE DATABASE …
+   OWNER pocketid`, `pg_restore --exit-on-error --single-transaction`:
+   exit 0, `goose_db_version` gone, `schema_migrations` back, user / client
+   / group counts equal. v2 first exited with `already one instance of
+   Pocket ID running` (the dump was taken from a running v2), then started
+   on the next try about 10 s later. State back to `trozz/pocketid` with the
+   old lockfile: full plan **No changes**, secret unchanged.
+8. A second upgrade to v3.3.0 after that rollback succeeded.
+
+Not covered: the full `terraform/` module (only the `pocketid_*` resources
+were mirrored; other resources do not use this provider), Argo CD
+self-heal timing, and browser flows.
 
 ## Options
 
@@ -244,7 +291,9 @@ itself (pin before merge, bump after backups) stands.
 **Backup before the upgrade** (owner answer 1: both; both are required)
 
 1. Pre-flight, without printing values: `DB_CONNECTION_STRING` starts with
-   `postgres://` or `postgresql://` and names database `pocketid`.
+   `postgres://` or `postgresql://` and names database `pocketid`. Pocket
+   ID is healthy on v2.15.0, which proves `ENCRYPTION_KEY` still decrypts
+   the stored keys (the sandbox shows what a mismatch looks like).
 2. `pg_dump -Fc` of `pocketid` from the CNPG primary, **with** owners (no
    `--no-owner`). Encrypt it with age to the owner's key and keep it off
    the cluster until the owner closes the rollback window. Prove it
@@ -318,8 +367,10 @@ ids do not change in this ADR. ADR-037 changes them later.
 
 ## Consequences
 
-- Every login is down while the upgrade tool runs (`503`). Existing
-  sessions may end and users sign in again (test plan gate).
+- Every login is down while the upgrade tool runs (`503`). Pocket ID's own
+  browser sessions end: each user signs in to Pocket ID again. Refresh
+  tokens and the signing key survive, so apps that refresh keep their
+  sessions (experiment, step 4).
 - Each deployment needs a backup set, two Terraform applies with a wait
   between them, and one `replace-provider`. Merge alone must not upgrade
   prod.
@@ -355,8 +406,13 @@ Two clusters, as ADR-037 owner answer 9 set:
 
 Evidence names the synced SHA and redacts every secret and login code.
 
-1. Sandbox Pocket ID is Healthy on v2.15.0 before the change. If it is
-   still `CrashLoopBackOff`, find and fix the cause first, or stop.
+1. Sandbox Pocket ID is Healthy on v2.15.0 before the change. Today it is
+   not: its `ENCRYPTION_KEY` changed at the ADR-052 cutover (Findings).
+   Fix it first, with the owner's go, by one of: put back the key the
+   `pocketid` database was encrypted with, if the sandbox still has it; or
+   reset the sandbox `pocketid` database and let Layer 3 recreate clients
+   and groups (sandbox users are lost). Without one of them the migration
+   proof cannot start.
 2. Backup set: URI pre-flight passes; the dump restores into a scratch
    database; the CNPG `Backup` reaches `completed` (or, on k3d without S3,
    record that this step was skipped and why); callback inventory has no
@@ -366,10 +422,12 @@ Evidence names the synced SHA and redacts every secret and login code.
    `503`. `FILE_BACKEND=database` works: upload a logo, restart the pod, the
    logo stays.
 4. Apply 2: `replace-provider`, `init -upgrade`, full plan shows no change
-   to any `pocketid_*`.
+   to any `pocketid_*` on the full `examples/complete` module (the
+   experiment proved it for the `pocketid_*` resources only).
 5. Browser login through Pocket ID for Argo CD and Coder with an emailed
    code from Mailpit for the owner admin account; a user outside the
-   allowed group is refused. Record whether old sessions survived.
+   allowed group is refused. An Argo CD session opened before the upgrade
+   is still valid after it.
 6. Argo CD CLI login on `http://localhost:8085/auth/callback`; the T3 relay
    smoke script passes on the v3 contracts; `mailpit-otp` finds the v3
    mail.
