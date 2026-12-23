@@ -1,4 +1,5 @@
 # ADR-032: Conventional PR titles and commits. No path filters.
+# Pull requests lint the title and commits; a branch push lints the commits.
 # Required-check wiring is blocked until GitHub Pro/public (ADR-027 F5).
 # RUNNER_LABEL (repo variable) moves both jobs off GitHub-hosted minutes;
 # a fork without the variable falls back to ubuntu-24.04.
@@ -8,6 +9,9 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
     branches: [master]
+  # A branch push runs commitlint only (no PR title exists yet).
+  push:
+    branches-ignore: [master]
 
 permissions:
   contents: read
@@ -16,6 +20,7 @@ permissions:
 jobs:
   lint-pr-title:
     name: Lint PR title
+    if: github.event_name == 'pull_request'
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
@@ -54,8 +59,16 @@ jobs:
       - name: Install
         run: npm ci
 
-      - name: Lint PR commits
-        run: npx commitlint --from "${BASE}" --to "${HEAD}" --verbose
+      - name: Lint commits
+        run: |
+          if [ "${EVENT}" = pull_request ]; then
+            base="${PR_BASE}"; head="${PR_HEAD}"
+          else
+            git fetch --no-tags origin master
+            base="$(git merge-base origin/master HEAD)"; head="${GITHUB_SHA}"
+          fi
+          npx commitlint --from "${base}" --to "${head}" --verbose
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
