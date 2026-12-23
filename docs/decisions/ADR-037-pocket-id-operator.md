@@ -1,6 +1,6 @@
 # ADR-037: Pocket ID OIDC clients and groups via pocket-id-operator
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-23)
 - Date: 2026-12-21
 - Deciders: owner
 - Related:
@@ -64,8 +64,9 @@ the live tree and the owner answers of 2026-12-21.
 - Refreshed 2026-12-23 against Forgejo `origin/master` **`ade2009`**
   (release v0.7.0). ADR-055 is Accepted and merged (PR #4). Its v3
   implementation is merged as Forgejo PR #7 (merge `07093d3`). Pocket ID v3
-  is in the repo, but prod still runs v2.15.0 until the owner finishes the
-  rollout, so this ADR cannot be accepted yet.
+  runs on prod (read-only check 2026-12-23: Deployment image pinned by digest
+  `v3.3.0`, pod Ready, Argo CD Synced/Healthy). The owner accepted this ADR on
+  2026-12-23. The operator is not installed yet.
 
 - This checkout started from Forgejo `origin/master` at `dcd758d`. Highest
   ADR on `master` is ADR-053. `docs/decisions/` has ADR-036 and ADR-038 and
@@ -358,9 +359,9 @@ v3 upgrade in ADR-055
 ADR-055's owner answers are already recorded there (2026-12-21: backup is a
 `pocketid` dump plus a CNPG Backup; `FILE_BACKEND=database`; prod pins
 `argocd_code_revision` before merge). This ADR stays **Proposed** until
-ADR-055 is merged (done) **and** Pocket ID v3 is live on prod (the v3 code is
-merged as PR #7; the prod rollout is pending). Until then, ADR-006 Layer 3 (Option A) stays the live path.
-The operator implementation waits for both this ADR's acceptance and v3 live.
+ADR-055 is merged (PR #4, implemented in PR #7) and Pocket ID v3 is live on
+prod. The owner accepted this ADR on 2026-12-23. Until the operator
+implementation PR is merged, ADR-006 Layer 3 (Option A) stays the live path.
 
 The implementation has **two plans** with the same end state:
 
@@ -547,8 +548,8 @@ is already gone, delete `PocketIDInstance` first, as in rollback.
 
 ## Consequences
 
-Until ADR-055 (Pocket ID v3) is live on prod (merged to `master` as PR #7;
-prod rollout pending):
+Until the operator implementation PR is merged (Pocket ID v3 is live on prod
+since 2026-12-23):
 
 - Terraform Layer 3, `pocketid_oidc_enabled`, and the seed group stay.
 - ADR-038's reservation note stays historically true and factually stale
@@ -604,7 +605,7 @@ When Option C is implemented:
 
 Outside this ADR: ADR-055 (Pocket ID v3) was accepted on 2026-12-22 and
 merged to `master`. Its implementation is merged as Forgejo PR #7 (v0.7.0).
-This ADR waits until v3 is live on prod and the owner accepts it.
+Pocket ID v3 is live on prod, and the owner accepted this ADR on 2026-12-23.
 
 ## Test plan
 
