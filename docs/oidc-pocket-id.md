@@ -85,6 +85,19 @@ reads `argocd-oidc` itself (`$argocd-oidc:client_secret`, label
 and have no Secret. Callback URLs are built from `global.baseDomain` and
 `global.tsSuffix`, as Terraform builds its hostnames.
 
+| Client id | Group | Callback path on the app host (plus extras) | Secret (keys) |
+| --- | --- | --- | --- |
+| `coder` | `coder-users` | `/api/v2/users/oidc/callback` | `coder-oidc` (`client_id`, `client_secret`) |
+| `argocd` | `argocd-admins` | `/auth/callback`, `http://localhost:8085/auth/callback`; logout: the Argo CD URL | `argocd-oidc` |
+| `homepage` | `homepage-users` | `/api/auth/callback/homepage-oidc` | `homepage-oidc` |
+| `backstage` | `backstage-users` | `/api/auth/oidc/handler/frame` | `backstage-oidc` |
+| `onetimesecret` | `onetimesecret-users` | `/oauth2/callback` | `onetimesecret-oidc` |
+| `vaultwarden` | `vaultwarden-users` | `/identity/connect/oidc-signin` | `vaultwarden-oidc` |
+| `forgejo` (no PKCE) | `forgejo-users` | `/user/oauth2/pocket-id/callback` | `forgejo-oidc` (`key`, `secret`) |
+| `litellm` (no PKCE) | `litellm-admins` | `/sso/callback` | `litellm-oidc` |
+| `hermes` (public) | `hermes-users` | `/auth/callback` | none |
+| `t3-code` (public) | `t3-relay-users` | `t3code://app/oidc/callback`, `http://127.0.0.1:34338/callback`, `t3code://oidc` | none |
+
 **Membership is managed in the Pocket ID UI.** `spec.users` is unset, so the
 operator never touches a group's members. Add the human user to the group of
 each app (`coder-users`, `argocd-admins`, `homepage-users`, `backstage-users`,
