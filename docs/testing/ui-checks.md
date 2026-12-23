@@ -132,6 +132,10 @@ Do not create users unless that is the agreed minimal step.
   `input[data-slot="input-otp"]`, type the code and submit. Pass the code
   through an env var; never print it. The owner's own account keeps
   the e-mail flow above.
+- With `UI_CONFIG_DISABLED=true` (the k3d `pocket-id-smtp` ConfigMap), app
+  logo and other configuration uploads return 403 `ui_config_disabled`. To
+  prove file storage survives a restart, upload a user avatar instead
+  (`PUT /api/admin/users/<id>/profile-picture`, static API key).
 - `SMTP_FROM` must be a bare address (`noreply@mailpit.local`). Pocket ID
   rejects `Name <email>` (checked on v2.15.0; keep the bare address on v3).
 - The Cursor cloud box is not on the tailnet. Run browser checks on the

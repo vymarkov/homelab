@@ -123,19 +123,36 @@ step 5 ends.
    `already one instance … running`; check that the old pod is gone and let it
    restart before calling it a failure.
 5. **Apply 2 — provider switch.** In the consumer root module bump the module
-   source to `<NEW_REV>` (the code under `terraform/`), then:
+   source to `<NEW_REV>` (the code under `terraform/`), then **in this
+   order** (checked on the sandbox, see Verification):
 
    ```bash
+   terraform init -input=false           # installs pocket-id/pocketid 3.x; keep the lockfile of other providers
    terraform state replace-provider registry.terraform.io/trozz/pocketid registry.terraform.io/pocket-id/pocketid
-   terraform init -upgrade        # installs pocket-id/pocketid 3.x; review the lockfile diff
+   terraform init -input=false           # again, now nothing references trozz
    terraform plan -input=false -out=apply2.plan   # full plan WITH refresh
    terraform show apply2.plan
    ```
 
-   Any create, delete, replace or change on a `pocketid_*` resource (ids,
-   groups, client secrets) **stops the rollout**; do not apply. Anything else
-   in the plan is that module revision's normal drift: review it as usual.
-   Then `terraform apply -input=false apply2.plan`.
+   - Run `init` **before** `replace-provider`: with the new module the old
+     plugin set no longer matches the lockfile and `state` commands fail
+     ("installed provider plugins are not consistent"). The first `init` also
+     downloads the latest `trozz/pocketid` because the state still names it;
+     that is expected, and the lockfile entry it adds can be dropped
+     afterwards.
+   - Avoid `init -upgrade` here: it also moves every other provider in your
+     lockfile (the sandbox lockfile changed by about 70 lines). Use it only
+     on purpose, in its own change.
+   - Back up the state before `replace-provider` (Prerequisites, item 4).
+
+   Any create, delete, replace or change on an **existing** `pocketid_*`
+   resource (ids, groups, client secrets) **stops the rollout**; do not apply.
+   Everything else in the plan is that module revision's normal drift: review
+   it as usual. A consumer on an older module revision may also see new
+   resources from other ADRs: check for a new Tailscale Ingress host (one
+   Let's Encrypt certificate each) before applying. Then
+   `terraform apply -input=false apply2.plan`; a second full plan shows
+   `No changes`.
 
    Do not use `-refresh=false` or `-target`: apply 1 runs while v2 is still
    up, and `argocd_root` depends on `helm_release.argocd`, which reads
@@ -152,11 +169,12 @@ creates the groups and clients once Pocket ID answers `/healthz` `204`.
 | Before apply 1 | Backups done; plan is only `argocd_root` | Any other change, or a non-loopback `http://` callback |
 | After sync | Deployment image is `v3.3.0@sha256:61e663…aa75`; log shows the upgrade finished; `/healthz` `204`; OIDC discovery answers; readiness was false while it answered `503` | Pod not Ready after the upgrade log; `/healthz` stays `503` |
 | After apply 2 | Plan has no change to any `pocketid_*`; client secrets in state unchanged | Any `pocketid_*` create, delete, replace or change |
-| Functional | Browser login through Pocket ID for each consumer app; a user outside the allowed group is refused; a session of a consuming app opened before the upgrade is still valid; upload a logo, restart the pod, the logo stays (`FILE_BACKEND=database`) | Login fails, group gate broken |
+| Functional | Browser login through Pocket ID for each consumer app; a user outside the allowed group is refused; a session of a consuming app opened before the upgrade is still valid; upload a user avatar, restart the pod, the avatar stays (`FILE_BACKEND=database`; the app logo cannot be uploaded while `UI_CONFIG_DISABLED=true`, as on k3d: HTTP 403 `ui_config_disabled`) | Login fails, group gate broken |
 | k3d only | `mailpit-otp` finds the v3 mail; `images/t3-relay/smoke.sh` passes | — |
 
 Evidence status for this PR: see the PR's **Live k3d verification** comment
-for what was run on the sandbox. Steps that need your production data (the
+for what was run on the sandbox (migration, `/healthz`, avatar persistence,
+apply 2 with no `pocketid_*` change, the v3 email-code flow, group gate). Steps that need your production data (the
 backups, callback inventory, apply 1 against your real state) are **not**
 covered by that evidence; they are consumer-specific and untested here. An
 earlier disposable-Docker experiment (ADR-055, "Experiment") covered the
