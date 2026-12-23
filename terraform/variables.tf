@@ -689,9 +689,9 @@ variable "eso_sops_ca_key_pem" {
   default     = ""
 }
 
-# Pocket ID OIDC clients (ADR-006 Layer 3) — trozz/pocketid provider
+# Pocket ID OIDC clients (ADR-006 Layer 3) — pocket-id/pocketid provider
 variable "pocketid_oidc_enabled" {
-  description = "Manage Pocket ID OIDC clients via trozz/pocketid (requires Healthy IdP with STATIC_API_KEY; see docs/oidc-pocket-id.md). Default false so platform plans do not call the Pocket ID API."
+  description = "Manage Pocket ID OIDC clients via pocket-id/pocketid (requires Healthy IdP with STATIC_API_KEY; see docs/oidc-pocket-id.md). Default false so platform plans do not call the Pocket ID API."
   type        = bool
   default     = false
 }
@@ -709,7 +709,7 @@ variable "pocketid_api_token" {
 }
 
 variable "pocketid_base_url_override" {
-  description = "Optional Pocket ID API base URL for the trozz/pocketid provider. Empty uses MagicDNS APP_URL. DR CI sets http://127.0.0.1:1411 via kubectl port-forward when the runner host cannot reach MagicDNS."
+  description = "Optional Pocket ID API base URL for the pocket-id/pocketid provider. Empty uses MagicDNS APP_URL. DR CI sets http://127.0.0.1:1411 via kubectl port-forward when the runner host cannot reach MagicDNS."
   type        = string
   default     = ""
 }

@@ -14,7 +14,9 @@ controllers:
       main:
         image:
           repository: ghcr.io/pocket-id/pocket-id
-          tag: v2.15.0
+          # ADR-055: tag + digest (same pattern as hermes-agent). Distroless,
+          # no shell. First start runs the one-time v2 -> v3 DB migration.
+          tag: v3.3.0@sha256:61e663242502fd0db1207219b3837ac08e6cfa3b82c5391b22852a5fd758aa75
         env:
           APP_URL:
             valueFrom:
@@ -22,6 +24,9 @@ controllers:
                 name: pocket-id-public
                 key: APP_URL
           TRUST_PROXY: "true"
+          # ADR-055: uploads (logos, avatars) live in the pocketid database
+          # and its backups, so they survive pod restarts. No PVC.
+          FILE_BACKEND: database
           DB_CONNECTION_STRING:
             valueFrom:
               secretKeyRef:
@@ -45,6 +50,24 @@ controllers:
           - configMapRef:
               name: pocket-id-smtp
               optional: true
+        # ADR-055: readiness only. /healthz answers 503 while the one-time v3
+        # migration runs, then 204. No liveness probe: it could kill the pod
+        # mid-migration.
+        probes:
+          liveness:
+            enabled: false
+          startup:
+            enabled: false
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: 1411
+              periodSeconds: 10
+              timeoutSeconds: 3
+              failureThreshold: 3
         resources:
           requests:
             memory: 128Mi

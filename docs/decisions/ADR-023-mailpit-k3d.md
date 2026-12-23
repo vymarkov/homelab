@@ -5,6 +5,11 @@
 - Deciders: owner
 - Related: ADR-006 (Pocket ID), ADR-013 (Homepage OIDC), ADR-019 (shared namespaces)
 
+> **Note (ADR-055):** on Pocket ID v3 the `pocket-id-smtp` ConfigMap uses
+> `EMAIL_LOGIN_CODES=enabled` (not `EMAIL_ONE_TIME_ACCESS_AS_UNAUTHENTICATED_ENABLED`),
+> adds `SMTP_ENABLED` and `EMAIL_LOGIN_CODES_FOR_ADMINS`, and the mail subject is
+> `Your {appName} login code`. See [ADR-055](ADR-055-pocket-id-v3-upgrade.md).
+
 ## Context
 
 Pocket ID (Argo app `platform-pocket-id`, image `ghcr.io/pocket-id/pocket-id:v2.15.0`)

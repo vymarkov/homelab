@@ -95,12 +95,13 @@ session kept open; do not request a second code on failure.
 2. Open Homepage (`https://homepage-homelab-sandbox-101.<tailnet>.ts.net`).
    It redirects to Pocket ID (`HOMEPAGE_OIDC_AUTO_LOGIN=true`).
 3. **Alternative Sign In Methods** → **Email Login** (not **Login Code**).
-4. Fill `input#Email`, click `button[type=submit]`.
+4. Fill the email field (`getByLabel(/email/i)` or `input#email`), click
+   `button[type=submit]`.
 5. Success state shows an `<a>` **Enter code** link, not a button:
    `getByRole('link', { name: /enter code/i })`.
 6. Poll `mise exec -- just mailpit-otp <email>` (stdout is the code only; do not
-   log or screenshot it). The recipe only accepts a Login Code mail to that
-   recipient created at/after the poll, with a `/lc/<code>` link.
+   log or screenshot it). The recipe only accepts a `Your <app> login code` mail (Pocket ID v3
+   subject) to that recipient created at/after the poll, with a `/lc/<code>` link.
 7. Click the single hidden field `input[data-slot="input-otp"]`, type the
    6 characters, then `button[type=submit]` (enabled when filled).
 8. OIDC consent **Sign in to Homepage**: click **Sign in**
@@ -119,20 +120,20 @@ Do not create users unless that is the agreed minimal step.
 - `POST /api/one-time-access-email` always returns **204**, even if the
   user does not exist. Sending is async; poll Mailpit.
 - The user must already exist in **that cluster’s** Pocket ID. Check
-  read-only with `GET /api/users` using the static API key; never print the
+  read-only with `GET /api/admin/users` using the static API key; never print the
   key.
 - Each request sends one mail. Keep requests minimal. Pocket ID rate-limits
   them ("Please try again") after a few tries.
 - Throwaway test users (k3d only, created for a check and deleted after):
   sign them in with an admin one-time login token instead of mail,
-  `POST /api/users/<id>/one-time-access-token` with `{"ttl":"15m"}`
-  (static API key; Pocket ID 2.15.0 returns a 6-character code). `/lc/<code>` only
+  `POST /api/admin/users/<id>/one-time-access-token` with `{"ttl":"15m"}`
+  (static API key; Pocket ID returns a 6-character code). `/lc/<code>` only
   reaches the code-entry page: open `/login/alternative/code`, click
   `input[data-slot="input-otp"]`, type the code and submit. Pass the code
   through an env var; never print it. The owner's own account keeps
   the e-mail flow above.
 - `SMTP_FROM` must be a bare address (`noreply@mailpit.local`). Pocket ID
-  v2.15.0 rejects `Name <email>`.
+  rejects `Name <email>` (checked on v2.15.0; keep the bare address on v3).
 - The Cursor cloud box is not on the tailnet. Run browser checks on the
   tailnet worker. If native Chromium lacks `libnspr4`, use
   `docker run --network host mcr.microsoft.com/playwright:v1.56.1-noble`
