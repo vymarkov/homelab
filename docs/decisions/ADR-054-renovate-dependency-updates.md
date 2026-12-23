@@ -36,29 +36,31 @@ on explicit owner approval).
 
 ### Findings (checked 2026-12-23)
 
-- **Repo and remotes.** Forgejo `origin/master` is `bd3e897`
-  (`docs(adr): accept ADR-055 Pocket ID v3 upgrade`). GitHub
-  `vymarkov/homelab` `master` is still `920ca91`.
-  `git merge-base --is-ancestor github/master origin/master`
+- **Repo and remotes.** Forgejo `origin/master` is `ade2009`
+  (`chore(release): 0.7.0`). GitHub `vymarkov/homelab` `master` is the
+  same commit. `git merge-base --is-ancestor github/master origin/master`
   succeeds, and
   `git rev-list --left-right --count origin/master...github/master` is
-  `6 0`: Forgejo is 6 commits ahead. The two `master` branches matched
-  at `920ca91` on 2026-12-22; that gap reopened when
-  [#4](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/4)
-  merged on Forgejo. `gh api repos/vymarkov/homelab` still reports
+  `0 0`: the two `master` branches currently match. Earlier on 2026-12-23
+  Forgejo was 6 commits ahead of GitHub `920ca91`; that gap closed when
+  GitHub caught up after
+  [#7](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/7)
+  merged. `gh api repos/vymarkov/homelab` still reports
   `mirror_url: null`, so any match is a snapshot, not a continuous
   mirror. Highest ADR on `master` is ADR-055. Open Forgejo PRs on
   2026-12-23: this PR
-  [#3](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/3) (ADR-054),
-  [#2](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/2) (ADR-037)
-  and [#7](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/7)
-  (ADR-055 implementation).
+  [#3](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/3) (ADR-054)
+  and
+  [#2](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/2) (ADR-037).
   [#4](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/4)
   (ADR-055),
   [#5](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/5)
-  (ADR-047) and
+  (ADR-047),
   [#6](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/6)
-  have merged. Next free number is **ADR-056**. Live Argo CD `root`
+  and
+  [#7](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/7)
+  (ADR-055 implementation) have merged. v0.7.0 is that tree. Next free
+  number is **ADR-056**. Live Argo CD `root`
   on prod and on the k3d sandbox clones
   `https://github.com/vymarkov/homelab.git` (`argocd/root-app.yaml`). A merge
   on Forgejo does not deploy until GitHub `master` moves. ADR-043 (still
@@ -92,17 +94,28 @@ on explicit owner approval).
   checks; `action_runner` had 0 registered runners, so the jobs stayed
   Waiting. Forgejo Actions cannot host Renovate until a runner ADR lands.
   GitHub-hosted Actions cannot reach the tailnet Forgejo API.
-- **CLI used for this check.** `ghcr.io/renovatebot/renovate:latest` =
-  **45.47.1**. `renovate-config-validator --strict` passed on the updated
-  config. `--dry-run=extract` on this tree with that config: devcontainer
-  2 files / 14 deps, dockerfile 1 file / 3 deps, mise 1 file / 15 deps
-  (root `mise.toml`; the Hermes image file is ignored), terraform 14 files
-  / 42 deps, regex fileCount 3 / 16 deps (`features.yaml` is counted once
-  per regex manager, plus `terraform/eso-sops-provider.tf`). The extra
-  regex dep is the LiteLLM `chartVersion` row from ADR-047. Lookup
-  without a GitHub token skipped mise tools (`github-token-required`).
-  The default image has no `mise` binary; Renovate installs tools at
-  runtime (`binarySource=install`).
+- **CLI used for this check.** `ghcr.io/renovatebot/renovate:45.47.1`.
+  `renovate-config-validator --strict` passed on the updated config.
+  `--dry-run=extract` on this tree (`ade2009` plus this PR) with that
+  config: devcontainer 2 files / 14 deps, dockerfile 1 file / 3 deps,
+  mise 1 file / 15 deps (root `mise.toml`; the Hermes image file is
+  ignored), terraform 14 files / 42 deps, regex fileCount 3 / 16 deps
+  (`features.yaml` is counted once per regex manager, plus
+  `terraform/eso-sops-provider.tf`). The extra regex dep is the LiteLLM
+  `chartVersion` row from ADR-047. Lookup without a GitHub token skipped
+  mise tools (`github-token-required`). The default image has no `mise`
+  binary; Renovate installs tools at runtime (`binarySource=install`).
+- **Pocket ID v3 on this master.** ADR-055 implementation is on `ade2009`
+  / v0.7.0: `argocd/apps/pocket-id/values.yaml` pins
+  `ghcr.io/pocket-id/pocket-id` `v3.3.0` with a digest, and
+  `terraform/providers.tf` uses official `pocket-id/pocketid` `~> 3.1`
+  (locked `3.1.0`). Extract still records terraform 14 files / 42 deps.
+  `renovate.json5` regex managers still cover only `features.yaml`
+  `chartVersion` and the eso-sops-provider local; the Argo values image
+  pin is outside that regex. `argocd/postgresql/backup.yaml` names
+  cluster `postgresql` and is not a version pin. Branch-push CI on
+  `conventional-commits.yaml` is a workflow trigger, not a Renovate
+  manager.
 - **Native Terraform `helm_release`.** The
   [terraform manager](https://docs.renovatebot.com/modules/manager/terraform/)
   now extracts `helm_release` versions, including OCI charts. Extract of the
@@ -128,9 +141,12 @@ on explicit owner approval).
   most with `~>` ranges; `helm` is exact `3.1.1`. Lock file
   `terraform/.terraform.lock.hcl` is present. Terraform manager can update
   that lock file. Default `rangeStrategy: auto` rewrites a constraint when
-  the allowed range no longer includes the new version: lookup proposed
-  `helm` `3.1.1` → `3.3.0`, `tailscale` `~> 0.18` → `~> 0.30`, `pocketid`
-  `~> 2.4.2` → `~> 2.5.0`. Renovate updates only a sibling or parent
+  the allowed range no longer includes the new version: lookup on
+  2026-12-22 proposed `helm` `3.1.1` → `3.3.0` and `tailscale`
+  `~> 0.18` → `~> 0.30`. The Pocket ID provider on this master is now
+  official `pocket-id/pocketid` `~> 3.1` (extract `lockedVersion`
+  `3.1.0`); the older `trozz/pocketid` `~> 2.4.2` pin is gone.
+  Renovate updates only a sibling or parent
   `.terraform.lock.hcl`. `config:recommended` adds `**/examples/**` to
   `ignorePaths`, so the three example lock files that pin `helm` 3.1.1
   (`examples/{complete,minimal,onepassword}`) and
@@ -209,9 +225,9 @@ on explicit owner approval).
 
 - Benefit: no PAT to operate, no scheduler in the lab. Argo CD already
   clones GitHub, so a merged GitHub PR can deploy after that remote moves.
-- Cost: PRs open on GitHub, not on Forgejo `origin`. Forgejo `master` is
-  `bd3e897` and GitHub `master` is still `920ca91` (`6 0`); GitHub still
-  has `mirror_url: null`. Merging a GitHub PR while Forgejo is ahead, or
+- Cost: PRs open on GitHub, not on Forgejo `origin`. Forgejo and GitHub
+  `master` currently match at `ade2009` (`0 0`); GitHub still has
+  `mirror_url: null`. Merging a GitHub PR while Forgejo later moves, or
   merging on Forgejo without copying GitHub, diverges the branches. The
   App cannot write Forgejo. Mend-hosted runners are not on this tailnet.
 
@@ -334,11 +350,11 @@ ADR-046.
 
 1. **Where Renovate runs, and on which Git host it opens PRs.**
    - A: Mend-hosted GitHub App on GitHub `vymarkov/homelab` — no lab
-     scheduler; PRs land on GitHub; Forgejo `master` is `bd3e897` and
-     GitHub `master` is still `920ca91` (`6 0`), and `mirror_url` is
-     still null; merging a GitHub PR while Forgejo is ahead diverges
-     the branches; Argo CD already deploys from GitHub. Rules out
-     Forgejo as the PR target.
+     scheduler; PRs land on GitHub; Forgejo and GitHub `master`
+     currently match at `ade2009` (`0 0`), and `mirror_url` is still
+     null; merging a GitHub PR after Forgejo moves diverges the
+     branches; Argo CD already deploys from GitHub. Rules out Forgejo
+     as the PR target.
    - B: Renovate OSS on a tailnet host the owner already uses, against
      `forgejo.tailc64409.ts.net` — PRs on Forgejo `origin`; needs a
      dedicated bot user, an account-wide PAT, a GitHub.com token, and a
