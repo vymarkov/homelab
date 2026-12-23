@@ -1,0 +1,126 @@
+# Pocket ID OIDC clients and groups as pocket-id-operator CRs (ADR-037).
+# Rendered by the Argo row platform-pocket-id-clients (clusterParams). Nothing
+# renders until Terraform fills global.pocketIdClients.
+
+# Cluster parameters (ADR-035). Git keeps empty defaults; the homelab
+# ApplicationSet passes them as helm valuesObject.global.
+global:
+  baseDomain: ""
+  tsSuffix: ""
+  # Comma-separated keys of `clients` to render. Terraform sets it from
+  # var.pocketid_oidc_enabled && var.<app>_enabled (issue #109); empty renders
+  # nothing, not even the PocketIDInstance.
+  pocketIdClients: ""
+
+# The IdP the operator talks to. It stays the Argo app platform-pocket-id.
+instance:
+  name: pocket-id
+  namespace: pocket-id
+  # Issuer: HTTPS APP_URL, built like terraform/pocket-id.tf.
+  host: pocket-id
+  # In-cluster API (HTTP); clients keep the HTTPS issuer.
+  apiUrl: http://platform-pocket-id.pocket-id.svc:1411
+  # Terraform Secret (terraform/pocket-id.tf); the operator and Pocket ID share it.
+  apiKeySecret:
+    name: pocket-id-static-api
+    key: STATIC_API_KEY
+
+# false only while adopting clients that Terraform created: the operator then
+# keeps the client secret already stored in the credentials Secret and never
+# mints one. Set it back to true once every consumer logs in (ADR-037 step 6).
+storeClientSecret: true
+
+# One entry per client. The CR lives in `namespace` (the operator writes the
+# credentials Secret there); its group CR lives in instance.namespace.
+#   host            short Tailscale host; URL is https://<host><tsSuffix>.<baseDomain>
+#   callbackPaths   appended to the host URL
+#   callbackUrls    absolute URLs, as is
+#   logoutPaths     appended to the host URL ("" = the bare URL)
+#   secret          null = no credentials Secret (public client)
+#   secret.keys     only the keys that differ from client_id / client_secret
+clients:
+  coder:
+    namespace: coder
+    displayName: Coder
+    host: coder
+    callbackPaths: [/api/v2/users/oidc/callback]
+    group: {name: coder-users, friendlyName: Coder users}
+    secret: {name: coder-oidc}
+  argocd:
+    namespace: argocd
+    displayName: Argo CD
+    host: argocd
+    callbackPaths: [/auth/callback]
+    callbackUrls: [http://localhost:8085/auth/callback]
+    logoutPaths: [""]
+    group: {name: argocd-admins, friendlyName: Argo CD admins}
+    # Argo CD reads this Secret itself ($argocd-oidc:client_secret) and only
+    # does so for Secrets labelled part-of: argocd.
+    secret:
+      name: argocd-oidc
+      labels: {app.kubernetes.io/part-of: argocd}
+  homepage:
+    namespace: homepage
+    displayName: Homepage
+    host: homepage
+    callbackPaths: [/api/auth/callback/homepage-oidc]
+    group: {name: homepage-users, friendlyName: Homepage users}
+    secret: {name: homepage-oidc}
+  backstage:
+    namespace: platform-apps
+    displayName: Backstage
+    host: backstage
+    callbackPaths: [/api/auth/oidc/handler/frame]
+    group: {name: backstage-users, friendlyName: Backstage users}
+    secret: {name: backstage-oidc}
+  onetimesecret:
+    namespace: platform-apps
+    displayName: OneTimeSecret
+    host: onetimesecret
+    callbackPaths: [/oauth2/callback]
+    group: {name: onetimesecret-users, friendlyName: OneTimeSecret users}
+    secret: {name: onetimesecret-oidc}
+  vaultwarden:
+    namespace: vaultwarden
+    displayName: Vaultwarden
+    host: vaultwarden
+    callbackPaths: [/identity/connect/oidc-signin]
+    group: {name: vaultwarden-users, friendlyName: Vaultwarden users}
+    secret: {name: vaultwarden-oidc}
+  forgejo:
+    namespace: platform-apps
+    displayName: Forgejo
+    host: forgejo
+    # The auth source is named pocket-id in the Forgejo values; renaming it
+    # breaks this URL and existing logins.
+    callbackPaths: [/user/oauth2/pocket-id/callback]
+    # The Forgejo OIDC client does not document sending PKCE.
+    pkce: false
+    group: {name: forgejo-users, friendlyName: Forgejo users}
+    secret: {name: forgejo-oidc, keys: {clientID: key, clientSecret: secret}}
+  litellm:
+    namespace: platform-apps
+    displayName: LiteLLM
+    host: litellm
+    callbackPaths: [/sso/callback]
+    pkce: false
+    group: {name: litellm-admins, friendlyName: LiteLLM admins}
+    secret: {name: litellm-oidc}
+  hermes:
+    namespace: platform-apps
+    displayName: Hermes
+    host: hermes
+    callbackPaths: [/auth/callback]
+    public: true
+    group: {name: hermes-users, friendlyName: Hermes users}
+    secret: null
+  t3-code:
+    namespace: t3-relay
+    displayName: T3 Code
+    callbackUrls:
+      - t3code://app/oidc/callback
+      - http://127.0.0.1:34338/callback
+      - t3code://oidc
+    public: true
+    group: {name: t3-relay-users, friendlyName: T3 relay users}
+    secret: null

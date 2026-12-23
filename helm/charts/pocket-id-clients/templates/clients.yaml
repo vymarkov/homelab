@@ -1,0 +1,63 @@
+{{- $enabled := include "pic.enabled" . | fromJsonArray }}
+{{- range $key := $enabled }}
+{{- $c := get $.Values.clients $key }}
+{{- if not $c }}{{ fail (printf "global.pocketIdClients names unknown client %q" $key) }}{{ end }}
+---
+apiVersion: pocketid.internal/v1alpha1
+kind: PocketIDUserGroup
+metadata:
+  name: {{ $c.group.name }}
+  namespace: {{ $.Values.instance.namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  name: {{ $c.group.name }}
+  friendlyName: {{ $c.group.friendlyName | quote }}
+---
+apiVersion: pocketid.internal/v1alpha1
+kind: PocketIDOIDCClient
+metadata:
+  name: {{ $key }}
+  namespace: {{ $c.namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  name: {{ $c.displayName | quote }}
+  clientID: {{ $key }}
+  isPublic: {{ default false $c.public }}
+  pkceEnabled: {{ if hasKey $c "pkce" }}{{ $c.pkce }}{{ else }}true{{ end }}
+  callbackUrls:
+    {{- range $c.callbackPaths }}
+    - {{ printf "%s%s" (include "pic.url" (dict "root" $ "host" $c.host)) . | quote }}
+    {{- end }}
+    {{- range $c.callbackUrls }}
+    - {{ . | quote }}
+    {{- end }}
+  {{- if $c.logoutPaths }}
+  logoutCallbackUrls:
+    {{- range $c.logoutPaths }}
+    - {{ printf "%s%s" (include "pic.url" (dict "root" $ "host" $c.host)) . | quote }}
+    {{- end }}
+  {{- end }}
+  allowedUserGroups:
+    - name: {{ $c.group.name }}
+      namespace: {{ $.Values.instance.namespace }}
+  {{- if $c.secret }}
+  secret:
+    name: {{ $c.secret.name }}
+    storeClientSecret: {{ $.Values.storeClientSecret }}
+    {{- with $c.secret.keys }}
+    keys:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with $c.secret.labels }}
+    additionalLabels:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+  {{- else }}
+  secret:
+    enabled: false
+  {{- end }}
+{{- end }}
