@@ -8,7 +8,8 @@ Never print secret values (passwords, tokens, keys, DSNs, dump contents).
 
 | Piece | Owner | Where |
 | --- | --- | --- |
-| Namespace `vaultwarden`, ConfigMap `vaultwarden-public`, Tailscale Ingress, Pocket ID client + group, Secret `vaultwarden-oidc`, Secret `vaultwarden-backup-s3` (Garage only) | Terraform | `terraform/vaultwarden.tf`, `terraform/pocketid-oidc.tf` |
+| Namespace `vaultwarden`, ConfigMap `vaultwarden-public`, Tailscale Ingress, Secret `vaultwarden-backup-s3` (Garage only) | Terraform | `terraform/vaultwarden.tf` |
+| Pocket ID client + group, Secret `vaultwarden-oidc` | pocket-id-operator CRs (ADR-037) | `helm/charts/pocket-id-clients` |
 | Database `vaultwarden`, role + password Secret | Argo `app-vaultwarden-database` | `argocd/vaultwarden/`, role in `argocd/platform/cnpg-cluster/values.yaml` |
 | Deployment, Service, PVC `app-vaultwarden`, CronJob `app-vaultwarden-backup`, Secret `vaultwarden-db` | Argo `app-vaultwarden` | `argocd/apps/vaultwarden/` |
 | Optional `vaultwarden-admin` (`ADMIN_TOKEN`), `vaultwarden-smtp` | owner | create by hand / SopsSecret before prod if wanted |

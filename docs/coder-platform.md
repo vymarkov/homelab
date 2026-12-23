@@ -11,7 +11,7 @@ issuer, and Tailscale Ingress are Terraform-owned (`coder_enabled`).
 | Namespace + ConfigMap `coder-public` + Ingress | `terraform/coder.tf` (`coder_enabled`) |
 | Workspace namespace + `coderd_template` | `terraform/coder-workspaces.tf` (`coder_enabled` / `coder_template_enabled`) |
 | Template source tree | `coder/templates/kubernetes/` |
-| Pocket ID group `coder-users` + OIDC client `coder` + `Secret/coder-oidc` | `terraform/pocketid-oidc.tf` (`pocketid_oidc_enabled` + `coder_enabled`) |
+| Pocket ID group `coder-users` + OIDC client `coder` + `Secret/coder-oidc` | `helm/charts/pocket-id-clients` (operator CRs, ADR-037; `pocketid_oidc_enabled` + `coder_enabled`) |
 | GitHub App external auth + `Secret/coder-github-external-auth` | `terraform/coder.tf` (`coder_external_auth_enabled`) |
 | Dev Container GHCR pull PAT + `Secret/coder-devcontainer-ghcr` | TF (ADR-011 implement PR; `coder-workspaces`) |
 | Database CR + role `SopsSecret` | `argocd/coder/` |
@@ -42,10 +42,9 @@ Issuer: Pocket ID `APP_URL` (also written to ConfigMap as
 `CODER_OIDC_ISSUER_URL`). Do **not** replace this with an in-cluster Service
 URL — OIDC issuer must match Pocket ID’s advertised MagicDNS `APP_URL`.
 
-OIDC client credentials are **not** in Git. Terraform Layer 3 creates Pocket
-ID group **`coder-users`** + client **`coder`**, and seeds cluster
-`Secret/coder-oidc` (`client_id` / `client_secret`) so multi-cluster applies
-do not require editing encrypted SopsSecrets. Add humans to **coder-users**
+OIDC client credentials are **not** in Git. pocket-id-operator (ADR-037) creates
+Pocket ID group **`coder-users`** + client **`coder`**, and writes cluster
+`Secret/coder-oidc` (`client_id` / `client_secret`) in `coder`. Add humans to **coder-users**
 in the Pocket ID UI or they cannot use the restricted client.
 
 ## In-cluster MagicDNS (OIDC discovery from pods)
@@ -94,10 +93,10 @@ Keep them equal.
    SopsSecret from `secretsPath` (`argocd/apps/coder/secrets`). Confirm Secret
    `coder-db-url` in namespace `coder` (DB URI SopsSecret only; there is no
    separate `platform-coder-secrets` Application since #119).
-4. Layer 3: `pocketid_oidc_enabled=true` + apply — creates group **coder-users**,
-   client **coder**, and TF-managed `Secret/coder-oidc`. Add humans to
-   **coder-users** in Pocket ID. If a UI client `coder` already exists, import
-   or delete it first (see [oidc-pocket-id.md](oidc-pocket-id.md)).
+4. `pocketid_oidc_enabled=true` + apply — the operator rows create group
+   **coder-users**, client **coder** and `Secret/coder-oidc`. Add humans to
+   **coder-users** in Pocket ID. If a UI client `coder` already exists, delete
+   it first or adopt it (see [oidc-pocket-id.md](oidc-pocket-id.md)).
 5. Ensure MagicDNS hairpin (section above) works before relying on OIDC.
 6. Enable `platform-coder` (wave **10**).
 

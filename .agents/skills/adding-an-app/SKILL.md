@@ -67,11 +67,14 @@ change. Skip what does not apply (prod/DR files when the app is k3d-only).
   `configmap.reloader.stakater.com/reload` listing every Secret/ConfigMap the
   workload reads, on the **workload** metadata (app-template:
   `controllers.<name>.annotations`).
-- **Pocket ID.** Group, client, TF-seeded Secret and outputs gated on
-  `var.pocketid_oidc_enabled && var.<app>_enabled` — never on
-  `pocketid_oidc_enabled` alone (issue #109). Each group
-  `depends_on = [pocketid_group.immich_users]`, the one always-created seed
-  group, which serialises the first-auth 401 race (ADR-006).
+- **Pocket ID (ADR-037).** One entry under `clients:` in
+  `helm/charts/pocket-id-clients/values.yaml` (client id, group, callback paths,
+  Secret name and keys; the CR lives in the app's namespace), bump that chart's
+  `Chart.yaml` `version`, and add the key to `local.pocketid_clients` in
+  `terraform/argocd.tf` gated on `var.pocketid_oidc_enabled && var.<app>_enabled`
+  — never on `pocketid_oidc_enabled` alone (issue #109). No `pocketid_*`
+  resource and no Terraform-seeded `*-oidc` Secret: the operator writes the
+  Secret. Consumers with a required `secretKeyRef` wait for it.
 - **Terraform side.** `<app>_enabled` (default `false`) in
   `terraform/variables.tf`; every resource `count`-gated on it;
   `terraform/network-policies.tf` ingress from `tailscale-system` when the
