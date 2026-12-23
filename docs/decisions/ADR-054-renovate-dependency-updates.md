@@ -390,6 +390,34 @@ ADR-046.
    - Something else: owner's answer
    - Recommendation: **B**; revisit after the first weekly batch.
 
+## Merge vs implementation
+
+This Proposed ADR PR can merge with the questions below still open.
+Landing it does **not** accept the ADR, pick a Renovate host, install an
+App, store a PAT, or start a scheduler.
+
+**(A) Must answer before this ADR PR can merge**
+
+- None of questions 1–6. The Decision already leaves hosting open, and
+  `renovate.json5` is the proposed repo config only.
+- Owner merge approval is still required (`.agents/coder.md`).
+
+**(B) Owner-to-confirm until implementation**
+
+These stay recommendations. They are not accepted decisions.
+
+| Q | Topic | Recommendation | Label |
+| --- | --- | --- | --- |
+| 1 | Where Renovate runs / which Git host gets PRs | **B** (OSS on a tailnet host, `platform=forgejo`) | owner-to-confirm; do not pick a host in this PR |
+| 2 | Devcontainer patch automerge | **B** (off) | owner-to-confirm |
+| 3 | `devcontainer.json` `:master` tag | **A** (leave mutable) | owner-to-confirm |
+| 4 | Pins Renovate still does not edit | **B** (manual now) | owner-to-confirm |
+| 5 | Tailscale operator chart unpinned | **A** (pin, then track) | owner-to-confirm |
+| 6 | Widen scope later | **B** (keep first-month scope) | owner-to-confirm |
+
+Implementation waits on question 1. Questions 2–6 can stay on the
+recommended defaults in `renovate.json5` until the owner confirms them.
+
 ## Test plan
 
 No cluster change. Evidence for this ADR:
