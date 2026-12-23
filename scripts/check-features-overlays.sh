@@ -692,6 +692,10 @@ tp = re.sub(
     count=1,
     flags=re.S,
 )
+# ADR-037: waitForCrds adds SkipDryRunOnMissingResource and a sync retry to rows
+# whose CRDs come from another row; strip it so the zero-diff proof holds.
+tp = re.sub(r"\n[ \t]*\{\{- \$waitForCrds := [^\n]*\}\}", "", tp, count=1)
+tp = re.sub(r"\n[ \t]*\{\{- if \$waitForCrds \}\}.*?\{\{- end \}\}(?=\n)", "", tp, flags=re.S)
 if "spec" in doc:
     doc["spec"]["templatePatch"] = tp
 # ADR-034 phase 2: annotation keys lost the owner prefix; map back to master.
@@ -727,7 +731,7 @@ render_patches() {
   i=0
   while [[ $i -lt $len ]]; do
     # Base git generator values (ADR-035); empty as in Git.
-    echo "$items_json" | yq -P ".[$i] | .values = (.values // {\"baseDomain\": \"\", \"tsSuffix\": \"\", \"cloudflarePublicEnabled\": \"false\", \"publicDomain\": \"\", \"atuinPublicSubdomain\": \"\", \"cloudflareAccountId\": \"\", \"codeRepoUrl\": \"https://example.invalid/code.git\", \"codeRevision\": \"HEAD\", \"overlayRepoUrl\": \"\", \"overlayRevision\": \"HEAD\", \"overlayPath\": \"overlay\", \"secretsBackend\": \"sops\", \"esoSopsCutover\": \"false\"})" >"$tmpdir/item.yaml"
+    echo "$items_json" | yq -P ".[$i] | .values = (.values // {\"baseDomain\": \"\", \"tsSuffix\": \"\", \"cloudflarePublicEnabled\": \"false\", \"publicDomain\": \"\", \"atuinPublicSubdomain\": \"\", \"cloudflareAccountId\": \"\", \"pocketIdClients\": \"\", \"codeRepoUrl\": \"https://example.invalid/code.git\", \"codeRevision\": \"HEAD\", \"overlayRepoUrl\": \"\", \"overlayRevision\": \"HEAD\", \"overlayPath\": \"overlay\", \"secretsBackend\": \"sops\", \"esoSopsCutover\": \"false\"})" >"$tmpdir/item.yaml"
     name=$(yq -r '.name' "$tmpdir/item.yaml")
     (cd "$render_pkg" && go run . "$patch" "$tmpdir/item.yaml") >"$tmpdir/patch.out.yaml"
     NAME="$name" PATCH="$tmpdir/patch.out.yaml" yq -n -o=json '

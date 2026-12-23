@@ -190,6 +190,41 @@
   namespace: pocket-id
   wave: "5"
 
+# pocket-id-operator (ADR-037): manages OIDC clients and groups on the external
+# Pocket ID. Off in the base; Terraform turns it on with pocketid_oidc_enabled
+# (argocd_app_enable_overrides, terraform/argocd.tf). Own namespace: the
+# ClusterRole reads every Secret in the cluster (ADR-019). Chart pinned by
+# version only (owner answer 10); the image digest is in the chart's values.
+# chartRepo has no oci:// prefix (Argo OCI probe, as the ARC rows). Needs
+# Pocket ID v3 (ADR-055).
+- name: platform-pocket-id-operator
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: ghcr.io/aclerici38/charts
+  chart: pocket-id-operator
+  chartVersion: "1.2.0"
+  valuesPath: argocd/platform/pocket-id-operator
+  valueFile: values.yaml
+  namespace: pocket-id-operator-system
+  wave: "6"
+
+# OIDC clients and groups as operator CRs (ADR-037): one local chart, each CR in
+# its consumer's namespace (the operator writes the credentials Secret next to
+# it). global.pocketIdClients from Terraform names the clients to render.
+# waitForCrds: the CRDs come from platform-pocket-id-operator. Wave 8 is
+# readability only (ApplicationSet has no Progressive Syncs).
+- name: platform-pocket-id-clients
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: helm/charts/pocket-id-clients
+  clusterParams: "true"
+  waitForCrds: "true"
+  namespace: pocket-id
+  createNamespace: "false"
+  wave: "8"
+
 # Vaultwarden (ADR-041). Off in the base; the k3d overlay turns it on. Prod stays
 # off until the owner flips features.prod.yaml (Terraform vaultwarden_enabled and
 # the owner's backup Secret first). No homepage block: the tile is on the

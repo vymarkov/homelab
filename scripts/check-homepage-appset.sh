@@ -50,14 +50,14 @@ printf '%s\n' "$patch" > "$tmpdir/patch.tmpl"
 
 # Base git generator values (ADR-035) as the controller merges them into each
 # features.yaml item; sample cluster parameters, not a real domain.
-gen_values() { printf 'values:\n  baseDomain: example.test\n  tsSuffix: -w1\n  codeRepoUrl: https://example.test/code.git\n  codeRevision: v9.9.9\n  overlayRepoUrl: ""\n  overlayRevision: HEAD\n  overlayPath: overlay\n  secretsBackend: sops\n  esoSopsCutover: "false"\n'; }
+gen_values() { printf 'values:\n  baseDomain: example.test\n  tsSuffix: -w1\n  pocketIdClients: ""\n  codeRepoUrl: https://example.test/code.git\n  codeRevision: v9.9.9\n  overlayRepoUrl: ""\n  overlayRevision: HEAD\n  overlayPath: overlay\n  secretsBackend: sops\n  esoSopsCutover: "false"\n'; }
 
 render() {
   local name="$1"
   local item="$2"
   printf '%s\n' "$item" > "$tmpdir/${name}.item.yaml"
   # The controller merges the generator values into every item (Phase 2: code repo).
-  yq -i '.values.codeRepoUrl = (.values.codeRepoUrl // "https://example.test/code.git") | .values.codeRevision = (.values.codeRevision // "v9.9.9") | .values.overlayRepoUrl = (.values.overlayRepoUrl // "") | .values.overlayRevision = (.values.overlayRevision // "HEAD") | .values.overlayPath = (.values.overlayPath // "overlay") | .values.secretsBackend = (.values.secretsBackend // "sops") | .values.esoSopsCutover = (.values.esoSopsCutover // "false")' "$tmpdir/${name}.item.yaml"
+  yq -i '.values.codeRepoUrl = (.values.codeRepoUrl // "https://example.test/code.git") | .values.codeRevision = (.values.codeRevision // "v9.9.9") | .values.pocketIdClients = (.values.pocketIdClients // "") | .values.overlayRepoUrl = (.values.overlayRepoUrl // "") | .values.overlayRevision = (.values.overlayRevision // "HEAD") | .values.overlayPath = (.values.overlayPath // "overlay") | .values.secretsBackend = (.values.secretsBackend // "sops") | .values.esoSopsCutover = (.values.esoSopsCutover // "false")' "$tmpdir/${name}.item.yaml"
   (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/${name}.item.yaml") > "$tmpdir/${name}.yaml"
 }
 
@@ -494,17 +494,28 @@ roster="$root/argocd/bootstrap/hermes-roster-applicationset.yaml"
 yq -e '.spec.generators[0].merge.generators[0].git.values | ((.baseDomain == "") and (.tsSuffix == ""))' "$appset" >/dev/null
 # ADR-036: public-edge keys default off/empty in Git (a missing key would make
 # Terraform's replace add it silently and break missingkey=error renders).
-yq -e '.spec.generators[0].merge.generators[0].git.values | ((.cloudflarePublicEnabled == "false") and (.publicDomain == "") and (.atuinPublicSubdomain == "") and (.cloudflareAccountId == ""))' "$appset" >/dev/null
+yq -e '.spec.generators[0].merge.generators[0].git.values | ((.cloudflarePublicEnabled == "false") and (.publicDomain == "") and (.atuinPublicSubdomain == "") and (.cloudflareAccountId == "") and (.pocketIdClients == ""))' "$appset" >/dev/null
 
 # ADR-036: clusterParams directory app (local chart) gets every value as
 # helm valuesObject.global; other directory apps get no helm block.
 yq -e '.[] | select(.name == "platform-cloudflare-public-edge")' "$root/argocd/config/features.yaml" > "$tmpdir/edge.item.yaml"
-printf 'values:\n  baseDomain: example.test\n  tsSuffix: -w1\n  cloudflarePublicEnabled: "true"\n  publicDomain: example.org\n  atuinPublicSubdomain: atuin\n  cloudflareAccountId: acc\n  codeRepoUrl: https://example.test/code.git\n  codeRevision: v9.9.9\n  overlayRepoUrl: ""\n  overlayRevision: HEAD\n  overlayPath: overlay\n  secretsBackend: sops\n  esoSopsCutover: "false"\n' >> "$tmpdir/edge.item.yaml"
+printf 'values:\n  baseDomain: example.test\n  tsSuffix: -w1\n  cloudflarePublicEnabled: "true"\n  publicDomain: example.org\n  atuinPublicSubdomain: atuin\n  cloudflareAccountId: acc\n  pocketIdClients: "coder,argocd"\n  codeRepoUrl: https://example.test/code.git\n  codeRevision: v9.9.9\n  overlayRepoUrl: ""\n  overlayRevision: HEAD\n  overlayPath: overlay\n  secretsBackend: sops\n  esoSopsCutover: "false"\n' >> "$tmpdir/edge.item.yaml"
 (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/edge.item.yaml") > "$tmpdir/edge.yaml"
 eg='.spec.source.helm.valuesObject.global'
 yq -e ".spec.source.path == \"helm/charts/cloudflare-public-edge\"" "$tmpdir/edge.yaml" >/dev/null
 yq -e "($eg.cloudflarePublicEnabled == \"true\") and ($eg.publicDomain == \"example.org\") and ($eg.atuinPublicSubdomain == \"atuin\") and ($eg.cloudflareAccountId == \"acc\") and ($eg.baseDomain == \"example.test\")" "$tmpdir/edge.yaml" >/dev/null
 yq -e '.syncPolicy.syncOptions[] | select(. == "CreateNamespace=false")' <(yq '.spec' "$tmpdir/edge.yaml") >/dev/null
+yq -e "$eg.pocketIdClients == \"coder,argocd\"" "$tmpdir/edge.yaml" >/dev/null
+
+# ADR-037: the clients row is a clusterParams directory chart that waits for the
+# operator's CRDs (SkipDryRunOnMissingResource + retry); every other row has neither.
+yq -e '.[] | select(.name == "platform-pocket-id-clients") | ((.clusterParams == "true") and (.waitForCrds == "true") and (.enabled == "false"))' "$root/argocd/config/features.yaml" >/dev/null
+yq -e '.[] | select(.name == "platform-pocket-id-clients")' "$root/argocd/config/features.yaml" > "$tmpdir/clients.item.yaml"
+printf 'values:\n  baseDomain: example.test\n  tsSuffix: -w1\n  cloudflarePublicEnabled: "false"\n  publicDomain: ""\n  atuinPublicSubdomain: ""\n  cloudflareAccountId: ""\n  pocketIdClients: "coder"\n  codeRepoUrl: https://example.test/code.git\n  codeRevision: v9.9.9\n  overlayRepoUrl: ""\n  overlayRevision: HEAD\n  overlayPath: overlay\n  secretsBackend: sops\n  esoSopsCutover: "false"\n' >> "$tmpdir/clients.item.yaml"
+(cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/clients.item.yaml") > "$tmpdir/clients.yaml"
+yq -e '(.spec.source.helm.valuesObject.global.pocketIdClients == "coder") and (.spec.syncPolicy.retry.limit == 5)' "$tmpdir/clients.yaml" >/dev/null
+yq -e '.spec.syncPolicy.syncOptions[] | select(. == "SkipDryRunOnMissingResource=true")' "$tmpdir/clients.yaml" >/dev/null
+yq -e '(.spec.syncPolicy | has("retry")) | not' "$tmpdir/edge.yaml" >/dev/null
 yq -e '.[] | select(.name == "platform-cloudflare-operator") | ((.enabled == "true") and (.createNamespace == "false") and ((has("clusterParams")) | not))' "$root/argocd/config/features.yaml" >/dev/null
 yq -e '.spec.generators[0].matrix.generators[1].list.elements[0] | ((.baseDomain == "") and (.tsSuffix == "") and (.mcpGatewayUrl == ""))' "$roster" >/dev/null
 

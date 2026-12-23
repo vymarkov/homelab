@@ -40,6 +40,10 @@
 # becomes multi-source (chart path + `ref: overlay`) with the overlay file as
 # helm valueFiles, layered over the chart's own values.yaml.
 #
+# Rows that apply CRs whose CRDs come from another row (pocket-id-clients,
+# ADR-037) set waitForCrds: "true": SkipDryRunOnMissingResource plus a sync
+# retry, because Argo CD gives up after five failed retries for one revision.
+#
 # Per-app source override (directory apps only): optional keys
 # sourceRepoUrl / sourceRevision (+ sourcePath) replace the code repo for one
 # app, e.g. a consumer's private kustomize overlay that uses this repo's path
@@ -73,6 +77,7 @@ spec:
                 publicDomain: ""
                 atuinPublicSubdomain: ""
                 cloudflareAccountId: ""
+                pocketIdClients: ""
                 codeRepoUrl: https://github.com/vymarkov/homelab.git
                 codeRevision: HEAD
                 overlayRepoUrl: ""
@@ -129,6 +134,7 @@ spec:
     {{- if and $eso (hasKey . "esoSourcePath") .esoSourcePath (not (and (hasKey . "sourceRepoUrl") .sourceRepoUrl)) }}
     {{- $srcPath = .esoSourcePath }}
     {{- end }}
+    {{- $waitForCrds := and (hasKey . "waitForCrds") (eq .waitForCrds "true") }}
     {{- $cutover := and $eso $cutoverFlag (or (ne $secretsPath "") (and (hasKey . "esoSourcePath") .esoSourcePath) (eq .name "app-homepage")) }}
     spec:
       {{- if eq .sourceKind "helm" }}
@@ -207,6 +213,7 @@ spec:
                 publicDomain: {{ .values.publicDomain | toJson }}
                 atuinPublicSubdomain: {{ .values.atuinPublicSubdomain | toJson }}
                 cloudflareAccountId: {{ .values.cloudflareAccountId | toJson }}
+                pocketIdClients: {{ .values.pocketIdClients | toJson }}
             {{- end }}
         - repoURL: {{ .values.overlayRepoUrl | toJson }}
           targetRevision: {{ .values.overlayRevision | toJson }}
@@ -226,6 +233,7 @@ spec:
               publicDomain: {{ .values.publicDomain | toJson }}
               atuinPublicSubdomain: {{ .values.atuinPublicSubdomain | toJson }}
               cloudflareAccountId: {{ .values.cloudflareAccountId | toJson }}
+              pocketIdClients: {{ .values.pocketIdClients | toJson }}
         {{- end }}
       {{- end }}
       {{- end }}
@@ -243,6 +251,17 @@ spec:
           - Force=true
           - PrunePropagationPolicy=orphan
           {{- end }}
+          {{- if $waitForCrds }}
+          - SkipDryRunOnMissingResource=true
+          {{- end }}
+        {{- if $waitForCrds }}
+        retry:
+          limit: 5
+          backoff:
+            duration: 15s
+            factor: 2
+            maxDuration: 3m
+        {{- end }}
       {{- end }}
       # One list: Reloader (ADR-015) for every app, plus CNPG extras below.
       ignoreDifferences:

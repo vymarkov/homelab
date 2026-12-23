@@ -1,0 +1,21 @@
+# pocket-id-operator chart 1.2.0 (ADR-037). The image is pinned by digest in
+# the chart's own values (operator.image.tag); keep it that way on a bump and
+# read the release notes first. Supports Pocket ID >=v3.0.0 <v4.0.0 only.
+#
+# The chart renders no PocketIDInstance here: the instance is external and
+# lives in helm/charts/pocket-id-clients (it must sit in the pocket-id
+# namespace next to the STATIC_API_KEY Secret).
+pocket-id-instance:
+  instance:
+    enabled: false
+
+operator:
+  # No logo fetches from cdn.jsdelivr.net.
+  autoGenerateLogos: false
+
+metrics:
+  enabled: false
+  prometheusRule:
+    enabled: false
+  dashboard:
+    enabled: false
