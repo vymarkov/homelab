@@ -1,0 +1,6 @@
+# ADR-037 adoption overlay (ADR-040). Not enabled by default: list
+# platform-pocket-id-clients in argocd_overlay_apps to use it. While the
+# operator adopts clients Terraform created, it keeps the client secret already
+# stored in each credentials Secret and never mints one. Remove the file (and
+# the list entry) once every consumer logs in; the default is true.
+storeClientSecret: false
