@@ -55,21 +55,30 @@ Exceptions (document clearly when they apply):
   Hermes interpolates it only from the runtime `HERMES_HOME/.env` on the PVC
   (600, per-profile scope), not from container env — after a PVC or cluster
   rebuild, re-add `MCP_GATEWAY_KEY=<value>` there from the Secret.
-- **Vaultwarden OIDC client** (ADR-041): TF `Secret/vaultwarden-oidc` in
-  `vaultwarden` (keys `client_id`, `client_secret`), same per-cluster pattern as
-  `coder-oidc`: the Pocket ID provider returns the client secret only at create
-  time, so it cannot be a Git SopsSecret. Gated on `pocketid_oidc_enabled`,
-  `vaultwarden_enabled` and `argocd_enabled`. The workload reads it by
-  `secretKeyRef`; never Helm values.
-- **Forgejo OIDC client, S3 keys and backup keys** (ADR-043): TF `Secret/forgejo-oidc`
-  (keys `key`, `secret`; the Pocket ID provider returns the client secret only at
-  create time, same as `coder-oidc` / `vaultwarden-oidc`), `Secret/forgejo-s3`
+- **Forgejo S3 keys and backup keys** (ADR-043): TF `Secret/forgejo-s3`
   (`MINIO_*` for app.ini `[storage]`) and `Secret/forgejo-backup-s3` (`AWS_*`,
   `BUCKET`), all in `platform-apps`. Garage keys are per cluster, so they cannot
   live in one git SopsSecret (Verdaccio / Vaultwarden pattern). The S3 values come from
   Garage, or on a cluster without Garage from the `forgejo_s3_*` variables (prod: R2 keys
-  in that cluster's encrypted tfvars). `forgejo-oidc` is gated
-  on `pocketid_oidc_enabled`, `forgejo_enabled` and `argocd_enabled`;
-  `forgejo-backup-s3` also on `forgejo_backup_enabled`. The workload reads them by
+  in that cluster's encrypted tfvars). `forgejo-backup-s3` is gated
+  on `forgejo_backup_enabled`. The workload reads them by
   `secretKeyRef` / `envFrom`; never Helm values. Database URI, admin password and
   role password stay SopsSecrets.
+- **OIDC client Secrets come from pocket-id-operator** (ADR-037, replaces the
+  Terraform-seeded `coder-oidc`, `homepage-oidc`, `backstage-oidc`,
+  `onetimesecret-oidc`, `vaultwarden-oidc`, `forgejo-oidc` and `litellm-oidc`,
+  and the `oidc.pocketid.clientSecret` Helm value of Argo CD). The operator
+  (Argo row `platform-pocket-id-operator`, namespace `pocket-id-operator-system`)
+  writes one Secret per confidential client in the client's own namespace
+  (`coder`, `homepage`, `vaultwarden`, `platform-apps`, and `argocd-oidc` in
+  `argocd`); Hermes and T3 Code are public clients with none. It is an operator
+  with cluster-wide Secret access (its ClusterRole can get, list, watch and
+  delete every Secret, and it has no narrower mode), like ESO in ADR-052. The
+  values never reach Git, Helm values or Terraform state. Anything that can
+  mount Secrets in `platform-apps` can read the four there (`backstage-oidc`,
+  `onetimesecret-oidc`, `forgejo-oidc`, `litellm-oidc`; ADR-019 review stays the
+  wall). `STATIC_API_KEY` stays the TF `Secret/pocket-id-static-api` the operator
+  authenticates with (it has every admin scope; `clientCredentials` with
+  narrower scopes is a later hardening step). The OneTimeSecret oauth2-proxy
+  cookie secret is not one of these: it is Secret `onetimesecret-cookie`
+  (SopsSecret or ExternalSecret, ADR-052).

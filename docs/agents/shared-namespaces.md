@@ -41,6 +41,15 @@ any Secret in it, so review is the only wall. Check every change there:
   `reloader`. Keep `watchGlobally: false`. Do not copy this Role onto
   another app SA.
 
+**Exception (ADR-037): the OIDC client CRs.** Argo row `platform-pocket-id-clients`
+(local chart `helm/charts/pocket-id-clients`) renders `PocketIDOIDCClient` CRs with
+an explicit `metadata.namespace` in each consumer's namespace, `platform-apps`
+included, because the operator writes the credentials Secret next to the CR. They
+are named `<app>` and write only `<app>-oidc`, so the `<app>` / `<app>-*` rule
+holds. The operator itself lives in `pocket-id-operator-system`, not here. The CRs
+carry finalizers: the operator must be alive when `platform-apps` is deleted
+(`terraform/namespaces.tf` already destroys it before Argo CD).
+
 Operators whose CRs carry finalizers never go there; each gets its own
 `<operator>-system` namespace (a Terraform-managed one is added to the
 namespaces' `depends_on`), so destroy does not hang or cycle.
