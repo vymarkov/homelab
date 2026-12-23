@@ -164,13 +164,20 @@ resource "kubernetes_config_map_v1" "pocket_id_smtp" {
   }
 
   data = {
-    UI_CONFIG_DISABLED                               = "true"
-    SMTP_HOST                                        = local.mailpit_smtp_host
-    SMTP_PORT                                        = tostring(local.mailpit_smtp_port)
-    SMTP_FROM                                        = "noreply@mailpit.local"
-    SMTP_TLS                                         = "none"
-    EMAIL_ONE_TIME_ACCESS_AS_UNAUTHENTICATED_ENABLED = "true"
-    EMAIL_LOGIN_NOTIFICATION_ENABLED                 = "false"
+    UI_CONFIG_DISABLED = "true"
+    # ADR-055 (v3): env always wins over the UI, and with UI_CONFIG_DISABLED
+    # SMTP_ENABLED must be set by hand.
+    SMTP_ENABLED = "true"
+    SMTP_HOST    = local.mailpit_smtp_host
+    SMTP_PORT    = tostring(local.mailpit_smtp_port)
+    SMTP_FROM    = "noreply@mailpit.local"
+    SMTP_TLS     = "none"
+    # v3 replaces EMAIL_ONE_TIME_ACCESS_AS_UNAUTHENTICATED_ENABLED.
+    EMAIL_LOGIN_CODES            = "enabled"
+    EMAIL_LOGIN_CODES_FOR_ADMINS = "true"
+    # Gone in v3; kept for the first v3 start (upstream guide), a follow-up
+    # removes it after the sandbox upgrade.
+    EMAIL_LOGIN_NOTIFICATION_ENABLED = "false"
   }
 }
 

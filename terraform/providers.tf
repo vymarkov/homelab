@@ -24,9 +24,9 @@ terraform {
       version = "~> 5.0"
     }
     pocketid = {
-      # Trozz upstream — v2.4.0+ fixes /secrets on Pocket ID >=2.14 (Trozz#96/#97).
-      source  = "trozz/pocketid"
-      version = "~> 2.4.2"
+      # Official provider; 3.x works with Pocket ID v3 only (ADR-055).
+      source  = "pocket-id/pocketid"
+      version = "~> 3.1"
     }
     coderd = {
       source  = "coder/coderd"

@@ -24,4 +24,4 @@ metadata:
   namespace: postgresql
 spec:
   cluster:
-    name: postgresql-cluster
+    name: postgresql

@@ -9,15 +9,17 @@ workload is Argo CD (`platform-pocket-id`) on shared CNPG PostgreSQL.
 | Piece | Location |
 | --- | --- |
 | Namespace + ConfigMap `pocket-id-public` + Ingress + `STATIC_API_KEY` Secret | `terraform/pocket-id.tf` (when `argocd_enabled`) |
-| OIDC clients (Immich, Coder, Argo CD, Homepage, Backstage) via trozz/pocketid | `terraform/pocketid-oidc.tf` (when `pocketid_oidc_enabled`) |
+| OIDC clients (Immich, Coder, Argo CD, Homepage, Backstage) via pocket-id/pocketid | `terraform/pocketid-oidc.tf` (when `pocketid_oidc_enabled`) |
 | Database CR + role `SopsSecret` | `argocd/pocket-id/` |
 | CNPG managed role | `argocd/platform/cnpg-cluster/values.yaml` (`pocketid`) |
 | App secrets (`DB_CONNECTION_STRING`, `ENCRYPTION_KEY`) | `argocd/apps/pocket-id/secrets/` |
 | Helm values (app-template; no chart ingress) | `argocd/apps/pocket-id/values.yaml` |
 | Toggles | `argocd/config/features.yaml` |
 
-Image pin: `ghcr.io/pocket-id/pocket-id:v2.15.0`. Chart: bjw-s `app-template`
-`4.6.2`.
+Image pin: `ghcr.io/pocket-id/pocket-id:v3.3.0` with its digest (ADR-055;
+upgrading an existing deployment from v2:
+[rollout plan](rollouts/ADR-055-pocket-id-v3-upgrade.md)). Chart: bjw-s
+`app-template` `4.6.2`.
 
 `APP_URL` formula (same as Argo CD / Atuin TF):
 
@@ -62,7 +64,7 @@ Flip toggles in this order only after each step is ready:
    `Secret/coder-oidc` on the cluster (no Git SopsSecret for OIDC). Other
    day-2 secrets stay encrypted `SopsSecret`s (ADR-005) where applicable.
 
-## Layer 3: trozz/pocketid in `terraform/`
+## Layer 3: pocket-id/pocketid in `terraform/`
 
 OIDC clients are managed in the main `terraform/` root
 ([`terraform/pocketid-oidc.tf`](../terraform/pocketid-oidc.tf)), gated by
@@ -73,18 +75,22 @@ OIDC clients are managed in the main `terraform/` root
 operator-generated **UUID set before plan**, not `random_password` and not a
 SopsSecret (ADR-005 exception — see ADR-006).
 
-Provider: [trozz/pocketid](https://registry.terraform.io/providers/trozz/pocketid)
-`~> 2.4.2` on the public registry. Use **≥ 2.4.0** for Pocket ID ≥2.14 client
-secret creation ([Trozz#96](https://github.com/Trozz/terraform-provider-pocketid/issues/96) /
-[#97](https://github.com/Trozz/terraform-provider-pocketid/pull/97)). No
-filesystem mirror / `TF_CLI_CONFIG_FILE` required.
+Provider: [pocket-id/pocketid](https://registry.terraform.io/providers/pocket-id/pocketid)
+`~> 3.1` on the public registry (official provider; 3.x works with Pocket ID
+v3 only, 2.x with v2 only — [ADR-055](decisions/ADR-055-pocket-id-v3-upgrade.md)).
+Resource names (`pocketid_client`, `pocketid_group`) are unchanged. An existing
+state that used `trozz/pocketid` needs one `terraform state replace-provider`
+in a fixed order around the Pocket ID upgrade: follow the
+[rollout plan](rollouts/ADR-055-pocket-id-v3-upgrade.md). No filesystem mirror
+/ `TF_CLI_CONFIG_FILE` required.
 
 1. Confirm `TF_VAR_pocketid_api_token` is set (UUID) and IdP is Healthy with
    Secret `pocket-id-static-api` mounted.
 2. Set `pocketid_oidc_enabled = true`. Adjust `pocketid_coder_callback_urls`
    if hosts differ from defaults.
-   First successful `STATIC_API_KEY` auth creates a fixed-ID admin user;
-   parallel first-time creates race and return HTTP 401. Terraform seeds via
+   On Pocket ID v2 the first successful `STATIC_API_KEY` auth creates a
+   fixed-ID admin user; parallel first-time creates race and return HTTP 401.
+   v3 has no such race (ADR-055); the seed group stays until ADR-037. Terraform seeds via
    `pocketid_group.immich_users` (`depends_on` on other groups). DR wrappers
    keep `pocketid_oidc_enabled = false`, so the offline harness never reaches
    the IdP API.
@@ -177,7 +183,9 @@ mise exec -- terraform -chdir=terraform state replace-provider \
   registry.terraform.io/trozz/pocketid
 ```
 
-then `terraform init -upgrade` (no secret rotation expected).
+then `terraform init -upgrade` (no secret rotation expected). This note is for
+the old `irashack` fork on provider 2.x; for v2 → v3 use the ADR-055 rollout
+plan, which targets `pocket-id/pocketid`.
 
 Leave `pocketid_oidc_enabled = false` on DR/dev wrappers unless that
 environment has a reachable IdP.

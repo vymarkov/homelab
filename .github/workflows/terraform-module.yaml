@@ -7,7 +7,7 @@ name: Terraform module guard
 
 on:
   push:
-    branches: [master]
+    branches: ['**']
   pull_request:
 
 permissions:

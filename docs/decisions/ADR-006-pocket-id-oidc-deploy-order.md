@@ -8,6 +8,11 @@ Accepted (amended 2026-09-20: ApplicationSet wave semantics; identity wave 4/5)
 
 2026-09-14
 
+> **Note (ADR-055):** Pocket ID moved to v3.3.0 and the Terraform provider to
+> `pocket-id/pocketid ~> 3.1`; the v2 401 race below does not exist on v3.
+> See [ADR-055](ADR-055-pocket-id-v3-upgrade.md). This ADR's decision is
+> otherwise unchanged.
+
 ## Context
 
 `AGENTS.md` requires that ADRs for apps needing authentication **consider OIDC

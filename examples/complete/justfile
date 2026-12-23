@@ -119,12 +119,13 @@ destroy env=(environment):
     terraform -chdir={{tf_dir}} apply -destroy -auto-approve -refresh=false
     just k3d-down
 
-# Poll Mailpit for a Pocket ID "Login Code" mail and print only the code.
+# Poll Mailpit for a Pocket ID "Your <app> login code" mail and print only the code.
 # Former scripts/mailpit-otp.sh. Env: MAILPIT_URL, MAILPIT_TIMEOUT.
 #   just mailpit-otp --purge
 #   just mailpit-otp --url URL --timeout SEC user@example.com
 #   just mailpit-otp user@example.com
-# Only To:<email> subject Login Code Created at/after poll with /lc/<code>.
+# Only To:<email>, subject "Your {appName} login code" (Pocket ID v3), Created
+# at/after poll, with /lc/<code>.
 # Print a Pocket ID login code from Mailpit (do not log stdout).
 [group('k3d')]
 [no-exit-message]
@@ -185,7 +186,7 @@ mailpit-otp *args:
       usage
     fi
     since_epoch="$(python3 -c 'import time; print(int(time.time()) - 5)')"
-    query="to:${email} subject:\"Login Code\""
+    query="to:${email} subject:\"login code\""
     deadline=$((SECONDS + timeout_sec))
     code=""
     pick_id=""
@@ -229,7 +230,8 @@ mailpit-otp *args:
     for m in msgs:
         if email not in recipients(m):
             continue
-        if (m.get("Subject") or "").strip() != "Login Code":
+        subject = (m.get("Subject") or "").strip()
+        if not (subject.startswith("Your ") and subject.endswith(" login code")):
             continue
         created = created_epoch(m)
         if created is None or created < since:
@@ -258,7 +260,8 @@ mailpit-otp *args:
                 recips.append(addr)
     if email not in recips:
         sys.exit(3)
-    if (msg.get("Subject") or "").strip() != "Login Code":
+    subject = (msg.get("Subject") or "").strip()
+    if not (subject.startswith("Your ") and subject.endswith(" login code")):
         sys.exit(3)
     blob = "\n".join([msg.get("Text") or "", msg.get("HTML") or ""])
     m = re.search(r"/lc/([A-Za-z0-9]{6,12})\b", blob)
@@ -285,7 +288,7 @@ mailpit-otp *args:
           break
         fi
         if [[ "$extract_rc" -eq 4 ]]; then
-          echo "Login Code mail for ${email} has no /lc/<code> link (refusing fallback extract)" >&2
+          echo "Login code mail for ${email} has no /lc/<code> link (refusing fallback extract)" >&2
           exit 1
         fi
         code=""
@@ -293,7 +296,7 @@ mailpit-otp *args:
       sleep 1
     done
     if [[ -z "$code" ]]; then
-      echo "No Login Code mail for ${email} after this request (within ${timeout_sec}s). Purge first; do not reuse older mail." >&2
+      echo "No login code mail for ${email} after this request (within ${timeout_sec}s). Purge first; do not reuse older mail." >&2
       exit 1
     fi
     printf '%s\n' "$code"

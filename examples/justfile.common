@@ -42,7 +42,7 @@ provision tf_dir secrets_file="" env="":
     apply_all() {
       terraform -chdir={{tf_dir}} apply -auto-approve
     }
-    # trozz/pocketid uses MagicDNS APP_URL, not the in-cluster Service.
+    # pocket-id/pocketid uses MagicDNS APP_URL, not the in-cluster Service.
     # Argo Application Healthy is not enough: Layer 3 502s until the
     # Tailscale Ingress hostname answers.
     wait_pocket_id_magicdns() {

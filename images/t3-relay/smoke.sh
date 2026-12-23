@@ -37,7 +37,7 @@ sys.exit(0 if ours else 1)' "$e2e_port" "$e2e_local"; then
     echo "e2e host stopped"
   fi
   if [[ -n "$created_uid" ]]; then
-    code=$(api -o /dev/null -w '%{http_code}' -X DELETE "$issuer/api/users/$created_uid" || true)
+    code=$(api -o /dev/null -w '%{http_code}' -X DELETE "$issuer/api/admin/users/$created_uid" || true)
     echo "smoke user $email deleted: HTTP $code"
   fi
   rm -rf "$work"
@@ -126,24 +126,26 @@ fi
 api_key=$(kubectl -n pocket-id get secret pocket-id-static-api -o jsonpath='{.data.STATIC_API_KEY}' | base64 -d)
 api() { curl -sS --max-time 15 -H "X-API-Key: $api_key" -H 'Content-Type: application/json' "$@"; }
 find_uid() {
-  api -G "$issuer/api/users" --data-urlencode "search=$email" |
+  api -G "$issuer/api/admin/users" --data-urlencode "search=$email" |
     python3 -c "import json,sys; e=sys.argv[1].lower(); print(next((u['id'] for u in json.load(sys.stdin)['data'] if (u.get('email') or '').lower()==e), ''))" "$email" || true
 }
 uid=$(find_uid)
 if [[ -z "$uid" ]]; then
-  uid=$(api -X POST "$issuer/api/users" -d "$(python3 -c 'import json,sys; e=sys.argv[1]; print(json.dumps({"username":e.split("@")[0],"email":e,"emailVerified":True,"firstName":"T3","lastName":"Smoke"}))' "$email")" |
+  uid=$(api -X POST "$issuer/api/admin/users" -d "$(python3 -c 'import json,sys; e=sys.argv[1]; print(json.dumps({"username":e.split("@")[0],"email":e,"emailVerified":True,"firstName":"T3","lastName":"Smoke"}))' "$email")" |
     python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))' || true)
   created_uid=$uid
   if [[ -n "$uid" ]]; then echo "smoke user $email created"; else echo "smoke user $email: create failed"; fi
 fi
-gid=$(api -G "$issuer/api/user-groups" --data-urlencode search=t3-relay-users |
+gid=$(api -G "$issuer/api/admin/user-groups" --data-urlencode search=t3-relay-users |
   python3 -c "import json,sys; print(next((g['id'] for g in json.load(sys.stdin)['data'] if g['name']=='t3-relay-users'), ''))" || true)
 session=no
 if [[ -n "$uid" && -n "$gid" ]]; then
   # Dedicated k3d group (ADR-038): setting its member list touches nothing else.
-  api -o /dev/null -X PUT "$issuer/api/user-groups/$gid/users" -d "{\"userIds\":[\"$uid\"]}" || true
-  ota=$(api -X POST "$issuer/api/users/$uid/one-time-access-token" -d '{"ttl":"5m"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])' || true)
-  code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 -c "$jar" -X POST "$issuer/api/one-time-access-token/${ota:-none}" || true)
+  api -o /dev/null -X PUT "$issuer/api/admin/user-groups/$gid/users" -d "{\"userIds\":[\"$uid\"]}" || true
+  ota=$(api -X POST "$issuer/api/admin/users/$uid/one-time-access-token" -d '{"ttl":"5m"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])' || true)
+  # v3: the token goes in a JSON body, not the URL.
+  code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 -c "$jar" -X POST "$issuer/api/one-time-access-token" \
+    -H 'Content-Type: application/json' -d "$(python3 -c 'import json,sys; print(json.dumps({"token":sys.argv[1]}))' "${ota:-none}")" || true)
   unset ota
   [[ "$code" == 200 ]] && session=yes
 fi
@@ -154,7 +156,11 @@ else
 fi
 
 approve() { # user_code -> HTTP status of the approval
-  curl -sS -o /dev/null -w '%{http_code}' --max-time 15 -b "$jar" -X POST -G "$issuer/api/oidc/device/verify" --data-urlencode "code=$1" || true
+  # v3: the code stays in the query, but the request needs a JSON body.
+  # (no curl -G: it would move the JSON body into the query)
+  curl -sS -o /dev/null -w '%{http_code}' --max-time 15 -b "$jar" -X POST \
+    "$issuer/api/oidc/device/verify?code=$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1")" \
+    -H 'Content-Type: application/json' -d '{}' || true
 }
 
 # Device flow with PKCE, like `t3 connect login --headless`, approved with the
