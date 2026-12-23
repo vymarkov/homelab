@@ -1,3 +1,13 @@
+## [0.7.0](https://github.com/vymarkov/homelab/compare/v0.6.0...v0.7.0) (2026-12-23)
+
+### Features
+
+* **pocket-id:** upgrade Pocket ID to v3.3.0 and switch to the official provider ([e9264c6](https://github.com/vymarkov/homelab/commit/e9264c6ce49338b5f52c4ccd604729084cb3cf30))
+
+### Bug Fixes
+
+* **postgresql:** point the on-demand Backup at cluster postgresql ([eeba01e](https://github.com/vymarkov/homelab/commit/eeba01e2f0a4ec3b6dbc6db1683227850a3f588c))
+
 ## [0.6.0](https://github.com/vymarkov/homelab/compare/v0.5.1...v0.6.0) (2026-12-22)
 
 ### Features
