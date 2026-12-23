@@ -10,7 +10,7 @@ controllers:
   ots:
     annotations:
       configmap.reloader.stakater.com/reload: "onetimesecret-config"
-      secret.reloader.stakater.com/reload: "onetimesecret,onetimesecret-oidc,onetimesecret-private"
+      secret.reloader.stakater.com/reload: "onetimesecret,onetimesecret-cookie,onetimesecret-oidc,onetimesecret-private"
     initContainers:
       wait-valkey:
         image:
@@ -67,10 +67,12 @@ controllers:
               secretKeyRef:
                 name: onetimesecret-oidc
                 key: client_secret
+          # Not in onetimesecret-oidc: pocket-id-operator owns that Secret and
+          # replaces its whole data (ADR-037).
           OAUTH2_PROXY_COOKIE_SECRET:
             valueFrom:
               secretKeyRef:
-                name: onetimesecret-oidc
+                name: onetimesecret-cookie
                 key: cookie_secret
           OAUTH2_PROXY_REDIRECT_URL:
             valueFrom:
