@@ -656,3 +656,38 @@ PR #6).
 Stop if Pocket ID, Argo CD SSO, or the `homelab-sandbox-103` Git revision
 is wrong. Do not recreate the sandbox. After merge, point
 `homelab-sandbox-103` back at `master`.
+
+## Amendment (2026-12-23): what the implementation found
+
+The implementation PR proved both plans on `homelab-sandbox-103` and a disposable
+k3d cluster (rollout plan:
+[docs/rollouts/ADR-037-pocket-id-operator.md](../rollouts/ADR-037-pocket-id-operator.md)).
+Four things differ from the Decision text above; the Decision is otherwise
+unchanged.
+
+1. **The provider stays one release.** Terraform refuses to plan a forgotten
+   object without its provider configuration
+   (`Provider configuration not present`, even with `removed { destroy = false }`).
+   `terraform/providers.tf` keeps `pocketid` declared with a placeholder
+   configuration that is never called; a later release drops it with the
+   `removed` blocks. Test plan item 9 becomes "no `pocketid_*` resource and no
+   call to Pocket ID".
+2. **Gate for the client list.** The chart cannot read each app's Argo CD
+   `enabled`, and a CR needs its app's namespace, so Terraform computes the list
+   (`var.pocketid_oidc_enabled && var.<app>_enabled`, issue #109) and passes it
+   through the ApplicationSet as `global.pocketIdClients`. `pocketid_oidc_enabled`
+   also enables both operator rows (`argocd_app_enable_overrides`); a revision
+   that lacks the rows ignores the name, so a pinned deployment is untouched.
+3. **`storeClientSecret: false` is an overlay, not a commit.** Step 5 of the prod
+   cutover sets it through the ADR-040 consumer overlay
+   (`examples/complete/overlay/platform-pocket-id-clients.yaml`), step 6 removes
+   it.
+4. **Rollback order.** The client and group CRs are deleted while the operator
+   still runs (after the `PocketIDInstance` is gone and the Secrets lost their
+   owner references); with the operator stopped first their finalizers hang.
+   Resuming Argo CD with the rows still on re-adopts everything.
+
+Not proven on the sandbox: LiteLLM (its Tailscale host would cost a certificate;
+proven on the disposable cluster), Hermes and T3 Code as live logins (public
+clients, off on the sandbox), Argo CD with a missing `argocd-oidc`, and restoring
+the encrypted Terraform state in the rollback.
