@@ -9,12 +9,15 @@ locals {
 
   argocd_url = "https://argocd${local.ts_suffix}.${local.base_domain}"
 
-  # Direct Pocket ID OIDC (ADR-012). Empty unless Layer 3 is on.
+  # Direct Pocket ID OIDC (ADR-012). Empty unless pocketid_oidc_enabled is on.
+  # The client secret is Secret argocd-oidc, written by pocket-id-operator
+  # (ADR-037); Argo CD reads it itself. Until it exists SSO fails and the
+  # local admin login stays the way in.
   argocd_oidc_config = var.pocketid_oidc_enabled && var.argocd_enabled ? trimspace(<<-EOT
     name: Pocket ID
     issuer: ${local.pocket_id_app_url}
     clientID: argocd
-    clientSecret: $oidc.pocketid.clientSecret
+    clientSecret: $argocd-oidc:client_secret
     enablePKCEAuthentication: true
     requestedScopes: ["openid", "profile", "email", "groups"]
     requestedIDTokenClaims: {"groups": {"essential": true}}
@@ -33,6 +36,23 @@ locals {
     "g, backstage, role:backstage",
     "g, argocd-admins, role:admin",
   ])
+
+  # OIDC clients the operator manages (ADR-037), one per enabled app. Same gates
+  # as the Layer 3 resources they replace (issue #109): the CR needs its app's
+  # namespace and the app's own flag. Keys are the `clients` keys of
+  # helm/charts/pocket-id-clients; ApplicationSet value pocketIdClients.
+  pocketid_clients = var.pocketid_oidc_enabled ? compact([
+    var.coder_enabled ? "coder" : "",
+    var.argocd_enabled ? "argocd" : "",
+    "homepage",
+    var.backstage_enabled ? "backstage" : "",
+    var.onetimesecret_enabled ? "onetimesecret" : "",
+    var.vaultwarden_enabled ? "vaultwarden" : "",
+    var.forgejo_enabled ? "forgejo" : "",
+    var.litellm_enabled ? "litellm" : "",
+    var.hermes_agent_enabled ? "hermes" : "",
+    var.t3_relay_enabled ? "t3-code" : "",
+  ]) : []
 
   # Cluster parameters for the ApplicationSets (ADR-035): the same base_domain +
   # ts_suffix Terraform uses for its own hostnames, plus the ADR-036 public-edge
@@ -69,7 +89,14 @@ locals {
   # generator in the merge whose elements set enabled "true" by name.
   # t3_relay_enabled turns app-t3-relay on itself (ADR-039); the consumer's own
   # set is kept.
-  argocd_app_enable_overrides = setunion(var.argocd_app_enable_overrides, var.t3_relay_enabled ? ["app-t3-relay"] : [])
+  # pocketid_oidc_enabled turns on the pocket-id-operator rows (ADR-037). A name
+  # missing from the code revision's features.yaml is ignored by the merge
+  # generator, so a deployment that pins an older revision stays untouched.
+  argocd_app_enable_overrides = setunion(
+    var.argocd_app_enable_overrides,
+    var.t3_relay_enabled ? ["app-t3-relay"] : [],
+    var.pocketid_oidc_enabled ? ["platform-pocket-id-operator", "platform-pocket-id-clients"] : [],
+  )
   argocd_app_enable_override_ops = length(local.argocd_app_enable_overrides) == 0 ? [] : [
     {
       op   = "add"
@@ -166,6 +193,8 @@ locals {
               # `esoSopsCutover` only adds the release-N orphan prune options.
               secretsBackend = local.eso_sops_gitops_enabled ? "eso" : "sops"
               esoSopsCutover = var.eso_sops_cutover ? "true" : "false"
+              # ADR-037: comma-separated client keys for platform-pocket-id-clients.
+              pocketIdClients = join(",", local.pocketid_clients)
             },
             local.cloudflare_public_values,
           )
@@ -345,16 +374,9 @@ resource "helm_release" "argocd" {
     # Configs
     configs = {
       # Set admin password using frozen bcrypt hash (see terraform_data above)
-      secret = merge(
-        {
-          argocdServerAdminPassword = sensitive(terraform_data.argocd_admin_password_hash[0].output)
-        },
-        local.argocd_oidc_config != "" ? {
-          extra = {
-            "oidc.pocketid.clientSecret" = pocketid_client.argocd[0].client_secret
-          }
-        } : {}
-      )
+      secret = {
+        argocdServerAdminPassword = sensitive(terraform_data.argocd_admin_password_hash[0].output)
+      }
 
       params = {
         # Server runs behind Tailscale proxy
@@ -384,13 +406,6 @@ resource "helm_release" "argocd" {
     helm_release.tailscale_operator,
     terraform_data.argocd_admin_password_hash,
   ]
-
-  lifecycle {
-    precondition {
-      condition     = local.argocd_oidc_config == "" || length(pocketid_client.argocd[0].client_secret) > 0
-      error_message = "Pocket ID client argocd has an empty client_secret. Delete the Pocket ID client and apply again so Terraform creates it; import leaves the secret empty and breaks Argo CD login (ADR-012)."
-    }
-  }
 }
 
 # Private clone credentials for Application/ApplicationSet sources, any Git

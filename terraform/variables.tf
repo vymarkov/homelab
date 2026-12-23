@@ -689,15 +689,15 @@ variable "eso_sops_ca_key_pem" {
   default     = ""
 }
 
-# Pocket ID OIDC clients (ADR-006 Layer 3) — pocket-id/pocketid provider
+# Pocket ID OIDC clients (ADR-037): pocket-id-operator, not Terraform
 variable "pocketid_oidc_enabled" {
-  description = "Manage Pocket ID OIDC clients via pocket-id/pocketid (requires Healthy IdP with STATIC_API_KEY; see docs/oidc-pocket-id.md). Default false so platform plans do not call the Pocket ID API."
+  description = "Turn on the pocket-id-operator Argo rows and one OIDC client + group per enabled app (ADR-037; needs Pocket ID v3 and STATIC_API_KEY, see docs/oidc-pocket-id.md). Also switches Argo CD to Pocket ID login. Default false."
   type        = bool
   default     = false
 }
 
 variable "pocketid_api_token" {
-  description = "Pocket ID STATIC_API_KEY / provider token (UUID). Set POCKETID_API_TOKEN in .env before plan. Not SOPS."
+  description = "Pocket ID STATIC_API_KEY (UUID), seeded into Secret pocket-id-static-api; the operator authenticates with it. Set POCKETID_API_TOKEN in .env before plan. Not SOPS."
   type        = string
   sensitive   = true
   default     = ""
@@ -706,12 +706,6 @@ variable "pocketid_api_token" {
     condition     = !var.argocd_enabled || length(var.pocketid_api_token) >= 16
     error_message = "When argocd_enabled is true, set POCKETID_API_TOKEN (or pocketid_api_token) to a UUID string of at least 16 characters before plan."
   }
-}
-
-variable "pocketid_base_url_override" {
-  description = "Optional Pocket ID API base URL for the pocket-id/pocketid provider. Empty uses MagicDNS APP_URL. DR CI sets http://127.0.0.1:1411 via kubectl port-forward when the runner host cannot reach MagicDNS."
-  type        = string
-  default     = ""
 }
 
 # ============================================================================

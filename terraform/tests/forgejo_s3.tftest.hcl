@@ -8,7 +8,6 @@ mock_provider "helm" {}
 mock_provider "random" {}
 mock_provider "tailscale" {}
 mock_provider "aws" {}
-mock_provider "pocketid" {}
 mock_provider "coderd" {}
 mock_provider "argocd" {}
 mock_provider "cloudflare" {}

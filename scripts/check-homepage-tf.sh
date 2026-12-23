@@ -80,18 +80,13 @@ if grep -n 'gethomepage.dev' terraform/homepage.tf; then
   exit 1
 fi
 
-grep -q 'resource "pocketid_group" "homepage_users"' terraform/pocketid-oidc.tf
-grep -q 'name          = "homepage-users"' terraform/pocketid-oidc.tf
-grep -q 'resource "pocketid_client" "homepage"' terraform/pocketid-oidc.tf
-grep -q 'client_id    = "homepage"' terraform/pocketid-oidc.tf
-awk '/resource "pocketid_client" "homepage"/,/^}/' terraform/pocketid-oidc.tf | grep -q 'pkce_enabled = true'
-awk '/resource "pocketid_client" "homepage"/,/^}/' terraform/pocketid-oidc.tf | grep -q 'is_public    = false'
-grep -q 'api/auth/callback/homepage-oidc' terraform/pocketid-oidc.tf
-grep -q 'resource "kubernetes_secret_v1" "homepage_oidc"' terraform/pocketid-oidc.tf
-grep -q 'count = var.pocketid_oidc_enabled ? 1 : 0' terraform/pocketid-oidc.tf
-# Homepage OIDC trio must not reintroduce homepage_enabled (covered above); assert group count shape.
-awk '/resource "pocketid_group" "homepage_users"/,/^}/' terraform/pocketid-oidc.tf | grep -q 'count = var.pocketid_oidc_enabled ? 1 : 0'
-awk '/resource "kubernetes_secret_v1" "homepage_oidc"/,/^}/' terraform/pocketid-oidc.tf | grep -q 'count = var.pocketid_oidc_enabled ? 1 : 0'
+# ADR-037: Terraform only forgets the Layer 3 objects (removed blocks); the
+# Homepage group, client and Secret are operator CRs in the clients chart.
+for addr in pocketid_group.homepage_users pocketid_client.homepage kubernetes_secret_v1.homepage_oidc; do
+  grep -q "from = $addr\$" terraform/pocketid-oidc.tf
+done
+! grep -q 'resource "pocketid_' terraform/*.tf
+yq -e '.clients.homepage | [(.group.name == "homepage-users"), (.secret.name == "homepage-oidc"), (.callbackPaths[0] == "/api/auth/callback/homepage-oidc"), (.public != true), (.pkce != false)] | all' helm/charts/pocket-id-clients/values.yaml >/dev/null
 grep -q 'homepage-users' docs/oidc-pocket-id.md
 grep -q 'api/auth/callback/homepage-oidc' docs/oidc-pocket-id.md
 

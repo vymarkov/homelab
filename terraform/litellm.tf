@@ -2,7 +2,7 @@
 # (PROXY_BASE_URL and the Pocket ID endpoints) and the Tailscale Ingress. The
 # workload (Deployment, Service, config.yaml ConfigMap), the CNPG database and the
 # Secret litellm are Argo Applications (app-litellm*). The Pocket ID client, group
-# and Secret/litellm-oidc are in pocketid-oidc.tf.
+# and Secret/litellm-oidc are operator CRs (ADR-037).
 #
 # The litellm-helm chart is not app-template, so the ApplicationSet passes it no
 # global.tsSuffix; the per-cluster URLs reach the pod through this ConfigMap

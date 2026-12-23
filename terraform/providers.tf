@@ -23,11 +23,6 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 5.0"
     }
-    pocketid = {
-      # Official provider; 3.x works with Pocket ID v3 only (ADR-055).
-      source  = "pocket-id/pocketid"
-      version = "~> 3.1"
-    }
     coderd = {
       source  = "coder/coderd"
       version = "~> 0.0.27"
@@ -75,19 +70,6 @@ provider "aws" {
   endpoints {
     s3 = var.argocd_backup_s3_endpoint
   }
-}
-
-# ADR-006 Layer 3 — OIDC clients after Pocket IdP is Healthy. base_url matches
-# ConfigMap APP_URL (MagicDNS) unless pocketid_base_url_override is set (DR CI
-# port-forward). api_token = POCKETID_API_TOKEN / var (UUID set before plan;
-# same value as Secret STATIC_API_KEY).
-provider "pocketid" {
-  base_url = (
-    var.pocketid_base_url_override != ""
-    ? var.pocketid_base_url_override
-    : local.pocket_id_app_url
-  )
-  api_token = var.pocketid_api_token
 }
 
 # ADR-008 — publish templates after platform-coder is Healthy.
