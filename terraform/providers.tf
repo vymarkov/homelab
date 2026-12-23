@@ -23,6 +23,14 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 5.0"
     }
+    pocketid = {
+      # ADR-037: no resource uses it any more. It stays declared (and configured
+      # below) for one release only so the removed blocks in pocketid-oidc.tf can
+      # forget the old Layer 3 objects: Terraform refuses to plan an orphan without
+      # its provider configuration.
+      source  = "pocket-id/pocketid"
+      version = "~> 3.1"
+    }
     coderd = {
       source  = "coder/coderd"
       version = "~> 0.0.27"
@@ -70,6 +78,15 @@ provider "aws" {
   endpoints {
     s3 = var.argocd_backup_s3_endpoint
   }
+}
+
+# ADR-037: placeholder, never called. Forgetting an orphan needs the provider
+# configuration to exist, not to answer. Drop this block, the required_providers
+# entry above and the removed blocks in pocketid-oidc.tf in a later release, after
+# every deployment has applied this one.
+provider "pocketid" {
+  base_url  = "https://pocket-id.invalid"
+  api_token = "unused-placeholder"
 }
 
 # ADR-008 — publish templates after platform-coder is Healthy.
