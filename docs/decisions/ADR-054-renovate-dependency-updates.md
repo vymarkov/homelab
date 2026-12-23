@@ -34,26 +34,31 @@ The owner wants a bot that opens weekly pull requests for those pins. Merging
 stays with the owner ([`.agents/coder.md`](../../.agents/coder.md): merge only
 on explicit owner approval).
 
-### Findings (checked 2026-12-22)
+### Findings (checked 2026-12-23)
 
-- **Repo and remotes.** Forgejo `origin/master` is `920ca91`
-  (`chore(release): 0.6.0`). GitHub `vymarkov/homelab` `master` is the
-  same commit. `git merge-base --is-ancestor github/master origin/master`
+- **Repo and remotes.** Forgejo `origin/master` is `bd3e897`
+  (`docs(adr): accept ADR-055 Pocket ID v3 upgrade`). GitHub
+  `vymarkov/homelab` `master` is still `920ca91`.
+  `git merge-base --is-ancestor github/master origin/master`
   succeeds, and
   `git rev-list --left-right --count origin/master...github/master` is
-  `0 0`: the two `master` branches currently match. Earlier on 2026-12-22
-  GitHub was 9 commits behind Forgejo `dcd758d`; that gap closed when
-  GitHub caught up. `gh api repos/vymarkov/homelab` still reports
-  `mirror_url: null`, so the match is a snapshot, not a continuous mirror.
-  Highest ADR on `master` is ADR-053. Open Forgejo PRs on 2026-12-22:
-  this PR
+  `6 0`: Forgejo is 6 commits ahead. The two `master` branches matched
+  at `920ca91` on 2026-12-22; that gap reopened when
+  [#4](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/4)
+  merged on Forgejo. `gh api repos/vymarkov/homelab` still reports
+  `mirror_url: null`, so any match is a snapshot, not a continuous
+  mirror. Highest ADR on `master` is ADR-055. Open Forgejo PRs on
+  2026-12-23: this PR
   [#3](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/3) (ADR-054),
   [#2](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/2) (ADR-037)
-  and [#4](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/4)
-  (ADR-055). [#5](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/5)
+  and [#7](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/7)
+  (ADR-055 implementation).
+  [#4](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/4)
+  (ADR-055),
+  [#5](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/5)
   (ADR-047) and
   [#6](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/6)
-  have merged. Next free number remains **ADR-054**. Live Argo CD `root`
+  have merged. Next free number is **ADR-056**. Live Argo CD `root`
   on prod and on the k3d sandbox clones
   `https://github.com/vymarkov/homelab.git` (`argocd/root-app.yaml`). A merge
   on Forgejo does not deploy until GitHub `master` moves. ADR-043 (still
@@ -204,9 +209,9 @@ on explicit owner approval).
 
 - Benefit: no PAT to operate, no scheduler in the lab. Argo CD already
   clones GitHub, so a merged GitHub PR can deploy after that remote moves.
-- Cost: PRs open on GitHub, not on Forgejo `origin`. The two `master`
-  branches currently match at `920ca91`, and GitHub still has
-  `mirror_url: null`. Merging a GitHub PR while Forgejo later moves, or
+- Cost: PRs open on GitHub, not on Forgejo `origin`. Forgejo `master` is
+  `bd3e897` and GitHub `master` is still `920ca91` (`6 0`); GitHub still
+  has `mirror_url: null`. Merging a GitHub PR while Forgejo is ahead, or
   merging on Forgejo without copying GitHub, diverges the branches. The
   App cannot write Forgejo. Mend-hosted runners are not on this tailnet.
 
@@ -329,10 +334,11 @@ ADR-046.
 
 1. **Where Renovate runs, and on which Git host it opens PRs.**
    - A: Mend-hosted GitHub App on GitHub `vymarkov/homelab` — no lab
-     scheduler; PRs land on GitHub; GitHub `master` currently matches
-     Forgejo `920ca91`, and `mirror_url` is still null; merging a GitHub
-     PR after Forgejo moves diverges the branches; Argo CD already
-     deploys from GitHub. Rules out Forgejo as the PR target.
+     scheduler; PRs land on GitHub; Forgejo `master` is `bd3e897` and
+     GitHub `master` is still `920ca91` (`6 0`), and `mirror_url` is
+     still null; merging a GitHub PR while Forgejo is ahead diverges
+     the branches; Argo CD already deploys from GitHub. Rules out
+     Forgejo as the PR target.
    - B: Renovate OSS on a tailnet host the owner already uses, against
      `forgejo.tailc64409.ts.net` — PRs on Forgejo `origin`; needs a
      dedicated bot user, an account-wide PAT, a GitHub.com token, and a
