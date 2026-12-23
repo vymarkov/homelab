@@ -2,7 +2,7 @@
 
 - ADR: [ADR-055](../decisions/ADR-055-pocket-id-v3-upgrade.md) (Accepted,
   owner, 2026-12-22)
-- Implementation PR: <PR_URL> (Forgejo `vymarkov/homelab`; unmerged)
+- Implementation PR: [PR #7](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/7) (Forgejo `vymarkov/homelab`; unmerged)
 - Target release: pending until a tag is published.
 
 ## Scope
