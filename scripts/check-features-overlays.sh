@@ -575,6 +575,19 @@ without_generators() {
 import json, re, sys
 doc = json.load(sys.stdin)
 tp = doc.get("spec", {}).get("templatePatch") or ""
+# ADR-047/ADR-037: the directory branch gained a valuesPath/secretsPath shape
+# (the LiteLLM wrapper chart, helm/charts/litellm) as the FIRST case of the
+# directory if-chain; strip it and restore the master chain start so the
+# zero-diff proof holds. Renders of the new shape are asserted by
+# check-litellm.sh and check-pocket-id-clients.sh.
+tp = re.sub(
+    r"\n[ \t]*\{\{- if or \(and \(hasKey \. \"valuesPath\"\) \.valuesPath\) \$secretsPath \}\}.*?(?=\n[ \t]*\{\{- else if \$overlay \}\})",
+    "",
+    tp,
+    count=1,
+    flags=re.S,
+)
+tp = tp.replace("{{- else if $overlay }}", "{{- if $overlay }}", 1)
 # ADR-040: directory (local chart) apps can also take the overlay as a
 # multi-source app (checked by check-homepage-appset.sh). Fold that block back
 # to the master single-source form first: drop the multi-source branch and its

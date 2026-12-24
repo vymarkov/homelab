@@ -560,6 +560,14 @@ yq -e "$hv.extraResources[0].metadata.name == \"hermes-leader-api\"" "$tmpdir/he
 yq -e '.spec.sources[0].helm.valuesObject.config.mcp_servers.litellm.url == "http://gw.example.test:4000/mcp"' "$tmpdir/hermes.yaml" >/dev/null
 yq -e '.spec.sources[0].helm.valuesObject.config.mcp_servers.litellm.headers["x-litellm-api-key"] == "Bearer ${MCP_GATEWAY_KEY}"' "$tmpdir/hermes.yaml" >/dev/null
 yq -e '.spec.sources[0].helm.valuesObject.config.mcp_servers.litellm.enabled == "true"' "$tmpdir/hermes.yaml" >/dev/null
+# ADR-037: hermes carries its Pocket ID CRs in the roster's extraResources; the
+# ApplicationSet interpolates the per-cluster callback URL. Public client: no
+# Secret (the operator writes none); the dashboard OIDC env reads none.
+hvc='.spec.sources[0].helm.valuesObject.extraResources[2]'
+yq -e "$hv.extraResources[1].kind == \"PocketIDUserGroup\" and $hv.extraResources[1].metadata.namespace == \"pocket-id\" and $hv.extraResources[1].spec.name == \"hermes-users\"" "$tmpdir/hermes.yaml" >/dev/null
+yq -e "$hvc.metadata.name == \"hermes\" and $hvc.metadata.namespace == \"platform-apps\" and $hvc.spec.isPublic == true and $hvc.spec.pkceEnabled == true and $hvc.spec.secret.enabled == false and $hvc.spec.callbackUrls[0] == \"https://hermes-w1.example.test/auth/callback\" and $hvc.spec.allowedUserGroups[0].name == \"hermes-users\"" "$tmpdir/hermes.yaml" >/dev/null
+yq -e '.spec.syncPolicy.syncOptions[] | select(. == "SkipDryRunOnMissingResource=true")' "$tmpdir/hermes.yaml" >/dev/null
+yq -e '.spec.syncPolicy.retry.limit == 5' "$tmpdir/hermes.yaml" >/dev/null
 {
   cat "$root/argocd/apps/hermes-agent/roster/leader.yaml"
   printf 'profileValues: values-k3d.yaml\nbaseDomain: example.test\ntsSuffix: -w1\nmcpGatewayUrl: ""\ncodeRepoUrl: https://example.test/code.git\ncodeRevision: v9.9.9\n'

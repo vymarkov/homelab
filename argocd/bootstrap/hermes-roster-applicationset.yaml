@@ -121,6 +121,44 @@ spec:
                                   name: {{ .releaseName | toJson }}
                                   port:
                                     number: 8642
+                # Pocket ID group + OIDC client for this app (ADR-037): the
+                # dashboard's public SSO client. The ApplicationSet interpolates
+                # the per-cluster callback URL (the roster owns extraResources;
+                # the central chart no longer carries hermes). Prune=false,
+                # Delete=false: dropping them from Git never deletes them in
+                # Pocket ID. Membership stays in the Pocket ID UI. One client
+                # per cluster: later roster entries share it (same app), they
+                # must not re-render these CRs.
+                - apiVersion: pocketid.internal/v1alpha1
+                  kind: PocketIDUserGroup
+                  metadata:
+                    name: hermes-users
+                    namespace: pocket-id
+                    annotations:
+                      argocd.argoproj.io/sync-wave: "1"
+                      argocd.argoproj.io/sync-options: Prune=false,Delete=false
+                  spec:
+                    name: hermes-users
+                    friendlyName: "Hermes users"
+                - apiVersion: pocketid.internal/v1alpha1
+                  kind: PocketIDOIDCClient
+                  metadata:
+                    name: hermes
+                    namespace: platform-apps
+                    annotations:
+                      argocd.argoproj.io/sync-wave: "2"
+                      argocd.argoproj.io/sync-options: Prune=false,Delete=false
+                  spec:
+                    name: "Hermes"
+                    clientID: hermes
+                    isPublic: true
+                    pkceEnabled: true
+                    callbackUrls:
+                      - {{ printf "https://%s.%s/auth/callback" $host .baseDomain | toJson }}
+                    allowedUserGroups:
+                      - name: hermes-users
+                    secret:
+                      enabled: false
         - repoURL: {{ .codeRepoUrl | toJson }}
           targetRevision: {{ .codeRevision | toJson }}
           ref: values
@@ -131,6 +169,16 @@ spec:
         syncOptions:
           - CreateNamespace=false
           - ServerSideApply=true
+          # The Pocket ID CRDs come from platform-pocket-id-operator (wave 6,
+          # ADR-037); SkipDryRunOnMissingResource plus a sync retry, because
+          # Argo CD gives up after five failed retries for one revision.
+          - SkipDryRunOnMissingResource=true
+        retry:
+          limit: 5
+          backoff:
+            duration: 15s
+            factor: 2
+            maxDuration: 3m
       ignoreDifferences:
         - group: apps
           kind: Deployment

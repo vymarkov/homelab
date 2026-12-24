@@ -38,17 +38,13 @@ locals {
   ])
 
   # OIDC clients in helm/charts/pocket-id-clients (ADR-037): only the apps whose
-  # own chart cannot carry the CR (Argo CD is a Terraform release, Homepage is
-  # plain manifests, LiteLLM's extraResources has no tpl, Hermes comes from the
-  # roster ApplicationSet). The others keep their CR in their own values. Each
-  # follows the app's own flag (issue #109); Pocket ID exists only with Argo CD.
+  # own chart cannot carry the CR (Argo CD is a Terraform release; the CRDs
+  # arrive after it, Homepage is kustomize manifests with an ESO mirror). The
+  # others carry their own CR: their values, the litellm wrapper chart, or the
+  # hermes-roster ApplicationSet's templatePatch. Each follows the app's own
+  # flag (issue #109); Pocket ID exists only with Argo CD.
   # ApplicationSet value pocketIdClients.
-  pocketid_clients = var.argocd_enabled ? compact([
-    "argocd",
-    "homepage",
-    var.litellm_enabled ? "litellm" : "",
-    var.hermes_agent_enabled ? "hermes" : "",
-  ]) : []
+  pocketid_clients = var.argocd_enabled ? ["argocd", "homepage"] : []
 
   # Cluster parameters for the ApplicationSets (ADR-035): the same base_domain +
   # ts_suffix Terraform uses for its own hostnames, plus the ADR-036 public-edge

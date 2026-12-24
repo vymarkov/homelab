@@ -17,9 +17,11 @@
 pocket-id-operator (Argo CD row `platform-pocket-id-operator`, chart `1.2.0`,
 image pinned by digest) manages the same clients and groups with the same
 client ids. Each app carries its own group and client CR in its own values
-(Coder, Backstage, Forgejo, OneTimeSecret, Vaultwarden, T3 relay); the local
-chart `helm/charts/pocket-id-clients` (row `platform-pocket-id-clients`) holds
-the `PocketIDInstance` and the clients of Argo CD, Homepage, LiteLLM and Hermes.
+(Coder, Backstage, Forgejo, OneTimeSecret, Vaultwarden, T3 relay); LiteLLM
+carries its in the wrapper chart `helm/charts/litellm` and Hermes in the
+hermes-roster ApplicationSet's `templatePatch`. The local chart
+`helm/charts/pocket-id-clients` (row `platform-pocket-id-clients`) keeps the
+`PocketIDInstance` and the clients of Argo CD and Homepage.
 Group CRs live next to their client CR.
 
 **What changes in the module**
@@ -30,8 +32,8 @@ Group CRs live next to their client CR.
 - Variable `pocketid_oidc_enabled` is **removed**: Pocket ID OIDC is part of the
   platform (owner decision, 2026-12-24). Both operator rows are on in
   `features.yaml` and Argo CD SSO is always configured. A client CR comes with
-  its app: an app's own row renders it, the central chart renders the four
-  others from `local.pocketid_clients` (each app's own `var.<app>_enabled`).
+  its app: an app's own row renders it, the central chart renders Argo CD and
+  Homepage from `local.pocketid_clients` (each app's own `var.<app>_enabled`).
 - New input `pocketid_adopt_existing_secrets` (default `false`): while it is
   `true` every client CR gets `storeClientSecret: false` (step 5).
 - Argo CD reads its client secret from Secret `argocd-oidc`
@@ -205,6 +207,22 @@ secrets source (k3d: `examples/complete/secrets/sopssecret-onetimesecret-cookie.
 is shipped). Clients end `Ready` once their groups exist; consumers with a
 required `secretKeyRef` wait for their Secret; Argo CD keeps the local `admin`
 login until `argocd-oidc` exists. Add users to the groups in the Pocket ID UI.
+
+## CR placement amendment (step 6, owner 2026-12-24)
+
+The CRs moved from the central chart to their apps: LiteLLM into a local
+wrapper chart (`helm/charts/litellm`: litellm-helm vendored as its child, the
+parent templates the CRs from the cluster parameters), Hermes into the
+hermes-roster ApplicationSet's `templatePatch` (same `extraResources` list as
+the API Ingress). The central chart keeps the `PocketIDInstance` plus Argo CD
+and Homepage. Moving a CR between Applications is safe: every CR carries
+`argocd.argoproj.io/sync-options: Prune=false,Delete=false`, so the app that
+stops carrying it leaves it in the cluster and the new owner adopts it through
+server-side apply — nothing is deleted in Pocket ID or recreated with a fresh
+secret. Rollback is the reverse move with the same guarantee. Verify with
+`scripts/check-pocket-id-clients.sh` (every placement), `check-litellm.sh` and
+`check-homepage-appset.sh` (the roster render); on the sandbox, the client CR
+changes its owning Application and Pocket ID keeps the same client.
 
 ## Verification
 

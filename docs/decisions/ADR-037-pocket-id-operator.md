@@ -702,9 +702,14 @@ unchanged.
    rows set `clusterParams` so they get `global.*`. Forgejo's backup layer keeps
    the two CR items because Helm replaces lists across value files. The central
    chart keeps the `PocketIDInstance` and the clients whose chart cannot carry
-   one: Argo CD (a Terraform release; the CRDs arrive after it), Homepage (plain
-   manifests, mirrored by `homepage-eso`), LiteLLM (`extraResources` is not
-   templated) and Hermes (the roster ApplicationSet owns `extraResources`).
+   one: Argo CD (a Terraform release; the CRDs arrive after it) and Homepage
+   (kustomize manifests with an ESO mirror, no templating). LiteLLM first
+   stayed here too (`extraResources` is not templated), then moved into a
+   local wrapper chart (`helm/charts/litellm`: the official litellm-helm chart
+   vendored as its child; the parent templates its CRs from the cluster
+   parameters). Hermes moved into the roster ApplicationSet's `templatePatch`
+   (the roster already interpolates the per-cluster callback URL in go-template,
+   so the CRs ride the same `extraResources` list as the API Ingress).
    `scripts/check-pocket-id-clients.sh` renders every pinned chart and checks
    each CR.
 

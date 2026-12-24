@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # ADR-037: every Pocket ID client CR renders with its pinned id, group, Secret and
-# Prune=false,Delete=false, wherever it lives (an app's own values or the
-# pocket-id-clients chart), and the adoption switch reaches each one.
+# Prune=false,Delete=false, wherever it lives (an app's own values, the
+# pocket-id-clients chart, or the litellm wrapper chart), and the adoption
+# switch reaches each one. Hermes' CRs live in the roster ApplicationSet
+# (check-homepage-appset.sh renders that templatePatch and asserts them).
 # Renders the pinned upstream charts (helm pull, network), no cluster.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -71,16 +73,25 @@ for store in true false; do
   [[ $(grep -c '^kind: PocketIDInstance$' <<<"$central") -eq 1 ]] || fail "expected one PocketIDInstance"
   expect "$central" argocd argocd-admins argocd-oidc false
   expect "$central" homepage homepage-users homepage-oidc false
-  expect "$central" litellm litellm-admins litellm-oidc false
-  expect "$central" hermes hermes-users - true
   yq -e 'select(.metadata.name == "argocd" and .kind == "PocketIDOIDCClient") | .spec.secret.additionalLabels["app.kubernetes.io/part-of"] == "argocd"' <<<"$central" >/dev/null || fail "argocd-oidc must carry part-of: argocd"
   [[ $(store_of "$central" homepage) == "$store" ]] || fail "central chart storeClientSecret"
+
+  # LiteLLM: the wrapper chart helm/charts/litellm templates the CRs itself;
+  # the app's values turn pocketId on and the vendored child renders from
+  # `litellm:`. Callback URL is built from the cluster parameters.
+  lw=$(helm template app-litellm helm/charts/litellm -n platform-apps \
+    -f argocd/apps/litellm/values.yaml --set global.baseDomain=example.test \
+    --set global.tsSuffix=-w1 --set-string "global.pocketIdStoreClientSecret=$store" 2>/dev/null |
+    yq 'select(.apiVersion == "pocketid.internal/v1alpha1")')
+  expect "$lw" litellm litellm-admins litellm-oidc false
+  yq -e 'select(.kind == "PocketIDOIDCClient" and .metadata.name == "litellm") | .spec.callbackUrls[0] == "https://litellm-w1.example.test/sso/callback"' <<<"$lw" >/dev/null || fail "litellm: callback URL from cluster params"
+  [[ $(store_of "$lw" litellm) == "$store" ]] || fail "litellm wrapper storeClientSecret"
 done
 
 chart=helm/charts/pocket-id-clients
 [[ -z $(helm template pic "$chart") ]] || fail "pocket-id-clients defaults must render nothing"
 helm template pic "$chart" --set global.baseDomain=example.test --set global.pocketIdClients=nope >/dev/null 2>&1 && fail "unknown client must fail"
 # Terraform's list (terraform/argocd.tf, local.pocketid_clients) names exactly the chart's clients
-mapfile -t tf < <(sed -n '/pocketid_clients = /,/\]) : \[\]/p' terraform/argocd.tf | grep -oE '"[a-z0-9-]+"' | tr -d '"' | sort -u)
+mapfile -t tf < <(awk '/pocketid_clients = /{f=1} f{print} f&&/ : \[\]/{exit}' terraform/argocd.tf | grep -oE '"[a-z0-9-]+"' | tr -d '"' | sort -u)
 [[ "$(printf '%s\n' "${tf[@]}")" == "$(yq -r '.clients | keys | .[]' "$chart/values.yaml" | sort)" ]] || fail "terraform/argocd.tf pocketid_clients must equal the chart's clients"
 echo "check-pocket-id-clients: ok"

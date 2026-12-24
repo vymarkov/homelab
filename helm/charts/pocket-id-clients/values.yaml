@@ -30,11 +30,14 @@ instance:
     key: STATIC_API_KEY
 
 # Only the apps whose own chart cannot carry the CR (ADR-037): Argo CD (a
-# Terraform release), Homepage (plain manifests), LiteLLM (extraResources has
-# no tpl) and Hermes (roster ApplicationSet). Coder, Backstage, Forgejo,
-# OneTimeSecret, Vaultwarden and T3 relay keep theirs in their own values.
-# The CR lives in `namespace` (the operator writes the credentials Secret
-# there); its group CR lives in instance.namespace.
+# Terraform release; the CRDs arrive after it) and Homepage (kustomize
+# manifests with an ESO mirror, no templating). Coder, Backstage, Forgejo,
+# OneTimeSecret, Vaultwarden and T3 relay keep theirs in their own values;
+# LiteLLM got a local wrapper chart (helm/charts/litellm) whose parent
+# templates them; Hermes rides the hermes-roster ApplicationSet, which already
+# interpolates the cluster URL. The CR lives in `namespace` (the operator
+# writes the credentials Secret there); its group CR lives in
+# instance.namespace.
 #   host            short Tailscale host; URL is https://<host><tsSuffix>.<baseDomain>
 #   callbackPaths   appended to the host URL
 #   callbackUrls    absolute URLs, as is
@@ -62,19 +65,3 @@ clients:
     callbackPaths: [/api/auth/callback/homepage-oidc]
     group: {name: homepage-users, friendlyName: Homepage users}
     secret: {name: homepage-oidc}
-  litellm:
-    namespace: platform-apps
-    displayName: LiteLLM
-    host: litellm
-    callbackPaths: [/sso/callback]
-    pkce: false
-    group: {name: litellm-admins, friendlyName: LiteLLM admins}
-    secret: {name: litellm-oidc}
-  hermes:
-    namespace: platform-apps
-    displayName: Hermes
-    host: hermes
-    callbackPaths: [/auth/callback]
-    public: true
-    group: {name: hermes-users, friendlyName: Hermes users}
-    secret: null
