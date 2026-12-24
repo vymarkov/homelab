@@ -165,6 +165,13 @@ proxy_config:
       auth_type: bearer_token
       auth_value: os.environ/OPENROUTER_API_KEY
       allow_all_keys: true
+    # Official Cloudflare API MCP. Bearer: unattended gateway, no OAuth dance.
+    cloudflare_mcp:
+      url: "https://mcp.cloudflare.com/mcp"
+      transport: http
+      auth_type: bearer_token
+      auth_value: os.environ/CLOUDFLARE_API_KEY
+      allow_all_keys: true
 
 # Two npm MCP upstreams as sidecars, reachable only by LiteLLM (R6).
 extraContainers:

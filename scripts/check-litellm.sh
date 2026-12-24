@@ -71,7 +71,9 @@ is "config.yaml model_list" "$(yq '.model_list | length' "$cfg")" 6
 is "config.yaml groups" "$(yq '[.model_list[].model_name] | unique | join(",")' "$cfg")" "free,paid"
 is "config.yaml num_retries" "$(yq '.litellm_settings.num_retries' "$cfg")" 5
 is "config.yaml max_budget" "$(yq '.litellm_settings.max_budget' "$cfg")" 10
-is "config.yaml mcp_servers" "$(yq '.mcp_servers | keys | join(",")' "$cfg" | sorted)" "argocd_mcp,openrouter_mcp,tailscale_mcp"
+is "config.yaml mcp_servers" "$(yq '.mcp_servers | keys | join(",")' "$cfg" | sorted)" "argocd_mcp,cloudflare_mcp,openrouter_mcp,tailscale_mcp"
+is "config.yaml cloudflare_mcp url" "$(yq '.mcp_servers.cloudflare_mcp.url' "$cfg")" "https://mcp.cloudflare.com/mcp"
+is "config.yaml cloudflare_mcp auth" "$(yq '.mcp_servers.cloudflare_mcp | [.transport, .auth_type, .auth_value, .allow_all_keys] | join(",")' "$cfg")" "http,bearer_token,os.environ/CLOUDFLARE_API_KEY,true"
 is "config.yaml ui_access_mode" "$(yq '.general_settings.ui_access_mode' "$cfg")" admin_only
 is "config.yaml no disable_env_credential_login" "$(yq '.general_settings | has("disable_env_credential_login")' "$cfg")" false
 is "config.yaml secrets are os.environ refs" "$(yq '[.. | select(key == "api_key" or key == "auth_value" or key == "master_key" or key == "database_url") | select(test("^os\\.environ/") | not)] | length' "$cfg")" 0
