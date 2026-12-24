@@ -73,11 +73,12 @@ change. Skip what does not apply (prod/DR files when the app is k3d-only).
   `argocd/apps/onetimesecret/values.yaml` (app-template `rawResources`; the row
   also sets `pocketIdClient: "true"` for the adoption switch) or
   `argocd/apps/coder/values.yaml` (another chart: the CRs as template text in
-  `pocketIdOidc`, the row sets `clusterParams: "true"` for `global.*`). Only a
-  chart without a templated extra-objects list goes into
-  `helm/charts/pocket-id-clients/values.yaml` (bump its `Chart.yaml` `version`)
-  plus `local.pocketid_clients` in `terraform/argocd.tf`, gated on the app's own
-  `var.<app>_enabled` (issue #109). Run `scripts/check-pocket-id-clients.sh`.
+  `pocketIdOidc`, the row sets `clusterParams: "true"` for `global.*`). **Never
+  add a new client to `helm/charts/pocket-id-clients`** (owner decision,
+  2026-12-24): when the app's chart has no templated extra-objects list, run the
+  app on `app-template` (as vaultwarden does) instead. That chart keeps only its
+  four legacy clients (Argo CD, Homepage, LiteLLM, Hermes) until they move.
+  Run `scripts/check-pocket-id-clients.sh`.
   Pocket ID OIDC itself is always on. No `pocketid_*`
   resource and no Terraform-seeded `*-oidc` Secret: the operator writes the
   Secret. Consumers with a required `secretKeyRef` wait for it.
