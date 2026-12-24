@@ -1,3 +1,9 @@
+## [0.9.0](https://github.com/vymarkov/homelab/compare/v0.8.0...v0.9.0) (2026-12-24)
+
+### Features
+
+* **litellm:** add Cloudflare API MCP upstream ([e6059ac](https://github.com/vymarkov/homelab/commit/e6059ace1e39156cb255ebaa0ee5d5e18b3cedb5))
+
 ## [0.8.0](https://github.com/vymarkov/homelab/compare/v0.7.0...v0.8.0) (2026-12-24)
 
 ### ⚠ BREAKING CHANGES
