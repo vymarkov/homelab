@@ -1,6 +1,6 @@
 # ADR-056: Deploy Jellyfin on Kubernetes (Argo CD, NFS media, Pocket ID SSO)
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-24) — implementation not started
 - Date: 2026-12-24
 - Deciders: owner
 - Related:
