@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# Static checks for the LiteLLM app (ADR-047): renders the litellm-helm chart (version from
-# the app-litellm row in argocd/config/features.yaml) with the repo values and asserts the
-# rules the chart cannot enforce. Needs helm, yq and network access to ghcr.io.
+# Static checks for the LiteLLM app (ADR-047): renders the wrapper chart
+# helm/charts/litellm (litellm-helm vendored as its child) with the repo values
+# and asserts the rules the chart cannot enforce, plus the app's Pocket ID CRs
+# (ADR-037). Needs helm and yq; the child is vendored, no network.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
 values=argocd/apps/litellm/values.yaml
-version=$(yq '.[] | select(.name == "app-litellm") | .chartVersion' argocd/config/features.yaml)
-[[ -n $version ]] || { echo "FAIL: no app-litellm row in argocd/config/features.yaml" >&2; exit 1; }
+chart=helm/charts/litellm
+version=$(yq '.dependencies[] | select(.name == "litellm-helm") | .version' "$chart/Chart.yaml")
+[[ -n $version ]] || { echo "FAIL: no litellm-helm dependency in $chart/Chart.yaml" >&2; exit 1; }
+[[ -f $chart/charts/litellm-helm-$version.tgz ]] || {
+  echo "FAIL: vendored child missing: $chart/charts/litellm-helm-$version.tgz" >&2; exit 1; }
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -19,16 +23,29 @@ fail() { echo "FAIL: $1"; failed=1; }
 
 out=$work/out.yaml
 # --skip-tests: the chart has a `helm test` hook Pod; Argo CD does not apply test hooks.
-helm template app-litellm oci://ghcr.io/berriai/litellm-helm --version "$version" -n platform-apps --skip-tests -f "$values" >"$out" 2>"$work/err" \
+# Globals stand in for the ApplicationSet clusterParams; the wrapper's CRs need them.
+helm template app-litellm "$chart" -n platform-apps --skip-tests -f "$values" \
+  --set global.baseDomain=example.test --set global.tsSuffix=-w1 \
+  --set-string global.pocketIdStoreClientSecret=true >"$out" 2>"$work/err" \
   || { cat "$work/err" >&2; fail "helm template"; exit 1; }
 ok "helm template $values"
 
 sorted() { tr ',' '\n' | sed '/^$/d' | sort -u | paste -sd, -; }
 is() { [[ $2 == "$3" ]] && ok "$1" || fail "$1: got '$2', want '$3'"; }
 
-is "kinds" "$(yq -N '.kind' "$out" | sorted)" "ConfigMap,Deployment,Service,ServiceAccount"
+is "kinds" "$(yq -N '.kind' "$out" | sorted)" \
+  "ConfigMap,Deployment,PocketIDOIDCClient,PocketIDUserGroup,Service,ServiceAccount"
 bad=$(yq -N '.metadata.name | select(test("^litellm(-.*)?$") | not)' "$out")
 [[ -z $bad ]] && ok "object names are litellm / litellm-*" || fail "object names outside litellm*: $bad"
+
+crs=$(yq 'select(.apiVersion == "pocketid.internal/v1alpha1")' "$out")
+is "CR annotations" "$(yq -N '[.metadata.annotations["argocd.argoproj.io/sync-options"]] | join(",")' <<<"$crs" | sort -u | paste -sd, -)" "Prune=false,Delete=false"
+is "client id" "$(yq 'select(.kind == "PocketIDOIDCClient") | .spec.clientID' <<<"$crs")" litellm
+is "callback URL from cluster params" \
+  "$(yq 'select(.kind == "PocketIDOIDCClient") | .spec.callbackUrls[0]' <<<"$crs")" \
+  "https://litellm-w1.example.test/sso/callback"
+is "credentials Secret" "$(yq 'select(.kind == "PocketIDOIDCClient") | .spec.secret.name' <<<"$crs")" litellm-oidc
+is "group CR in IdP namespace" "$(yq 'select(.kind == "PocketIDUserGroup") | .metadata.namespace' <<<"$crs")" pocket-id
 
 dep=$work/dep.yaml
 yq 'select(.kind == "Deployment")' "$out" >"$dep"

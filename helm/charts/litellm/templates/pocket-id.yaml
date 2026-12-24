@@ -1,0 +1,43 @@
+{{- /* Pocket ID group + OIDC client for this app (ADR-037). The callback URL
+     is per cluster: global.tsSuffix/baseDomain come from the ApplicationSet
+     clusterParams. storeClientSecret follows the adoption switch (Terraform
+     pocketid_adopt_existing_secrets). Prune=false,Delete=false: dropping them
+     from Git never deletes them in Pocket ID. Membership stays in the Pocket
+     ID UI. The operator writes the credentials Secret next to the client CR. */}}
+{{- if .Values.pocketId.enabled }}
+{{- if not .Values.global.baseDomain -}}
+{{- fail "global.baseDomain is required when pocketId.enabled is true (ApplicationSet clusterParams)" -}}
+{{- end -}}
+apiVersion: pocketid.internal/v1alpha1
+kind: PocketIDUserGroup
+metadata:
+  name: litellm-admins
+  namespace: {{ .Values.pocketId.groupNamespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  name: litellm-admins
+  friendlyName: "LiteLLM admins"
+---
+apiVersion: pocketid.internal/v1alpha1
+kind: PocketIDOIDCClient
+metadata:
+  name: litellm
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  name: "LiteLLM"
+  clientID: litellm
+  isPublic: false
+  pkceEnabled: false
+  callbackUrls:
+    - {{ printf "https://litellm%s.%s/sso/callback" .Values.global.tsSuffix .Values.global.baseDomain | quote }}
+  allowedUserGroups:
+    - name: litellm-admins
+  secret:
+    name: litellm-oidc
+    storeClientSecret: {{ ne (toString .Values.global.pocketIdStoreClientSecret) "false" }}
+{{- end }}

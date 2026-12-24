@@ -453,17 +453,19 @@
   createNamespace: "false"
   wave: "5"
 
-# LiteLLM (ADR-047). Official chart, not app-template: no global.tsSuffix, so
-# Terraform owns ConfigMap litellm-public and the Tailscale Ingress
-# (terraform/litellm.tf), as Forgejo (ADR-043). chartRepo has no oci://
-# prefix (Argo OCI probe, as the ARC rows). Wave 10: after Pocket ID.
+# LiteLLM (ADR-047). Local wrapper chart helm/charts/litellm: the official
+# litellm-helm chart vendored as its child plus this app's Pocket ID CRs
+# (ADR-037) — the official chart's extraResources renders values verbatim, so
+# it cannot carry a CR whose callback URL is per cluster. The child gets the
+# repo values under the `litellm:` alias (argocd/apps/litellm); SopsSecrets
+# come through secretsPath as before. clusterParams: the wrapper's CRs build
+# the callback URL from global.*. waitForCrds: the CRDs come from
+# platform-pocket-id-operator. Wave 10: after Pocket ID.
 - name: app-litellm
   enabled: "false"
   autoSync: "true"
-  sourceKind: helm
-  chartRepo: ghcr.io/berriai
-  chart: litellm-helm
-  chartVersion: "1.110.4"
+  sourceKind: directory
+  sourcePath: helm/charts/litellm
   valuesPath: argocd/apps/litellm
   valueFile: values.yaml
   secretsPath: argocd/apps/litellm/secrets
@@ -471,6 +473,8 @@
   namespace: platform-apps
   createNamespace: "false"
   wave: "10"
+  clusterParams: "true"
+  waitForCrds: "true"
 
 # T3 Connect relay (ADR-038): k3d-only opt-in. Off here and in every overlay;
 # examples/complete turns it on per cluster via argocd_app_enable_overrides

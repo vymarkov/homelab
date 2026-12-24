@@ -54,10 +54,11 @@ run "each_client_follows_its_app_flag" {
   }
 
   # The chart only holds the apps whose own chart cannot carry the CR; the
-  # others (onetimesecret here) render theirs from their own values.
+  # others render theirs from their own values (onetimesecret here) or the
+  # wrapper chart (litellm, helm/charts/litellm).
   assert {
-    condition     = toset(local.pocketid_clients) == toset(["argocd", "homepage", "litellm"])
-    error_message = "the central chart lists argocd and homepage (always) plus litellm / hermes when on"
+    condition     = toset(local.pocketid_clients) == toset(["argocd", "homepage"])
+    error_message = "the central chart lists argocd and homepage (always) plus hermes when on"
   }
   assert {
     condition     = strcontains(local.argocd_oidc_config, "$argocd-oidc:client_secret") && !strcontains(local.argocd_oidc_config, "oidc.pocketid")

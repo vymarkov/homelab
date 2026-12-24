@@ -1,0 +1,28 @@
+# Wrapper chart for LiteLLM (ADR-047). The official litellm-helm chart is
+# vendored as the child under the `litellm:` key; the app's values file
+# (argocd/apps/litellm) fills it. The child alone cannot carry the Pocket ID
+# CRs: its extraResources key renders values verbatim (no tpl), and the
+# callback URL is per cluster — so this parent templates them (ADR-037).
+litellm:
+  # The upstream default spins up bitnami postgres; the app always uses CNPG.
+  db: {deployStandalone: false}
+
+# Pocket ID CRs (ADR-037). Off by default so bare `helm template` (CI, docs)
+# renders only the child; the app's values turn it on. Boolean on purpose: a
+# quoted "false" is truthy in Go templates. The callback URL needs the cluster
+# parameters, hence the fail below when they are empty.
+pocketId:
+  enabled: false
+  # Namespace of the group CR: the IdP namespace the operator watches. The
+  # client CR and its credentials Secret land in .Release.Namespace.
+  groupNamespace: pocket-id
+
+# Cluster parameters (ADR-035). Git keeps empty defaults; the ApplicationSet
+# passes global.{baseDomain,tsSuffix,pocketIdStoreClientSecret} to rows with
+# clusterParams: "true". Helm propagates them to the child too (harmless).
+global:
+  baseDomain: ""
+  tsSuffix: ""
+  # "false" only while adopting client secrets an older module created
+  # (Terraform var pocketid_adopt_existing_secrets).
+  pocketIdStoreClientSecret: "true"

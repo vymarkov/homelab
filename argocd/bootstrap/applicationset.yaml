@@ -46,6 +46,10 @@
 # A directory app that is a local Helm chart also takes the overlay: its source
 # becomes multi-source (chart path + `ref: overlay`) with the overlay file as
 # helm valueFiles, layered over the chart's own values.yaml.
+# A directory app with valuesPath/valueFile (optionally valueFiles) takes the
+# repo values through a `ref: values` source, and its secretsPath as a further
+# source when set — the LiteLLM wrapper chart (helm/charts/litellm,
+# ADR-047/ADR-037).
 #
 # Rows that apply CRs whose CRDs come from another row (pocket-id-clients,
 # ADR-037) set waitForCrds: "true": SkipDryRunOnMissingResource plus a sync
@@ -219,7 +223,38 @@ spec:
       {{- $srcRev = .sourceRevision }}
       {{- end }}
       {{- $clusterParams := and (hasKey . "clusterParams") (eq .clusterParams "true") }}
-      {{- if $overlay }}
+      {{- if or (and (hasKey . "valuesPath") .valuesPath) $secretsPath }}
+      # Directory chart that still takes repo values (helm/charts/litellm,
+      # ADR-047/ADR-037): chart path + $values valueFiles, plus the SopsSecrets
+      # source. Rows without valuesPath/secretsPath keep the single source below.
+      sources:
+        - repoURL: {{ $srcRepo | toJson }}
+          targetRevision: {{ $srcRev | toJson }}
+          path: {{ $srcPath | toJson }}
+          helm:
+            valueFiles:
+              - $values/{{ .valuesPath }}/{{ .valueFile }}
+              {{- if and (hasKey . "valueFiles") .valueFiles }}
+              {{- range .valueFiles }}
+              - $values/{{ $.valuesPath }}/{{ . }}
+              {{- end }}
+              {{- end }}
+            {{- if $clusterParams }}
+            valuesObject:
+              global:
+                baseDomain: {{ .values.baseDomain | toJson }}
+                tsSuffix: {{ .values.tsSuffix | toJson }}
+                pocketIdStoreClientSecret: {{ .values.pocketIdStoreClientSecret | toJson }}
+            {{- end }}
+        - repoURL: {{ .values.codeRepoUrl | toJson }}
+          targetRevision: {{ .values.codeRevision | toJson }}
+          ref: values
+        {{- if $secretsPath }}
+        - repoURL: {{ .values.codeRepoUrl | toJson }}
+          targetRevision: {{ .values.codeRevision | toJson }}
+          path: {{ $secretsPath | toJson }}
+        {{- end }}
+      {{- else if $overlay }}
       sources:
         - repoURL: {{ $srcRepo | toJson }}
           targetRevision: {{ $srcRev | toJson }}

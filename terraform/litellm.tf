@@ -4,9 +4,12 @@
 # Secret litellm are Argo Applications (app-litellm*). The Pocket ID client, group
 # and Secret/litellm-oidc are operator CRs (ADR-037).
 #
-# The litellm-helm chart is not app-template, so the ApplicationSet passes it no
-# global.tsSuffix; the per-cluster URLs reach the pod through this ConfigMap
-# (as forgejo-public, ADR-043). Namespace: platform-apps (ADR-019).
+# The litellm-helm chart is not app-template and its extraResources is not
+# templated, so the app rides the local wrapper chart helm/charts/litellm
+# (ADR-047 + ADR-037): its parent gets global.tsSuffix/baseDomain from the
+# ApplicationSet clusterParams and templates the Pocket ID CRs with them. The
+# per-cluster URLs still reach the pod through this ConfigMap (as
+# forgejo-public, ADR-043). Namespace: platform-apps (ADR-019).
 
 locals {
   litellm_ts_host = "litellm${local.ts_suffix}"
