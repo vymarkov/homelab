@@ -15,7 +15,13 @@
 #   -> ingress.main.annotations (ADR-013). Ignored on other charts and on directory apps.
 # optional createNamespace: "false" when Terraform owns the namespace (default: create)
 # optional clusterParams: "true" on a directory app whose sourcePath is a local
-#   Helm chart -> helm valuesObject.global = ApplicationSet values (ADR-035/036)
+#   Helm chart -> helm valuesObject.global = ApplicationSet values (ADR-035/036);
+#   on a helm app (not app-template) -> global.{baseDomain,tsSuffix,
+#   pocketIdStoreClientSecret} for its Pocket ID CRs (ADR-037)
+# optional waitForCrds: "true" when the app ships CRs whose CRDs come from another
+#   row (pocket-id-operator): SkipDryRunOnMissingResource plus a sync retry
+# optional pocketIdClient: "true" on an app-template app with
+#   rawResources.pocket-id-client (ADR-037 adoption switch, see applicationset.yaml)
 #
 # Keep helm apps enabled: "false" until values.yaml exists and operators
 # have validated argocd app diff (no prune of live TF releases).
@@ -190,6 +196,42 @@
   namespace: pocket-id
   wave: "5"
 
+# pocket-id-operator (ADR-037): manages OIDC clients and groups on the external
+# Pocket ID. Always on, like platform-pocket-id: OIDC is part of the platform.
+# Idle without CRs. Own namespace: the ClusterRole reads every Secret in the
+# cluster (ADR-019). Chart pinned by
+# version only (owner answer 10); the image digest is in the chart's values.
+# chartRepo has no oci:// prefix (Argo OCI probe, as the ARC rows). Needs
+# Pocket ID v3 (ADR-055).
+- name: platform-pocket-id-operator
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: ghcr.io/aclerici38/charts
+  chart: pocket-id-operator
+  chartVersion: "1.2.0"
+  valuesPath: argocd/platform/pocket-id-operator
+  valueFile: values.yaml
+  namespace: pocket-id-operator-system
+  wave: "6"
+
+# OIDC clients and groups as operator CRs (ADR-037): one local chart, each CR in
+# its consumer's namespace (the operator writes the credentials Secret next to
+# it). global.pocketIdClients from Terraform names the clients to render;
+# empty renders nothing.
+# waitForCrds: the CRDs come from platform-pocket-id-operator. Wave 8 is
+# readability only (ApplicationSet has no Progressive Syncs).
+- name: platform-pocket-id-clients
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: helm/charts/pocket-id-clients
+  clusterParams: "true"
+  waitForCrds: "true"
+  namespace: pocket-id
+  createNamespace: "false"
+  wave: "8"
+
 # Vaultwarden (ADR-041). Off in the base; the k3d overlay turns it on. Prod stays
 # off until the owner flips features.prod.yaml (Terraform vaultwarden_enabled and
 # the owner's backup Secret first). No homepage block: the tile is on the
@@ -207,6 +249,8 @@
   esoSecretsPath: argocd/apps/vaultwarden/externalsecrets
   namespace: vaultwarden
   createNamespace: "false"
+  pocketIdClient: "true"
+  waitForCrds: "true"
   wave: "10"
 
 # Forgejo database + role (ADR-043, spec R8). Enabled in the base on purpose (as
@@ -242,6 +286,8 @@
   esoSecretsPath: argocd/apps/forgejo/externalsecrets
   namespace: platform-apps
   createNamespace: "false"
+  clusterParams: "true"
+  waitForCrds: "true"
   wave: "10"
 
 # Coder platform (ADR-007). Database + secrets enabled; Helm after ACCESS_URL + OIDC.
@@ -267,10 +313,12 @@
   esoSecretsPath: argocd/apps/coder/externalsecrets
   namespace: coder
   createNamespace: "false"
+  clusterParams: "true"
+  waitForCrds: "true"
   wave: "10"
 
 # Homepage dashboard (ADR-013). Terraform owns ns + Tailscale Ingress +
-# homepage-public. homepage-oidc is created later with pocketid_oidc_enabled;
+# homepage-public. homepage-oidc is written later by pocket-id-operator (ADR-037);
 # OIDC env refs are optional so the pod starts without that Secret (wave 10).
 - name: app-homepage
   enabled: "true"
@@ -309,6 +357,8 @@
   esoSecretsPath: argocd/apps/backstage/externalsecrets
   namespace: platform-apps
   createNamespace: "false"
+  clusterParams: "true"
+  waitForCrds: "true"
   wave: "10"
 
 # Verdaccio (ADR-026). Off in the base; k3d overlay turns it on. Prod/DR stay
@@ -388,6 +438,8 @@
   esoSecretsPath: argocd/apps/onetimesecret/externalsecrets
   namespace: platform-apps
   createNamespace: "false"
+  pocketIdClient: "true"
+  waitForCrds: "true"
   wave: "10"
 
 # LiteLLM gateway (ADR-047). CNPG Database CR + role ExternalSecret; wave 5.
@@ -434,6 +486,7 @@
   valueFile: values.yaml
   namespace: t3-relay
   createNamespace: "false"
+  waitForCrds: "true"
   wave: "10"
 
 # Hermes Agent (ADR-029): Helm release from hermes-roster ApplicationSet.

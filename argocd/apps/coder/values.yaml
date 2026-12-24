@@ -83,3 +83,43 @@ coder:
       - name: coder-workspaces
         workspacePerms: true
         enableDeployments: true
+
+# Pocket ID group and OIDC client as pocket-id-operator CRs (ADR-037), in this
+# app's namespace: the operator writes Secret coder-oidc next to the client.
+# Template text (not YAML) so storeClientSecret renders as a boolean; the
+# callback comes from global.* (row clusterParams). Prune=false,Delete=false:
+# dropping them from Git never deletes them in Pocket ID. Membership stays in
+# the Pocket ID UI. Rendered by extraTemplates below.
+pocketIdOidc:
+  group: |
+    apiVersion: pocketid.internal/v1alpha1
+    kind: PocketIDUserGroup
+    metadata:
+      name: coder-users
+      annotations:
+        argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    spec:
+      name: coder-users
+      friendlyName: Coder users
+  client: |
+    apiVersion: pocketid.internal/v1alpha1
+    kind: PocketIDOIDCClient
+    metadata:
+      name: coder
+      annotations:
+        argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    spec:
+      name: Coder
+      clientID: coder
+      isPublic: false
+      pkceEnabled: true
+      callbackUrls:
+        - "https://coder{{ .Values.global.tsSuffix }}.{{ .Values.global.baseDomain }}/api/v2/users/oidc/callback"
+      allowedUserGroups:
+        - name: coder-users
+      secret:
+        name: coder-oidc
+        storeClientSecret: {{ ne (toString .Values.global.pocketIdStoreClientSecret) "false" }}
+extraTemplates:
+  - '{{ tpl .Values.pocketIdOidc.group . }}'
+  - '{{ tpl .Values.pocketIdOidc.client . }}'

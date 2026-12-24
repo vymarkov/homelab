@@ -2,7 +2,7 @@
 # ConfigMap vaultwarden-public (DOMAIN, SSO_AUTHORITY) and the Tailscale
 # Ingress. The workload (Deployment/Service/PVC), the CNPG database and its
 # SopsSecrets are Argo Applications (app-vaultwarden*). The Pocket ID OIDC
-# client, group and Secret/vaultwarden-oidc are in pocketid-oidc.tf.
+# client, group and Secret/vaultwarden-oidc are operator CRs (ADR-037).
 #
 # DOMAIN must be the public HTTPS URL (WebAuthn + Web Crypto), which is
 # per-cluster MagicDNS, so this follows the Pocket ID pattern: TF ConfigMap +

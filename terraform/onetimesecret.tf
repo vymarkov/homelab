@@ -2,7 +2,7 @@
 # onetimesecret-config; the workload and its Tailscale Ingress (chart values)
 # stay Argo Application app-onetimesecret. All of it lives in the shared
 # namespace platform-apps (ADR-019, terraform/namespaces.tf), which exists
-# before Argo syncs, so Secret/onetimesecret-oidc (pocketid-oidc.tf) lands
+# before Argo syncs, so Secret/onetimesecret-oidc (pocket-id-operator, ADR-037) lands
 # there first. No TF Ingress.
 
 locals {

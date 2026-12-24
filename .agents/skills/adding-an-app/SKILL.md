@@ -67,11 +67,20 @@ change. Skip what does not apply (prod/DR files when the app is k3d-only).
   `configmap.reloader.stakater.com/reload` listing every Secret/ConfigMap the
   workload reads, on the **workload** metadata (app-template:
   `controllers.<name>.annotations`).
-- **Pocket ID.** Group, client, TF-seeded Secret and outputs gated on
-  `var.pocketid_oidc_enabled && var.<app>_enabled` — never on
-  `pocketid_oidc_enabled` alone (issue #109). Each group
-  `depends_on = [pocketid_group.immich_users]`, the one always-created seed
-  group, which serialises the first-auth 401 race (ADR-006).
+- **Pocket ID (ADR-037).** A `PocketIDUserGroup` and a `PocketIDOIDCClient` in the
+  app's own values, both with `argocd.argoproj.io/sync-options:
+  Prune=false,Delete=false`, and `waitForCrds: "true"` on its row. Copy
+  `argocd/apps/onetimesecret/values.yaml` (app-template `rawResources`; the row
+  also sets `pocketIdClient: "true"` for the adoption switch) or
+  `argocd/apps/coder/values.yaml` (another chart: the CRs as template text in
+  `pocketIdOidc`, the row sets `clusterParams: "true"` for `global.*`). Only a
+  chart without a templated extra-objects list goes into
+  `helm/charts/pocket-id-clients/values.yaml` (bump its `Chart.yaml` `version`)
+  plus `local.pocketid_clients` in `terraform/argocd.tf`, gated on the app's own
+  `var.<app>_enabled` (issue #109). Run `scripts/check-pocket-id-clients.sh`.
+  Pocket ID OIDC itself is always on. No `pocketid_*`
+  resource and no Terraform-seeded `*-oidc` Secret: the operator writes the
+  Secret. Consumers with a required `secretKeyRef` wait for it.
 - **Terraform side.** `<app>_enabled` (default `false`) in
   `terraform/variables.tf`; every resource `count`-gated on it;
   `terraform/network-policies.tf` ingress from `tailscale-system` when the
@@ -119,8 +128,7 @@ change. Skip what does not apply (prod/DR files when the app is k3d-only).
   `variable` under `examples/`; new variables in `terraform/variables.tf`
   (default `false`) and `examples/disaster-recovery/` (usually off) are fine.
   Kept off in `examples/complete` on purpose: greenfield chicken-egg flags
-  (`argocd_root_app_enabled`, `tailscale_dnsconfig_enabled`,
-  `pocketid_oidc_enabled` sequencing), shared cross-cluster names
+  (`argocd_root_app_enabled`, `tailscale_dnsconfig_enabled`), shared cross-cluster names
   (`github_actions_runners_enabled`), and anything the ADR marks opt-in for
   k3d. Ask before adding another exception.
 - **Docs.** `TODO.md`; `docs/oidc-pocket-id.md` and

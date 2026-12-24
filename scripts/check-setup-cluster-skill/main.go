@@ -25,9 +25,6 @@ const skillDir = ".agents/skills/setup-cluster"
 var watchedText = []struct{ text, file string }{
 	{"coder_external_auth_enabled requires", "terraform/coder.tf"},
 	{"backstage_enabled requires argocd_github_token", "terraform/backstage.tf"},
-	{"Pocket ID MagicDNS not reachable", "examples/justfile.common"},
-	{"argocd app wait platform-pocket-id", "examples/justfile.common"},
-	{"/healthz", "examples/justfile.common"},
 	{"argocd_code_revision", "terraform/variables.tf"},
 	{"argocd_repo_username", "terraform/variables.tf"},
 	{"argocd_github_repo_url", "terraform/variables.tf"},

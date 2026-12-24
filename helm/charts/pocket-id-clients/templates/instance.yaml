@@ -1,0 +1,18 @@
+{{- $enabled := include "pic.enabled" . | fromJsonArray }}
+{{- if $enabled }}
+apiVersion: pocketid.internal/v1alpha1
+kind: PocketIDInstance
+metadata:
+  name: {{ .Values.instance.name }}
+  namespace: {{ .Values.instance.namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  external:
+    url: {{ include "pic.url" (dict "root" . "host" .Values.instance.host) | quote }}
+    apiUrl: {{ .Values.instance.apiUrl | quote }}
+    apiKeySecretRef:
+      name: {{ .Values.instance.apiKeySecret.name }}
+      key: {{ .Values.instance.apiKeySecret.key }}
+{{- end }}

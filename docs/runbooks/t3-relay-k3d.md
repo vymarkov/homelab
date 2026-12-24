@@ -205,8 +205,9 @@ module "k8s" {
 mise exec -- just provision <env>
 ```
 
-Terraform deletes the namespace, workload, ConfigMap, mint keys, and the
-Pocket ID client and group; `app-t3-relay` prune removes the chart's objects
+Terraform deletes the namespace, workload, ConfigMap and mint keys (the Pocket
+ID client and group are operator CRs and stay; delete them by hand if wanted);
+`app-t3-relay` prune removes the chart's objects
 (relay, CNPG Cluster, **Tailscale Ingress**), plus the k3d
 DNSConfig and `coredns-custom` stub unless `tailscale_dnsconfig_enabled`
 stays true. The operator removes its proxy and the Let's Encrypt cert.
@@ -218,7 +219,7 @@ limit window (or use a different `env`); do not force issuance.
 ## Prod (homelab-infra)
 
 The module creates the Terraform-owned objects (ADR-039). In the module call set
-`t3_relay_enabled = true` (and `pocketid_oidc_enabled = true`), then run
+`t3_relay_enabled = true`, then run
 `terraform init`: it records the new `hashicorp/tls` requirement in the lock
 file. Before that:
 
@@ -241,8 +242,8 @@ must re-link.
 `examples/complete` has no migration code. If a state already holds the six
 objects at the root (`kubernetes_namespace_v1.t3_relay`,
 `kubernetes_config_map_v1.t3_relay_config`, `tls_private_key.t3_relay_mint`,
-`kubernetes_secret_v1.t3_relay_mint`, `pocketid_group.t3_relay_users`,
-`pocketid_client.t3_relay`), a plain `provision` would destroy the namespace,
+`kubernetes_secret_v1.t3_relay_mint`, and, on a module older than ADR-037,
+`pocketid_group.t3_relay_users`, `pocketid_client.t3_relay`), a plain `provision` would destroy the namespace,
 the Ingress and its certificate and create new ones. Move them first, from the
 root module directory, after a state backup (`terraform state pull`):
 `terraform state mv '<address>[0]' 'module.k8s.<address>[0]'` for each, using the

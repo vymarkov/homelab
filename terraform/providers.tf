@@ -24,7 +24,10 @@ terraform {
       version = "~> 5.0"
     }
     pocketid = {
-      # Official provider; 3.x works with Pocket ID v3 only (ADR-055).
+      # ADR-037: no resource uses it any more. It stays declared (and configured
+      # below) for one release only so the removed blocks in pocketid-oidc.tf can
+      # forget the old Layer 3 objects: Terraform refuses to plan an orphan without
+      # its provider configuration.
       source  = "pocket-id/pocketid"
       version = "~> 3.1"
     }
@@ -77,17 +80,13 @@ provider "aws" {
   }
 }
 
-# ADR-006 Layer 3 — OIDC clients after Pocket IdP is Healthy. base_url matches
-# ConfigMap APP_URL (MagicDNS) unless pocketid_base_url_override is set (DR CI
-# port-forward). api_token = POCKETID_API_TOKEN / var (UUID set before plan;
-# same value as Secret STATIC_API_KEY).
+# ADR-037: placeholder, never called. Forgetting an orphan needs the provider
+# configuration to exist, not to answer. Drop this block, the required_providers
+# entry above and the removed blocks in pocketid-oidc.tf in a later release, after
+# every deployment has applied this one.
 provider "pocketid" {
-  base_url = (
-    var.pocketid_base_url_override != ""
-    ? var.pocketid_base_url_override
-    : local.pocket_id_app_url
-  )
-  api_token = var.pocketid_api_token
+  base_url  = "https://pocket-id.invalid"
+  api_token = "unused-placeholder"
 }
 
 # ADR-008 — publish templates after platform-coder is Healthy.

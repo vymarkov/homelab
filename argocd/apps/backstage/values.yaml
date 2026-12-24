@@ -155,3 +155,43 @@ postgresql:
   enabled: false
 service:
   type: ClusterIP
+
+# Pocket ID group and OIDC client as pocket-id-operator CRs (ADR-037), in this
+# app's namespace: the operator writes Secret backstage-oidc next to the client.
+# Template text (not YAML) so storeClientSecret renders as a boolean; the
+# callback comes from global.* (row clusterParams). Prune=false,Delete=false:
+# dropping them from Git never deletes them in Pocket ID. Membership stays in
+# the Pocket ID UI. Rendered by extraDeploy below.
+pocketIdOidc:
+  group: |
+    apiVersion: pocketid.internal/v1alpha1
+    kind: PocketIDUserGroup
+    metadata:
+      name: backstage-users
+      annotations:
+        argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    spec:
+      name: backstage-users
+      friendlyName: Backstage users
+  client: |
+    apiVersion: pocketid.internal/v1alpha1
+    kind: PocketIDOIDCClient
+    metadata:
+      name: backstage
+      annotations:
+        argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    spec:
+      name: Backstage
+      clientID: backstage
+      isPublic: false
+      pkceEnabled: true
+      callbackUrls:
+        - "https://backstage{{ .Values.global.tsSuffix }}.{{ .Values.global.baseDomain }}/api/auth/oidc/handler/frame"
+      allowedUserGroups:
+        - name: backstage-users
+      secret:
+        name: backstage-oidc
+        storeClientSecret: {{ ne (toString .Values.global.pocketIdStoreClientSecret) "false" }}
+extraDeploy:
+  - '{{ tpl .Values.pocketIdOidc.group . }}'
+  - '{{ tpl .Values.pocketIdOidc.client . }}'

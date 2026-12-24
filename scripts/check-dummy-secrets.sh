@@ -16,7 +16,7 @@ if git ls-files -- "$dest/age.key" | grep -q .; then
 fi
 
 mapfile -t enc < <(printf '%s\n' "$dest"/*.enc.yaml | sort)
-[[ ${#enc[@]} -eq 22 && -f ${enc[0]} ]] || fail "expected 22 dummy *.enc.yaml, got ${#enc[@]}"
+[[ ${#enc[@]} -eq 23 && -f ${enc[0]} ]] || fail "expected 23 dummy *.enc.yaml, got ${#enc[@]}"
 
 for f in "${enc[@]}"; do
   grep -q '^kind: SopsSecret$' "$f" || fail "$f is not a SopsSecret"

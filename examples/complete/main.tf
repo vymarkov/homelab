@@ -123,8 +123,6 @@ module "k8s" {
   # postgresql_backup_s3_* so the module fills Garage endpoint/bucket/keys.
   postgresql_backup_enabled = var.postgresql_backup_enabled
 
-  pocketid_oidc_enabled = var.pocketid_oidc_enabled
-
   # Public Atuin edge (ADR-036) is opt-in: off unless a `cloudflare` block
   # (api_token, account_id, public_domain) exists in secrets.enc.yaml.
   cloudflare_api_token  = try(local.secrets.cloudflare.api_token, null)

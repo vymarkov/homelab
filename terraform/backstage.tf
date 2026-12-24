@@ -2,7 +2,7 @@
 # backstage-public and the Tailscale Ingress; the workload (Helm) stays Argo
 # Application app-backstage. All of it lives in the shared namespace
 # platform-apps (ADR-019, terraform/namespaces.tf), which exists before Argo
-# syncs, so Secret/backstage-oidc (pocketid-oidc.tf) lands there first.
+# syncs, so Secret/backstage-oidc (written by pocket-id-operator, ADR-037) lands there first.
 
 locals {
   backstage_ts_host = "backstage${local.ts_suffix}"

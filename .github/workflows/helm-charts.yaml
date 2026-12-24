@@ -13,6 +13,10 @@ on:
       - mise.toml
       - mise.lock
       - scripts/check-verdaccio.sh
+      - scripts/check-pocket-id-clients.sh
+      - terraform/argocd.tf
+      - argocd/apps/**
+      - argocd/bootstrap/applicationset.yaml
       - docs/runbooks/verdaccio*
       - terraform/verdaccio.tf
       - argocd/config/features.yaml
@@ -24,6 +28,10 @@ on:
       - mise.toml
       - mise.lock
       - scripts/check-verdaccio.sh
+      - scripts/check-pocket-id-clients.sh
+      - terraform/argocd.tf
+      - argocd/apps/**
+      - argocd/bootstrap/applicationset.yaml
       - docs/runbooks/verdaccio*
       - terraform/verdaccio.tf
       - argocd/config/features.yaml
@@ -63,6 +71,9 @@ jobs:
           done
           if [ -d helm/charts/verdaccio ]; then
             ./scripts/check-verdaccio.sh
+          fi
+          if [ -d helm/charts/pocket-id-clients ]; then
+            ./scripts/check-pocket-id-clients.sh
           fi
 
       - name: Chart.yaml version must change when a chart already exists on master

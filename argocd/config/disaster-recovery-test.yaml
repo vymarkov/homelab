@@ -14,6 +14,10 @@
   enabled: "false"
 - name: platform-pocket-id
   enabled: "false"
+- name: platform-pocket-id-operator
+  enabled: "false"
+- name: platform-pocket-id-clients
+  enabled: "false"
 - name: platform-pocket-id-database
   enabled: "false"
 - name: app-homepage

@@ -2,7 +2,7 @@
 # (ROOT_URL, DOMAIN, OIDC_DISCOVERY_URL), the Tailscale Ingress and the per-cluster
 # S3 Secrets. The workload (Deployment, Service, PVC, backup CronJob), the CNPG
 # database and its SopsSecrets are Argo Applications (app-forgejo*). The Pocket ID
-# client, group and Secret/forgejo-oidc are in pocketid-oidc.tf.
+# client, group and Secret/forgejo-oidc are operator CRs (ADR-037).
 #
 # The Forgejo chart is not app-template, so the ApplicationSet passes it no
 # global.tsSuffix; the per-cluster host reaches the pod through this ConfigMap

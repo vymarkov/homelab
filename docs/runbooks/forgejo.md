@@ -8,7 +8,8 @@ Never print secret values (passwords, tokens, keys, DSNs, dump contents).
 
 | Piece | Owner | Where |
 | --- | --- | --- |
-| ConfigMap `forgejo-public`, Tailscale Ingress, Pocket ID client + group, Secrets `forgejo-oidc`, `forgejo-s3`, `forgejo-backup-s3` (Garage only), buckets | Terraform | `terraform/forgejo.tf`, `terraform/pocketid-oidc.tf`, `object_storage_buckets` |
+| ConfigMap `forgejo-public`, Tailscale Ingress, Secrets `forgejo-s3`, `forgejo-backup-s3` (Garage only), buckets | Terraform | `terraform/forgejo.tf`, `object_storage_buckets` |
+| Pocket ID client + group, Secret `forgejo-oidc` | pocket-id-operator CRs (ADR-037) | `helm/charts/pocket-id-clients` |
 | Database `forgejo`, role + password Secret | Argo `app-forgejo-database` | `argocd/forgejo/`, role in `argocd/platform/cnpg-cluster/values.yaml` |
 | Deployment, Services, PVC `forgejo-data`, CronJob `forgejo-backup`, SopsSecrets `forgejo-db` and `forgejo-admin` | Argo `app-forgejo` (chart `forgejo` 17.3.3) | `argocd/apps/forgejo/` |
 | GitHub push-mirror of the real `vymarkov/dotfiles` | owner | see [Mirror to GitHub](#mirror-to-github-owner) |

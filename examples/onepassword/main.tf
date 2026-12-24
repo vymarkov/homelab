@@ -40,9 +40,7 @@ module "k8s" {
   # Optional: a public repo needs no PAT, so the item may omit this field.
   argocd_github_token     = try(local.op_fields["argocd_github_token"], "")
   argocd_root_app_enabled = var.argocd_root_app_enabled
-
-  pocketid_oidc_enabled = var.pocketid_oidc_enabled
-  pocketid_api_token    = local.op_fields["pocketid_api_token"]
+  pocketid_api_token      = local.op_fields["pocketid_api_token"]
 
   coder_enabled = var.coder_enabled
 }

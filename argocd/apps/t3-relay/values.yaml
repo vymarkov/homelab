@@ -156,6 +156,38 @@ rawResources:
           initdb:
             database: relay
             owner: relay
+  # Pocket ID group and public OIDC client (ADR-037), operator CRs in t3-relay.
+  # No credentials Secret: the apps send Pocket ID's ID token to the relay.
+  pocket-id-group:
+    apiVersion: pocketid.internal/v1alpha1
+    kind: PocketIDUserGroup
+    forceRename: t3-relay-users
+    annotations:
+      argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    spec:
+      spec:
+        name: t3-relay-users
+        friendlyName: T3 relay users
+  pocket-id-client:
+    apiVersion: pocketid.internal/v1alpha1
+    kind: PocketIDOIDCClient
+    forceRename: t3-code
+    annotations:
+      argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    spec:
+      spec:
+        name: T3 Code
+        clientID: t3-code
+        isPublic: true
+        pkceEnabled: true
+        callbackUrls:
+          - "t3code://app/oidc/callback"
+          - "http://127.0.0.1:34338/callback"
+          - "t3code://oidc"
+        allowedUserGroups:
+          - name: t3-relay-users
+        secret:
+          enabled: false
 
 # Cluster parameters (ADR-035), set by the homelab ApplicationSet.
 global:

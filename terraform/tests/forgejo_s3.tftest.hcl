@@ -34,7 +34,6 @@ variables {
   tailscale_oauth_client_id      = "test-id"
   tailscale_oauth_client_secret  = "test-secret"
   argocd_enabled                 = true
-  pocketid_oidc_enabled          = true
   pocketid_api_token             = "00000000-0000-0000-0000-000000000000"
   object_storage_enabled         = true
   object_storage_bucket          = "argocd"

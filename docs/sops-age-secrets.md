@@ -120,6 +120,7 @@ unknown helpers, invalid YAML and hard-coded values.
 | `coder-db-url` (`coder`) | `url` | `platform-coder` |
 | `backstage-env` (`platform-apps`) | `POSTGRES_URL`, `POSTGRES_PASSWORD` (dropped after the image bump), `AUTH_SESSION_SECRET` | `app-backstage` |
 | `onetimesecret` (`platform-apps`) | `SECRET`, `SECRET_PREVIOUS`, `AUTH_SECRET`, `ARGON2_SECRET`, `ACCOUNT_ID_SECRET`, `VALKEY_PASSWORD`, `VALKEY_URL`, `valkey.conf`, `AUTH_DATABASE_URL`, `AUTH_DATABASE_URL_MIGRATIONS`, `SMTP_PASSWORD` | `app-onetimesecret` |
+| `onetimesecret-cookie` (`platform-apps`) | `cookie_secret` (oauth2-proxy session cookie; ADR-037) | `app-onetimesecret` |
 | `homepage-auth` (`homepage`) | `HOMEPAGE_AUTH_SECRET` | `app-homepage` |
 | `vaultwarden-db` (`vaultwarden`) | `DATABASE_URL` | `app-vaultwarden` (ADR-041) |
 | `forgejo-db` (`platform-apps`) | `DATABASE_URL` | `app-forgejo` (ADR-043) |

@@ -656,3 +656,61 @@ PR #6).
 Stop if Pocket ID, Argo CD SSO, or the `homelab-sandbox-103` Git revision
 is wrong. Do not recreate the sandbox. After merge, point
 `homelab-sandbox-103` back at `master`.
+
+## Amendment (2026-12-23): what the implementation found
+
+The implementation PR proved both plans on `homelab-sandbox-103` and a disposable
+k3d cluster (rollout plan:
+[docs/rollouts/ADR-037-pocket-id-operator.md](../rollouts/ADR-037-pocket-id-operator.md)).
+Six things differ from the Decision text above; the Decision is otherwise
+unchanged.
+
+1. **The provider stays one release.** Terraform refuses to plan a forgotten
+   object without its provider configuration
+   (`Provider configuration not present`, even with `removed { destroy = false }`).
+   `terraform/providers.tf` keeps `pocketid` declared with a placeholder
+   configuration that is never called; a later release drops it with the
+   `removed` blocks. Test plan item 9 becomes "no `pocketid_*` resource and no
+   call to Pocket ID".
+2. **Gate for the central client list.** The central chart cannot read each
+   app's Argo CD `enabled`, and a CR needs its app's namespace, so Terraform
+   computes its list from each app's own `var.<app>_enabled` (issue #109) and
+   passes it through the ApplicationSet as `global.pocketIdClients`. Since
+   item 6 the list holds only Argo CD, Homepage, LiteLLM and Hermes.
+3. **`storeClientSecret: false` is one module input.** Step 5 of the prod
+   cutover sets `pocketid_adopt_existing_secrets = true`; the ApplicationSet
+   passes it to every client CR (`global.pocketIdStoreClientSecret`, and for
+   app-template apps a `rawResources` override, because a templated boolean in
+   `rawResources` renders as a string). Step 6 removes it.
+4. **Rollback order.** The client and group CRs are deleted while the operator
+   still runs (after the `PocketIDInstance` is gone and the Secrets lost their
+   owner references); with the operator stopped first their finalizers hang.
+   Resuming Argo CD with the rows still on re-adopts everything.
+
+5. **No OIDC switch** (owner, 2026-12-24: Pocket ID is common to and required by
+   the whole platform). Variable `pocketid_oidc_enabled` is removed. Both operator
+   rows are `enabled: "true"` in `features.yaml` (idle without CRs, like the
+   Cloudflare operator, ADR-036) and Argo CD SSO is always configured. The
+   `disaster-recovery-test` profile turns them off with Pocket ID. A deployment
+   that pins an older code revision sees no new rows. The `examples/` wrappers
+   lose the variable too.
+6. **CRs live with their app** (owner, 2026-12-24), replacing "one local chart"
+   in "Where the CRs live". Coder (`extraTemplates`), Backstage and Forgejo
+   (`extraDeploy`), OneTimeSecret, Vaultwarden and T3 relay (app-template
+   `rawResources`) carry their group and client CR in their own values, in their
+   own namespace; their rows set `waitForCrds`, and the three non-app-template
+   rows set `clusterParams` so they get `global.*`. Forgejo's backup layer keeps
+   the two CR items because Helm replaces lists across value files. The central
+   chart keeps the `PocketIDInstance` and the clients whose chart cannot carry
+   one: Argo CD (a Terraform release; the CRDs arrive after it), Homepage (plain
+   manifests, mirrored by `homepage-eso`), LiteLLM (`extraResources` is not
+   templated) and Hermes (the roster ApplicationSet owns `extraResources`).
+   `scripts/check-pocket-id-clients.sh` renders every pinned chart and checks
+   each CR.
+
+Not proven on the sandbox: LiteLLM (its Tailscale host would cost a certificate;
+proven on the disposable cluster), Hermes and T3 Code as live logins (public
+clients, off on the sandbox), and Argo CD with a missing `argocd-oidc`. Restoring
+the encrypted Terraform state in the rollback was rehearsed on 2026-12-24; it
+also needs a `helm rollback` of Argo CD, because the Helm provider compares with
+state, not with the live release.

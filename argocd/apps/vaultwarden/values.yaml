@@ -189,3 +189,38 @@ persistence:
           - path: /work
         upload:
           - path: /work
+
+# Pocket ID group and OIDC client as pocket-id-operator CRs (ADR-037), in this
+# app's namespace: the operator writes the credentials Secret next to the client.
+# Prune=false,Delete=false: dropping them from Git never deletes them in Pocket
+# ID. storeClientSecret is set only while adopting (ApplicationSet,
+# Terraform pocketid_adopt_existing_secrets). Membership stays in the Pocket ID UI.
+rawResources:
+  pocket-id-group:
+    apiVersion: pocketid.internal/v1alpha1
+    kind: PocketIDUserGroup
+    forceRename: vaultwarden-users
+    annotations:
+      argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    spec:
+      spec:
+        name: vaultwarden-users
+        friendlyName: Vaultwarden users
+  pocket-id-client:
+    apiVersion: pocketid.internal/v1alpha1
+    kind: PocketIDOIDCClient
+    forceRename: vaultwarden
+    annotations:
+      argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    spec:
+      spec:
+        name: Vaultwarden
+        clientID: vaultwarden
+        isPublic: false
+        pkceEnabled: true
+        callbackUrls:
+          - "https://vaultwarden{{ .Values.global.tsSuffix }}.{{ .Values.global.baseDomain }}/identity/connect/oidc-signin"
+        allowedUserGroups:
+          - name: vaultwarden-users
+        secret:
+          name: vaultwarden-oidc

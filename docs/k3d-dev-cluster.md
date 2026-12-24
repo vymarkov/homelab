@@ -45,9 +45,10 @@ out (`ImagePullBackOff`).
    that Reads the token. `k3d-env` exports both.
 4. **Then** run `examples/complete` (`init` / `plan` / `apply`). Greenfield
    sequence: [examples/complete/README.md](../examples/complete/README.md).
-5. **Tear down in reverse:** `just destroy`. That applies
-   `pocketid_oidc_enabled=false` first so Pocket ID clients are deleted
-   while the IdP is still up, then `terraform destroy`, then `just k3d-down`.
+5. **Tear down in reverse:** `just destroy`. That pauses the
+   Argo CD controller, deletes the operator's client, group and instance CRs
+   while the IdP is still up, then
+   `terraform destroy`, then `just k3d-down`.
 
 `terraform/` (production Neon `pg` backend) must not target this cluster.
 Only `examples/complete/` is safe here.
@@ -65,8 +66,7 @@ terraform -chdir=examples/complete plan -var='argocd_root_app_enabled=false'
 ```
 
 Bare `plan` / `apply` without overrides uses the example’s ready defaults
-(`argocd_root_app_enabled`, `pocketid_oidc_enabled`, and `coder_enabled` are
-`true`). On a cold cluster use `just provision` or the Step-1 overrides in
+(`argocd_root_app_enabled` and `coder_enabled` are `true`). On a cold cluster use `just provision` or the Step-1 overrides in
 [examples/complete/README.md](../examples/complete/README.md).
 
 `k3d-env` prints:
@@ -88,7 +88,6 @@ just k3d-down
 ```
 
 `just k3d-up` creates the cluster. `just provision` does not. The first run
-stages platform apply, then root app, waits until Argo CD `/healthz` succeeds,
-waits until `platform-pocket-id` is Healthy, then applies the full
-configuration. `examples/complete/secrets.enc.yaml` must exist and be
+stages platform apply, then root app, then applies the full configuration
+(Terraform does not call Pocket ID any more, so there is no wait for it, ADR-037). `examples/complete/secrets.enc.yaml` must exist and be
 decryptable with your age key.

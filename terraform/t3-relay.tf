@@ -2,14 +2,14 @@
 # argocd/apps/t3-relay/values.yaml). Off unless t3_relay_enabled. The workload,
 # its CNPG Cluster and the Tailscale Ingress are the Argo app app-t3-relay
 # (turned on in argocd.tf). Terraform owns the namespace, public config, the
-# mint key and the Pocket ID client.
+# mint key. Its Pocket ID client t3-code and group t3-relay-users are operator
+# CRs (ADR-037, helm/charts/pocket-id-clients).
 
 locals {
   # Same host as the chart's Ingress: t3-relay{{ .Values.global.tsSuffix }}.
   # Both come from local.ts_suffix and local.base_domain, so keep them in sync.
   t3_relay_origin    = "https://t3-relay${local.ts_suffix}.${local.base_domain}"
   t3_relay_client_id = "t3-code"
-  t3_relay_oidc      = var.t3_relay_enabled && var.pocketid_oidc_enabled
 }
 
 # Dedicated namespace, not platform-apps: the mint private key must not sit in
@@ -59,33 +59,4 @@ resource "kubernetes_secret_v1" "t3_relay_mint" {
     "cloud-mint-private.pem" = tls_private_key.t3_relay_mint[0].private_key_pem
     "cloud-mint-public.pem"  = tls_private_key.t3_relay_mint[0].public_key_pem
   }
-}
-
-# Public PKCE client: the apps send Pocket ID's ID token (aud = client id) to
-# the relay. Redirects: desktop, CLI loopback, mobile (fork selfhost README).
-# The CLI headless sign-in uses Pocket ID's device flow, which needs no redirect.
-resource "pocketid_group" "t3_relay_users" {
-  count = local.t3_relay_oidc ? 1 : 0
-
-  name          = "t3-relay-users"
-  friendly_name = "T3 relay users"
-
-  # After the seed group (first-auth 401 race, ADR-006).
-  depends_on = [pocketid_group.immich_users]
-}
-
-resource "pocketid_client" "t3_relay" {
-  count = local.t3_relay_oidc ? 1 : 0
-
-  name         = "T3 Code"
-  client_id    = local.t3_relay_client_id
-  is_public    = true
-  pkce_enabled = true
-
-  callback_urls = [
-    "t3code://app/oidc/callback",
-    "http://127.0.0.1:34338/callback",
-    "t3code://oidc",
-  ]
-  allowed_user_groups = [pocketid_group.t3_relay_users[0].id]
 }

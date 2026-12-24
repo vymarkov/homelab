@@ -1,0 +1,80 @@
+# Pocket ID OIDC clients and groups as pocket-id-operator CRs (ADR-037).
+# Rendered by the Argo row platform-pocket-id-clients (clusterParams). Nothing
+# renders until Terraform fills global.pocketIdClients.
+
+# Cluster parameters (ADR-035). Git keeps empty defaults; the homelab
+# ApplicationSet passes them as helm valuesObject.global.
+global:
+  baseDomain: ""
+  tsSuffix: ""
+  # Comma-separated keys of `clients` to render. Terraform sets it from each
+  # app's own var.<app>_enabled (issue #109); empty renders nothing, not even
+  # the PocketIDInstance.
+  pocketIdClients: ""
+  # "false" only while adopting client secrets an older module created
+  # (Terraform var pocketid_adopt_existing_secrets); every client CR in the
+  # cluster reads the same value.
+  pocketIdStoreClientSecret: "true"
+
+# The IdP the operator talks to. It stays the Argo app platform-pocket-id.
+instance:
+  name: pocket-id
+  namespace: pocket-id
+  # Issuer: HTTPS APP_URL, built like terraform/pocket-id.tf.
+  host: pocket-id
+  # In-cluster API (HTTP); clients keep the HTTPS issuer.
+  apiUrl: http://platform-pocket-id.pocket-id.svc:1411
+  # Terraform Secret (terraform/pocket-id.tf); the operator and Pocket ID share it.
+  apiKeySecret:
+    name: pocket-id-static-api
+    key: STATIC_API_KEY
+
+# Only the apps whose own chart cannot carry the CR (ADR-037): Argo CD (a
+# Terraform release), Homepage (plain manifests), LiteLLM (extraResources has
+# no tpl) and Hermes (roster ApplicationSet). Coder, Backstage, Forgejo,
+# OneTimeSecret, Vaultwarden and T3 relay keep theirs in their own values.
+# The CR lives in `namespace` (the operator writes the credentials Secret
+# there); its group CR lives in instance.namespace.
+#   host            short Tailscale host; URL is https://<host><tsSuffix>.<baseDomain>
+#   callbackPaths   appended to the host URL
+#   callbackUrls    absolute URLs, as is
+#   logoutPaths     appended to the host URL ("" = the bare URL)
+#   secret          null = no credentials Secret (public client)
+#   secret.keys     only the keys that differ from client_id / client_secret
+clients:
+  argocd:
+    namespace: argocd
+    displayName: Argo CD
+    host: argocd
+    callbackPaths: [/auth/callback]
+    callbackUrls: [http://localhost:8085/auth/callback]
+    logoutPaths: [""]
+    group: {name: argocd-admins, friendlyName: Argo CD admins}
+    # Argo CD reads this Secret itself ($argocd-oidc:client_secret) and only
+    # does so for Secrets labelled part-of: argocd.
+    secret:
+      name: argocd-oidc
+      labels: {app.kubernetes.io/part-of: argocd}
+  homepage:
+    namespace: homepage
+    displayName: Homepage
+    host: homepage
+    callbackPaths: [/api/auth/callback/homepage-oidc]
+    group: {name: homepage-users, friendlyName: Homepage users}
+    secret: {name: homepage-oidc}
+  litellm:
+    namespace: platform-apps
+    displayName: LiteLLM
+    host: litellm
+    callbackPaths: [/sso/callback]
+    pkce: false
+    group: {name: litellm-admins, friendlyName: LiteLLM admins}
+    secret: {name: litellm-oidc}
+  hermes:
+    namespace: platform-apps
+    displayName: Hermes
+    host: hermes
+    callbackPaths: [/auth/callback]
+    public: true
+    group: {name: hermes-users, friendlyName: Hermes users}
+    secret: null

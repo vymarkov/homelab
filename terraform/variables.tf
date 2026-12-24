@@ -539,7 +539,7 @@ variable "argocd_overlay_apps" {
 }
 
 variable "t3_relay_enabled" {
-  description = "Deploy the self-hosted T3 Connect relay (ADR-039): namespace t3-relay, config, Terraform-generated Ed25519 mint key, Pocket ID client and group (when pocketid_oidc_enabled), and Argo app app-t3-relay. Needs a published relay image and in-cluster ts.net resolution (docs/runbooks/t3-relay-k3d.md). Default false."
+  description = "Deploy the self-hosted T3 Connect relay (ADR-039): namespace t3-relay, config, Terraform-generated Ed25519 mint key, Pocket ID client and group (operator CRs, ADR-037), and Argo app app-t3-relay. Needs a published relay image and in-cluster ts.net resolution (docs/runbooks/t3-relay-k3d.md). Default false."
   type        = bool
   default     = false
 }
@@ -689,15 +689,16 @@ variable "eso_sops_ca_key_pem" {
   default     = ""
 }
 
-# Pocket ID OIDC clients (ADR-006 Layer 3) — pocket-id/pocketid provider
-variable "pocketid_oidc_enabled" {
-  description = "Manage Pocket ID OIDC clients via pocket-id/pocketid (requires Healthy IdP with STATIC_API_KEY; see docs/oidc-pocket-id.md). Default false so platform plans do not call the Pocket ID API."
+# Pocket ID OIDC (ADR-037): always on with Argo CD. Clients and groups are
+# pocket-id-operator CRs (each app's values, helm/charts/pocket-id-clients).
+variable "pocketid_adopt_existing_secrets" {
+  description = "ADR-037 cutover only: set every OIDC client CR to storeClientSecret=false, so pocket-id-operator keeps the client secret already in each credentials Secret and never mints one. Turn it on for the first sync of the operator on a deployment whose clients Terraform created, and off again once every login works. Default false."
   type        = bool
   default     = false
 }
 
 variable "pocketid_api_token" {
-  description = "Pocket ID STATIC_API_KEY / provider token (UUID). Set POCKETID_API_TOKEN in .env before plan. Not SOPS."
+  description = "Pocket ID STATIC_API_KEY (UUID), seeded into Secret pocket-id-static-api; the operator authenticates with it. Set POCKETID_API_TOKEN in .env before plan. Not SOPS."
   type        = string
   sensitive   = true
   default     = ""
@@ -706,12 +707,6 @@ variable "pocketid_api_token" {
     condition     = !var.argocd_enabled || length(var.pocketid_api_token) >= 16
     error_message = "When argocd_enabled is true, set POCKETID_API_TOKEN (or pocketid_api_token) to a UUID string of at least 16 characters before plan."
   }
-}
-
-variable "pocketid_base_url_override" {
-  description = "Optional Pocket ID API base URL for the pocket-id/pocketid provider. Empty uses MagicDNS APP_URL. DR CI sets http://127.0.0.1:1411 via kubectl port-forward when the runner host cannot reach MagicDNS."
-  type        = string
-  default     = ""
 }
 
 # ============================================================================

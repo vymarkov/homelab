@@ -48,11 +48,10 @@ platform CRDs and a Healthy Pocket ID:
 | Variable | Default |
 | --- | --- |
 | `argocd_root_app_enabled` | `true` |
-| `pocketid_oidc_enabled` | `true` |
 | `coder_enabled` | `true` |
 | `backstage_enabled` | `true` |
-| `onetimesecret_enabled` | `true` (ADR-028; ConfigMap `onetimesecret-config` + Pocket ID OIDC client/Secret in `platform-apps`; workload is Argo `app-onetimesecret`) |
-| Hermes (ADR-029) | Off in `main.tf` (`hermes_agent_enabled = false`; the roster in `argocd/apps/hermes-agent/roster/leader.yaml` is `enabled: "false"` to match). When on: ConfigMap `hermes-config` (incl. `TELEGRAM_ALLOWED_USERS`), Secret `hermes-leader`, Pocket ID group `hermes-users` and public client `hermes` in `platform-apps`; no OIDC Secret; workload is Argo `hermes-roster` |
+| `onetimesecret_enabled` | `true` (ADR-028; ConfigMap `onetimesecret-config` + operator-made OIDC client/Secret in `platform-apps`; workload is Argo `app-onetimesecret`) |
+| Hermes (ADR-029) | Off in `main.tf` (`hermes_agent_enabled = false`; the roster in `argocd/apps/hermes-agent/roster/leader.yaml` is `enabled: "false"` to match). When on: ConfigMap `hermes-config` (incl. `TELEGRAM_ALLOWED_USERS`), Secret `hermes-leader`, operator-made group `hermes-users` and public client `hermes`; no OIDC Secret; workload is Argo `hermes-roster` |
 | `vaultwarden_enabled` | `true` (ADR-041; ConfigMap `vaultwarden-public`, Tailscale Ingress, Pocket ID group `vaultwarden-users` + client `vaultwarden` and Secret `vaultwarden-oidc` in namespace `vaultwarden`; workload is Argo `app-vaultwarden`) |
 | `forgejo_enabled` | `true` (ADR-043; ConfigMap `forgejo-public`, Tailscale Ingress, Pocket ID group `forgejo-users` + client `forgejo`, Secrets `forgejo-oidc`, `forgejo-s3` in `platform-apps`; buckets `forgejo-k3d-data` / `forgejo-k3d-backup`; workload is Argo `app-forgejo`) |
 | `forgejo_backup_enabled` | `false` (ADR-043, owner decision 2026-12-07: no backup CronJob on k3d; the restore drill turns it on, see `docs/runbooks/forgejo.md`) |
@@ -169,17 +168,15 @@ their Helm releases have been applied:
 
 ## Step 1 — platform, no custom resources
 
-On a cold cluster, turn off root app, Pocket ID OIDC, and Coder (same overrides
+On a cold cluster, turn off root app and Coder (same overrides
 `just provision` uses before Argo CD is in state):
 
 ```bash
 mise exec -- terraform -chdir=examples/complete plan \
   -var='argocd_root_app_enabled=false' \
-  -var='pocketid_oidc_enabled=false' \
   -var='coder_enabled=false'
 mise exec -- terraform -chdir=examples/complete apply \
   -var='argocd_root_app_enabled=false' \
-  -var='pocketid_oidc_enabled=false' \
   -var='coder_enabled=false'
 ```
 
@@ -189,14 +186,13 @@ CLI login: [argocd-cli-login.md](../../docs/argocd-cli-login.md).
 
 ## Step 2 — root Application (and optional DNSConfig)
 
-After `applications.argoproj.io` exists, enable the root app. Keep OIDC and
-Coder off until Pocket ID is Healthy. Optionally enable DNSConfig after
+After `applications.argoproj.io` exists, enable the root app. Keep Coder off
+until Pocket ID is Healthy. Optionally enable DNSConfig after
 `dnsconfigs.tailscale.com` exists:
 
 ```bash
 mise exec -- terraform -chdir=examples/complete plan \
   -var='argocd_root_app_enabled=true' \
-  -var='pocketid_oidc_enabled=false' \
   -var='coder_enabled=false'
 # optional:
 #   -var='tailscale_dnsconfig_enabled=true'
@@ -209,9 +205,10 @@ provision does not register the shared name. With
 syncs `self-hosted-github-runners` once root is Healthy and the Ticket 1
 Secret/namespaces exist; overlay alone leaves those apps Degraded.
 
-## Step 3 — full defaults (Pocket ID Healthy)
+## Step 3 — full defaults
 
-Pocket ID must be Healthy or the OIDC plan fails. Create a passkey account when
+Terraform no longer calls Pocket ID (ADR-037): the operator creates the OIDC clients once
+Argo CD has synced its rows, so the plan does not wait for the IdP. Create a passkey account when
 someone needs to sign in: [pocket-id-account.md](../../docs/pocket-id-account.md).
 `coder_template_enabled` stays `false` until you publish templates with the
 Coder CLI after `platform-coder` is Healthy.
@@ -220,5 +217,6 @@ Coder CLI after `platform-coder` is Healthy.
 mise exec -- terraform -chdir=examples/complete plan
 ```
 
-That uses the ready defaults (`argocd_root_app_enabled`, `pocketid_oidc_enabled`,
-and `coder_enabled` all `true`).
+That uses the ready defaults (`argocd_root_app_enabled` and `coder_enabled`
+both `true`). Pocket ID OIDC has no switch (ADR-037): one client + group per
+enabled app, as operator CRs.

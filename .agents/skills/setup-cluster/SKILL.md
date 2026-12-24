@@ -142,14 +142,13 @@ Give the human:
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| provision hangs at `argocd app wait platform-pocket-id`; SopsSecrets fail to decrypt | someone else's `*.enc.yaml`, the repo URL still the public one, or no push | steps 4 and 6 |
+| SopsSecrets fail to decrypt, apps wait for their Secrets | someone else's `*.enc.yaml`, the repo URL still the public one, or no push | steps 4 and 6 |
 | Argo CD apps `Unknown`, `authentication required` or `repository not found` | `argocd.github_token` empty or wrong, or `argocd_repo_username` wrong for the host | repo.md, then rerun `just provision` once |
 | Tailscale `403` / `requested tags are invalid` | missing `tagOwners` or OAuth client scopes | prerequisites.md, Tailscale |
-| `Pocket ID MagicDNS not reachable` | this machine is not on the tailnet, or HTTPS certificates are off | prerequisites.md, Tailscale |
 | `coder_external_auth_enabled requires …` | Coder on without a GitHub App | turn Coder off (apps.md) |
 | `backstage_enabled requires argocd_github_token` | Backstage on without a GitHub-hosted repo and its token | turn Backstage off (apps.md) |
 | an app Degraded or missing its Secret, e.g. `hermes-leader` | its Terraform literal and Argo CD row disagree | apps.md, Apply |
-| `curl: (28)` loops at `Waiting for …/healthz` | Let's Encrypt `429`: certificate limit for the tailnet | `kubectl logs -n tailscale-system <ts-argocd-… pod> \| grep rateLimited`; wait for its "retry after" time, then rerun once. Never recreate the cluster |
+| a `ts-*` proxy never serves HTTPS; an Ingress has no certificate | Let's Encrypt `429`: certificate limit for the tailnet | `kubectl logs -n tailscale-system <ts-argocd-… pod> \| grep rateLimited`; wait for its "retry after" time, then rerun once. Never recreate the cluster |
 | no `.env`, or it still has empty values | `mise exec` runs, but every `[env]` value it sets is empty | `cp .env.example .env`, fill it |
 | `devpod up` fails, `Cannot connect to the Docker daemon`, or `ssh homelab.devpod` does not resolve | Docker or the colima VM stopped, no `docker` provider, or no SSH block | prerequisites.md, Workspace |
 | `command not found: terraform` or `just`, or the repo is missing | the command ran on the host | run it through `ssh homelab.devpod` (rule 5) |
