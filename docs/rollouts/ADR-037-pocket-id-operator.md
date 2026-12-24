@@ -14,10 +14,13 @@
 `pocketid_group` and `kubernetes_secret_v1.*_oidc` resources).
 
 **Target:** module revision `<NEW_REV>` (the merge commit of this PR):
-Argo CD rows `platform-pocket-id-operator` (chart `1.2.0`, image pinned by
-digest) and `platform-pocket-id-clients` (local chart
-`helm/charts/pocket-id-clients`) manage the same clients and groups with the
-same client ids.
+pocket-id-operator (Argo CD row `platform-pocket-id-operator`, chart `1.2.0`,
+image pinned by digest) manages the same clients and groups with the same
+client ids. Each app carries its own group and client CR in its own values
+(Coder, Backstage, Forgejo, OneTimeSecret, Vaultwarden, T3 relay); the local
+chart `helm/charts/pocket-id-clients` (row `platform-pocket-id-clients`) holds
+the `PocketIDInstance` and the clients of Argo CD, Homepage, LiteLLM and Hermes.
+Group CRs live next to their client CR.
 
 **What changes in the module**
 
@@ -26,9 +29,11 @@ same client ids.
   `random_password`. A consumer forgets them; nothing is deleted.
 - Variable `pocketid_oidc_enabled` is **removed**: Pocket ID OIDC is part of the
   platform (owner decision, 2026-12-24). Both operator rows are on in
-  `features.yaml` and Argo CD SSO is always configured. The list of clients to
-  render follows each app's own `var.<app>_enabled` (`local.pocketid_clients`,
-  passed to the ApplicationSet as `pocketIdClients`).
+  `features.yaml` and Argo CD SSO is always configured. A client CR comes with
+  its app: an app's own row renders it, the central chart renders the four
+  others from `local.pocketid_clients` (each app's own `var.<app>_enabled`).
+- New input `pocketid_adopt_existing_secrets` (default `false`): while it is
+  `true` every client CR gets `storeClientSecret: false` (step 5).
 - Argo CD reads its client secret from Secret `argocd-oidc`
   (`$argocd-oidc:client_secret`) instead of the Helm value
   `oidc.pocketid.clientSecret`.
@@ -76,11 +81,6 @@ Access and state:
   change).
 - Cluster-wide Secret access for a new operator is acceptable to you (see
   Breaking).
-- The consumer overlay of ADR-040 (`argocd_overlay_repo_url`,
-  `argocd_overlay_apps`, a file `platform-pocket-id-clients.yaml` in it) for step
-  5, or a temporary commit that sets `storeClientSecret: false` in
-  `helm/charts/pocket-id-clients/values.yaml` of the revision you pin. The
-  sample overlay file is `examples/complete/overlay/platform-pocket-id-clients.yaml`.
 
 Backups (required; no copy, no cutover). Print no values:
 
@@ -164,9 +164,8 @@ that state until step 6 ends.
    root` is Synced on the old revision; Pocket ID clients and groups equal your
    inventory; an Argo CD browser login through Pocket ID works (it now reads
    `argocd-oidc`).
-5. **Adopt.** Bump `argocd_code_revision` to `<NEW_REV_SHA>` **and** add the
-   adoption overlay (`argocd_overlay_apps = ["platform-pocket-id-clients"]`, file
-   with `storeClientSecret: false`):
+5. **Adopt.** Bump `argocd_code_revision` to `<NEW_REV_SHA>` **and** set
+   `pocketid_adopt_existing_secrets = true` in the module call:
 
    ```bash
    terraform plan -input=false -out=adopt.plan      # only kubernetes_manifest.argocd_root changes
@@ -184,9 +183,9 @@ that state until step 6 ends.
    confidential consumer restarted once; a real login works per consumer (a
    group member is accepted, a non-member refused); OneTimeSecret still accepts a
    session opened before the step.
-6. **Back to normal.** Remove the overlay entry and file (the default is
-   `storeClientSecret: true`) and apply: the plan is again only `argocd_root`;
-   Secrets, UIDs and hashes stay.
+6. **Back to normal.** Remove `pocketid_adopt_existing_secrets` (default `false`)
+   and apply: the plan is again only `argocd_root`; Secrets, UIDs and hashes
+   stay.
 7. **Later release.** After every deployment has applied this module, the
    unconfigured `pocketid` provider and the `removed` blocks can go.
 
@@ -220,7 +219,7 @@ login until `argocd-oidc` exists. Add users to the groups in the Pocket ID UI.
 Evidence: the PR's **Live k3d verification** comment, from `homelab-sandbox-103`
 (prod plan: Layer 3 baseline → steps 2–6, both rollback variants, re-adoption)
 and from a disposable k3d cluster (greenfield). Steps that need your production
-data (backups, inventory, your overlay repo, your secrets repo) are
+data (backups, inventory, your secrets repo) are
 consumer-specific and **not** covered by it.
 
 ## Recovery
@@ -238,8 +237,9 @@ every app stops reconciling, scale it back to 1 afterwards).
   Clients, groups and Secrets stay; logins keep working; only changes stop.
   Verified on the sandbox.
 - **After step 5, leaving the operator:**
-  1. Pause the Argo CD controller; set `enabled: "false"` for both rows in the
-     consumer overlay before scaling it back.
+  1. Pause the Argo CD controller; before scaling it back, set `enabled: "false"`
+     for both operator rows in your features overlay and remove the CRs from the
+     apps' values (or pin a revision without them).
   2. Delete the `PocketIDInstance` first (client and group finalizers then
      release without calling Pocket ID).
   3. Remove `ownerReferences` from every credentials Secret so it survives:

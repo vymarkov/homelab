@@ -41,12 +41,13 @@ any Secret in it, so review is the only wall. Check every change there:
   `reloader`. Keep `watchGlobally: false`. Do not copy this Role onto
   another app SA.
 
-**Exception (ADR-037): the OIDC client CRs.** Argo row `platform-pocket-id-clients`
-(local chart `helm/charts/pocket-id-clients`) renders `PocketIDOIDCClient` CRs with
-an explicit `metadata.namespace` in each consumer's namespace, `platform-apps`
-included, because the operator writes the credentials Secret next to the CR. They
-are named `<app>` and write only `<app>-oidc`, so the `<app>` / `<app>-*` rule
-holds. The operator itself lives in `pocket-id-operator-system`, not here. The CRs
+**Exception (ADR-037): the OIDC client CRs.** An app in `platform-apps` may carry
+its own `PocketIDOIDCClient` `<app>` and `PocketIDUserGroup` `<app>-users` (or
+`<app>-admins`) in its values; the operator writes only `<app>-oidc` next to them,
+so the `<app>` / `<app>-*` rule holds. Argo row `platform-pocket-id-clients`
+(local chart `helm/charts/pocket-id-clients`) is the one entry that sets another
+`metadata.namespace`: it renders the clients of LiteLLM and Hermes in
+`platform-apps`, whose charts cannot carry them. The operator itself lives in `pocket-id-operator-system`, not here. The CRs
 carry finalizers: the operator must be alive when `platform-apps` is deleted
 (`terraform/namespaces.tf` already destroys it before Argo CD).
 

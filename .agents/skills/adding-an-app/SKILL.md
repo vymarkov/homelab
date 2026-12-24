@@ -67,12 +67,18 @@ change. Skip what does not apply (prod/DR files when the app is k3d-only).
   `configmap.reloader.stakater.com/reload` listing every Secret/ConfigMap the
   workload reads, on the **workload** metadata (app-template:
   `controllers.<name>.annotations`).
-- **Pocket ID (ADR-037).** One entry under `clients:` in
-  `helm/charts/pocket-id-clients/values.yaml` (client id, group, callback paths,
-  Secret name and keys; the CR lives in the app's namespace), bump that chart's
-  `Chart.yaml` `version`, and add the key to `local.pocketid_clients` in
-  `terraform/argocd.tf` gated on the app's own `var.<app>_enabled` (issue #109;
-  Pocket ID OIDC itself is always on). No `pocketid_*`
+- **Pocket ID (ADR-037).** A `PocketIDUserGroup` and a `PocketIDOIDCClient` in the
+  app's own values, both with `argocd.argoproj.io/sync-options:
+  Prune=false,Delete=false`, and `waitForCrds: "true"` on its row. Copy
+  `argocd/apps/onetimesecret/values.yaml` (app-template `rawResources`; the row
+  also sets `pocketIdClient: "true"` for the adoption switch) or
+  `argocd/apps/coder/values.yaml` (another chart: the CRs as template text in
+  `pocketIdOidc`, the row sets `clusterParams: "true"` for `global.*`). Only a
+  chart without a templated extra-objects list goes into
+  `helm/charts/pocket-id-clients/values.yaml` (bump its `Chart.yaml` `version`)
+  plus `local.pocketid_clients` in `terraform/argocd.tf`, gated on the app's own
+  `var.<app>_enabled` (issue #109). Run `scripts/check-pocket-id-clients.sh`.
+  Pocket ID OIDC itself is always on. No `pocketid_*`
   resource and no Terraform-seeded `*-oidc` Secret: the operator writes the
   Secret. Consumers with a required `secretKeyRef` wait for it.
 - **Terraform side.** `<app>_enabled` (default `false`) in
