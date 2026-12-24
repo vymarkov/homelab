@@ -707,6 +707,21 @@ tp = re.sub(
     count=1,
     flags=re.S,
 )
+# ADR-037: the pocketId guard preamble probes git-generator values with index
+# (hasKey cannot probe .values, map[string]string) and defaults the adoption
+# switch for roots whose Terraform predates the keys; every read it guards sits
+# inside blocks stripped below, so strip the preamble too and the zero-diff
+# proof holds. The rendered behaviour is asserted by check-homepage-appset.sh.
+tp = re.sub(
+    r"^\{\{- /\* pocketId cluster params default to the Terraform defaults.*?\*/\}\}\n"
+    r"[ \t]*\{\{- \$pocketIdClients := index \.values \"pocketIdClients\" \}\}\n"
+    r"[ \t]*\{\{- \$pocketIdStoreClientSecret := index \.values \"pocketIdStoreClientSecret\" \}\}\n"
+    r"[ \t]*\{\{- if eq \$pocketIdStoreClientSecret \"\" \}\}\{\{ \$pocketIdStoreClientSecret = \"true\" \}\}\{\{ end \}\}\n",
+    "",
+    tp,
+    count=1,
+    flags=re.S,
+)
 # ADR-037: waitForCrds adds SkipDryRunOnMissingResource and a sync retry to rows
 # whose CRDs come from another row; strip it so the zero-diff proof holds.
 tp = re.sub(r"\n[ \t]*\{\{- \$waitForCrds := [^\n]*\}\}", "", tp, count=1)
