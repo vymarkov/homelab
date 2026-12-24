@@ -122,6 +122,13 @@ spec:
         syncOptions:
           - CreateNamespace=true
   templatePatch: |
+    {{- /* pocketId cluster params default to the Terraform defaults; a bare read is
+    fatal under missingkey=error on roots that predate ADR-037 (older branches
+    do not write the keys yet). */}}
+    {{- $pocketIdClients := "" }}
+    {{- if hasKey .values "pocketIdClients" }}{{ $pocketIdClients = .values.pocketIdClients }}{{ end }}
+    {{- $pocketIdStoreClientSecret := "true" }}
+    {{- if hasKey .values "pocketIdStoreClientSecret" }}{{ $pocketIdStoreClientSecret = .values.pocketIdStoreClientSecret }}{{ end }}
     {{- $createNamespace := "true" }}
     {{- if hasKey . "createNamespace" }}
     {{- if eq .createNamespace "false" }}
@@ -172,7 +179,7 @@ spec:
               global:
                 baseDomain: {{ .values.baseDomain | toJson }}
                 tsSuffix: {{ .values.tsSuffix | toJson }}
-                pocketIdStoreClientSecret: {{ .values.pocketIdStoreClientSecret | toJson }}
+                pocketIdStoreClientSecret: {{ $pocketIdStoreClientSecret | toJson }}
               {{- if hasKey . "homepage" }}
               ingress:
                 main:
@@ -185,7 +192,7 @@ spec:
                     gethomepage.dev/href: {{ printf "https://%s%s.%s" .homepage.host .values.tsSuffix .values.baseDomain | toJson }}
                     gethomepage.dev/pod-selector: {{ .homepage.podSelector | toJson }}
               {{- end }}
-              {{- if and (hasKey . "pocketIdClient") (eq .pocketIdClient "true") (eq .values.pocketIdStoreClientSecret "false") }}
+              {{- if and (hasKey . "pocketIdClient") (eq .pocketIdClient "true") (eq $pocketIdStoreClientSecret "false") }}
               rawResources:
                 pocket-id-client:
                   spec:
@@ -198,7 +205,7 @@ spec:
               global:
                 baseDomain: {{ .values.baseDomain | toJson }}
                 tsSuffix: {{ .values.tsSuffix | toJson }}
-                pocketIdStoreClientSecret: {{ .values.pocketIdStoreClientSecret | toJson }}
+                pocketIdStoreClientSecret: {{ $pocketIdStoreClientSecret | toJson }}
             {{- end }}
         - repoURL: {{ .values.codeRepoUrl | toJson }}
           targetRevision: {{ .values.codeRevision | toJson }}
@@ -244,7 +251,7 @@ spec:
               global:
                 baseDomain: {{ .values.baseDomain | toJson }}
                 tsSuffix: {{ .values.tsSuffix | toJson }}
-                pocketIdStoreClientSecret: {{ .values.pocketIdStoreClientSecret | toJson }}
+                pocketIdStoreClientSecret: {{ $pocketIdStoreClientSecret | toJson }}
             {{- end }}
         - repoURL: {{ .values.codeRepoUrl | toJson }}
           targetRevision: {{ .values.codeRevision | toJson }}
@@ -271,8 +278,8 @@ spec:
                 publicDomain: {{ .values.publicDomain | toJson }}
                 atuinPublicSubdomain: {{ .values.atuinPublicSubdomain | toJson }}
                 cloudflareAccountId: {{ .values.cloudflareAccountId | toJson }}
-                pocketIdClients: {{ .values.pocketIdClients | toJson }}
-                pocketIdStoreClientSecret: {{ .values.pocketIdStoreClientSecret | toJson }}
+                pocketIdClients: {{ $pocketIdClients | toJson }}
+                pocketIdStoreClientSecret: {{ $pocketIdStoreClientSecret | toJson }}
             {{- end }}
         - repoURL: {{ .values.overlayRepoUrl | toJson }}
           targetRevision: {{ .values.overlayRevision | toJson }}
@@ -292,8 +299,8 @@ spec:
               publicDomain: {{ .values.publicDomain | toJson }}
               atuinPublicSubdomain: {{ .values.atuinPublicSubdomain | toJson }}
               cloudflareAccountId: {{ .values.cloudflareAccountId | toJson }}
-              pocketIdClients: {{ .values.pocketIdClients | toJson }}
-              pocketIdStoreClientSecret: {{ .values.pocketIdStoreClientSecret | toJson }}
+              pocketIdClients: {{ $pocketIdClients | toJson }}
+              pocketIdStoreClientSecret: {{ $pocketIdStoreClientSecret | toJson }}
         {{- end }}
       {{- end }}
       {{- end }}
