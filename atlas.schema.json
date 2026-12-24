@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "atlas.schema.json",
+  "title": "atlas config (atlas.yaml)",
+  "description": "Configuration file for the atlas CLI (ADR-046). This schema sits next to atlas.yaml in the repository root; atlas.yaml profiles in other checkouts should reference the same schema. Unknown fields are an error: the CLI decodes with KnownFields(true), mirrored here by additionalProperties: false.",
+  "type": "object",
+  "required": ["version"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "enum": [1],
+      "description": "Configuration format version. Only 1 is supported; any other value (including a missing version) is rejected by atlas config validation."
+    },
+    "target": {
+      "type": "object",
+      "description": "Local cluster target. Only used by `atlas up --local`.",
+      "additionalProperties": false,
+      "properties": {
+        "k3d_name": {
+          "type": "string",
+          "description": "Name of the local k3d cluster to create or reuse. Precedence: --cluster flag, then target.k3d_name, then the built-in default \"atlas\". The cluster state lives in .atlas/clusters/local-<k3d_name>/.",
+          "default": "atlas",
+          "examples": ["atlas"]
+        }
+      }
+    },
+    "secrets": {
+      "type": "object",
+      "description": "Secret store settings. Decrypted values are passed to terraform only as TF_VAR_<name> child-process environment variables; they are never written to the rendered main.tf.json, argv, or logs (ADR-046).",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": "string",
+          "enum": ["sops"],
+          "description": "Secret store provider. Only \"sops\" (SOPS + age) is supported in this version and is required by validation. 1Password (ADR-046) is planned but not implemented."
+        },
+        "file": {
+          "type": "string",
+          "description": "Path to the encrypted secrets file. A relative path resolves from the repository root (nearest ancestor containing .git or atlas.yaml). atlas.yaml reuses the committed examples/complete/secrets.enc.yaml so the k3d dev profile works without a separate root secrets file.",
+          "examples": ["secrets.enc.yaml", "examples/complete/secrets.enc.yaml"]
+        },
+        "map": {
+          "type": "object",
+          "description": "Maps Terraform variable names (keys, left) to secret-store entries (right). Each module variable must be provided either here or in module, never both. Keys must be variable names declared in terraform/variables.tf.",
+          "additionalProperties": {
+            "anyOf": [
+              { "$ref": "#/$defs/secretEntry" },
+              {
+                "type": "string",
+                "description": "Bare form: the secret-store key path (dot-path into the decrypted store, e.g. \"argocd.github_token\"). The variable is marked sensitive and the key must exist in the store (no default)."
+              }
+            ]
+          }
+        }
+      }
+    },
+    "state": {
+      "type": "object",
+      "description": "Terraform state backend for the rendered root module.",
+      "additionalProperties": false,
+      "properties": {
+        "backend": {
+          "type": "string",
+          "enum": ["local"],
+          "description": "State backend. Only \"local\" is supported in this version: state is written to .atlas/clusters/<target-id>/terraform.tfstate. Omitting state.backend also means local. \"pg\" (OpenTofu Postgres backend) is specified in ADR-046 but not implemented in this version."
+        }
+      }
+    },
+    "coredns": {
+      "type": "object",
+      "description": "CoreDNS customization rendered into the target root module. Only relevant when the fsync/ts.net forwarding path is in use.",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "When true, render a coredns_custom ConfigMap (kube-system) that forwards ts.net queries to coredns.nameserver_ip. The resource count follows the module toggles tailscale_dnsconfig_enabled and t3_relay_enabled (0/1), so enabling coredns alone does not create it unless one of those is on. Default false.",
+          "default": false
+        },
+        "nameserver_ip": {
+          "type": "string",
+          "format": "ipv4",
+          "description": "Upstream DNS server IP for ts.net forwarding. Required when coredns.enabled is true, unless module.tailscale_nameserver_cluster_ip is set (that value is used as fallback). Ignored when coredns.enabled is false. For local k3d this is the CoreDNS service ClusterIP.",
+          "examples": ["10.43.0.20"]
+        }
+      }
+    },
+    "module": {
+      "type": "object",
+      "description": "Literal inputs passed to Terraform module \"k8s\" (terraform/) after validation against the schema generated from terraform/variables.tf. Keys must be variable names declared there; unknown keys are an error, as is a key that also appears in secrets.map. Each variable's type and default are defined in terraform/variables.tf (single source of truth — not duplicated here); values must be JSON-representable (string, boolean, number, list, object). Notable keys in atlas.yaml: env (environment name, rendered as var.env; optional with --local, which derives it from ENV, then DEVPOD_WORKSPACE_ID, then HOSTNAME; required for other targets), argocd_features_profile (possible values include \"k3d\"), object_storage_buckets (list of Garage bucket names), cursor_self_hosted_agents_config (object, see terraform/variables.tf for its shape).",
+      "additionalProperties": true
+    }
+  },
+  "$defs": {
+    "secretEntry": {
+      "type": "object",
+      "description": "Full form of a secrets.map entry.",
+      "required": ["key"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "Key path inside the secret store (dot-path into the decrypted SOPS document).",
+          "examples": ["argocd.github_token", "sops_operator.age_private_key", "coder.github_app.client_secret"]
+        },
+        "default": {
+          "type": ["string", "null"],
+          "description": "Value used when key is absent from the store. Omit the field entirely to require the key (run fails if missing). `default: null` sets the Terraform variable to null; `default: \"\"` sets it to the empty string."
+        },
+        "sensitive": {
+          "type": "boolean",
+          "description": "Whether the rendered Terraform variable is marked sensitive: true. Defaults to true when omitted. Set false only for values that are not secret (e.g. a public domain or tailnet network name).",
+          "default": true
+        }
+      }
+    }
+  }
+}

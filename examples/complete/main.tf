@@ -76,7 +76,7 @@ module "k8s" {
   tailscale_operator_enabled      = true
   tailscale_oauth_client_id       = local.secrets.tailscale.oauth_client_id
   tailscale_oauth_client_secret   = local.secrets.tailscale.oauth_client_secret
-  tailscale_dnsconfig_enabled     = local.k3d_tailscale_dnsconfig
+  tailscale_dnsconfig_enabled     = var.tailscale_dnsconfig_enabled
   tailscale_nameserver_cluster_ip = local.tailscale_nameserver_cluster_ip
   tailscale_nameserver_image_tag  = "unstable"
 
@@ -128,9 +128,6 @@ module "k8s" {
   cloudflare_api_token  = try(local.secrets.cloudflare.api_token, null)
   cloudflare_account_id = try(local.secrets.cloudflare.account_id, "")
   public_domain         = try(local.secrets.cloudflare.public_domain, "")
-  # atuin-<env>: one label, so Universal SSL (*.<zone>) covers it; a two-level
-  # atuin.sandbox.<zone> would need Advanced Certificate Manager.
-  atuin_public_subdomain = "atuin-${var.env}"
 
   atuin_enabled           = false
   atuin_open_registration = true
@@ -138,10 +135,9 @@ module "k8s" {
   cursor_self_hosted_agents_config = {
     enabled = true
     mode    = "my_machines"
-    extra_env = merge(
-      local.secrets.cursor.extra_env,
-      { KUBE_CONFIG_PATH = "/workspace/kubeconfig" },
-    )
+    extra_env = {
+      KUBE_CONFIG_PATH = "/workspace/kubeconfig"
+    }
     extra_env_restart_on_change = true
     replicas                    = 0
     image                       = "ghcr.io/vymarkov/homelab/devcontainer:master"
@@ -154,6 +150,7 @@ module "k8s" {
     namespace = "cursor-agents"
   }
 
+  cursor_extra_env_secret                   = local.secrets.cursor.extra_env
   cursor_self_hosted_agents_api_key         = local.secrets.cursor.api_key
   cursor_self_hosted_agents_github_pat      = local.secrets.cursor.github_token
   cursor_self_hosted_agents_github_username = local.secrets.cursor.github_username

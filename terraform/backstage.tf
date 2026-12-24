@@ -400,8 +400,8 @@ resource "kubernetes_service_v1" "backstage_k8s_remote" {
   lifecycle {
     ignore_changes = [spec[0].external_name]
     precondition {
-      condition     = var.tailscale_operator_enabled && var.tailscale_dnsconfig_enabled
-      error_message = "backstage_remote_clusters requires tailscale_operator_enabled and tailscale_dnsconfig_enabled (ADR-021)."
+      condition     = var.tailscale_operator_enabled && local.tailscale_dnsconfig_effective
+      error_message = "backstage_remote_clusters requires tailscale_operator_enabled and DNSConfig (enabled when tailscale_dnsconfig_enabled or t3_relay_enabled) (ADR-021)."
     }
   }
 }

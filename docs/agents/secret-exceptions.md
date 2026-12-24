@@ -44,6 +44,13 @@ Exceptions (document clearly when they apply):
   `cloudflare_api_token`, only when that var is set. Terraform also uses it
   (zone lookup, Atuin WAF rule), so it cannot be a SopsSecret. Unset in
   `examples/*`. Never Helm values.
+- **Cursor self-hosted agent `extra_env`** (ADR-046 / atlas Phase 1): module
+  input `cursor_extra_env_secret` (`map(string)`, sensitive) is merged with the
+  non-secret `config.extra_env` inside
+  `terraform/modules/cursor-self-hosted-agents` into TF
+  `Secret/cursor-extra-env` (`platform-apps`). k3d: YAML `cursor.extra_env` in
+  committed `examples/complete/secrets.enc.yaml`. Prod: same key in that
+  cluster's encrypted tfvars. Never Helm values or `main.tf.json`.
 - **Hermes Agent keys** (ADR-029): TF `Secret/hermes-leader` in
   `platform-apps` (`OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN`,
   `API_SERVER_KEY`, `MCP_GATEWAY_KEY`) from `hermes_openrouter_api_key` /

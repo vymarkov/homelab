@@ -1,0 +1,582 @@
+[
+  {
+    "name": "argocd_app_enable_overrides",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "argocd_app_source_overrides",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "argocd_backup_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "argocd_backup_encryption_key",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "argocd_backup_s3_access_key",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "argocd_backup_s3_bucket",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "argocd_backup_s3_endpoint",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "argocd_backup_s3_region",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "argocd_backup_s3_secret_key",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "argocd_code_revision",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "argocd_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "argocd_features_profile",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "argocd_github_repo_url",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "argocd_github_token",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "argocd_overlay_apps",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "argocd_overlay_path",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "argocd_overlay_repo_url",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "argocd_overlay_revision",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "argocd_repo_username",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "argocd_restore_from_backup",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "argocd_root_app_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "argocd_ui_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "atuin_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "atuin_open_registration",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "atuin_public_subdomain",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "backstage_coder_token",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "backstage_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "backstage_remote_clusters",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "backstage_remote_reader_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "base_domain",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "cloudflare_account_id",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "cloudflare_api_token",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "cloudnative_pg_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "coder_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "coder_external_auth_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "coder_github_app_client_id",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "coder_github_app_client_secret",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "coder_github_app_install_url",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "coder_template_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "coderd_api_token",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "cursor_extra_env_secret",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "cursor_self_hosted_agents_api_key",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "cursor_self_hosted_agents_config",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "cursor_self_hosted_agents_github_pat",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "cursor_self_hosted_agents_github_username",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "env",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "eso_sops_additional_ca_pems",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "eso_sops_ca_cert_pem",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "eso_sops_ca_key_pem",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "eso_sops_cutover",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "eso_sops_provider_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "external_secrets_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "forgejo_backup_bucket",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "forgejo_backup_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "forgejo_data_bucket",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "forgejo_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "forgejo_s3_access_key_id",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "forgejo_s3_endpoint",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "forgejo_s3_region",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "forgejo_s3_secret_access_key",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "gha_runner_github_token",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "github_actions_runners_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "hermes_agent_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "hermes_api_server_key",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "hermes_mcp_gateway_key",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "hermes_mcp_gateway_url",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "hermes_openrouter_api_key",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "hermes_telegram_allowed_users",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "hermes_telegram_bot_token",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "litellm_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "network_policies_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "object_storage_access_key_id",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "object_storage_bucket",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "object_storage_buckets",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "object_storage_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "object_storage_secret_access_key",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "onetimesecret_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "pocketid_adopt_existing_secrets",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "pocketid_api_token",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "postgresql_backup_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "postgresql_backup_s3_access_key",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "postgresql_backup_s3_bucket",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "postgresql_backup_s3_destination_path",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "postgresql_backup_s3_endpoint",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "postgresql_backup_s3_secret_key",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "postgresql_database_name",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "postgresql_restore_cluster_name",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "postgresql_restore_destination_path",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "postgresql_restore_from_object_store",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "postgresql_storage_size",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "public_domain",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "s3_validation_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "secrets_repo_branch",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "secrets_repo_clone_url",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "secrets_repo_path",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "secrets_repo_read_token",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "sops_age_private_key",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "sops_secrets_operator_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "t3_relay_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "tailnet_network_name",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "tailscale_dnsconfig_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "tailscale_nameserver_cluster_ip",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "tailscale_nameserver_image_tag",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "tailscale_oauth_client_id",
+    "required": true,
+    "sensitive": true
+  },
+  {
+    "name": "tailscale_oauth_client_secret",
+    "required": true,
+    "sensitive": true
+  },
+  {
+    "name": "tailscale_operator_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "vaultwarden_backup_bucket",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "vaultwarden_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "verdaccio_bucket",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "verdaccio_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "verdaccio_htpasswd",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "verdaccio_s3_access_key_id",
+    "required": false,
+    "sensitive": true
+  },
+  {
+    "name": "verdaccio_s3_bucket",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "verdaccio_s3_endpoint",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "verdaccio_s3_region",
+    "required": false,
+    "sensitive": false
+  },
+  {
+    "name": "verdaccio_s3_secret_access_key",
+    "required": false,
+    "sensitive": true
+  }
+]

@@ -4,8 +4,9 @@
 locals {
   sts_name          = "cursor-agent-${var.env}"
   deploy            = var.config.mode == "my_machines" && var.config.enabled && var.cursor_api_key != "" && var.github_pat != "" && var.github_username != ""
-  extra_env_enabled = local.deploy && length(var.config.extra_env) > 0
-  extra_env_hash    = local.extra_env_enabled && var.config.extra_env_restart_on_change ? sha256(jsonencode(var.config.extra_env)) : null
+  extra_env         = merge(var.cursor_extra_env_secret, var.config.extra_env)
+  extra_env_enabled = local.deploy && length(local.extra_env) > 0
+  extra_env_hash    = local.extra_env_enabled && var.config.extra_env_restart_on_change ? sha256(jsonencode(local.extra_env)) : null
   replica_count     = local.deploy ? var.config.replicas : 0
   pvc               = var.config.pvc != null ? var.config.pvc : { size = "50Gi", storage_class = "local-path" }
   # Plain JSON: kubernetes_secret_v1.data base64-encodes values for the API.
@@ -57,7 +58,7 @@ resource "kubernetes_secret_v1" "cursor_extra_env" {
     namespace = kubernetes_namespace_v1.cursor_agents[0].metadata[0].name
   }
 
-  data = var.config.extra_env
+  data = local.extra_env
 }
 
 # GHCR pull Secret (kubernetes.io/dockerconfigjson)

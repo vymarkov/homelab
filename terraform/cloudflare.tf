@@ -18,14 +18,18 @@ locals {
     var.cloudflare_api_token != ""
   )
 
-  atuin_public_fqdn = "${var.atuin_public_subdomain}.${var.public_domain}"
+  # atuin-<env>: one label, so Universal SSL (*.<zone>) covers it; a two-level
+  # atuin.sandbox.<zone> would need Advanced Certificate Manager.
+  atuin_subdomain = var.atuin_public_subdomain != "" ? var.atuin_public_subdomain : "atuin-${var.env}"
+
+  atuin_public_fqdn = "${local.atuin_subdomain}.${var.public_domain}"
 
   # Merged into the homelab ApplicationSet git-generator values (ADR-035
   # patch). Git keeps the same keys with "false" / "".
   cloudflare_public_values = {
     cloudflarePublicEnabled = local.cloudflare_public_enabled ? "true" : "false"
     publicDomain            = local.cloudflare_public_enabled ? var.public_domain : ""
-    atuinPublicSubdomain    = local.cloudflare_public_enabled ? var.atuin_public_subdomain : ""
+    atuinPublicSubdomain    = local.cloudflare_public_enabled ? local.atuin_subdomain : ""
     cloudflareAccountId     = local.cloudflare_public_enabled ? var.cloudflare_account_id : ""
   }
 

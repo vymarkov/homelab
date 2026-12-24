@@ -48,9 +48,9 @@ variable "public_domain" {
 }
 
 variable "atuin_public_subdomain" {
-  description = "Public Atuin host is <atuin_public_subdomain>.<public_domain> (ADR-036)."
+  description = "Public Atuin host is <atuin_public_subdomain>.<public_domain> (ADR-036). Empty means atuin-<env>."
   type        = string
-  default     = "atuin"
+  default     = ""
 }
 
 variable "tailscale_oauth_client_id" {
@@ -753,6 +753,13 @@ variable "cursor_self_hosted_agents_config" {
     condition     = !var.cursor_self_hosted_agents_config.enabled || length(trimspace(var.cursor_self_hosted_agents_config.workspace_repo_url)) > 0
     error_message = "workspace_repo_url is required when cursor_self_hosted_agents_config.enabled is true."
   }
+}
+
+variable "cursor_extra_env_secret" {
+  description = "Secret part of cursor extra_env; merged into config.extra_env inside the module"
+  type        = map(string)
+  sensitive   = true
+  default     = {}
 }
 
 variable "cursor_self_hosted_agents_api_key" {

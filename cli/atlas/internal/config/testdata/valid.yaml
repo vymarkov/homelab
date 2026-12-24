@@ -1,0 +1,23 @@
+version: 1
+target:
+  k3d_name: atlas
+secrets:
+  provider: sops
+  file: secrets.enc.yaml
+  map:
+    argocd_github_token: argocd.github_token
+    sops_age_private_key: sops_operator.age_private_key
+    pocketid_api_token: pocket_id.api_token
+    hermes_openrouter_api_key: { key: hermes.openrouter_api_key, default: "" }
+    cloudflare_api_token: { key: cloudflare.api_token, default: null }
+    tailnet_network_name: { key: tailscale.network_name, sensitive: false }
+state:
+  backend: local
+coredns:
+  enabled: false
+  nameserver_ip: 10.96.0.20
+module:
+  env: prod
+  argocd_features_profile: prod
+  argocd_code_revision: master
+  argocd_enabled: true

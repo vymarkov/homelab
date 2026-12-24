@@ -112,21 +112,21 @@ url_api = "https://api.github.com/repos/cli/cli/releases/assets/407353533"
 provenance = "github-attestations"
 
 [[tools.go]]
-version = "1.24.13"
+version = "1.26.5"
 backend = "core:go"
-specifiers = ["1.24.13"]
+specifiers = ["1.26.5"]
 
 [tools.go."platforms.linux-arm64"]
-checksum = "sha256:74d97be1cc3a474129590c67ebf748a96e72d9f3a2b6fef3ed3275de591d49b3"
-url = "https://dl.google.com/go/go1.24.13.linux-arm64.tar.gz"
+checksum = "sha256:fe4789e92b1f33358680864bbe8704289e7bb5fc207d80623c308935bd696d49"
+url = "https://dl.google.com/go/go1.26.5.linux-arm64.tar.gz"
 
 [tools.go."platforms.linux-x64"]
-checksum = "sha256:1fc94b57134d51669c72173ad5d49fd62afb0f1db9bf3f798fd98ee423f8d730"
-url = "https://dl.google.com/go/go1.24.13.linux-amd64.tar.gz"
+checksum = "sha256:5c2c3b16caefa1d968a94c1daca04a7ca301a496d9b086e17ad77bb81393f053"
+url = "https://dl.google.com/go/go1.26.5.linux-amd64.tar.gz"
 
 [tools.go."platforms.macos-arm64"]
-checksum = "sha256:f282d882c3353485e2fc6c634606d85caf36e855167d59b996dbeae19fa7629a"
-url = "https://dl.google.com/go/go1.24.13.darwin-arm64.tar.gz"
+checksum = "sha256:efb87ff28af9a188d0536ef5d42e63dd52ba8263cd7344a993cc48dd11dedb6a"
+url = "https://dl.google.com/go/go1.26.5.darwin-arm64.tar.gz"
 
 [[tools.gomplate]]
 version = "4.3.3"

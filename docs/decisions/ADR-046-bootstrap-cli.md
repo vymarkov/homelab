@@ -18,7 +18,7 @@ Today the homelab cluster bootstrap is a sequence of shell commands orchestrated
 1. Validate the secrets source (`.sops.yaml` + `examples/complete/secrets.enc.yaml` for the age path, or `OP_SERVICE_ACCOUNT_TOKEN` / `OP_CONNECT_HOST` + `OP_CONNECT_TOKEN` for the 1Password path).
 2. Check that a k3d cluster exists (the `kubeconfig` file at repo root).
 3. Run Terraform through its staged bootstrap: initial apply with platform-only flags, then the root Application, then a full apply after Pocket ID is Healthy.
-4. On destroy: pre-destroy Pocket ID client cleanup, `terraform destroy`, then `just k3d-down`.
+4. On destroy: pause the Argo CD controller, delete the Pocket ID operator CRs, `terraform destroy`, then `just k3d-down`.
 
 For local development, `just k3d-up` creates the cluster with k3d 5.9.0, handling:
 
@@ -78,22 +78,16 @@ This is the behaviour `atlas` must reproduce, except the deviations listed in De
 | 4 | `terraform -chdir=<tf_dir> init -input=false`. |
 | 5 | Snapshot the state (`TF_CLI_ARGS= terraform state list`, because `state list` rejects `-var`). |
 | 6 | If `env` is set, set `TF_CLI_ARGS='-var=env=<env>'`; otherwise clear it. |
-| 7 | If `module.k8s.pocketid_client.argocd[0]` is in state → full apply, exit. |
-| 8 | If `module.k8s.helm_release.argocd[0]` is NOT in state → apply with `argocd_root_app_enabled=false`, `pocketid_oidc_enabled=false`, `coder_enabled=false`. |
-| 9 | If `module.k8s.kubernetes_manifest.argocd_root[0]` is NOT in state → apply with `argocd_root_app_enabled=true`, `pocketid_oidc_enabled=false`, `coder_enabled=false`. |
-| 10 | If `platform-pocket-id` is Healthy in Argo CD → wait for MagicDNS, full apply, exit. |
-| 11 | Read `tofu output -raw argocd_admin_password` and `argocd_url`. Wait for `<argocd_url>/healthz` (60 × 10 s), re-checking Pocket ID health each loop. |
-| 12 | `argocd login <host> --grpc-web --insecure --username admin --password <password>`. |
-| 13 | Wait for the `platform-pocket-id` Application to exist (60 × 10 s), then `argocd app wait platform-pocket-id --health --timeout 900`. |
-| 14 | Wait for Pocket ID MagicDNS: read `pocket-id-public/APP_URL` from the cluster and poll it (60 × 5 s, accept HTTP 200/302/204). Argo CD Healthy is not sufficient for Layer 3. |
-| 15 | Final full `apply`. |
+| 7 | If `module.k8s.helm_release.argocd[0]` is NOT in state → apply with `argocd_root_app_enabled=false`, `coder_enabled=false`. |
+| 8 | If `module.k8s.kubernetes_manifest.argocd_root[0]` is NOT in state → apply with `argocd_root_app_enabled=true`, `coder_enabled=false`. |
+| 9 | Final full `apply`. Pocket ID OIDC clients and groups are Argo-managed CRs (ADR-037), so Terraform needs no Pocket ID wait here. |
 
 ### `just k3d-down` and `just destroy`
 
 | Recipe | What happens |
 | --- | --- |
 | `k3d-down` | `k3d cluster delete <cluster>` (soft-skip) then `rm -f <kubeconfig>`. |
-| `destroy` | Require the secrets file; export the kubeconfig; `terraform init`; pre-destroy apply with `pocketid_oidc_enabled=false`; on failure remove stale `pocketid_client`/`pocketid_group` addresses from state; `terraform apply -destroy -auto-approve -refresh=false`; `k3d-down`. |
+| `destroy` | Require the secrets file; export the kubeconfig; `terraform init`; pause the Argo CD controller and delete the Pocket ID operator CRs (client, group, instance) while Pocket ID is up (ADR-037); `terraform apply -destroy -auto-approve -refresh=false`; `k3d-down`. |
 
 ### DR provisioning (`examples/disaster-recovery/justfile`)
 
@@ -109,7 +103,7 @@ DR uses isolated clusters and `terraform apply -target=module.k8s_<role>` in sta
 4. **Local k3d is explicit.** Creating or deleting a k3d cluster happens only with `--local`. A bare `atlas up` never creates a cluster.
 5. **Secrets.** Support age-encrypted YAML (`sops`) and both 1Password paths: a service-account token through the Go SDK, or a Connect server (`OP_CONNECT_HOST` + `OP_CONNECT_TOKEN`) through its REST API. The CLI reads them in-process and passes values to Terraform as sensitive inputs; it never shells out to `sops` or `op`. When the age file is missing, offer `atlas secrets-init`; non-interactive runs exit with the hint.
 6. **Lifecycle commands.** `provision`, `plan`, `status`, `down`, and `secrets-init` cover the current operational needs. `down` destroys Terraform-managed resources and deletes the k3d cluster only in `--local` mode.
-7. **Tool management.** `atlas tools ensure|list|path|prune` manages the only external binaries: `k3d` and `tofu`. Everything else is compiled in.
+7. **Tool management.** `atlas tools ensure|list|path|prune` manages the only external binaries: `k3d` and `terraform`. Everything else is compiled in.
 8. **State backend.** State is local per target by default; the `pg` backend (OpenTofu Postgres) is supported from v1 with required state encryption (Decision §11).
 
 DR subcommands (`atlas dr ...`) are out of scope for this ADR; a separate ADR will cover them.
@@ -135,7 +129,7 @@ DR subcommands (`atlas dr ...`) are out of scope for this ADR; a separate ADR wi
 
 ### 1. Shell out to existing CLIs
 
-Use `os/exec` for `k3d`, `tofu`, `kubectl`, `argocd`, `sops`, `op`, and `curl`.
+Use `os/exec` for `k3d`, `terraform`, `kubectl`, `argocd`, `sops`, `op`, and `curl`.
 
 | Pros | Cons |
 | --- | --- |
@@ -163,7 +157,7 @@ The Argo CD Go SDK (`argoproj/argo-cd/v3/pkg/apiclient`) is not used: it pulls `
 
 ### 3. Hybrid (chosen)
 
-Native Go for everything that can be embedded; managed binaries for k3d and OpenTofu only, downloaded on first use and driven through a narrow interface (`os/exec` + `terraform-exec`). This is the only option that satisfies both "native implementation" and "one installable artifact" without forking a container runtime or an IaC engine.
+Native Go for everything that can be embedded; managed binaries for k3d and terraform only, downloaded on first use and driven through a narrow interface (`os/exec` + `terraform-exec`). This is the only option that satisfies both "native implementation" and "one installable artifact" without forking a container runtime or an IaC engine.
 
 ### 4. CLI framework
 
@@ -175,7 +169,7 @@ Native Go for everything that can be embedded; managed binaries for k3d and Open
 
 ### 5. Naming
 
-**Chosen: `atlas`.** Distinctive, short, no conflict with the repo name. The code lives in `cli/atlas/`, a separate Go module with its own `go.mod` (`github.com/<owner>/k8s-homelab/cli/atlas`, under the repository path of the fork that builds it); the entry point is `cli/atlas/cmd/atlas`. The repo root gets no `go.mod`, the same layout as the existing `scripts/homepage-appset-render/` module (Decision #17).
+**Chosen: `atlas`.** Distinctive, short, no conflict with the repo name. The code lives in `cli/atlas/`, a separate Go module with its own `go.mod` (`github.com/<owner>/homelab/cli/atlas`, under the repository path of the fork that builds it); the entry point is `cli/atlas/cmd/atlas`. The repo root gets no `go.mod`, the same layout as the existing `scripts/homepage-appset-render/` module (Decision #17).
 
 ## Live verification (omarchy host via devbox, 2026-12-08)
 
@@ -221,7 +215,7 @@ These had no live run, so nothing here is evidence:
 
 - k3d "port already in use" and "Docker unreachable": the CLI messages were not captured. The hints in "Error handling" are design intent, to be confirmed in Phase 1.
 - client-go watch/wait timeout: not run. `Until`, `UntilWithSync` and `NewRetryWatcher` are known from the library source only.
-- `terraform-exec` + `tofu`: not tested (no tofu install on the host). The typed-error assessment (`*tfexec.ErrNoSuitableBinary`, `*tfexec.ErrVersionMismatch`, `*tfexec.ErrManualEnvVar`; non-zero exits are `*exec.ExitError`) comes from the library source.
+- `terraform-exec` + `terraform`: not tested (no terraform install on the host). The typed-error assessment (`*tfexec.ErrNoSuitableBinary`, `*tfexec.ErrVersionMismatch`, `*tfexec.ErrManualEnvVar`; non-zero exits are `*exec.ExitError`) comes from the library source.
 - Argo CD: not installed; an install would take more than 10 minutes on k3d. Bootstrap reads only the `argocd-server` Deployment and the `platform-pocket-id` Application CR through client-go, the same fields `just` reads with kubectl; Phase 1 verifies the waits on a real bootstrap.
 - 1Password SDK and Connect REST: not exercised; Phase 1 adds mocked unit tests and one manual run.
 
@@ -249,7 +243,7 @@ Everything in the bootstrap path is Go:
 Managed binaries (downloaded, checksum-verified, cached, pinned):
 
 - `k3d` — the v5.9.0 SDK did not build alongside helm/client-go (moby/moby vs docker/docker client types), and the owner prefers a downloaded CLI where embedding is not practical. The CLI is the supported path. Phase 1 may re-check the SDK without helm in the tree; the decision stands unless that is clearly cheaper and keeps the binary small.
-- `tofu` — OpenTofu internals are `internal/`; drive the binary with `terraform-exec`.
+- `terraform` — the module targets the binary the repo pins (`mise.toml`: terraform 1.15.0 on this line); drive the binary, not internals.
 
 ### 3. Targets and precedence
 
@@ -270,11 +264,11 @@ none of the above:
 
 `--cluster` is the k3d name and is valid only with `--local`; combining it with `--kubeconfig`/`--context` is an error, and so is `--local` with `--kubeconfig`/`--context`. An ambient `KUBECONFIG` never overrides an explicit `--local`: `--local` ignores it.
 
-**One kubeconfig for every consumer.** The module's providers do not agree on where they look: `helm` and `kubernetes` read `KUBE_CONFIG_PATH`, while the `argocd` provider port-forwards through `KUBECONFIG` and its *current context* (`terraform/providers.tf`). Passing `--context` through to `tofu` would therefore leave the `argocd` provider on whatever context is current. `atlas` resolves the target with client-go loading rules (a `KUBECONFIG` list is merged as kubectl does), then writes a flattened kubeconfig that contains only the selected context, with that context current, to `.atlas/clusters/<id>/kubeconfig` (mode `0600`). Every `tofu` call and every client-go call uses that file: the child gets `KUBECONFIG` and `KUBE_CONFIG_PATH` set to it, and `TF_CLI_ARGS`, `TF_CLI_ARGS_*`, `KUBE_CTX*` and every inherited `TF_VAR_*` removed; `atlas` then sets only its own `TF_VAR_*` for secret-store inputs. Otherwise a `TF_VAR_coder_enabled` left in the shell would override the config during the full apply, where no `-var` is passed for the toggles. For `--local`, the k3d kubeconfig is written there directly; `~/.kube/config` is never touched.
+**One kubeconfig for every consumer.** The module's providers do not agree on where they look: `helm` and `kubernetes` read `KUBE_CONFIG_PATH`, while the `argocd` provider port-forwards through `KUBECONFIG` and its *current context* (`terraform/providers.tf`). Passing `--context` through to `terraform` would therefore leave the `argocd` provider on whatever context is current. `atlas` resolves the target with client-go loading rules (a `KUBECONFIG` list is merged as kubectl does), then writes a flattened kubeconfig that contains only the selected context, with that context current, to `.atlas/clusters/<id>/kubeconfig` (mode `0600`). Every `terraform` call and every client-go call uses that file: the child gets `KUBECONFIG` and `KUBE_CONFIG_PATH` set to it, and `TF_CLI_ARGS`, `TF_CLI_ARGS_*`, `KUBE_CTX*` and every inherited `TF_VAR_*` removed; `atlas` then sets only its own `TF_VAR_*` for secret-store inputs. Otherwise a `TF_VAR_coder_enabled` left in the shell would override the config during the full apply, where no `-var` is passed for the toggles. For `--local`, the k3d kubeconfig is written there directly; `~/.kube/config` is never touched.
 
 Config precedence: **flags → environment → config file → built-in defaults**. Environment means `ATLAS_<FLAG>` variables plus the standard `KUBECONFIG`, `SOPS_AGE_KEY*` and `OP_*` variables. The repository `atlas.yaml` is the **prod profile used by default**. `--config <path>` **replaces** it entirely; there is no merge, and missing required keys are an error. Built-in defaults cover only values absent from the file (for example the cache directory and the local cluster name `atlas`).
 
-`env` follows the same order: `--env`, then `ATLAS_ENV`, then `module.env` from the config. For `--local` only, a config may leave `module.env` unset; `atlas` then derives it like `examples/complete/justfile` does: `ENV`, else `DEVPOD_WORKSPACE_ID` when `DEVPOD=true`, else `HOSTNAME`. This keeps MagicDNS names unique per host on a shared tailnet. A non-local target with no `env` is a config error.
+`env` follows the same order: `--env`, then `ATLAS_ENV`, then `module.env` from the config. For `--local` only, a config may leave `module.env` unset; `atlas` then derives it like `examples/complete/justfile` does: `ENV`, else `DEVPOD_WORKSPACE_ID` when `DEVPOD=true`, else `HOSTNAME`. This keeps MagicDNS names unique per host on a shared tailnet. A non-local target with no `env` is a config error. `just k3d-up` derives the same value, so a derived `env` allows one k3d cluster per host: `atlas up --local` refuses to start next to another k3d cluster unless `env` is chosen with `--env`, `ATLAS_ENV` or `module.env` (two clusters with one `env` claim the same MagicDNS names; the second gets a `-1` suffix and the Pocket ID URL wait never matches).
 
 ### 4. Config file: `atlas.yaml`
 
@@ -350,7 +344,7 @@ What the generated root contains:
 - `terraform.required_version` and a `kubernetes` provider block (needed for the root-level ConfigMap). The module declares and configures its own providers.
 - `module "k8s" { source = "../../../terraform" }` with the `module:` map from `atlas.yaml` as inputs; the staged toggles and every secret input are passed as `var.<name>`, the rest are literals.
 - A root-level `kubernetes_config_map_v1.coredns_custom`, equivalent to the resource in `examples/complete/main.tf` (reference only): emitted when `coredns.enabled` is true, with `count` computed by the renderer as `1` when `tailscale_dnsconfig_enabled` or `t3_relay_enabled` is true (otherwise `0`), namespace `kube-system`, and `ts.server` forwarding `ts.net` to `coredns.nameserver_ip`. The k3d profile sets `enabled: true` and `10.43.0.20`; the prod profile leaves it off unless the cluster needs it.
-- `variable` blocks for `env` and the three staged toggles (`argocd_root_app_enabled`, `pocketid_oidc_enabled`, `coder_enabled`) with defaults from config, so the orchestrator's `-var` overrides apply. Every input that comes from the secret store is also a root variable, marked `"sensitive": true` unless its map entry says `sensitive: false`; the CLI passes its value through `TF_VAR_<name>` in the child process environment, so no secret is written to `main.tf.json`. Other module inputs are literals in the `module` block.
+- `variable` blocks for `env` and the staged toggles (`argocd_root_app_enabled`, `coder_enabled`) with defaults from config, so the orchestrator's `-var` overrides apply. Pocket ID OIDC is always on (ADR-037), so there is no `pocketid_oidc_enabled` toggle on this line. Every input that comes from the secret store is also a root variable, marked `"sensitive": true` unless its map entry says `sensitive: false`; the CLI passes its value through `TF_VAR_<name>` in the child process environment, so no secret is written to `main.tf.json`. Other module inputs are literals in the `module` block.
 - `output` blocks re-exporting the module's `argocd_url`, `pocket_id_app_url` and `homepage_url` (as `nonsensitive`) and `argocd_admin_password` (sensitive), matching `examples/complete/outputs.tf`. `atlas up` prints the URLs at the end; `atlas` never reads the password output.
 - No `data "sops_file"` and no `sops` provider. Secret decoding happens in Go before Terraform starts.
 - No Mailpit resources (owner decision, 2026-12-09; see §10).
@@ -385,15 +379,17 @@ Adopting a cluster whose resources were created by another state is **not** supp
 
 1. **Preflight.** Load and validate config, decode secrets, resolve the target, check `target.json`, take `.atlas/clusters/<id>/.apply.lock`. In `--local` mode, check the Docker daemon and the k3d binary.
 2. **Cluster (local only).** If `k3d cluster get <name>` fails, create it exactly like `just k3d-up`: detect the Docker driver, add `--snapshotter=native` on vfs, always `--disable=servicelb`, create the `k3d-<name>` bridge with the host MTU when missing (Docker client for the network; default-route NIC and MTU read from `/proc/net/route` and `net.InterfaceByName`, replacing `ip` and `/sys`), then `k3d cluster create <name> --kubeconfig-update-default=false --kubeconfig-switch-context=false [--network k3d-<name>] --wait`. Write the kubeconfig to `.atlas/clusters/local-<name>/kubeconfig` with mode `0600`. If the cluster exists, reuse it. **If `atlas` is about to create the cluster but the target state is not empty**, it stops: that state describes a cluster that no longer exists, and its gates would skip stages. The hint is `atlas down --local` (which archives the orphaned state) and then `up` again.
-3. **Render and init.** Write `main.tf.json` and the flattened `kubeconfig`; run `tofu init -input=false` with the child environment from §3.
-4. **State gates.** `tofu state list` (without `-var`). If `module.k8s.pocketid_client.argocd[0]` is present → full `tofu apply`, done.
-5. If `module.k8s.helm_release.argocd[0]` is absent → `tofu apply -auto-approve -var 'argocd_root_app_enabled=false' -var 'pocketid_oidc_enabled=false' -var 'coder_enabled=false'`.
-6. If `module.k8s.kubernetes_manifest.argocd_root[0]` is absent → `tofu apply -auto-approve -var 'argocd_root_app_enabled=true' -var 'pocketid_oidc_enabled=false' -var 'coder_enabled=false'`.
+3. **Render and init.** Write `main.tf.json` and the flattened `kubeconfig`; run `terraform init -input=false` with the child environment from §3.
+4. **State gates.** `terraform state list` (without `-var`); a staged apply runs only when its gate address is missing from state.
+5. If `module.k8s.helm_release.argocd[0]` is absent → `terraform apply -auto-approve -var 'argocd_root_app_enabled=false' -var 'coder_enabled=false'`.
+6. If `module.k8s.kubernetes_manifest.argocd_root[0]` is absent → `terraform apply -auto-approve -var 'argocd_root_app_enabled=true' -var 'coder_enabled=false'`.
 7. **Pocket ID already Healthy?** Read `.status.health.status` of Application `platform-pocket-id` in namespace `argocd` via the client-go dynamic client (the field `just` reads with kubectl). If `Healthy` → MagicDNS wait → full apply, done.
 8. **Argo CD server wait.** Poll the `argocd-server` Deployment in `argocd` until `Available` (60 × 10 s), re-checking step 7 each loop; on Healthy, skip to the MagicDNS wait. This replaces the `just` probe of `<argocd_url>/healthz` through the Tailscale ingress (see §10).
 9. **Application wait.** Poll until the `platform-pocket-id` Application exists (60 × 10 s), then until its health is `Healthy` (900 s total). No Argo CD login and no admin password are needed.
 10. **MagicDNS.** Read ConfigMap `pocket-id-public` (namespace `pocket-id`) key `APP_URL` via client-go; poll the URL (60 × 5 s, 10 s per request, accept 200/302/204, TLS verification skipped as `curl -k` did). If the ConfigMap key is missing, fail with the Layer-3 hint. This is the first step that needs the host on the tailnet.
-11. **Full apply.** `tofu apply -auto-approve` against the same root.
+11. **Full apply.** `terraform apply -auto-approve` against the same root.
+
+The `just` flow no longer waits before its final apply (ADR-037 removed the Terraform → Pocket ID dependency), so steps 7-10 are `atlas`'s own readiness gates: they delay the same final apply until the platform is observable, they never change what is applied.
 
 The `-var` flags, including `-var env=<value>`, are passed on the command line of every `plan`/`apply` (not exported through `TF_CLI_ARGS`); `state list` and `output` never receive `-var`. The wait budgets above are the defaults; `--timeout` replaces the total budget of each wait.
 
@@ -401,11 +397,11 @@ The `-var` flags, including `-var env=<value>`, are passed on the command line o
 
 | Command | Behaviour |
 | --- | --- |
-| `plan` | Resolve target, render root, `tofu init`, `tofu plan`. Never creates a cluster. |
+| `plan` | Resolve target, render root, `terraform init`, `terraform plan`. Never creates a cluster. |
 | `status` | Read-only: nodes, platform footprint (namespaces, Helm release secrets), Argo CD `Application` CRs via client-go (no login), local state presence, and the URLs from the root outputs. Never creates a cluster. |
-| `down` | Pre-destroy `tofu apply -var 'pocketid_oidc_enabled=false'`; if it fails, remove stale `pocketid_client`/`pocketid_group` addresses; `tofu apply -destroy -auto-approve -refresh=false`. Deletes the k3d cluster **only** when the target is local; an existing cluster is never deleted. If a local cluster is already gone, skips the Terraform steps, moves the orphaned state to `.atlas/clusters/local-<name>.orphaned-<timestamp>/`, removes the kubeconfig, and warns that tailnet devices created by the Tailscale operator may need manual removal. Confirmation: `--local` needs an interactive "yes" or `--yes`; a non-local target destroys the whole platform on a live cluster, so it needs `--confirm <id>` with the exact target ID, and `--yes` alone is refused. |
+| `down` | Mirror the `just destroy` flow (ADR-037): pause the Argo CD controller, delete the Pocket ID operator CRs (client, group, instance), then `terraform apply -destroy -auto-approve -refresh=false`. Deletes the k3d cluster **only** when the target is local; an existing cluster is never deleted. If a local cluster is already gone, skips the Terraform steps, moves the orphaned state to `.atlas/clusters/local-<name>.orphaned-<timestamp>/`, removes the kubeconfig, and warns that tailnet devices created by the Tailscale operator may need manual removal. Confirmation: `--local` needs an interactive "yes" or `--yes`; a non-local target destroys the whole platform on a live cluster, so it needs `--confirm <id>` with the exact target ID, and `--yes` alone is refused. |
 | `secrets-init` | Create the Terraform secrets file described in §6 (age identity if absent, hidden prompts for `secrets.map` keys, encrypted `secrets.file`); never overwrite without `--force`. Does not touch `argocd/**/*.enc.yaml`. |
-| `tools ensure/list/path/prune` | Manage only `k3d` and `tofu` in `~/.cache/atlas/bin/<tool>-<version>` (override with `--tools-cache` or `ATLAS_TOOLS_DIR`). |
+| `tools ensure/list/path/prune` | Manage only `k3d` and `terraform` in `~/.cache/atlas/bin/<tool>-<version>` (override with `--tools-cache` or `ATLAS_TOOLS_DIR`). |
 
 ### 10. Deliberate deviations from `just`
 
@@ -431,21 +427,21 @@ Owner decision, 2026-12-09: backend support is part of v1, not a later ADR. Two 
 | Target separation | One directory per target | One workspace per target ID in the same schema; `default` is unused. The module never reads `terraform.workspace`, so the name changes nothing in resources |
 | Rendered into `main.tf.json` | `terraform.backend.local.path` | `terraform.backend.pg.schema_name` only; the connection string is never written to disk |
 | Connection | - | `PG_CONN_STR` in the child env, from the secret-store key `state.pg.conn_str_key`, or `ATLAS_PG_CONN_STR` when the key is unset |
-| Lock held by `tofu` per command | Local file lock | `pg_try_advisory_lock` on the workspace row (plus a creation lock for a new workspace) |
-| Lock held by `atlas` for the whole run | `.atlas/clusters/<id>/.apply.lock` | Session advisory lock on its own Postgres connection (`pgx`), two-key form `(atlas class, hash(<id>))`; the two-key and one-key spaces do not overlap, so it cannot collide with tofu's lock |
+| Lock held by `terraform` per command | Local file lock | `pg_try_advisory_lock` on the workspace row (plus a creation lock for a new workspace) |
+| Lock held by `atlas` for the whole run | `.atlas/clusters/<id>/.apply.lock` | Session advisory lock on its own Postgres connection (`pgx`), two-key form `(atlas class, hash(<id>))`; the two-key and one-key spaces do not overlap, so it cannot collide with terraform's lock |
 | State encryption | Optional, off by default (parity) | **Required**: `atlas` refuses a `pg` target without `state.encryption` |
 
-**Why `atlas` holds its own lock.** One `up` runs several `tofu` commands (`state list`, up to three staged applies, a full apply). Tofu's lock covers one command, so two operators on two machines could interleave stages. The session lock spans the whole run and dies with the connection, so a crashed run does not leave it stuck.
+**Why `atlas` holds its own lock.** One `up` runs several `terraform` commands (`state list`, up to three staged applies, a full apply). Terraform's lock covers one command, so two operators on two machines could interleave stages. The session lock spans the whole run and dies with the connection, so a crashed run does not leave it stuck.
 
-**Encryption.** `atlas` builds an OpenTofu encryption config (PBKDF2 key provider, AES-GCM method, applied to `state` and `plan`) with the passphrase from the secret-store key `state.encryption.passphrase_key`, and passes it to `tofu` through `TF_ENCRYPTION`. Nothing about it is written to `main.tf.json`. Losing the passphrase makes the state unreadable; it lives in the same secret store as the other inputs and is backed up with it.
+**Encryption.** `atlas` builds an OpenTofu-style state encryption config (PBKDF2 key provider, AES-GCM method, applied to `state` and `plan`) with the passphrase from the secret-store key `state.encryption.passphrase_key`, and passes it to `terraform` through `TF_ENCRYPTION`. Nothing about it is written to `main.tf.json`. Losing the passphrase makes the state unreadable; it lives in the same secret store as the other inputs and is backed up with it.
 
 **Where Postgres runs.** Outside any cluster whose state it holds; otherwise `down` and DR depend on the cluster they destroy. `atlas` warns when `sslmode=disable` is used with a non-loopback host.
 
-**Target identity across machines.** `target.json` is local, so a second machine with a `pg` backend would not have it. The generated root therefore also contains `terraform_data "atlas_target"` with the API server URL and CA fingerprint as input. Before any `plan` or `apply`, `atlas` reads it with `tofu state pull` and refuses (exit 2) when the resolved cluster differs. This works for both backends; `target.json` becomes a local cache of the same record.
+**Target identity across machines.** `target.json` is local, so a second machine with a `pg` backend would not have it. The generated root therefore also contains `terraform_data "atlas_target"` with the API server URL and CA fingerprint as input. Before any `plan` or `apply`, `atlas` reads it with `terraform state pull` and refuses (exit 2) when the resolved cluster differs. This works for both backends; `target.json` becomes a local cache of the same record.
 
-**Orphaned state with `pg`.** `up --local` refuses over a non-empty workspace, as it does over a non-empty local state. `down --local` on a missing cluster writes `tofu state pull` to `.atlas/clusters/<id>/archive/<timestamp>.tfstate` (mode `0600`, decrypted, secret material) and then deletes the workspace.
+**Orphaned state with `pg`.** `up --local` refuses over a non-empty workspace, as it does over a non-empty local state. `down --local` on a missing cluster writes `terraform state pull` to `.atlas/clusters/<id>/archive/<timestamp>.tfstate` (mode `0600`, decrypted, secret material) and then deletes the workspace.
 
-**Switching backends.** `atlas state migrate --to pg|local` runs `tofu init -migrate-state -force-copy` between the two configs under both locks, enables the `unencrypted` fallback for that run only when the source state is plain, and checks that lineage and serial match afterwards. The prod profile has never been applied (Decision #16), so it can start on `pg` directly.
+**Switching backends.** `atlas state migrate --to pg|local` runs `terraform init -migrate-state -force-copy` between the two configs under both locks, enables the `unencrypted` fallback for that run only when the source state is plain, and checks that lineage and serial match afterwards. The prod profile has never been applied (Decision #16), so it can start on `pg` directly.
 
 **Environment.** Inherited `PG_*` and `TF_ENCRYPTION` are removed from the child env; `atlas` sets only what it resolved, so a stray `PG_SCHEMA_NAME` cannot point a run at another schema.
 
@@ -492,7 +488,7 @@ atlas tools prune
 | `--dry-run` | Print the resolved plan and commands without executing | `false` |
 | `--verbose` / `--quiet` | Debug output / errors only | `false` |
 | `--timeout` | Total budget for each bootstrap wait (duration) | the `just` budgets in Decision §8 |
-| `--tofu-bin` | Use this binary (a compatible `tofu` or `terraform`) instead of the managed one | auto-managed |
+| `--terraform-bin` | Use this binary (a compatible `terraform` or `tofu`) instead of the managed one | auto-managed |
 | `--tools-cache` | Tool cache directory | `~/.cache/atlas/bin` |
 | `--log-format` / `--log-file` | `text` (TTY) or `json`; append logs to a file | `text` / none |
 
@@ -511,7 +507,7 @@ flowchart TD
         cfg["Config: flags, env, atlas.yaml"]
         orch["Orchestrator: staged bootstrap"]
         render["Root renderer: main.tf.json"]
-        tools["Tools: k3d + tofu only"]
+        tools["Tools: k3d + terraform only"]
     end
 
     subgraph embedded [Compiled in]
@@ -525,7 +521,7 @@ flowchart TD
 
     subgraph managed [Managed binaries]
         k3d["k3d (CLI)"]
-        tofu["tofu (terraform-exec)"]
+        terraform["terraform (terraform-exec)"]
     end
 
     subgraph targets [Targets]
@@ -539,16 +535,16 @@ flowchart TD
     cmd --> orch
     cmd --> tools
     orch --> render
-    render --> tofu
+    render --> terraform
     orch --> k3d
-    orch --> tofu
+    orch --> terraform
     orch --> clientgo
     orch --> docker
     orch --> sops
     orch --> age
     orch --> onepassword
     k3d --> cluster
-    tofu --> state
+    terraform --> state
     clientgo --> cluster
     docker --> dockerd
     sops --> secrets
@@ -560,7 +556,7 @@ flowchart TD
 
 ```
 cli/atlas/               # separate Go module; the repo root has no go.mod
-  go.mod                 # module github.com/<owner>/k8s-homelab/cli/atlas
+  go.mod                 # module github.com/<owner>/homelab/cli/atlas
   cmd/atlas/             # main entry point
   internal/
     config/              # atlas.yaml schema, flags, precedence, validation
@@ -570,12 +566,12 @@ cli/atlas/               # separate Go module; the repo root has no go.mod
       k3d/               # managed k3d binary: create/get/delete/kubeconfig
       docker/            # Docker client: driver, k3d-<name> network, host MTU
       target/            # target resolution, IDs, target.json, flattened kubeconfig
-    tofu/                # terraform-exec wrapper (init/plan/apply/state/output)
+    terraform/                # terraform-exec wrapper (init/plan/apply/state/output)
     kube/                # client-go: flattened kubeconfig, ConfigMap reads, Deployment waits, nodes
     argocd/              # client-go: argocd-server readiness, Application CR health
     secrets/             # sops, age, 1Password; secrets-init
     state/               # backend rendering, pg session lock (pgx), encryption config, migrate
-    tools/               # ensure/list/path/prune for k3d + tofu
+    tools/               # ensure/list/path/prune for k3d + terraform
     lock/                # per-target advisory lock
     cmd/                 # Cobra commands and wiring
 ```
@@ -591,7 +587,7 @@ The orchestrator depends on narrow interfaces (`Cluster`, `Engine`, `Kube`, `Arg
 | Config, secrets, target, Docker preflight | Fails before any write; fix and re-run. |
 | k3d create interrupted | `k3d cluster get` decides reuse or create; a half-created cluster is reported with `atlas down --local` as the recovery path. |
 | Local cluster deleted outside `atlas` | `up --local` refuses to create a new cluster over non-empty state; `down --local` archives the orphaned state. |
-| `tofu init` | Idempotent; re-runs. |
+| `terraform init` | Idempotent; re-runs. |
 | Any staged apply | State records what exists; the next run skips completed gates and re-plans the rest. |
 | Argo CD or MagicDNS wait timeout | The cluster stays up; re-run continues at the wait stage. |
 | `down` interrupted | Pre-destroy apply and `destroy` are safe to repeat; k3d delete uses `|| true` semantics. |
@@ -605,7 +601,7 @@ The orchestrator depends on narrow interfaces (`Cluster`, `Engine`, `Kube`, `Arg
 
 **Logging:** `log/slog`. Human-readable text on a TTY; `--log-format=json` for CI. `--verbose` enables debug and echoes command output; `--quiet` shows errors only; `--log-file` appends for post-mortem.
 
-**Redaction:** the logger and `--dry-run` never print values from the secrets map, `SOPS_AGE_KEY`, `SOPS_AGE_KEY_FILE`, `OP_SERVICE_ACCOUNT_TOKEN`, `OP_CONNECT_TOKEN`, the Postgres connection string (`PG_CONN_STR`), the state passphrase or `TF_ENCRYPTION`, or any `TF_VAR_*` derived from secrets. `atlas` never reads sensitive Terraform outputs; the operator reads them with `tofu output` in the target directory. Decrypted values are passed only through the child process environment.
+**Redaction:** the logger and `--dry-run` never print values from the secrets map, `SOPS_AGE_KEY`, `SOPS_AGE_KEY_FILE`, `OP_SERVICE_ACCOUNT_TOKEN`, `OP_CONNECT_TOKEN`, the Postgres connection string (`PG_CONN_STR`), the state passphrase or `TF_ENCRYPTION`, or any `TF_VAR_*` derived from secrets. `atlas` never reads sensitive Terraform outputs; the operator reads them with `terraform output` in the target directory. Decrypted values are passed only through the child process environment.
 
 ## Phased migration with rollback
 
@@ -665,8 +661,8 @@ Therefore:
 | Stage order | Mocks for Engine/Kube/ArgoCD; assert the exact gate order, `-var` flags, wait budgets, and early exits (Pocket ID already Healthy before and during the server wait). |
 | Coredns resource | Emitted only when `coredns.enabled`; uses the configured nameserver IP; absent from the prod profile. |
 | Secrets | SOPS/age fixture; 1Password SDK and Connect REST mocked; dotted vs flat keys; `default` and missing-key errors; missing file prompts vs non-interactive hint; values never appear in rendered files or logs. |
-| Error mapping | k3d stderr → hints; tofu `*exec.ExitError`; Application not found / not Healthy; Docker unreachable. |
-| Signals and lock | SIGINT during a fake `tofu` run: child receives it first; lock released only after the child exits. |
+| Error mapping | k3d stderr → hints; terraform `*exec.ExitError`; Application not found / not Healthy; Docker unreachable. |
+| Signals and lock | SIGINT during a fake `terraform` run: child receives it first; lock released only after the child exits. |
 | `down` confirmation | Non-local `down` refuses `--yes` alone and a wrong `--confirm`; accepts the exact ID. |
 | No `examples/` dependency | Run unit/integration tests from a copy without `examples/`; bootstrap still renders and initialises. |
 
@@ -682,7 +678,7 @@ Therefore:
 | `down` local | `atlas down --local --yes`; cluster and generated kubeconfig removed. | `k3d cluster list`. |
 | `down` existing | `atlas down --kubeconfig <path> --confirm <id>`; Terraform resources destroyed, cluster still exists. | `k3d cluster list`. |
 | `--context` isolation | Kubeconfig with two k3d contexts, current context = A; `atlas up --context B`; only B gets resources, including the Argo CD account token from the `argocd` provider. | `atlas status` for both. |
-| Renderer against module | `tofu init` + `tofu validate` from a generated root; `tofu plan` after a successful apply is empty. | Captured plan. |
+| Renderer against module | `terraform init` + `terraform validate` from a generated root; `terraform plan` after a successful apply is empty. | Captured plan. |
 
 ### Rules
 
@@ -693,20 +689,20 @@ Therefore:
 
 ### One artifact
 
-`atlas` is a single static Go binary (`CGO_ENABLED=0`). It embeds client-go, the Docker client, `net/http`, sops, age, and the 1Password SDK. Users install `atlas`, Docker (for `--local`) and Tailscale; the CLI downloads `k3d` and `tofu` on first use, and `tofu` downloads providers from the OpenTofu registry. No kubectl, argocd, helm, sops, age, gh, jq, or yq install is required.
+`atlas` is a single static Go binary (`CGO_ENABLED=0`). It embeds client-go, the Docker client, `net/http`, sops, age, and the 1Password SDK. Users install `atlas`, Docker (for `--local`) and Tailscale; the CLI downloads `k3d` and `terraform` on first use, and `terraform` resolves providers from `registry.terraform.io`. No kubectl, argocd, helm, sops, age, gh, jq, or yq install is required.
 
-There is **no fat/offline build** in v1: embedding k3d and tofu would re-introduce the binaries this decision removes and add 500+ MB. Air-gapped use is supported by pre-seeding the tool cache (`ATLAS_TOOLS_DIR` or `--tools-cache`) plus a provider mirror configured through the standard `TF_CLI_CONFIG_FILE`, not by a second build artifact.
+There is **no fat/offline build** in v1: embedding k3d and terraform would re-introduce the binaries this decision removes and add 500+ MB. Air-gapped use is supported by pre-seeding the tool cache (`ATLAS_TOOLS_DIR` or `--tools-cache`) plus a provider mirror configured through the standard `TF_CLI_CONFIG_FILE`, not by a second build artifact.
 
 ### Managed tools
 
 | Tool | Why it is not embedded | Pinning |
 | --- | --- | --- |
 | `k3d` | v5.9.0 SDK hit a Docker client type conflict in the prototype build; CLI is supported | GitHub release; expected SHA-256 pinned in `pins.go` (the release ships only `checksums.txt`, no signature or attestation) |
-| `tofu` | OpenTofu internals are `internal/`; `terraform-exec` needs the binary | `tofudl` (`DownloadVersion` checks SHA-256 against `SHA256SUMS` and `SHA256SUMS` against the bundled OpenTofu GPG key) |
+| `terraform` | the module targets the pinned binary, not internals | plain HTTPS from `releases.hashicorp.com`; SHA-256 verified against the published `SHA256SUMS` values (the same values `mise.lock` carries) |
 
 - Cache: `~/.cache/atlas/bin/<tool>-<version>`; `atlas tools prune` removes versions older than the two current pins.
-- Pins live in one Go file (`cli/atlas/internal/tools/pins/pins.go`), aligned with `devbox.json` where the same tool is pinned there. Renovate updates it through a `customManagers` regex rule. Each pin is one line with a `// renovate:` comment naming the datasource and repository. k3d has one entry per platform, each with `currentValue` (tag) and `currentDigest` (SHA-256), on the `github-release-attachments` datasource. That datasource finds the current hash in the release's checksum manifest (`checksums.txt` for k3d) and takes the matching line from the new release; without a manifest it downloads the asset and hashes it. A `groupName` puts all k3d platforms in one PR. tofu pins only the version (`github-releases`), because `tofudl` checks GPG at download time.
-- `atlas tools path <tool>` prints the resolved path; `--tofu-bin` overrides tofu only.
+- Pins live in one Go file (`cli/atlas/internal/tools/pins/pins.go`), aligned with `mise.toml` where the same tool is pinned. Renovate updates k3d through a `customManagers` regex rule. Each pin is one line with a `// renovate:` comment naming the datasource and repository. k3d has one entry per platform, each with `currentValue` (tag) and `currentDigest` (SHA-256), on the `github-release-attachments` datasource. That datasource finds the current hash in the release's checksum manifest (`checksums.txt` for k3d) and takes the matching line from the new release; without a manifest it downloads the asset and hashes it. A `groupName` puts all k3d platforms in one PR. terraform pins the version plus per-platform SHA-256 from the official `SHA256SUMS` (the same values `mise.lock` carries); version and checksums move together.
+- `atlas tools path <tool>` prints the resolved path; `--terraform-bin` overrides terraform only.
 - Every download is checksum-verified before execution; failures name the tool, version, and expected checksum.
 - k3d publishes no signature, so its `checksums.txt` only guards against corruption. `atlas` therefore never trusts a checksum fetched at runtime from the same release: the per-platform SHA-256 for each pinned k3d version lives in `pins.go`, and the Renovate PR updates it in the same reviewed change. The hash is fixed when that PR merges, so a release asset replaced later fails verification.
 
@@ -721,7 +717,7 @@ There is **no fat/offline build** in v1: embedding k3d and tofu would re-introdu
 | Size | Not promised in this ADR. The dependency probe of 2026-12-09 gives about 81 MiB as a lower bound, most of it client-go plus the 1Password SDK's embedded WASM core (Findings). Phase 1 records the measured size in the PR. |
 | Release | Existing semantic-release workflow owns tags and the GitHub Release; GoReleaser attaches archives from that release. No second versioning scheme: Go resolves versions of a module in a subdirectory only from tags prefixed with that directory, so the release job also pushes `cli/atlas/v<version>` on the same commit as `v<version>`. |
 | Artifacts | `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`, `checksums.txt`, SBOM. |
-| Install | Release archive, `go install github.com/<owner>/k8s-homelab/cli/atlas/cmd/atlas@v<version>` (resolved through the `cli/atlas/v<version>` tag), and a `devbox.json` entry in Phase 4. No Homebrew tap in v1. |
+| Install | Release archive, `go install github.com/<owner>/homelab/cli/atlas/cmd/atlas@v<version>` (resolved through the `cli/atlas/v<version>` tag), and a `mise.toml` entry in Phase 4. No Homebrew tap in v1. |
 | Fork safety | No hard-coded runner labels or owner names; `scripts/check-fork-safe-workflows.sh` enforces it. |
 | Reproducibility | `-trimpath`, no build-time network access; libraries come from `go.sum`. |
 
@@ -731,7 +727,7 @@ All failures are wrapped in one type so every command reports the same shape:
 
 ```go
 type ToolError struct {
-    Tool      string // "k3d", "docker", "tofu", "kube", "argocd", "secrets"
+    Tool      string // "k3d", "docker", "terraform", "kube", "argocd", "secrets"
     Operation string // "cluster.create", "network.create", "apply", "app.wait"
     Cause     error
     Hint      string
@@ -744,17 +740,17 @@ func (e *ToolError) Unwrap() error { return e.Cause }
 | Component | Typed handling | Hint examples |
 | --- | --- | --- |
 | k3d (managed CLI) | `*exec.ExitError` + stderr classification | Docker unreachable → "Start Docker"; `already exists` → "Use the existing cluster or delete it with `atlas down --local`"; `port ... in use` → "Free the API port". |
-| tofu (`terraform-exec`) | `*tfexec.ErrNoSuitableBinary`, `*tfexec.ErrVersionMismatch`, `*tfexec.ErrManualEnvVar`; non-zero exits are `*exec.ExitError` | Provider download, state lock, invalid config. |
+| terraform (`terraform-exec`) | `*tfexec.ErrNoSuitableBinary`, `*tfexec.ErrVersionMismatch`, `*tfexec.ErrManualEnvVar`; non-zero exits are `*exec.ExitError` | Provider download, state lock, invalid config. |
 | Kubernetes (`client-go`) | `apierrors.IsNotFound`, `IsAlreadyExists`, `IsConflict`, `IsForbidden` | "Resource exists but is not in this target's state; `atlas adopt` is not supported"; "Check RBAC/context". |
 | Argo CD (client-go waits) | `apierrors.IsNotFound` on the Application; Deployment conditions; wait timeout | "Application `platform-pocket-id` not created yet; check the root app sync"; "argocd-server not Available after <budget>"; "Application not Healthy; see `atlas status`". |
 | Docker (client) | client errors for daemon connection and network create | "Start Docker"; "Network `k3d-<name>` exists with another MTU". |
 | sops | wrapped errors; MAC mismatch is the common one | "Wrong age identity or corrupted file". |
 | age | `age.ErrIncorrectIdentity`, `*age.NoIdentityMatchError` via `errors.As` | "The configured age key does not match the recipients". |
 | 1Password | SDK error for service accounts; Connect HTTP status (401/403/404) for Connect | "Check `OP_SERVICE_ACCOUNT_TOKEN` or `OP_CONNECT_TOKEN`, vault, and item name". |
-| State backend (`pg`) | `pgx` connection errors; `tofu` `Workspace is already locked`; `atlas` session lock not acquired; `state pull` decrypt failure | "Postgres unreachable: check `state.pg.conn_str_key`"; "Another `atlas` run holds target `<id>`"; "State passphrase does not decrypt this state". |
+| State backend (`pg`) | `pgx` connection errors; `terraform` `Workspace is already locked`; `atlas` session lock not acquired; `state pull` decrypt failure | "Postgres unreachable: check `state.pg.conn_str_key`"; "Another `atlas` run holds target `<id>`"; "State passphrase does not decrypt this state". |
 | `net/http` waits | timeout/connection errors | "MagicDNS still not answering; Layer 3 would 502". |
 
-Exit codes: `0` success; `1` operational failure; `2` usage/config error (unknown flag or key, invalid target combination, target mismatch with `target.json`, missing or wrong `--confirm`). On SIGINT/SIGTERM `atlas` forwards the signal to the running `tofu` child, waits for it to exit so Terraform can release its own state lock, and only then releases the advisory lock. A second signal kills the child; the lock is still released only after the child is gone.
+Exit codes: `0` success; `1` operational failure; `2` usage/config error (unknown flag or key, invalid target combination, target mismatch with `target.json`, missing or wrong `--confirm`). On SIGINT/SIGTERM `atlas` forwards the signal to the running `terraform` child, waits for it to exit so Terraform can release its own state lock, and only then releases the advisory lock. A second signal kills the child; the lock is still released only after the child is gone.
 
 ## Consequences
 
@@ -770,7 +766,7 @@ Exit codes: `0` success; `1` operational failure; `2` usage/config error (unknow
 ### Negative
 
 - A new Go project to own: dependencies, releases, CVE updates, and a binary that must be measured.
-- `tofu` remains an external engine and `k3d` an external binary; the "single binary" goal is one installed artifact, not zero downloads.
+- `terraform` remains an external engine and `k3d` an external binary; the "single binary" goal is one installed artifact, not zero downloads.
 - No adoption of existing state: bootstrapping a cluster that already has these resources fails with `already exists` until `atlas adopt` exists.
 - Terraform state contains secrets and must be protected; this is inherent to Terraform, not removed by the CLI. On `local` it is plain under `.atlas/` unless encryption is enabled; on `pg` it is always encrypted, and the passphrase becomes one more secret that must not be lost.
 - The `pg` backend adds a dependency on a Postgres server outside the clusters and on `pgx` in the binary.
@@ -785,9 +781,9 @@ Exit codes: `0` success; `1` operational failure; `2` usage/config error (unknow
 | Risk | Likelihood | Impact | Mitigation |
 | --- | --- | --- | --- |
 | Staged logic drifts from `just provision` | Medium | High | The exact gates and flags are specified in §8; parity integration runs old and new flows on separate clusters in the same PR. |
-| The `terraform/` module is not yet proven on OpenTofu (the repo runs Terraform 1.15.0 today). Provider availability is no longer the open part: all ten providers resolve in the OpenTofu registry (Findings) | Medium | Medium | Phase 1 runs `tofu init`, `validate`, and a full `up --local` on a generated root; `--tofu-bin` accepts `terraform` as a fallback. |
-| `tofudl` is pre-1.0 (`v0.0.1`, one tag) and could stall or change its API | Medium | Low | Keep it behind the tools interface; the fallback is a plain download of the archive, `SHA256SUMS` and `.gpgsig` with the same GPG check, which is all the library does. |
-| `terraform-exec` breaks with a future tofu release | Low | Medium | Pin tofu via `tofudl`; keep the engine behind one interface; `--tofu-bin` as an escape hatch. |
+| `terraform/` module under OpenTofu | n/a on this line | n/a | The Forgejo line runs `terraform` 1.15.0 (mise) and `atlas` drives the same binary; the OpenTofu question stays a GitHub-line topic. |
+| A `terraform` release moves between pin bumps | Low | Medium | The engine is pinned with per-platform SHA-256 from the official `SHA256SUMS`; version and checksums move together. |
+| Provider resolution on a fresh root | Low | Medium | First `init` resolves from `registry.terraform.io` (provider versions verified in Findings); `.terraform.lock.hcl` is created inside the target dir. |
 | Secret leaked in logs or generated files | Low | High | Secrets only via `TF_VAR_*`; redaction rules; golden test asserts `main.tf.json` contains no secret values. |
 | k3d CLI arguments drift from `just k3d-up` | Medium | Medium | Pin k3d 5.9.x; integration test asserts snapshotter, `--disable=servicelb`, and MTU behavior. |
 | Air-gapped host cannot download tools | Medium | Medium | Pre-seed `ATLAS_TOOLS_DIR`; `atlas tools path` verifies the cache; no fat build in v1. |
@@ -803,7 +799,7 @@ Exit codes: `0` success; `1` operational failure; `2` usage/config error (unknow
 | --- | --- | --- |
 | k3d Go SDK | `github.com/k3d-io/k3d/v5/pkg/client` exists (MIT) with `ClusterCreate/Delete/Get/List`, `KubeconfigWrite`. Not embedded: the prototype build (with helm in the tree) failed on a moby/moby vs docker/docker `DeviceRequest` and `BuildCachePrune` mismatch that `replace` did not fix; not re-tested without helm. Few typed errors (`ClusterGetNoNodesFoundError` at `pkg/client/cluster.go:834`, `ErrLBConfig*`, `ErrNodeAddPortsExists`, runtime sentinels); no "already exists" sentinel, the CLI calls `ClusterGet` first (`cmd/cluster/clusterCreate.go:146`). | k3d v5.9.0 source; live build |
 | client-go | Pure Go; `*errors.StatusError` with working `apierrors.IsNotFound`/`IsAlreadyExists` on a real k3d cluster. Watch: `Until`, `UntilWithSync`, `NewRetryWatcher` (no `watch.WithTimeout`). | client-go live test |
-| terraform-exec + tofu | Works with `tofu` via `SetTerraformBinary`. Typed errors: `*tfexec.ErrNoSuitableBinary`, `*tfexec.ErrVersionMismatch`, `*tfexec.ErrManualEnvVar`. Non-zero exits: `*exec.ExitError` with stderr. | terraform-exec tfexec/errors.go |
+| terraform-exec + terraform | Works with `terraform` via `SetTerraformBinary`. Typed errors: `*tfexec.ErrNoSuitableBinary`, `*tfexec.ErrVersionMismatch`, `*tfexec.ErrManualEnvVar`. Non-zero exits: `*exec.ExitError` with stderr. | terraform-exec tfexec/errors.go |
 | OpenTofu internals | `internal/` packages; no stable embedding API. Use the binary. | ADR-045 draft PR #162 |
 | `tofudl` (2026-12-09) | `v0.0.1` is the only tag (last commit 2026-09-04). API: `New(...ConfigOpt)`, `Downloader.Download`, `DownloadVersion`, `ListVersions`, `DownloadArtifact`, `VerifyArtifact`. `DownloadVersion` always calls `VerifyArtifact`: SHA-256 against `SHA256SUMS`, then `SHA256SUMS` against a GPG signature (bundled key, `ConfigGPGKey` overrides). Mirror support: `NewMirror`, `NewFilesystemStorage`, `ConfigDownloadMirrorURLTemplate`. No cosign check. | `go doc github.com/opentofu/tofudl@v0.0.1`; `downloader_download_version.go:64` |
 | k3d release assets (2026-12-09) | Latest `v5.9.0`: seven binaries plus `checksums.txt` (`<sha256>  <file>`). No `.sig`, `.pem`, SBOM, or GitHub attestation (attestations API 404). | `gh api repos/k3d-io/k3d/releases/latest` |
@@ -823,7 +819,7 @@ Exit codes: `0` success; `1` operational failure; `2` usage/config error (unknow
 | 1Password Go SDK (v0.5.0, rechecked 2026-12-09) | Service-account tokens work with `CGO_ENABLED=0`: the SDK runs an embedded 13.4 MB `core.wasm` through Extism, so it needs no C toolchain. Desktop-app auth needs CGO (`shared_lib_core_no_cgo.go` returns an error), so a static `atlas` cannot use it. Connect is not supported; the README roadmap points to `github.com/1Password/connect-sdk-go`. `atlas` keeps calling the Connect REST API directly. | SDK source and README at v0.5.0 |
 | Dependency probe (2026-12-09) | One `main.go` importing client-go (`kubernetes`, `clientcmd`, `dynamic`), `sops/v3/decrypt`, `age`, the 1Password SDK, `moby/moby/client`, cobra and `tfexec` builds with `CGO_ENABLED=0 -trimpath -ldflags="-s -w"` on Go 1.26.5 for linux/amd64. Versions: client-go v0.37.4, sops v3.13.3, age v1.4.0, 1Password SDK v0.5.0, moby client v0.6.3, cobra v1.10.2, terraform-exec v0.26.0. Size: 64.5 MiB without the 1Password SDK, 80.9 MiB with a reachable service-account call (the WASM core and its runtime add about 16 MiB). The probe only references most packages, so the real binary will be somewhat larger. Go floor: `go 1.26.0`, set by client-go and apimachinery. | local build in a scratch module; `go.mod` of each dependency |
 | helm/gojq/yq/gh | Not used by the bootstrap path: the helm provider runs inside Terraform, and JSON/YAML handling is standard-library or typed. Removed from v1. | examples/justfile.common, examples/complete/justfile |
-| ADR-045 status | Draft PR #162, branch `docs/adr-opentofu`; not merged. This ADR treats `tofu` as the engine name and does not depend on it. | `gh pr view 162` |
+| Engine binary | The Forgejo line pins `terraform` 1.15.0 in `mise.toml`/`mise.lock` (the toolchain ADR is still a draft on the GitHub line); this ADR follows the line's convention and drives `terraform`, pinned and checksum-verified by `atlas` like `k3d`. | `mise.lock`; `releases.hashicorp.com/terraform/1.15.0/terraform_1.15.0_SHA256SUMS` |
 | devbox toolchain | Go 1.24 (below the 1.26 floor, see Requirement 12), terraform 1.15.0, k3d 5.9.0, kubectl 1.33.3, sops 3.11.0, age 1.3.1. | `devbox.json` |
 
 ## Decisions (owner, 2026-12-08 and 2026-12-09)
@@ -832,7 +828,7 @@ Exit codes: `0` success; `1` operational failure; `2` usage/config error (unknow
 | --- | --- | --- |
 | 1 | CLI name | **`atlas`** |
 | 2 | Implementation style | **Native Go**, not a wrapper around the recipes. Shell-out only where embedding is impossible. |
-| 3 | External binaries | **`k3d` and `tofu` only**; downloaded, pinned, checksum-verified, cached. |
+| 3 | External binaries | **`k3d` and `terraform` only**; downloaded, pinned, checksum-verified, cached. |
 | 4 | Config | **Repository `atlas.yaml` is the prod profile used by default**; `--config <path>` replaces it entirely (no merge). |
 | 5 | Runtime dependency on `examples/` | **None.** The CLI generates `.atlas/clusters/<id>/main.tf.json` from config + the `terraform/` module; the root-level `coredns_custom` resource is emitted from config (`coredns.enabled`), not copied. |
 | 6 | Targets | Existing cluster via `--kubeconfig`/`--context`/existing `KUBECONFIG`; local k3d only with `--local`; only `up` may create a local cluster; no target is an error with a hint. |
@@ -847,7 +843,7 @@ Exit codes: `0` success; `1` operational failure; `2` usage/config error (unknow
 | 15 | Wiring expressions (2026-12-09) | **Moved into the module** in Phase 1; `atlas.yaml` holds literals and secret references only. |
 | 16 | Prod state (2026-12-09) | The platform has **not** been applied to the prod cluster yet; the prod profile's first apply starts from an empty `.atlas` state. |
 | 17 | Code location (2026-12-09) | **`cli/atlas/` with its own `go.mod`**, not a root module: the repo root stays free of Go files, and releases add a `cli/atlas/v<version>` tag for `go install`. The runtime directory `.atlas/` stays at the repo root. |
-| 18 | Dependency updates (2026-12-09) | **Renovate**, one tool for `cli/atlas/go.mod`, the k3d version plus per-platform SHA-256 and the tofu version in `pins.go` (regex manager), GitHub Actions and `devbox.json`. Chosen over Dependabot because Dependabot cannot edit `pins.go` and would need a separate workflow, and because Renovate also runs on GitLab and Forgejo/Gitea if the repo leaves GitHub. |
+| 18 | Dependency updates (2026-12-09) | **Renovate**, one tool for `cli/atlas/go.mod`, the k3d version plus per-platform SHA-256 and the terraform version in `pins.go` (regex manager), GitHub Actions and `devbox.json`. Chosen over Dependabot because Dependabot cannot edit `pins.go` and would need a separate workflow, and because Renovate also runs on GitLab and Forgejo/Gitea if the repo leaves GitHub. |
 | 19 | State backend (2026-12-09) | **`local` by default, `pg` optional, both in v1** (§11). `pg` stores one workspace per target, requires OpenTofu state encryption (PBKDF2 + AES-GCM via `TF_ENCRYPTION`), and is guarded by an `atlas` session advisory lock for the whole run. The connection string and passphrase come from the secret store. |
 
 ### Out of scope / deferred

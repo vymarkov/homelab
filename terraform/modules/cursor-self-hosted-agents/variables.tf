@@ -69,6 +69,13 @@ variable "github_username" {
   default     = ""
 }
 
+variable "cursor_extra_env_secret" {
+  description = "Secret part of cursor extra_env; merged into config.extra_env inside the module"
+  type        = map(string)
+  sensitive   = true
+  default     = {}
+}
+
 # ---------------------------------------------------------------------------
 # env — environment identifier (prod, sandbox, etc.)
 # ---------------------------------------------------------------------------

@@ -17,10 +17,11 @@ module "cursor_self_hosted_agents" {
     extra_env_restart_on_change = var.cursor_self_hosted_agents_config.extra_env_restart_on_change
   }
 
-  cursor_api_key  = var.cursor_self_hosted_agents_api_key
-  github_pat      = var.cursor_self_hosted_agents_github_pat
-  github_username = var.cursor_self_hosted_agents_github_username
-  env             = var.env
+  cursor_api_key          = var.cursor_self_hosted_agents_api_key
+  github_pat              = var.cursor_self_hosted_agents_github_pat
+  github_username         = var.cursor_self_hosted_agents_github_username
+  env                     = var.env
+  cursor_extra_env_secret = var.cursor_extra_env_secret
 }
 
 output "cursor_agents_deploy" {

@@ -4,7 +4,7 @@
 # if kubernetes_manifest fails on missing DNSConfig CRD.
 
 resource "kubernetes_manifest" "tailscale_dnsconfig" {
-  count = var.tailscale_operator_enabled && var.tailscale_dnsconfig_enabled ? 1 : 0
+  count = var.tailscale_operator_enabled && local.tailscale_dnsconfig_effective ? 1 : 0
 
   manifest = {
     apiVersion = "tailscale.com/v1alpha1"

@@ -88,4 +88,7 @@ locals {
       "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=app-litellm"
     }
   }
+
+  # DNSConfig is enabled when either the explicit flag or the T3 relay is on.
+  tailscale_dnsconfig_effective = var.tailscale_dnsconfig_enabled || var.t3_relay_enabled
 }

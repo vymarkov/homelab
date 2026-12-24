@@ -1,0 +1,117 @@
+# yaml-language-server: $schema=./atlas.schema.json
+# atlas.yaml — default profile for `atlas up --local` (reuses examples/complete secrets; ADR-046 Task 17).
+version: 1
+target:
+  k3d_name: atlas
+secrets:
+  provider: sops
+  file: examples/complete/secrets.enc.yaml
+  map:
+    argocd_github_token: argocd.github_token
+    secrets_repo_read_token: argocd.github_token
+    hermes_mcp_gateway_key: { key: hermes.mcp_gateway_key, default: "" }
+    sops_age_private_key: sops_operator.age_private_key
+    pocketid_api_token: pocket_id.api_token
+    coderd_api_token: coder.api_token
+    coder_github_app_client_id: coder.github_app.client_id
+    coder_github_app_client_secret: coder.github_app.client_secret
+    coder_github_app_install_url: coder.github_app.install_url
+    backstage_coder_token: { key: backstage.coder_token, default: "" }
+    hermes_openrouter_api_key: { key: hermes.openrouter_api_key, default: "" }
+    hermes_telegram_bot_token: { key: hermes.telegram_bot_token, default: "" }
+    hermes_api_server_key: { key: hermes.api_server_key, default: "" }
+    hermes_telegram_allowed_users: { key: hermes.telegram.allowed_users, default: "" }
+    verdaccio_htpasswd: verdaccio.htpasswd
+    gha_runner_github_token: { key: gha_runners.github_token, default: "" }
+    tailnet_network_name: { key: tailscale.network_name, sensitive: false }
+    tailscale_oauth_client_id: tailscale.oauth_client_id
+    tailscale_oauth_client_secret: tailscale.oauth_client_secret
+    argocd_backup_s3_access_key: argocd.backup.s3_access_key
+    argocd_backup_s3_secret_key: argocd.backup.s3_secret_key
+    cloudflare_api_token: { key: cloudflare.api_token, default: null }
+    cloudflare_account_id: { key: cloudflare.account_id, default: "" }
+    public_domain: { key: cloudflare.public_domain, default: "" }
+    cursor_self_hosted_agents_api_key: cursor.api_key
+    cursor_self_hosted_agents_github_pat: cursor.github_token
+    cursor_self_hosted_agents_github_username: cursor.github_username
+state:
+  backend: local
+coredns:
+  enabled: true
+  nameserver_ip: 10.43.0.20
+module:
+  # env is unset on purpose: --local derives it (ENV, DEVPOD_WORKSPACE_ID, HOSTNAME)
+  # so each host gets its own MagicDNS names on the shared tailnet (ADR-046 §3).
+  argocd_root_app_enabled: true
+  coder_enabled: true
+  coder_template_enabled: false
+  coder_external_auth_enabled: true
+  argocd_code_revision: master
+  argocd_features_profile: k3d
+  argocd_github_repo_url: https://github.com/vymarkov/homelab.git
+  argocd_enabled: true
+  argocd_ui_enabled: true
+  argocd_restore_from_backup: false
+  argocd_backup_enabled: false
+  argocd_backup_s3_bucket: ""
+  argocd_backup_s3_region: us-east-1
+  argocd_backup_s3_endpoint: ""
+  backstage_enabled: true
+  backstage_remote_clusters: {}
+  backstage_remote_reader_enabled: false
+  onetimesecret_enabled: true
+  vaultwarden_enabled: true
+  forgejo_enabled: true
+  forgejo_backup_enabled: false
+  forgejo_data_bucket: forgejo-k3d-data
+  forgejo_backup_bucket: forgejo-k3d-backup
+  hermes_agent_enabled: false
+  hermes_mcp_gateway_url: http://100.79.19.67:4000/mcp
+  litellm_enabled: true
+  verdaccio_enabled: true
+  github_actions_runners_enabled: false
+  tailscale_operator_enabled: true
+  tailscale_dnsconfig_enabled: false
+  tailscale_nameserver_cluster_ip: 10.43.0.20
+  tailscale_nameserver_image_tag: unstable
+  t3_relay_enabled: false
+  # ADR-052: per-app secrets go through the ESO SOPS provider reading the
+  # committed dummies from the secrets repo; the old sops operator is off.
+  sops_secrets_operator_enabled: false
+  external_secrets_enabled: true
+  eso_sops_provider_enabled: true
+  eso_sops_cutover: false
+  secrets_repo_clone_url: https://github.com/vymarkov/homelab.git
+  secrets_repo_branch: master
+  secrets_repo_path: examples/complete/secrets
+  network_policies_enabled: false
+  object_storage_enabled: true
+  object_storage_bucket: default
+  object_storage_buckets:
+    - argocd
+    - verdaccio
+    - cnpg
+    - vaultwarden-backup
+    - forgejo-k3d-data
+    - forgejo-k3d-backup
+  postgresql_backup_enabled: true
+  atuin_enabled: false
+  atuin_open_registration: true
+  argocd_overlay_repo_url: ""
+  argocd_overlay_revision: HEAD
+  argocd_overlay_path: overlay
+  argocd_overlay_apps: []
+  cursor_self_hosted_agents_config:
+    enabled: true
+    mode: my_machines
+    extra_env:
+      KUBE_CONFIG_PATH: /workspace/kubeconfig
+    extra_env_restart_on_change: true
+    replicas: 0
+    image: ghcr.io/vymarkov/homelab/devcontainer:master
+    workspace_repo_url: https://github.com/vymarkov/homelab.git
+    dotfiles_repo_url: https://github.com/vymarkov/dotfiles.git
+    pvc:
+      size: 50Gi
+      storage_class: local-path
+    namespace: cursor-agents

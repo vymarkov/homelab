@@ -1,0 +1,39 @@
+# Atlas CLI CI. No secrets, no kube cluster.
+# Tools: actions/setup-go (no unverified curl).
+# RUNNER_LABEL (repo variable) moves the job off GitHub-hosted minutes;
+# a fork without the variable falls back to ubuntu-24.04.
+name: Atlas CI
+
+on:
+  push:
+    paths:
+      - cli/atlas/**
+      - .github/workflows/atlas-ci.yaml
+  pull_request:
+    paths:
+      - cli/atlas/**
+      - .github/workflows/atlas-ci.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  check-atlas:
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: cli/atlas/go.mod
+          cache-dependency-path: cli/atlas/go.sum
+
+      - name: Vet
+        run: go -C cli/atlas vet ./...
+
+      - name: Test
+        run: go -C cli/atlas test ./...
+
+      - name: Build
+        run: CGO_ENABLED=0 go -C cli/atlas build -trimpath -ldflags="-s -w" -o /dev/null ./cmd/atlas

@@ -13,7 +13,7 @@ kustomize = "5.7.0"
 gomplate = "4.3.3"
 just = "1.58.0"
 gh = "2.92.0"
-go = "1.24.13"
+go = "1.26.5"
 docker-cli = "27.4.1"
 coder = "2.34.7"
 
