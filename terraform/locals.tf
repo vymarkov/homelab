@@ -67,7 +67,7 @@ locals {
       "gethomepage.dev/icon"         = "vaultwarden.png"
       "gethomepage.dev/description"  = "Password manager"
       "gethomepage.dev/href"         = "https://vaultwarden${local.ts_suffix}.${local.base_domain}"
-      "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=app-vaultwarden"
+      "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=app-vaultwarden,app.kubernetes.io/controller=main"
     }
     forgejo = {
       "gethomepage.dev/enabled"      = "true"

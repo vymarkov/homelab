@@ -124,10 +124,11 @@ resources (ADR-037). An app carries its own group and client CR in its own
 values (app-template `rawResources`, the chart's extra-objects list, a local
 wrapper chart that vendors the upstream one — `helm/charts/litellm`, or the
 roster ApplicationSet's `templatePatch` — hermes) and its row sets
-`waitForCrds: "true"`. Only an app whose chart cannot carry them goes
-into `helm/charts/pocket-id-clients/values.yaml` plus `local.pocketid_clients` in
-`terraform/argocd.tf`, gated on the app's own `var.<app>_enabled`. Pocket ID OIDC
-itself is always on. Never a `pocketid_*` resource
+`waitForCrds: "true"`. Argo CD and Homepage are the last clients in
+`helm/charts/pocket-id-clients/values.yaml` plus `local.pocketid_clients` in
+`terraform/argocd.tf` — never add a new one there (owner decision,
+2026-12-24); a chart that cannot carry its CRs runs on `app-template`. Pocket
+ID OIDC itself is always on. Never a `pocketid_*` resource
 or a Terraform-seeded `*-oidc` Secret. Details: the
 [`adding-an-app`](.agents/skills/adding-an-app/SKILL.md) skill.
 
