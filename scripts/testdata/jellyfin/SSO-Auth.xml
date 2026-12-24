@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PluginConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <SamlConfigs />
+  <OidConfigs>
+    <item>
+      <key>
+        <string>pocket-id</string>
+      </key>
+      <value>
+        <PluginConfiguration>
+          <OidEndpoint>https://old.example.test</OidEndpoint>
+          <OidClientId>jellyfin</OidClientId>
+          <OidSecret>first</OidSecret>
+          <Enabled>true</Enabled>
+          <EnableAuthorization>false</EnableAuthorization>
+          <PreserveAdminPermissions>true</PreserveAdminPermissions>
+          <SchemeOverride>https</SchemeOverride>
+          <PortOverride xsi:nil="true" />
+          <CanonicalLinks>
+            <item>
+              <key>
+                <string>alice</string>
+              </key>
+              <value>
+                <guid>11111111-2222-3333-4444-555555555555</guid>
+              </value>
+            </item>
+          </CanonicalLinks>
+          <DisablePushedAuthorization>true</DisablePushedAuthorization>
+        </PluginConfiguration>
+      </value>
+    </item>
+  </OidConfigs>
+</PluginConfiguration>

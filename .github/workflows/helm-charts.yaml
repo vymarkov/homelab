@@ -14,6 +14,8 @@ on:
       - mise.lock
       - scripts/check-verdaccio.sh
       - scripts/check-pocket-id-clients.sh
+      - scripts/check-jellyfin.sh
+      - scripts/testdata/jellyfin/**
       - terraform/argocd.tf
       - argocd/apps/**
       - argocd/bootstrap/applicationset.yaml
@@ -29,6 +31,8 @@ on:
       - mise.lock
       - scripts/check-verdaccio.sh
       - scripts/check-pocket-id-clients.sh
+      - scripts/check-jellyfin.sh
+      - scripts/testdata/jellyfin/**
       - terraform/argocd.tf
       - argocd/apps/**
       - argocd/bootstrap/applicationset.yaml
@@ -75,6 +79,7 @@ jobs:
           if [ -d helm/charts/pocket-id-clients ]; then
             ./scripts/check-pocket-id-clients.sh
           fi
+          ./scripts/check-jellyfin.sh
 
       - name: Chart.yaml version must change when a chart already exists on master
         run: |

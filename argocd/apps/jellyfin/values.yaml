@@ -1,0 +1,233 @@
+# Jellyfin (ADR-056) on app-template. One Deployment, one config PVC, the Pocket ID
+# CRs. Image tags, digests and the plugin pin are bumped by hand (Renovate does
+# not read this file). Runs as root: the image has no USER.
+defaultPodOptions:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+
+controllers:
+  main:
+    forceRename: app-jellyfin
+    strategy: Recreate
+    replicas: 1
+    annotations:
+      secret.reloader.stakater.com/reload: "jellyfin-oidc"
+    initContainers:
+      sso-config:
+        image:
+          repository: python
+          tag: 3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+        env:
+          CONFIG_DIR: /config
+          PLUGIN_VERSION: "5.1.1"
+          PLUGIN_SHA256: db126b4763bda3a3754fa2103232fc03ef1bf929cfeda35f2e9af39c875233b1
+          OIDC_ISSUER_URL:
+            valueFrom:
+              secretKeyRef: {name: jellyfin-oidc, key: issuer_url}
+          OIDC_CLIENT_ID:
+            valueFrom:
+              secretKeyRef: {name: jellyfin-oidc, key: client_id}
+          OIDC_CLIENT_SECRET:
+            valueFrom:
+              secretKeyRef: {name: jellyfin-oidc, key: client_secret}
+        command: ["python3", "-I", "-c"]
+        args:
+          - |
+            import hashlib, os, re, shutil, sys, urllib.request, zipfile
+            import xml.etree.ElementTree as ET
+            from pathlib import Path
+
+            env = {}
+            for key in ("CONFIG_DIR", "PLUGIN_VERSION", "PLUGIN_SHA256",
+                        "OIDC_ISSUER_URL", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET"):
+                env[key] = os.environ.get(key, "").strip()
+                if not env[key]:
+                    sys.exit(f"sso-config: {key} is empty")
+            config, version = Path(env["CONFIG_DIR"]), env["PLUGIN_VERSION"]
+            plugins = config / "plugins"
+
+            # (a) Verified zip: download only when the cached copy is missing or wrong.
+            name = f"sso-authentication_{version}"
+            cached = config / "plugin-cache" / f"{name}.zip"
+            sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+            if not (cached.is_file() and sha(cached) == env["PLUGIN_SHA256"]):
+                cached.parent.mkdir(parents=True, exist_ok=True)
+                part = cached.with_suffix(".part")
+                url = f"https://github.com/K0lin/jellyfin-plugin-sso/releases/download/v{version}/{name}.zip"
+                with urllib.request.urlopen(url, timeout=60) as r, part.open("wb") as f:
+                    shutil.copyfileobj(r, f)
+                if sha(part) != env["PLUGIN_SHA256"]:
+                    part.unlink()
+                    sys.exit("sso-config: plugin sha256 mismatch")
+                part.replace(cached)
+
+            # (b) Exactly one plugin version on disk.
+            plugins.mkdir(parents=True, exist_ok=True)
+            for old in plugins.glob("sso-authentication_*"):
+                shutil.rmtree(old)
+            with zipfile.ZipFile(cached) as z:
+                z.extractall(plugins / name)
+
+            # (c) SSO-Auth.xml. Never pretty-print: the plugin's ReadXml rejects an
+            # empty dictionary that contains whitespace, and Jellyfin then replaces
+            # the file with defaults.
+            target = plugins / "configurations" / "SSO-Auth.xml"
+            ET.register_namespace("xsi", "http://www.w3.org/2001/XMLSchema-instance")
+            ET.register_namespace("xsd", "http://www.w3.org/2001/XMLSchema")
+            if target.exists():
+                try:
+                    root = ET.parse(target).getroot()
+                except ET.ParseError as e:
+                    sys.exit(f"sso-config: {target} does not parse, left untouched: {e}")
+                if root.tag != "PluginConfiguration":
+                    sys.exit(f"sso-config: {target} has root {root.tag}, left untouched")
+            else:
+                root = ET.Element("PluginConfiguration")
+                ET.SubElement(root, "SamlConfigs")
+
+            def child(parent, tag):
+                found = parent.find(tag)
+                return ET.SubElement(parent, tag) if found is None else found
+
+            providers = child(root, "OidConfigs")
+            item = next((i for i in providers.findall("item")
+                         if i.findtext("key/string") == "pocket-id"), None)
+            if item is None:
+                if len(providers) == 0:
+                    providers.text = None
+                item = ET.SubElement(providers, "item")
+                ET.SubElement(ET.SubElement(item, "key"), "string").text = "pocket-id"
+            provider = child(child(item, "value"), "PluginConfiguration")
+            for tag, value in {
+                "OidEndpoint": env["OIDC_ISSUER_URL"],
+                "OidClientId": env["OIDC_CLIENT_ID"],
+                "OidSecret": env["OIDC_CLIENT_SECRET"],
+                "Enabled": "true",
+                "EnableAuthorization": "false",
+                "PreserveAdminPermissions": "true",
+                "SchemeOverride": "https",
+            }.items():
+                child(provider, tag).text = value
+
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_suffix(".xml.tmp")
+            tmp.unlink(missing_ok=True)
+            with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+                ET.ElementTree(root).write(f, encoding="utf-8", xml_declaration=True)
+                f.flush()
+                os.fsync(f.fileno())
+            ET.parse(tmp)
+            tmp.replace(target)
+            print(f"sso-config: plugin {version} installed, provider pocket-id rendered")
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}
+          limits: {cpu: 500m, memory: 256Mi}
+    containers:
+      main:
+        image:
+          repository: docker.io/jellyfin/jellyfin
+          tag: "12.4@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771"
+        probes:
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              tcpSocket: {port: 8096}
+              periodSeconds: 10
+              failureThreshold: 30
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet: {path: /health, port: 8096}
+              initialDelaySeconds: 10
+              periodSeconds: 10
+              timeoutSeconds: 5
+              failureThreshold: 6
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet: {path: /health, port: 8096}
+              initialDelaySeconds: 10
+              periodSeconds: 10
+              timeoutSeconds: 5
+              failureThreshold: 3
+        resources:
+          requests: {cpu: 250m, memory: 512Mi}
+          limits: {cpu: "4", memory: 2Gi}
+
+service:
+  main:
+    controller: main
+    type: ClusterIP
+    ports:
+      http:
+        port: 8096
+
+persistence:
+  config:
+    type: persistentVolumeClaim
+    accessMode: ReadWriteOnce
+    size: 10Gi
+    storageClass: local-path
+    annotations:
+      argocd.argoproj.io/sync-options: Delete=false,Prune=false
+    advancedMounts:
+      main:
+        main:
+          - path: /config
+        sso-config:
+          - path: /config
+  # server and path are consumer values (ADR-040 overlay). Empty on purpose:
+  # the render fails ("server not set") instead of starting an empty library.
+  media:
+    type: nfs
+    server: ""
+    path: ""
+    advancedMounts:
+      main:
+        main:
+          - path: /media
+            readOnly: true
+  cache:
+    type: emptyDir
+    sizeLimit: 20Gi
+    advancedMounts:
+      main:
+        main:
+          - path: /cache
+
+# Pocket ID group and OIDC client as pocket-id-operator CRs (ADR-037). Prune and
+# Delete are off: removing the app never deletes them in Pocket ID. Group
+# membership stays in the Pocket ID UI.
+rawResources:
+  pocket-id-group:
+    apiVersion: pocketid.internal/v1alpha1
+    kind: PocketIDUserGroup
+    forceRename: jellyfin-users
+    annotations:
+      argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    spec:
+      spec:
+        name: jellyfin-users
+        friendlyName: Jellyfin users
+  pocket-id-client:
+    apiVersion: pocketid.internal/v1alpha1
+    kind: PocketIDOIDCClient
+    forceRename: jellyfin
+    annotations:
+      argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    spec:
+      spec:
+        name: Jellyfin
+        clientID: jellyfin
+        isPublic: false
+        pkceEnabled: true
+        callbackUrls:
+          - "https://jellyfin{{ .Values.global.tsSuffix }}.{{ .Values.global.baseDomain }}/sso/OID/redirect/pocket-id"
+          - "https://jellyfin{{ .Values.global.tsSuffix }}.{{ .Values.global.baseDomain }}/sso/OID/r/pocket-id"
+        allowedUserGroups:
+          - name: jellyfin-users
+        secret:
+          name: jellyfin-oidc
