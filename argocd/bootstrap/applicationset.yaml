@@ -122,13 +122,13 @@ spec:
         syncOptions:
           - CreateNamespace=true
   templatePatch: |
-    {{- /* pocketId cluster params default to the Terraform defaults; a bare read is
-    fatal under missingkey=error on roots that predate ADR-037 (older branches
-    do not write the keys yet). */}}
-    {{- $pocketIdClients := "" }}
-    {{- if hasKey .values "pocketIdClients" }}{{ $pocketIdClients = .values.pocketIdClients }}{{ end }}
-    {{- $pocketIdStoreClientSecret := "true" }}
-    {{- if hasKey .values "pocketIdStoreClientSecret" }}{{ $pocketIdStoreClientSecret = .values.pocketIdStoreClientSecret }}{{ end }}
+    {{- /* pocketId cluster params default to the Terraform defaults ("", "true").
+    hasKey cannot probe .values — git-generator values arrive as
+    map[string]string, while hasKey takes map[string]interface{} — so read
+    through index, which yields "" for absent keys instead of erroring. */}}
+    {{- $pocketIdClients := index .values "pocketIdClients" }}
+    {{- $pocketIdStoreClientSecret := index .values "pocketIdStoreClientSecret" }}
+    {{- if eq $pocketIdStoreClientSecret "" }}{{ $pocketIdStoreClientSecret = "true" }}{{ end }}
     {{- $createNamespace := "true" }}
     {{- if hasKey . "createNamespace" }}
     {{- if eq .createNamespace "false" }}
