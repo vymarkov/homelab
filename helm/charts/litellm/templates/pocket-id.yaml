@@ -39,7 +39,10 @@ spec:
   callbackUrls:
     - {{ printf "https://litellm%s.%s/sso/callback" .Values.global.tsSuffix .Values.global.baseDomain | quote }}
   allowedUserGroups:
+    # The operator resolves group CRs in the client's namespace unless the ref
+    # carries the group's namespace explicitly.
     - name: litellm-admins
+      namespace: {{ .Values.pocketId.groupNamespace }}
   secret:
     name: litellm-oidc
     storeClientSecret: {{ ne (toString .Values.global.pocketIdStoreClientSecret) "false" }}

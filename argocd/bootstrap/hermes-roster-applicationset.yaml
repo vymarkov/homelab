@@ -158,6 +158,7 @@ spec:
                       - {{ printf "https://%s.%s/auth/callback" $host .baseDomain | toJson }}
                     allowedUserGroups:
                       - name: hermes-users
+                        namespace: pocket-id
                     secret:
                       enabled: false
         - repoURL: {{ .codeRepoUrl | toJson }}
