@@ -128,14 +128,16 @@ spec:
                 # Delete=false: dropping them from Git never deletes them in
                 # Pocket ID. Membership stays in the Pocket ID UI. One client
                 # per cluster: later roster entries share it (same app), they
-                # must not re-render these CRs.
+                # must not re-render these CRs. No sync-wave: the CRs must
+                # render in the same wave as the workload (a later wave never
+                # applies while the Deployment is unhealthy); the operator
+                # orders group before client itself and retries.
                 - apiVersion: pocketid.internal/v1alpha1
                   kind: PocketIDUserGroup
                   metadata:
                     name: hermes-users
                     namespace: pocket-id
                     annotations:
-                      argocd.argoproj.io/sync-wave: "1"
                       argocd.argoproj.io/sync-options: Prune=false,Delete=false
                   spec:
                     name: hermes-users
@@ -146,7 +148,6 @@ spec:
                     name: hermes
                     namespace: platform-apps
                     annotations:
-                      argocd.argoproj.io/sync-wave: "2"
                       argocd.argoproj.io/sync-options: Prune=false,Delete=false
                   spec:
                     name: "Hermes"

@@ -3,7 +3,12 @@
      clusterParams. storeClientSecret follows the adoption switch (Terraform
      pocketid_adopt_existing_secrets). Prune=false,Delete=false: dropping them
      from Git never deletes them in Pocket ID. Membership stays in the Pocket
-     ID UI. The operator writes the credentials Secret next to the client CR. */}}
+     ID UI. The operator writes the credentials Secret next to the client CR.
+     No sync-wave: these CRs must render in the same wave as the Deployment —
+     its env reads the operator-written litellm-oidc Secret, so a later wave
+     deadlocks a fresh install (the sync waits for the Deployment, the
+     Deployment waits for the Secret). The operator orders group before
+     client itself and retries. */}}
 {{- if .Values.pocketId.enabled }}
 {{- if not .Values.global.baseDomain -}}
 {{- fail "global.baseDomain is required when pocketId.enabled is true (ApplicationSet clusterParams)" -}}
@@ -14,7 +19,6 @@ metadata:
   name: litellm-admins
   namespace: {{ .Values.pocketId.groupNamespace }}
   annotations:
-    argocd.argoproj.io/sync-wave: "1"
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   name: litellm-admins
@@ -26,7 +30,6 @@ metadata:
   name: litellm
   namespace: {{ .Release.Namespace }}
   annotations:
-    argocd.argoproj.io/sync-wave: "2"
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   name: "LiteLLM"

@@ -2,7 +2,7 @@ apiVersion: v2
 name: litellm
 description: LiteLLM gateway (ADR-047) with the official litellm-helm chart vendored as a child, plus this app's Pocket ID CRs (ADR-037)
 type: application
-version: 0.1.0
+version: 0.1.1
 appVersion: "1.113.0"
 dependencies:
   - name: litellm-helm
