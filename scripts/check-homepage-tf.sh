@@ -46,7 +46,7 @@ if grep -n 'gethomepage.dev' terraform/atuin.tf terraform/linkding.tf; then
 fi
 
 if grep -n 'homepage_enabled' terraform/variables.tf terraform/homepage.tf \
-  terraform/pocketid-oidc.tf examples/complete/variables.tf examples/complete/main.tf \
+  examples/complete/variables.tf examples/complete/main.tf \
   examples/disaster-recovery/variables.tf examples/disaster-recovery/main.tf; then
   echo "homepage_enabled was removed; Homepage is always deployed" >&2
   exit 1
@@ -80,12 +80,8 @@ if grep -n 'gethomepage.dev' terraform/homepage.tf; then
   exit 1
 fi
 
-# ADR-037: Terraform only forgets the Layer 3 objects (removed blocks); the
-# Homepage group, client and Secret are operator CRs in the clients chart.
-for addr in pocketid_group.homepage_users pocketid_client.homepage kubernetes_secret_v1.homepage_oidc; do
-  grep -q "from = ${addr}\$" terraform/pocketid-oidc.tf \
-    || { echo "terraform/pocketid-oidc.tf must forget ${addr} with a removed block" >&2; exit 1; }
-done
+# ADR-037: the Homepage group, client and Secret are operator CRs in the
+# clients chart; Terraform has no Pocket ID resource.
 if grep -n 'resource "pocketid_' terraform/*.tf; then
   echo "Terraform must not create Pocket ID resources any more (ADR-037)" >&2
   exit 1

@@ -27,6 +27,9 @@ Group CRs live next to their client CR.
 - `terraform/pocketid-oidc.tf` holds only `removed { destroy = false }` blocks
   for 11 groups, 11 clients, 7 `*_oidc` Secrets and the OneTimeSecret cookie
   `random_password`. A consumer forgets them; nothing is deleted.
+  The release after v0.9.0 deletes this file and the placeholder `pocketid`
+  provider. Apply v0.8.0 or v0.9.0 first: a state that still holds `pocketid_*`
+  objects cannot plan without them.
 - Variable `pocketid_oidc_enabled` is **removed**: Pocket ID OIDC is part of the
   platform (owner decision, 2026-12-24). Both operator rows are on in
   `features.yaml` and Argo CD SSO is always configured. A client CR comes with

@@ -3,7 +3,6 @@
 #   terraform -chdir=terraform init -backend=false && terraform -chdir=terraform test
 
 mock_provider "kubernetes" {}
-mock_provider "pocketid" {}
 mock_provider "helm" {}
 mock_provider "random" {}
 mock_provider "tailscale" {}

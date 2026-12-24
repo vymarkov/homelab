@@ -671,7 +671,8 @@ unchanged.
    `terraform/providers.tf` keeps `pocketid` declared with a placeholder
    configuration that is never called; a later release drops it with the
    `removed` blocks. Test plan item 9 becomes "no `pocketid_*` resource and no
-   call to Pocket ID".
+   call to Pocket ID". Done in the release after v0.9.0 (prod state held no
+   `pocketid_*` object on 2026-12-24).
 2. **Gate for the central client list.** The central chart cannot read each
    app's Argo CD `enabled`, and a CR needs its app's namespace, so Terraform
    computes its list from each app's own `var.<app>_enabled` (issue #109) and
