@@ -1,16 +1,37 @@
 {
   // Renovate repo config for vymarkov/homelab (ADR-054).
-  // Platform, token and schedule host are not stored here (ADR-005 / ADR-034).
-  // Hosted Mend cannot open PRs on Forgejo; hosting is an owner question in the ADR.
+  // Hosting (owner Q1=A): Mend-hosted GitHub App on GitHub vymarkov/homelab.
+  // GitHub is upstream; Forgejo is a pull mirror from GitHub (owner Q7=B).
+  // App credentials stay with the owner and never live here (ADR-005 / ADR-034).
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
   "semanticCommits": "enabled",
   "semanticCommitType": "chore",
   "automerge": false,
 
-  // Scope: Terraform providers + helm_release, Argo chartVersion rows,
-  // .devcontainer, and mise pins. Other managers stay off.
-  "enabledManagers": ["terraform", "devcontainer", "dockerfile", "mise", "custom.regex"],
+  // Q6=A: examples/** is in scope. Keep config:recommended ignores minus examples.
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "**/vendor/**",
+    "**/dist/**",
+    "**/__fixtures__/**",
+    "**/__tests__/**",
+    "**/test/**",
+    "**/tests/**",
+  ],
+
+  // Scope (Q6=A): Terraform providers, helm_release, modules and Kubernetes
+  // images; Argo chartVersion rows; .devcontainer; all Dockerfiles; root mise;
+  // GitHub Actions. Hermes mise.toml stays out (Q4=B).
+  "enabledManagers": [
+    "terraform",
+    "devcontainer",
+    "dockerfile",
+    "mise",
+    "github-actions",
+    "custom.regex",
+  ],
 
   // Weekly on Monday before 06:00; at most 3 PRs at a time.
   "schedule": ["before 6am on monday"],
@@ -21,6 +42,8 @@
   "osvVulnerabilityAlerts": true,
 
   // Features live in devcontainer.build.json; default patterns skip that file.
+  // Q3=B: pin devcontainer.json to a version/digest in a follow-up; :master is
+  // not bumped by Renovate.
   "devcontainer": {
     "managerFilePatterns": [
       "/^\\.devcontainer/devcontainer\\.json$/",
@@ -28,16 +51,10 @@
     ],
   },
 
-  // managerFilePatterns only add to defaults. Ignore the other Dockerfiles.
-  "dockerfile": {
-    "ignorePaths": [
-      "backstage/Dockerfile",
-      "images/**/Dockerfile",
-    ],
-  },
+  // Q6=A: all Dockerfiles are in scope (backstage, images/*, .devcontainer).
 
   // Hermes image pin also hard-codes asset_pattern and Dockerfile licence URLs.
-  // A version-only bump would desync those files (ADR-053).
+  // A version-only bump would desync those files (ADR-053). Q4=B: manual now.
   "mise": {
     "ignorePaths": ["images/hermes-vaultwarden-source/mise.toml"],
   },
@@ -79,20 +96,21 @@
     },
   ],
 
-  // Grouping + merge policy. No automerge: every merge waits for the owner
+  // Grouping + merge policy. Automerge is only for devcontainer patches
+  // (Q2=A, after GitHub checks); every other merge waits for the owner
   // (.agents/coder.md). Majors additionally wait for dashboard approval.
   "packageRules": [
     {
-      "description": "Terraform manager also sees images, modules and provider blocks without versions",
+      "description": "Q2=A: devcontainer patch updates automerge after GitHub checks pass; requires required status checks on master",
+      "matchManagers": ["devcontainer", "dockerfile"],
+      "matchFileNames": [".devcontainer/**"],
+      "matchUpdateTypes": ["patch"],
+      "automerge": true,
+    },
+    {
+      "description": "Provider blocks without versions and required_version stay off; Q6=A enables modules (Coder templates) and Kubernetes images",
       "matchManagers": ["terraform"],
-      "matchDepTypes": [
-        "provider",
-        "required_version",
-        "module",
-        "kubernetes_deployment_v1",
-        "kubernetes_cron_job_v1",
-        "kubernetes_stateful_set_v1",
-      ],
+      "matchDepTypes": ["provider", "required_version"],
       "enabled": false,
     },
     {
@@ -108,15 +126,25 @@
       "groupName": "terraform helm charts",
     },
     {
+      "description": "One PR for Coder template modules and Kubernetes images in Terraform (Q6=A)",
+      "matchManagers": ["terraform"],
+      "matchDepTypes": [
+        "module",
+        "kubernetes_deployment_v1",
+        "kubernetes_cron_job_v1",
+        "kubernetes_stateful_set_v1",
+      ],
+      "groupName": "terraform modules and images",
+    },
+    {
+      "description": "One PR for GitHub Actions workflow pins (Q6=A)",
+      "matchManagers": ["github-actions"],
+      "groupName": "github actions",
+    },
+    {
       "description": "helm_release version is a local; the regex manager bumps the literal",
       "matchManagers": ["terraform"],
       "matchDepNames": ["eso-sops-provider"],
-      "enabled": false,
-    },
-    {
-      "description": "Unpinned Tailscale release is not a registry bump. Local chart paths skip as invalid-value.",
-      "matchManagers": ["terraform"],
-      "matchDepNames": ["tailscale-operator"],
       "enabled": false,
     },
     {
