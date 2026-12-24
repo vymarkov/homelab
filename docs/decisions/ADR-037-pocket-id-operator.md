@@ -710,5 +710,7 @@ unchanged.
 
 Not proven on the sandbox: LiteLLM (its Tailscale host would cost a certificate;
 proven on the disposable cluster), Hermes and T3 Code as live logins (public
-clients, off on the sandbox), Argo CD with a missing `argocd-oidc`, and restoring
-the encrypted Terraform state in the rollback.
+clients, off on the sandbox), and Argo CD with a missing `argocd-oidc`. Restoring
+the encrypted Terraform state in the rollback was rehearsed on 2026-12-24; it
+also needs a `helm rollback` of Argo CD, because the Helm provider compares with
+state, not with the live release.

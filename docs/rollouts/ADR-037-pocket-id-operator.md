@@ -229,9 +229,10 @@ Do not run Terraform in between; pause the Argo CD controller first
 every app stops reconciling, scale it back to 1 afterwards).
 
 - **Before step 5** (steps 3–4 done): nothing changed in Pocket ID. Restore the
-  encrypted state copy and the old module source and lockfile; the forgotten
-  objects come back into state as they were. Delete the labels and `argocd-oidc`
-  only if you want a clean tree.
+  encrypted state copy and the old module source and lockfile, and roll the Argo
+  CD Helm release back (step 6 below explains why); the forgotten objects come
+  back into state as they were. Delete the labels and `argocd-oidc` only if you
+  want a clean tree.
 - **After step 5, keeping the clients** (the operator only stops managing):
   `kubectl -n pocket-id-operator-system scale deploy/pocket-id-operator --replicas=0`.
   Clients, groups and Secrets stay; logins keep working; only changes stop.
@@ -246,15 +247,26 @@ every app stops reconciling, scale it back to 1 afterwards).
      `kubectl -n <ns> patch secret <name> --type=json -p '[{"op":"remove","path":"/metadata/ownerReferences"}]'`.
   4. Delete the client CRs, then the group CRs **while the operator still runs**
      (it releases their finalizers; with the operator stopped they hang).
-  5. Scale the operator to 0 (later: uninstall it and the CRDs).
+  5. Scale the operator to 0, then delete its namespace
+     `pocket-id-operator-system`, the `pocketid.internal` CRDs and its
+     ClusterRole / ClusterRoleBinding (Argo CD keeps them when the row goes).
   6. Restore the encrypted Terraform state copy with the old module source and
-     lockfile. If a secret changed since that copy, it is stale and
-     `terraform import` does not return a secret: recreate that client in
-     Terraform and update its consumer.
+     lockfile (`terraform state push -force <copy>`, `terraform init`; a copy
+     from before ADR-055 also needs its `replace-provider`). **Then roll the Argo
+     CD Helm release back** to its revision from before step 4
+     (`helm -n argocd history argocd`, `helm -n argocd rollback argocd <rev> --wait`):
+     the Helm provider compares with the state, so the plan shows no change for
+     `helm_release.argocd` while the live release still reads `argocd-oidc`.
+     Plan, apply (the `*-oidc` Secrets get their Terraform data back, including
+     `cookie_secret`), resume Argo CD, delete `argocd-oidc`. If a secret changed
+     since that copy, it is stale and `terraform import` does not return a
+     secret: recreate that client in Terraform and update its consumer.
 
-  Steps 1–5 were verified on the sandbox (clients and groups unchanged in Pocket
-  ID, Secrets kept their UID and value, logins worked, and re-enabling the rows
-  re-adopted everything). Step 6 (restoring the state) was **not** rehearsed.
+  All six steps were verified on the sandbox (2026-12-24): clients and groups
+  unchanged in Pocket ID, Secrets back to their original data (same UID and
+  value hashes), logins and an OneTimeSecret session opened before the cutover
+  still worked. Before step 6, resuming Argo CD with the rows still on
+  re-adopted everything.
 - **Irreversible:** an operator-minted secret exists only in its Secret. A
   client deleted through a CR is deleted in Pocket ID.
 
