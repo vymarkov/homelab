@@ -1,0 +1,193 @@
+{
+  // Renovate repo config for vymarkov/homelab (ADR-054).
+  // Hosting (owner Q1=A): Mend-hosted GitHub App on GitHub vymarkov/homelab.
+  // GitHub is upstream; Forgejo is a pull mirror from GitHub (owner Q7=B).
+  // App credentials stay with the owner and never live here (ADR-005 / ADR-034).
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "semanticCommits": "enabled",
+  "semanticCommitType": "chore",
+  "automerge": false,
+
+  // Q6=A: examples/** is in scope. Keep config:recommended ignores minus examples.
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "**/vendor/**",
+    "**/dist/**",
+    "**/__fixtures__/**",
+    "**/__tests__/**",
+    "**/test/**",
+    "**/tests/**",
+  ],
+
+  // Scope (Q6=A): Terraform providers, helm_release, modules and Kubernetes
+  // images; Argo chartVersion rows; .devcontainer; all Dockerfiles; root mise;
+  // GitHub Actions. Hermes mise.toml stays out (Q4=B).
+  "enabledManagers": [
+    "terraform",
+    "devcontainer",
+    "dockerfile",
+    "mise",
+    "github-actions",
+    "custom.regex",
+  ],
+
+  // Weekly on Monday before 06:00; at most 3 PRs at a time.
+  "schedule": ["before 6am on monday"],
+  "prConcurrentLimit": 3,
+  "dependencyDashboard": { "enabled": true },
+  // OSV covers a short datasource list (npm, pypi, go, …). Helm, Docker,
+  // terraform-provider and github-releases in this scope are outside it.
+  "osvVulnerabilityAlerts": true,
+
+  // Features live in devcontainer.build.json; default patterns skip that file.
+  // Q3=B: pin devcontainer.json to a version/digest in a follow-up; :master is
+  // not bumped by Renovate.
+  "devcontainer": {
+    "managerFilePatterns": [
+      "/^\\.devcontainer/devcontainer\\.json$/",
+      "/^\\.devcontainer/devcontainer\\.build\\.json$/",
+    ],
+  },
+
+  // Q6=A: all Dockerfiles are in scope (backstage, images/*, .devcontainer).
+
+  // Hermes image pin also hard-codes asset_pattern and Dockerfile licence URLs.
+  // A version-only bump would desync those files (ADR-053). Q4=B: manual now.
+  "mise": {
+    "ignorePaths": ["images/hermes-vaultwarden-source/mise.toml"],
+  },
+
+  // custom.regex is only for files the native managers do not edit:
+  // features.yaml chartVersion, and the eso-sops-provider local pin.
+  // Terraform helm_release is handled by the terraform manager (Renovate 45).
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Argo CD helm row chartVersion, HTTPS chartRepo (argocd/config/features*.yaml)",
+      "managerFilePatterns": ["/^argocd/config/features[^/]*\\.yaml$/"],
+      "matchStrings": [
+        "chartRepo:\\s*(?<registryUrl>https?://\\S+)(?:\\s|#[^\\n]*)*chart:\\s*(?<depName>\\S+)(?:\\s|#[^\\n]*)*chartVersion:\\s*\"(?<currentValue>[^\"]+)\"",
+      ],
+      "datasourceTemplate": "helm",
+    },
+    {
+      "customType": "regex",
+      "description": "Argo CD helm row chartVersion, chartRepo without scheme = OCI (argocd/config/features*.yaml)",
+      "managerFilePatterns": ["/^argocd/config/features[^/]*\\.yaml$/"],
+      "matchStrings": [
+        "chartRepo:\\s*(?<registryHost>[a-z0-9.-]+)/(?<repoPath>\\S+)(?:\\s|#[^\\n]*)*chart:\\s*(?<chartName>\\S+)(?:\\s|#[^\\n]*)*chartVersion:\\s*\"(?<currentValue>[^\"]+)\"",
+      ],
+      "registryUrlTemplate": "https://{{{registryHost}}}",
+      "packageNameTemplate": "{{{repoPath}}}/{{{chartName}}}",
+      "datasourceTemplate": "docker",
+    },
+    {
+      "customType": "regex",
+      "description": "eso-sops-provider chart pin lives in a local, not in helm_release.version",
+      "managerFilePatterns": ["/^terraform/eso-sops-provider\\.tf$/"],
+      "matchStrings": [
+        "eso_sops_provider_chart_version\\s*=\\s*\"(?<currentValue>[^\"]+)\"",
+      ],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "ghcr.io/vymarkov/charts/eso-sops-provider",
+      "packageNameTemplate": "ghcr.io/vymarkov/charts/eso-sops-provider",
+    },
+  ],
+
+  // Grouping + merge policy. Automerge is only for devcontainer patches
+  // (Q2=A, after GitHub checks); every other merge waits for the owner
+  // (.agents/coder.md). Majors additionally wait for dashboard approval.
+  "packageRules": [
+    {
+      "description": "Q2=A: devcontainer patch updates automerge after GitHub checks pass; requires required status checks on master",
+      "matchManagers": ["devcontainer", "dockerfile"],
+      "matchFileNames": [".devcontainer/**"],
+      "matchUpdateTypes": ["patch"],
+      "automerge": true,
+    },
+    {
+      "description": "Provider blocks without versions and required_version stay off; Q6=A enables modules (Coder templates) and Kubernetes images",
+      "matchManagers": ["terraform"],
+      "matchDepTypes": ["provider", "required_version"],
+      "enabled": false,
+    },
+    {
+      "description": "One PR for Terraform provider constraints",
+      "matchManagers": ["terraform"],
+      "matchDepTypes": ["required_provider"],
+      "groupName": "terraform providers",
+    },
+    {
+      "description": "One PR for Terraform helm_release charts with a literal version",
+      "matchManagers": ["terraform"],
+      "matchDepTypes": ["helm_release"],
+      "groupName": "terraform helm charts",
+    },
+    {
+      "description": "One PR for Coder template modules and Kubernetes images in Terraform (Q6=A)",
+      "matchManagers": ["terraform"],
+      "matchDepTypes": [
+        "module",
+        "kubernetes_deployment_v1",
+        "kubernetes_cron_job_v1",
+        "kubernetes_stateful_set_v1",
+      ],
+      "groupName": "terraform modules and images",
+    },
+    {
+      "description": "One PR for GitHub Actions workflow pins (Q6=A)",
+      "matchManagers": ["github-actions"],
+      "groupName": "github actions",
+    },
+    {
+      "description": "helm_release version is a local; the regex manager bumps the literal",
+      "matchManagers": ["terraform"],
+      "matchDepNames": ["eso-sops-provider"],
+      "enabled": false,
+    },
+    {
+      "description": "One PR for Argo CD chart rows",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["argocd/config/features*.yaml"],
+      "groupName": "argocd helm charts",
+    },
+    {
+      "description": "Reference-only sops-secrets-operator row; Terraform owns the live pin (ADR-003)",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["sops-secrets-operator"],
+      "enabled": false,
+    },
+    {
+      "description": "Argo CD chart is its own dashboard-approved PR; grouping it with other helm_release charts would hold the whole branch",
+      "matchManagers": ["terraform"],
+      "matchDepNames": ["argo-cd"],
+      "groupName": "argo-cd",
+      "dependencyDashboardApproval": true,
+    },
+    {
+      "description": "One PR for devcontainer image, features and Dockerfile base",
+      "matchManagers": ["devcontainer", "dockerfile"],
+      "matchFileNames": [".devcontainer/**"],
+      "groupName": "devcontainer",
+    },
+    {
+      "description": "One PR for root mise.toml tool pins",
+      "matchManagers": ["mise"],
+      "groupName": "mise tools",
+    },
+    {
+      "description": "eso-sops-provider local chart pin joins the Terraform Helm group",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["terraform/eso-sops-provider.tf"],
+      "groupName": "terraform helm charts",
+    },
+    {
+      "description": "Major updates wait for a manual approval on the dependency dashboard",
+      "matchUpdateTypes": ["major"],
+      "automerge": false,
+      "dependencyDashboardApproval": true,
+    },
+  ],
+}
