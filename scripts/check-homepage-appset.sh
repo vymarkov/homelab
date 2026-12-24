@@ -509,7 +509,7 @@ yq -e "$eg.pocketIdClients == \"coder,argocd\"" "$tmpdir/edge.yaml" >/dev/null
 
 # ADR-037: the clients row is a clusterParams directory chart that waits for the
 # operator's CRDs (SkipDryRunOnMissingResource + retry); every other row has neither.
-yq -e '.[] | select(.name == "platform-pocket-id-clients") | ((.clusterParams == "true") and (.waitForCrds == "true") and (.enabled == "false"))' "$root/argocd/config/features.yaml" >/dev/null
+yq -e '.[] | select(.name == "platform-pocket-id-clients") | ((.clusterParams == "true") and (.waitForCrds == "true") and (.enabled == "true"))' "$root/argocd/config/features.yaml" >/dev/null
 yq -e '.[] | select(.name == "platform-pocket-id-clients")' "$root/argocd/config/features.yaml" > "$tmpdir/clients.item.yaml"
 printf 'values:\n  baseDomain: example.test\n  tsSuffix: -w1\n  cloudflarePublicEnabled: "false"\n  publicDomain: ""\n  atuinPublicSubdomain: ""\n  cloudflareAccountId: ""\n  pocketIdClients: "coder"\n  codeRepoUrl: https://example.test/code.git\n  codeRevision: v9.9.9\n  overlayRepoUrl: ""\n  overlayRevision: HEAD\n  overlayPath: overlay\n  secretsBackend: sops\n  esoSopsCutover: "false"\n' >> "$tmpdir/clients.item.yaml"
 (cd "$render_pkg" && go run . "$tmpdir/patch.tmpl" "$tmpdir/clients.item.yaml") > "$tmpdir/clients.yaml"

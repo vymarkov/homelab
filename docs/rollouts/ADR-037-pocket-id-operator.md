@@ -24,11 +24,11 @@ same client ids.
 - `terraform/pocketid-oidc.tf` holds only `removed { destroy = false }` blocks
   for 11 groups, 11 clients, 7 `*_oidc` Secrets and the OneTimeSecret cookie
   `random_password`. A consumer forgets them; nothing is deleted.
-- `pocketid_oidc_enabled` (default `false`) now turns on the two operator rows
-  and Argo CD SSO. The list of clients to render is
-  `var.pocketid_oidc_enabled && var.<app>_enabled` per app
-  (`local.pocketid_clients`, passed to the ApplicationSet as
-  `pocketIdClients`).
+- Variable `pocketid_oidc_enabled` is **removed**: Pocket ID OIDC is part of the
+  platform (owner decision, 2026-12-24). Both operator rows are on in
+  `features.yaml` and Argo CD SSO is always configured. The list of clients to
+  render follows each app's own `var.<app>_enabled` (`local.pocketid_clients`,
+  passed to the ApplicationSet as `pocketIdClients`).
 - Argo CD reads its client secret from Secret `argocd-oidc`
   (`$argocd-oidc:client_secret`) instead of the Helm value
   `oidc.pocketid.clientSecret`.
@@ -39,7 +39,8 @@ same client ids.
 
 **Breaking**
 
-- Module inputs and outputs removed: `pocketid_base_url_override`, outputs
+- Module inputs and outputs removed: `pocketid_oidc_enabled`,
+  `pocketid_base_url_override`, outputs
   `pocketid_coder_client_id`, `pocketid_coder_client_secret`. Remove them from
   your root module.
 - `pocketid_api_token` stays: it is the `STATIC_API_KEY` Secret the operator and
@@ -197,8 +198,8 @@ retired. Not tested here; read the operator's release notes first.
 
 ### Greenfield
 
-No migration. Use `<NEW_REV>`, set `pocketid_oidc_enabled = true` (and the apps'
-own flags) in the first full apply. Terraform does not wait for Pocket ID; Argo
+No migration. Use `<NEW_REV>` with the apps' own flags in the first full apply;
+there is no OIDC switch. Terraform does not wait for Pocket ID; Argo
 CD syncs `platform-pocket-id-operator`, then `platform-pocket-id-clients`, which
 retries until the CRDs exist. Put a new random `onetimesecret-cookie` in your
 secrets source (k3d: `examples/complete/secrets/sopssecret-onetimesecret-cookie.enc.yaml`

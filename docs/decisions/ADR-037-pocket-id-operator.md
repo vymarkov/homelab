@@ -662,7 +662,7 @@ is wrong. Do not recreate the sandbox. After merge, point
 The implementation PR proved both plans on `homelab-sandbox-103` and a disposable
 k3d cluster (rollout plan:
 [docs/rollouts/ADR-037-pocket-id-operator.md](../rollouts/ADR-037-pocket-id-operator.md)).
-Four things differ from the Decision text above; the Decision is otherwise
+Five things differ from the Decision text above; the Decision is otherwise
 unchanged.
 
 1. **The provider stays one release.** Terraform refuses to plan a forgotten
@@ -674,10 +674,8 @@ unchanged.
    call to Pocket ID".
 2. **Gate for the client list.** The chart cannot read each app's Argo CD
    `enabled`, and a CR needs its app's namespace, so Terraform computes the list
-   (`var.pocketid_oidc_enabled && var.<app>_enabled`, issue #109) and passes it
-   through the ApplicationSet as `global.pocketIdClients`. `pocketid_oidc_enabled`
-   also enables both operator rows (`argocd_app_enable_overrides`); a revision
-   that lacks the rows ignores the name, so a pinned deployment is untouched.
+   from each app's own `var.<app>_enabled` (issue #109) and passes it through the
+   ApplicationSet as `global.pocketIdClients`.
 3. **`storeClientSecret: false` is an overlay, not a commit.** Step 5 of the prod
    cutover sets it through the ADR-040 consumer overlay
    (`examples/complete/overlay/platform-pocket-id-clients.yaml`), step 6 removes
@@ -686,6 +684,14 @@ unchanged.
    still runs (after the `PocketIDInstance` is gone and the Secrets lost their
    owner references); with the operator stopped first their finalizers hang.
    Resuming Argo CD with the rows still on re-adopts everything.
+
+5. **No OIDC switch** (owner, 2026-12-24: Pocket ID is common to and required by
+   the whole platform). Variable `pocketid_oidc_enabled` is removed. Both operator
+   rows are `enabled: "true"` in `features.yaml` (idle without CRs, like the
+   Cloudflare operator, ADR-036) and Argo CD SSO is always configured. The
+   `disaster-recovery-test` profile turns them off with Pocket ID. A deployment
+   that pins an older code revision sees no new rows. The `examples/` wrappers
+   lose the variable too.
 
 Not proven on the sandbox: LiteLLM (its Tailscale host would cost a certificate;
 proven on the disposable cluster), Hermes and T3 Code as live logins (public

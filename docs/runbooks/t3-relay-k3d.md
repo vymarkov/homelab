@@ -219,7 +219,7 @@ limit window (or use a different `env`); do not force issuance.
 ## Prod (homelab-infra)
 
 The module creates the Terraform-owned objects (ADR-039). In the module call set
-`t3_relay_enabled = true` (and `pocketid_oidc_enabled = true`), then run
+`t3_relay_enabled = true`, then run
 `terraform init`: it records the new `hashicorp/tls` requirement in the lock
 file. Before that:
 

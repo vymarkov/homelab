@@ -45,9 +45,9 @@ out (`ImagePullBackOff`).
    that Reads the token. `k3d-env` exports both.
 4. **Then** run `examples/complete` (`init` / `plan` / `apply`). Greenfield
    sequence: [examples/complete/README.md](../examples/complete/README.md).
-5. **Tear down in reverse:** `just destroy`. That applies
-   `pocketid_oidc_enabled=false` first so the operator rows go, then deletes the
-   operator's client, group and instance CRs while the IdP is still up, then
+5. **Tear down in reverse:** `just destroy`. That pauses the
+   Argo CD controller, deletes the operator's client, group and instance CRs
+   while the IdP is still up, then
    `terraform destroy`, then `just k3d-down`.
 
 `terraform/` (production Neon `pg` backend) must not target this cluster.
@@ -66,8 +66,7 @@ terraform -chdir=examples/complete plan -var='argocd_root_app_enabled=false'
 ```
 
 Bare `plan` / `apply` without overrides uses the example’s ready defaults
-(`argocd_root_app_enabled`, `pocketid_oidc_enabled`, and `coder_enabled` are
-`true`). On a cold cluster use `just provision` or the Step-1 overrides in
+(`argocd_root_app_enabled` and `coder_enabled` are `true`). On a cold cluster use `just provision` or the Step-1 overrides in
 [examples/complete/README.md](../examples/complete/README.md).
 
 `k3d-env` prints:

@@ -11,7 +11,7 @@ issuer, and Tailscale Ingress are Terraform-owned (`coder_enabled`).
 | Namespace + ConfigMap `coder-public` + Ingress | `terraform/coder.tf` (`coder_enabled`) |
 | Workspace namespace + `coderd_template` | `terraform/coder-workspaces.tf` (`coder_enabled` / `coder_template_enabled`) |
 | Template source tree | `coder/templates/kubernetes/` |
-| Pocket ID group `coder-users` + OIDC client `coder` + `Secret/coder-oidc` | `helm/charts/pocket-id-clients` (operator CRs, ADR-037; `pocketid_oidc_enabled` + `coder_enabled`) |
+| Pocket ID group `coder-users` + OIDC client `coder` + `Secret/coder-oidc` | `helm/charts/pocket-id-clients` (operator CRs, ADR-037; `coder_enabled`) |
 | GitHub App external auth + `Secret/coder-github-external-auth` | `terraform/coder.tf` (`coder_external_auth_enabled`) |
 | Dev Container GHCR pull PAT + `Secret/coder-devcontainer-ghcr` | TF (ADR-011 implement PR; `coder-workspaces`) |
 | Database CR + role `SopsSecret` | `argocd/coder/` |
@@ -93,7 +93,7 @@ Keep them equal.
    SopsSecret from `secretsPath` (`argocd/apps/coder/secrets`). Confirm Secret
    `coder-db-url` in namespace `coder` (DB URI SopsSecret only; there is no
    separate `platform-coder-secrets` Application since #119).
-4. `pocketid_oidc_enabled=true` + apply — the operator rows create group
+4. `coder_enabled=true` + apply — the operator creates group
    **coder-users**, client **coder** and `Secret/coder-oidc`. Add humans to
    **coder-users** in Pocket ID. If a UI client `coder` already exists, delete
    it first or adopt it (see [oidc-pocket-id.md](oidc-pocket-id.md)).

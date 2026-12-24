@@ -1,4 +1,4 @@
-# ADR-037: which OIDC clients the pocket-id-operator rows render. Plan-only, every
+# ADR-037: which OIDC clients the pocket-id-clients row renders (always on). Plan-only, every
 # provider mocked. Run from the repo root:
 #   terraform -chdir=terraform init -backend=false && terraform -chdir=terraform test
 
@@ -45,47 +45,24 @@ variables {
   gha_runner_github_token        = "test"
 }
 
-run "off_renders_nothing" {
-  command = plan
-
-  variables {
-    pocketid_oidc_enabled = false
-    onetimesecret_enabled = true
-  }
-
-  assert {
-    condition     = length(local.pocketid_clients) == 0
-    error_message = "no client may render while pocketid_oidc_enabled is false"
-  }
-  assert {
-    condition     = !contains(local.argocd_app_enable_overrides, "platform-pocket-id-operator") && !contains(local.argocd_app_enable_overrides, "platform-pocket-id-clients")
-    error_message = "the operator rows must stay off while pocketid_oidc_enabled is false"
-  }
-  assert {
-    condition     = local.argocd_oidc_config == ""
-    error_message = "Argo CD SSO must stay off while pocketid_oidc_enabled is false"
-  }
-}
-
 run "each_client_follows_its_app_flag" {
   command = plan
 
   variables {
-    pocketid_oidc_enabled = true
     onetimesecret_enabled = true
     t3_relay_enabled      = true
   }
 
   assert {
     condition     = toset(local.pocketid_clients) == toset(["argocd", "homepage", "onetimesecret", "t3-code"])
-    error_message = "clients must be argocd, homepage (always) and the apps whose own flag is on"
-  }
-  assert {
-    condition     = contains(local.argocd_app_enable_overrides, "platform-pocket-id-operator") && contains(local.argocd_app_enable_overrides, "platform-pocket-id-clients")
-    error_message = "pocketid_oidc_enabled must enable both operator rows"
+    error_message = "clients must be argocd and homepage (always) plus the apps whose own flag is on"
   }
   assert {
     condition     = strcontains(local.argocd_oidc_config, "$argocd-oidc:client_secret") && !strcontains(local.argocd_oidc_config, "oidc.pocketid")
     error_message = "Argo CD must read its client secret from Secret argocd-oidc"
+  }
+  assert {
+    condition     = !contains(local.argocd_app_enable_overrides, "platform-pocket-id-operator")
+    error_message = "the operator rows are on in Git (ADR-037); Terraform must not enable them"
   }
 }

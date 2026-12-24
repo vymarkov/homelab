@@ -25,12 +25,6 @@ variable "tailscale_dnsconfig_enabled" {
   default     = false
 }
 
-variable "pocketid_oidc_enabled" {
-  description = "Manage Pocket ID OIDC clients (requires Healthy IdP)"
-  type        = bool
-  default     = true
-}
-
 variable "coder_enabled" {
   description = "Enable Coder namespace / Tailscale Ingress scaffolding"
   type        = bool

@@ -103,7 +103,6 @@ module "k8s_source" {
   postgresql_backup_s3_destination_path = var.postgresql_backup_s3_destination_path
   postgresql_restore_from_object_store  = false
 
-  pocketid_oidc_enabled = false
 
   atuin_enabled           = false
   atuin_open_registration = true
@@ -225,7 +224,6 @@ module "k8s_recovery" {
   # back to the shared postgresql_backup_s3_destination_path (keeps bucket
   # overrides consistent).
 
-  pocketid_oidc_enabled = false
 
   atuin_enabled           = false
   atuin_open_registration = true

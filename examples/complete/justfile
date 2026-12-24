@@ -108,12 +108,12 @@ destroy env=(environment):
     [[ -f {{quote(secrets_file)}} ]] || { echo "Missing {{secrets_file}} (age-encrypted secrets)" >&2; exit 1; }
     eval "$(just k3d-env)"
     terraform -chdir={{tf_dir}} init -input=false
-    # ADR-037: this apply drops the operator rows, so Argo CD stops re-creating
-    # the CRs. Then the CRs go in the documented order (client CRs, group CRs,
-    # instance) while Pocket ID is up; a stuck finalizer is warned about, not fatal.
-    terraform -chdir={{tf_dir}} apply -auto-approve -var 'pocketid_oidc_enabled=false'
+    # ADR-037: pause the Argo CD controller so it stops re-creating the operator
+    # CRs, then delete them in the documented order (client CRs, group CRs,
+    # instance) while Pocket ID and the operator are up; a stuck finalizer is
+    # warned about, not fatal.
     if kubectl get crd pocketidoidcclients.pocketid.internal >/dev/null 2>&1; then
-      kubectl -n argocd wait application/platform-pocket-id-clients --for=delete --timeout=120s || true
+      kubectl -n argocd scale statefulset/argocd-application-controller --replicas=0
       for kind in pocketidoidcclients pocketidusergroups pocketidinstances; do
         kubectl delete "$kind" -A --all --wait --timeout=120s || echo "WARN: $kind delete did not finish" >&2
       done

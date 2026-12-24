@@ -9,11 +9,11 @@ locals {
 
   argocd_url = "https://argocd${local.ts_suffix}.${local.base_domain}"
 
-  # Direct Pocket ID OIDC (ADR-012). Empty unless pocketid_oidc_enabled is on.
-  # The client secret is Secret argocd-oidc, written by pocket-id-operator
-  # (ADR-037); Argo CD reads it itself. Until it exists SSO fails and the
-  # local admin login stays the way in.
-  argocd_oidc_config = var.pocketid_oidc_enabled && var.argocd_enabled ? trimspace(<<-EOT
+  # Direct Pocket ID OIDC (ADR-012), always on: Pocket ID is part of the
+  # platform (ADR-037). The client secret is Secret argocd-oidc, written by
+  # pocket-id-operator; Argo CD reads it itself. Until it exists SSO fails and
+  # the local admin login stays the way in.
+  argocd_oidc_config = var.argocd_enabled ? trimspace(<<-EOT
     name: Pocket ID
     issuer: ${local.pocket_id_app_url}
     clientID: argocd
@@ -37,13 +37,13 @@ locals {
     "g, argocd-admins, role:admin",
   ])
 
-  # OIDC clients the operator manages (ADR-037), one per enabled app. Same gates
-  # as the Layer 3 resources they replace (issue #109): the CR needs its app's
-  # namespace and the app's own flag. Keys are the `clients` keys of
+  # OIDC clients the operator manages (ADR-037), one per enabled app: the CR
+  # needs its app's namespace, so each one follows the app's own flag (issue
+  # #109). Pocket ID exists only with Argo CD. Keys are the `clients` keys of
   # helm/charts/pocket-id-clients; ApplicationSet value pocketIdClients.
-  pocketid_clients = var.pocketid_oidc_enabled ? compact([
+  pocketid_clients = var.argocd_enabled ? compact([
     var.coder_enabled ? "coder" : "",
-    var.argocd_enabled ? "argocd" : "",
+    "argocd",
     "homepage",
     var.backstage_enabled ? "backstage" : "",
     var.onetimesecret_enabled ? "onetimesecret" : "",
@@ -89,14 +89,7 @@ locals {
   # generator in the merge whose elements set enabled "true" by name.
   # t3_relay_enabled turns app-t3-relay on itself (ADR-039); the consumer's own
   # set is kept.
-  # pocketid_oidc_enabled turns on the pocket-id-operator rows (ADR-037). A name
-  # missing from the code revision's features.yaml is ignored by the merge
-  # generator, so a deployment that pins an older revision stays untouched.
-  argocd_app_enable_overrides = setunion(
-    var.argocd_app_enable_overrides,
-    var.t3_relay_enabled ? ["app-t3-relay"] : [],
-    var.pocketid_oidc_enabled ? ["platform-pocket-id-operator", "platform-pocket-id-clients"] : [],
-  )
+  argocd_app_enable_overrides = setunion(var.argocd_app_enable_overrides, var.t3_relay_enabled ? ["app-t3-relay"] : [])
   argocd_app_enable_override_ops = length(local.argocd_app_enable_overrides) == 0 ? [] : [
     {
       op   = "add"

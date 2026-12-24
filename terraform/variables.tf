@@ -539,7 +539,7 @@ variable "argocd_overlay_apps" {
 }
 
 variable "t3_relay_enabled" {
-  description = "Deploy the self-hosted T3 Connect relay (ADR-039): namespace t3-relay, config, Terraform-generated Ed25519 mint key, Pocket ID client and group (when pocketid_oidc_enabled), and Argo app app-t3-relay. Needs a published relay image and in-cluster ts.net resolution (docs/runbooks/t3-relay-k3d.md). Default false."
+  description = "Deploy the self-hosted T3 Connect relay (ADR-039): namespace t3-relay, config, Terraform-generated Ed25519 mint key, Pocket ID client and group (operator CRs, ADR-037), and Argo app app-t3-relay. Needs a published relay image and in-cluster ts.net resolution (docs/runbooks/t3-relay-k3d.md). Default false."
   type        = bool
   default     = false
 }
@@ -689,13 +689,8 @@ variable "eso_sops_ca_key_pem" {
   default     = ""
 }
 
-# Pocket ID OIDC clients (ADR-037): pocket-id-operator, not Terraform
-variable "pocketid_oidc_enabled" {
-  description = "Turn on the pocket-id-operator Argo rows and one OIDC client + group per enabled app (ADR-037; needs Pocket ID v3 and STATIC_API_KEY, see docs/oidc-pocket-id.md). Also switches Argo CD to Pocket ID login. Default false."
-  type        = bool
-  default     = false
-}
-
+# Pocket ID OIDC (ADR-037): always on with Argo CD. Clients and groups are
+# pocket-id-operator CRs (helm/charts/pocket-id-clients), not Terraform.
 variable "pocketid_api_token" {
   description = "Pocket ID STATIC_API_KEY (UUID), seeded into Secret pocket-id-static-api; the operator authenticates with it. Set POCKETID_API_TOKEN in .env before plan. Not SOPS."
   type        = string

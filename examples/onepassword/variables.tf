@@ -22,12 +22,6 @@ variable "argocd_root_app_enabled" {
   default     = true
 }
 
-variable "pocketid_oidc_enabled" {
-  description = "Manage Pocket ID OIDC clients (requires Healthy IdP)"
-  type        = bool
-  default     = true
-}
-
 variable "coder_enabled" {
   description = "Enable Coder namespace / Tailscale Ingress scaffolding. Needs Coder secrets; off by default here."
   type        = bool

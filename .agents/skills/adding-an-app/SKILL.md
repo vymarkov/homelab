@@ -71,8 +71,8 @@ change. Skip what does not apply (prod/DR files when the app is k3d-only).
   `helm/charts/pocket-id-clients/values.yaml` (client id, group, callback paths,
   Secret name and keys; the CR lives in the app's namespace), bump that chart's
   `Chart.yaml` `version`, and add the key to `local.pocketid_clients` in
-  `terraform/argocd.tf` gated on `var.pocketid_oidc_enabled && var.<app>_enabled`
-  — never on `pocketid_oidc_enabled` alone (issue #109). No `pocketid_*`
+  `terraform/argocd.tf` gated on the app's own `var.<app>_enabled` (issue #109;
+  Pocket ID OIDC itself is always on). No `pocketid_*`
   resource and no Terraform-seeded `*-oidc` Secret: the operator writes the
   Secret. Consumers with a required `secretKeyRef` wait for it.
 - **Terraform side.** `<app>_enabled` (default `false`) in
@@ -122,8 +122,7 @@ change. Skip what does not apply (prod/DR files when the app is k3d-only).
   `variable` under `examples/`; new variables in `terraform/variables.tf`
   (default `false`) and `examples/disaster-recovery/` (usually off) are fine.
   Kept off in `examples/complete` on purpose: greenfield chicken-egg flags
-  (`argocd_root_app_enabled`, `tailscale_dnsconfig_enabled`,
-  `pocketid_oidc_enabled` sequencing), shared cross-cluster names
+  (`argocd_root_app_enabled`, `tailscale_dnsconfig_enabled`), shared cross-cluster names
   (`github_actions_runners_enabled`), and anything the ADR marks opt-in for
   k3d. Ask before adding another exception.
 - **Docs.** `TODO.md`; `docs/oidc-pocket-id.md` and

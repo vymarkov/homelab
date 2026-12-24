@@ -48,7 +48,6 @@ platform CRDs and a Healthy Pocket ID:
 | Variable | Default |
 | --- | --- |
 | `argocd_root_app_enabled` | `true` |
-| `pocketid_oidc_enabled` | `true` (ADR-037: turns on the pocket-id-operator rows and Argo CD SSO; one client + group per enabled app, as operator CRs) |
 | `coder_enabled` | `true` |
 | `backstage_enabled` | `true` |
 | `onetimesecret_enabled` | `true` (ADR-028; ConfigMap `onetimesecret-config` + operator-made OIDC client/Secret in `platform-apps`; workload is Argo `app-onetimesecret`) |
@@ -218,5 +217,6 @@ Coder CLI after `platform-coder` is Healthy.
 mise exec -- terraform -chdir=examples/complete plan
 ```
 
-That uses the ready defaults (`argocd_root_app_enabled`, `pocketid_oidc_enabled`,
-and `coder_enabled` all `true`).
+That uses the ready defaults (`argocd_root_app_enabled` and `coder_enabled`
+both `true`). Pocket ID OIDC has no switch (ADR-037): one client + group per
+enabled app, as operator CRs.

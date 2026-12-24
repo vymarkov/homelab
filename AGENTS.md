@@ -122,8 +122,8 @@ variable. **Ask the human before adding any `variable` block under
 Pocket ID groups and clients are `pocket-id-operator` CRs, not Terraform
 resources (ADR-037). Add an app's client as an entry in
 `helm/charts/pocket-id-clients/values.yaml` and its key to
-`local.pocketid_clients` in `terraform/argocd.tf`, gated on
-`var.pocketid_oidc_enabled && var.<app>_enabled`. Never a `pocketid_*` resource
+`local.pocketid_clients` in `terraform/argocd.tf`, gated on the app's own
+`var.<app>_enabled`; Pocket ID OIDC itself is always on. Never a `pocketid_*` resource
 or a Terraform-seeded `*-oidc` Secret. Details: the
 [`adding-an-app`](.agents/skills/adding-an-app/SKILL.md) skill.
 

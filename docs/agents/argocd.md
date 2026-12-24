@@ -105,8 +105,8 @@ skill.
 
 See [ADR-012](../decisions/ADR-012-argocd-pocket-id-oidc.md). Argo CD talks
 to Pocket ID directly (`oidc.config`). Dex is off. Group `argocd-admins` and
-client `argocd` are created when `pocketid_oidc_enabled` is true after the
-IdP is Healthy. Callback is `https://argocd.<tailnet>.ts.net/auth/callback`.
+client `argocd` are pocket-id-operator CRs (ADR-037), created once the IdP is
+Healthy; Argo CD reads Secret `argocd-oidc`. Callback is `https://argocd.<tailnet>.ts.net/auth/callback`.
 Add the human user to `argocd-admins` in the Pocket ID UI. Local `admin`
 remains break-glass. `argocd_github_token` only clones the repo; Backstage
 reuses it read-only (`Secret/backstage-github`, ADR-018 §5). Keep it

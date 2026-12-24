@@ -17,9 +17,8 @@ locals {
   verdaccio_ci_user = "ci"
 
   # Module validation requires pocketid_api_token (>= 16 chars) whenever
-  # argocd_enabled is true, and the always-configured Pocket ID provider
-  # rejects an unknown value at configure. This profile has no Pocket ID and
-  # no OIDC clients, so a static placeholder satisfies both and is never used
+  # argocd_enabled is true. This profile has no Pocket ID and no OIDC
+  # clients, so a static placeholder satisfies it and is never used
   # (same pattern as the module's not_configured cloudflare token). Consumers
   # running Pocket ID set their own UUID (Secret STATIC_API_KEY).
   pocketid_api_token_placeholder = "00000000-0000-0000-0000-000000000000"
@@ -69,9 +68,9 @@ module "k8s" {
   tailscale_oauth_client_id     = "not_configured"
   tailscale_oauth_client_secret = "not_configured"
 
-  # Pocket ID OIDC off: no OIDC clients, no Pocket ID API calls.
-  pocketid_oidc_enabled = false
-  pocketid_api_token    = local.pocketid_api_token_placeholder
+  # Pocket ID and its operator are off in the disaster-recovery-test profile,
+  # so no OIDC client renders; the token only satisfies module validation.
+  pocketid_api_token = local.pocketid_api_token_placeholder
 
   # SOPS operator off: this app set consumes no SopsSecret CRs, so there is
   # no age key to bring. Enable it with your key

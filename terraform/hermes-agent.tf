@@ -43,16 +43,6 @@ check "hermes_roster" {
   }
 }
 
-# Warn-only (ADR-037): hermes-config still gets OIDC_* when Hermes is on; the
-# public Pocket ID client (operator CR) is rendered only with pocketid_oidc_enabled.
-# Do not fail plan — greenfield applies Hermes TF before OIDC is on.
-check "hermes_oidc_layer" {
-  assert {
-    condition     = !var.hermes_agent_enabled || var.pocketid_oidc_enabled
-    error_message = "hermes_agent_enabled is true but pocketid_oidc_enabled is false: hermes-config has OIDC_* but Pocket ID client hermes is not rendered (ADR-037)."
-  }
-}
-
 resource "kubernetes_config_map_v1" "hermes_config" {
   count = var.hermes_agent_enabled ? 1 : 0
 

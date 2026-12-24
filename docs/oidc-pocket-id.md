@@ -9,7 +9,7 @@ workload is Argo CD (`platform-pocket-id`) on shared CNPG PostgreSQL.
 | Piece | Location |
 | --- | --- |
 | Namespace + ConfigMap `pocket-id-public` + Ingress + `STATIC_API_KEY` Secret | `terraform/pocket-id.tf` (when `argocd_enabled`) |
-| OIDC clients and groups as pocket-id-operator CRs (ADR-037) | `helm/charts/pocket-id-clients` (Argo row `platform-pocket-id-clients`), operator `argocd/platform/pocket-id-operator` (row `platform-pocket-id-operator`); both on with `pocketid_oidc_enabled` |
+| OIDC clients and groups as pocket-id-operator CRs (ADR-037) | `helm/charts/pocket-id-clients` (Argo row `platform-pocket-id-clients`), operator `argocd/platform/pocket-id-operator` (row `platform-pocket-id-operator`); both always on (ADR-037) |
 | `removed` blocks that make Terraform forget the old Layer 3 objects | `terraform/pocketid-oidc.tf` |
 | Database CR + role `SopsSecret` | `argocd/pocket-id/` |
 | CNPG managed role | `argocd/platform/cnpg-cluster/values.yaml` (`pocketid`) |
@@ -71,7 +71,7 @@ longer has a Pocket ID provider or client secrets in its state.
 
 | Piece | What it does |
 | --- | --- |
-| `pocketid_oidc_enabled` (default `false`) | Turns on the two Argo rows below and Argo CD SSO. |
+| Always on with Argo CD | No switch: both Argo rows below are on in `features.yaml` and Argo CD SSO is configured (owner decision 2026-12-24: Pocket ID is part of the platform). The `disaster-recovery-test` profile turns Pocket ID and both rows off. |
 | `platform-pocket-id-operator` | pocket-id-operator chart `1.2.0` (image pinned by digest in the chart) in `pocket-id-operator-system`. Needs Pocket ID `>=v3.0.0 <v4.0.0`. |
 | `platform-pocket-id-clients` | Local chart [`helm/charts/pocket-id-clients`](../helm/charts/pocket-id-clients): one `PocketIDInstance` (`spec.external`, API key `pocket-id-static-api`), one `PocketIDUserGroup` per app in `pocket-id`, one `PocketIDOIDCClient` per app **in the app's own namespace**. |
 | `var.<app>_enabled` | Terraform renders a client only for an app whose own flag is on (issue #109). It passes the list as `global.pocketIdClients` through the ApplicationSet (`terraform/argocd.tf`, `local.pocketid_clients`). |
@@ -161,8 +161,9 @@ the Pocket ID pod. The operator re-reads the Secret on its resync (`resyncInterv
 `spec.clientSecretRef` pointing at its ESO Secret. Group **immich-users** stays in
 Pocket ID untouched.
 
-Leave `pocketid_oidc_enabled = false` on DR/dev wrappers unless that environment
-has a reachable IdP.
+A cluster without Pocket ID (the `disaster-recovery-test` profile) keeps both
+operator rows off in its overlay; Argo CD then shows an SSO button that fails and the
+local `admin` login stays.
 
 ## Issuer / discovery
 

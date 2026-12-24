@@ -7,9 +7,9 @@
 global:
   baseDomain: ""
   tsSuffix: ""
-  # Comma-separated keys of `clients` to render. Terraform sets it from
-  # var.pocketid_oidc_enabled && var.<app>_enabled (issue #109); empty renders
-  # nothing, not even the PocketIDInstance.
+  # Comma-separated keys of `clients` to render. Terraform sets it from each
+  # app's own var.<app>_enabled (issue #109); empty renders nothing, not even
+  # the PocketIDInstance.
   pocketIdClients: ""
 
 # The IdP the operator talks to. It stays the Argo app platform-pocket-id.
