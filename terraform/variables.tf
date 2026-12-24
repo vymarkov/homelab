@@ -690,7 +690,13 @@ variable "eso_sops_ca_key_pem" {
 }
 
 # Pocket ID OIDC (ADR-037): always on with Argo CD. Clients and groups are
-# pocket-id-operator CRs (helm/charts/pocket-id-clients), not Terraform.
+# pocket-id-operator CRs (each app's values, helm/charts/pocket-id-clients).
+variable "pocketid_adopt_existing_secrets" {
+  description = "ADR-037 cutover only: set every OIDC client CR to storeClientSecret=false, so pocket-id-operator keeps the client secret already in each credentials Secret and never mints one. Turn it on for the first sync of the operator on a deployment whose clients Terraform created, and off again once every login works. Default false."
+  type        = bool
+  default     = false
+}
+
 variable "pocketid_api_token" {
   description = "Pocket ID STATIC_API_KEY (UUID), seeded into Secret pocket-id-static-api; the operator authenticates with it. Set POCKETID_API_TOKEN in .env before plan. Not SOPS."
   type        = string

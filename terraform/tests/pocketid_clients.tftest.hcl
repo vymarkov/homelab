@@ -50,12 +50,14 @@ run "each_client_follows_its_app_flag" {
 
   variables {
     onetimesecret_enabled = true
-    t3_relay_enabled      = true
+    litellm_enabled       = true
   }
 
+  # The chart only holds the apps whose own chart cannot carry the CR; the
+  # others (onetimesecret here) render theirs from their own values.
   assert {
-    condition     = toset(local.pocketid_clients) == toset(["argocd", "homepage", "onetimesecret", "t3-code"])
-    error_message = "clients must be argocd and homepage (always) plus the apps whose own flag is on"
+    condition     = toset(local.pocketid_clients) == toset(["argocd", "homepage", "litellm"])
+    error_message = "the central chart lists argocd and homepage (always) plus litellm / hermes when on"
   }
   assert {
     condition     = strcontains(local.argocd_oidc_config, "$argocd-oidc:client_secret") && !strcontains(local.argocd_oidc_config, "oidc.pocketid")
@@ -64,5 +66,18 @@ run "each_client_follows_its_app_flag" {
   assert {
     condition     = !contains(local.argocd_app_enable_overrides, "platform-pocket-id-operator")
     error_message = "the operator rows are on in Git (ADR-037); Terraform must not enable them"
+  }
+}
+
+run "adoption_switch_reaches_the_applicationset" {
+  command = plan
+
+  variables {
+    pocketid_adopt_existing_secrets = true
+  }
+
+  assert {
+    condition     = strcontains(local.argocd_root_kustomize_patches[0].patch, "\"pocketIdStoreClientSecret\": \"false\"")
+    error_message = "pocketid_adopt_existing_secrets must set pocketIdStoreClientSecret to \"false\""
   }
 }

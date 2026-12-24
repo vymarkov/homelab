@@ -189,3 +189,46 @@ extraVolumes:
 extraInitVolumeMounts:
   - name: forgejo-db-ini
     mountPath: /env-to-ini-mounts/additionals/zz-db
+
+# Pocket ID group and OIDC client as pocket-id-operator CRs (ADR-037), in this
+# app's namespace: the operator writes Secret forgejo-oidc next to the client.
+# Template text (not YAML) so storeClientSecret renders as a boolean; the
+# callback comes from global.* (row clusterParams). Prune=false,Delete=false:
+# dropping them from Git never deletes them in Pocket ID. Membership stays in
+# the Pocket ID UI. Rendered by extraDeploy below.
+pocketIdOidc:
+  group: |
+    apiVersion: pocketid.internal/v1alpha1
+    kind: PocketIDUserGroup
+    metadata:
+      name: forgejo-users
+      annotations:
+        argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    spec:
+      name: forgejo-users
+      friendlyName: Forgejo users
+  client: |
+    apiVersion: pocketid.internal/v1alpha1
+    kind: PocketIDOIDCClient
+    metadata:
+      name: forgejo
+      annotations:
+        argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    spec:
+      name: Forgejo
+      clientID: forgejo
+      isPublic: false
+      pkceEnabled: false
+      callbackUrls:
+        - "https://forgejo{{ .Values.global.tsSuffix }}.{{ .Values.global.baseDomain }}/user/oauth2/pocket-id/callback"
+      allowedUserGroups:
+        - name: forgejo-users
+      secret:
+        name: forgejo-oidc
+        storeClientSecret: {{ ne (toString .Values.global.pocketIdStoreClientSecret) "false" }}
+        keys:
+          clientID: key
+          clientSecret: secret
+extraDeploy:
+  - '{{ tpl .Values.pocketIdOidc.group . }}'
+  - '{{ tpl .Values.pocketIdOidc.client . }}'

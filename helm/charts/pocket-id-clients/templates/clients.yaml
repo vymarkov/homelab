@@ -47,7 +47,7 @@ spec:
   {{- if $c.secret }}
   secret:
     name: {{ $c.secret.name }}
-    storeClientSecret: {{ $.Values.storeClientSecret }}
+    storeClientSecret: {{ ne (toString $.Values.global.pocketIdStoreClientSecret) "false" }}
     {{- with $c.secret.keys }}
     keys:
       {{- toYaml . | nindent 6 }}

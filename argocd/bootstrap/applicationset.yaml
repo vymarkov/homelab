@@ -36,6 +36,13 @@
 # $overlay/<overlayPath>/<name>.yaml after their $values files.
 # A directory app whose sourcePath is a local Helm chart opts in with
 # clusterParams: "true" and gets every key as helm valuesObject.global.
+# An app-template app whose values carry rawResources.pocket-id-client sets
+# pocketIdClient: "true": while pocketIdStoreClientSecret is "false" (ADR-037
+# adoption) the ApplicationSet sets that CR's storeClientSecret to false. A
+# templated boolean in rawResources would render as a string.
+# A helm app on another chart than app-template opts in the same way and gets
+# global.{baseDomain,tsSuffix,pocketIdStoreClientSecret} (ADR-037: its OIDC
+# client CR builds the callback URL from them).
 # A directory app that is a local Helm chart also takes the overlay: its source
 # becomes multi-source (chart path + `ref: overlay`) with the overlay file as
 # helm valueFiles, layered over the chart's own values.yaml.
@@ -78,6 +85,7 @@ spec:
                 atuinPublicSubdomain: ""
                 cloudflareAccountId: ""
                 pocketIdClients: ""
+                pocketIdStoreClientSecret: "true"
                 codeRepoUrl: https://github.com/vymarkov/homelab.git
                 codeRevision: HEAD
                 overlayRepoUrl: ""
@@ -160,6 +168,7 @@ spec:
               global:
                 baseDomain: {{ .values.baseDomain | toJson }}
                 tsSuffix: {{ .values.tsSuffix | toJson }}
+                pocketIdStoreClientSecret: {{ .values.pocketIdStoreClientSecret | toJson }}
               {{- if hasKey . "homepage" }}
               ingress:
                 main:
@@ -172,6 +181,20 @@ spec:
                     gethomepage.dev/href: {{ printf "https://%s%s.%s" .homepage.host .values.tsSuffix .values.baseDomain | toJson }}
                     gethomepage.dev/pod-selector: {{ .homepage.podSelector | toJson }}
               {{- end }}
+              {{- if and (hasKey . "pocketIdClient") (eq .pocketIdClient "true") (eq .values.pocketIdStoreClientSecret "false") }}
+              rawResources:
+                pocket-id-client:
+                  spec:
+                    spec:
+                      secret:
+                        storeClientSecret: false
+              {{- end }}
+            {{- else if and (hasKey . "clusterParams") (eq .clusterParams "true") }}
+            valuesObject:
+              global:
+                baseDomain: {{ .values.baseDomain | toJson }}
+                tsSuffix: {{ .values.tsSuffix | toJson }}
+                pocketIdStoreClientSecret: {{ .values.pocketIdStoreClientSecret | toJson }}
             {{- end }}
         - repoURL: {{ .values.codeRepoUrl | toJson }}
           targetRevision: {{ .values.codeRevision | toJson }}
@@ -214,6 +237,7 @@ spec:
                 atuinPublicSubdomain: {{ .values.atuinPublicSubdomain | toJson }}
                 cloudflareAccountId: {{ .values.cloudflareAccountId | toJson }}
                 pocketIdClients: {{ .values.pocketIdClients | toJson }}
+                pocketIdStoreClientSecret: {{ .values.pocketIdStoreClientSecret | toJson }}
             {{- end }}
         - repoURL: {{ .values.overlayRepoUrl | toJson }}
           targetRevision: {{ .values.overlayRevision | toJson }}
@@ -234,6 +258,7 @@ spec:
               atuinPublicSubdomain: {{ .values.atuinPublicSubdomain | toJson }}
               cloudflareAccountId: {{ .values.cloudflareAccountId | toJson }}
               pocketIdClients: {{ .values.pocketIdClients | toJson }}
+              pocketIdStoreClientSecret: {{ .values.pocketIdStoreClientSecret | toJson }}
         {{- end }}
       {{- end }}
       {{- end }}

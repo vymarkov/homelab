@@ -321,6 +321,41 @@ persistence:
             subPath: valkey.conf
             readOnly: true
 
+# Pocket ID group and OIDC client as pocket-id-operator CRs (ADR-037), in this
+# app's namespace: the operator writes the credentials Secret next to the client.
+# Prune=false,Delete=false: dropping them from Git never deletes them in Pocket
+# ID. storeClientSecret is set only while adopting (ApplicationSet,
+# Terraform pocketid_adopt_existing_secrets). Membership stays in the Pocket ID UI.
+rawResources:
+  pocket-id-group:
+    apiVersion: pocketid.internal/v1alpha1
+    kind: PocketIDUserGroup
+    forceRename: onetimesecret-users
+    annotations:
+      argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    spec:
+      spec:
+        name: onetimesecret-users
+        friendlyName: OneTimeSecret users
+  pocket-id-client:
+    apiVersion: pocketid.internal/v1alpha1
+    kind: PocketIDOIDCClient
+    forceRename: onetimesecret
+    annotations:
+      argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    spec:
+      spec:
+        name: OneTimeSecret
+        clientID: onetimesecret
+        isPublic: false
+        pkceEnabled: true
+        callbackUrls:
+          - "https://onetimesecret{{ .Values.global.tsSuffix }}.{{ .Values.global.baseDomain }}/oauth2/callback"
+        allowedUserGroups:
+          - name: onetimesecret-users
+        secret:
+          name: onetimesecret-oidc
+
 # Cluster parameters (ADR-035). Empty here; ApplicationSet homelab sets them
 # via helm valuesObject from Terraform (base_domain, ts_suffix).
 # app-template tpl()s ingress hosts and annotations.

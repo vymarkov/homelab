@@ -37,21 +37,17 @@ locals {
     "g, argocd-admins, role:admin",
   ])
 
-  # OIDC clients the operator manages (ADR-037), one per enabled app: the CR
-  # needs its app's namespace, so each one follows the app's own flag (issue
-  # #109). Pocket ID exists only with Argo CD. Keys are the `clients` keys of
-  # helm/charts/pocket-id-clients; ApplicationSet value pocketIdClients.
+  # OIDC clients in helm/charts/pocket-id-clients (ADR-037): only the apps whose
+  # own chart cannot carry the CR (Argo CD is a Terraform release, Homepage is
+  # plain manifests, LiteLLM's extraResources has no tpl, Hermes comes from the
+  # roster ApplicationSet). The others keep their CR in their own values. Each
+  # follows the app's own flag (issue #109); Pocket ID exists only with Argo CD.
+  # ApplicationSet value pocketIdClients.
   pocketid_clients = var.argocd_enabled ? compact([
-    var.coder_enabled ? "coder" : "",
     "argocd",
     "homepage",
-    var.backstage_enabled ? "backstage" : "",
-    var.onetimesecret_enabled ? "onetimesecret" : "",
-    var.vaultwarden_enabled ? "vaultwarden" : "",
-    var.forgejo_enabled ? "forgejo" : "",
     var.litellm_enabled ? "litellm" : "",
     var.hermes_agent_enabled ? "hermes" : "",
-    var.t3_relay_enabled ? "t3-code" : "",
   ]) : []
 
   # Cluster parameters for the ApplicationSets (ADR-035): the same base_domain +
@@ -186,8 +182,11 @@ locals {
               # `esoSopsCutover` only adds the release-N orphan prune options.
               secretsBackend = local.eso_sops_gitops_enabled ? "eso" : "sops"
               esoSopsCutover = var.eso_sops_cutover ? "true" : "false"
-              # ADR-037: comma-separated client keys for platform-pocket-id-clients.
-              pocketIdClients = join(",", local.pocketid_clients)
+              # ADR-037: comma-separated client keys for platform-pocket-id-clients,
+              # and whether every client CR may mint a client secret ("false"
+              # only while adopting the secrets an older module created).
+              pocketIdClients           = join(",", local.pocketid_clients)
+              pocketIdStoreClientSecret = var.pocketid_adopt_existing_secrets ? "false" : "true"
             },
             local.cloudflare_public_values,
           )

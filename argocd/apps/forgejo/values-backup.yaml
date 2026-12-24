@@ -15,7 +15,11 @@
 #
 # The data PVC is ReadWriteOnce: the pod is pinned to the Forgejo node by podAffinity
 # and mounts the claim read-only.
+# Helm replaces lists across value files: keep the two Pocket ID CR items of
+# values.yaml here too (ADR-037; scripts/check-pocket-id-clients.sh checks it).
 extraDeploy:
+  - '{{ tpl .Values.pocketIdOidc.group . }}'
+  - '{{ tpl .Values.pocketIdOidc.client . }}'
   - apiVersion: batch/v1
     kind: CronJob
     metadata:
