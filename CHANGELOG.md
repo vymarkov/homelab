@@ -1,3 +1,30 @@
+## [0.8.0](https://github.com/vymarkov/homelab/compare/v0.7.0...v0.8.0) (2026-12-24)
+
+### ⚠ BREAKING CHANGES
+
+* **terraform:** module input pocketid_oidc_enabled is removed; delete it
+from the root module before applying this version.
+* **terraform:** input pocketid_base_url_override and the pocketid_*
+outputs are removed; run docs/rollouts/ADR-037-pocket-id-operator.md
+before the first apply.
+
+### Features
+
+* **argocd:** add pocket-id-operator and pocket-id-clients rows (ADR-037) ([bf559cb](https://github.com/vymarkov/homelab/commit/bf559cbcfd9bed56c2f646ade68c8bc52f691a33))
+* **onetimesecret:** move the oauth2-proxy cookie secret to its own Secret (ADR-037) ([8434436](https://github.com/vymarkov/homelab/commit/8434436c18d811453ad20551e6608ce95474bcb0))
+* **pocket-id-clients:** add local chart for operator OIDC clients and groups (ADR-037) ([17df06b](https://github.com/vymarkov/homelab/commit/17df06b0c3327ab085a1f1f5363275d0daa8eb8b))
+* **pocket-id:** move each app's OIDC client and group CRs into its own values (ADR-037) ([703b599](https://github.com/vymarkov/homelab/commit/703b5997e58fedfef42f1636fa7020ad61fb624b))
+* **renovate:** add homelab Renovate config for ADR-054 ([65337a8](https://github.com/vymarkov/homelab/commit/65337a83bcd5e386c1ae8e6443eea373980001d8))
+* **renovate:** apply owner answers to ADR-054 and config ([c874412](https://github.com/vymarkov/homelab/commit/c8744121858a7fc9decaa0f560c37c2d01e54582))
+* **terraform:** remove pocketid_oidc_enabled, Pocket ID OIDC is always on (ADR-037) ([48a51fa](https://github.com/vymarkov/homelab/commit/48a51fae79681f42839fadc788836b3d1b6de578))
+* **terraform:** replace Pocket ID Layer 3 with operator-managed clients (ADR-037) ([db33462](https://github.com/vymarkov/homelab/commit/db334628556dcadbd6bf5cfe2ad3c74d3b8ffa8f))
+
+### Bug Fixes
+
+* **ci:** align setup-cluster skill guard and homepage check with operator-managed OIDC (ADR-037) ([188234b](https://github.com/vymarkov/homelab/commit/188234bbda3c0e9f204c9921dcb5a7bce896b72d))
+* **renovate:** apply ADR-054 review findings ([7d00ce4](https://github.com/vymarkov/homelab/commit/7d00ce44ea2d1e55491076e3ca7e529f48f41335))
+* **terraform:** keep a placeholder pocketid provider so removed blocks can forget (ADR-037) ([71e2ccf](https://github.com/vymarkov/homelab/commit/71e2ccfc96e0dbfb14f1a93d29d60a6cf1a0ce6b))
+
 ## [0.7.0](https://github.com/vymarkov/homelab/compare/v0.6.0...v0.7.0) (2026-12-23)
 
 ### Features
