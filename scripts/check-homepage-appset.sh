@@ -575,6 +575,22 @@ yq -e '.spec.syncPolicy.retry.limit == 5' "$tmpdir/hermes.yaml" >/dev/null
 (cd "$render_pkg" && go run . "$tmpdir/hermes.tmpl" "$tmpdir/hermes-nogw.item.yaml") > "$tmpdir/hermes-nogw.yaml"
 yq -e "$hv | (has(\"config\") | not)" "$tmpdir/hermes-nogw.yaml" >/dev/null
 
+# ADR-037: a second roster entry must not re-render the dashboard Pocket ID
+# CRs (two Applications would fight over the same resource); only the leader
+# does.
+{
+  printf 'name: worker2\nrole: worker\nreleaseName: hermes-worker2\nenabled: "true"\nhost: hermes2\napiHost: hermes2-api\n'
+  printf 'profileValues: values-k3d.yaml\nbaseDomain: example.test\ntsSuffix: -w1\nmcpGatewayUrl: http://gw.example.test:4000/mcp\ncodeRepoUrl: https://example.test/code.git\ncodeRevision: v9.9.9\n'
+} > "$tmpdir/hermes-worker.item.yaml"
+(cd "$render_pkg" && go run . "$tmpdir/hermes.tmpl" "$tmpdir/hermes-worker.item.yaml") > "$tmpdir/hermes-worker.yaml"
+crs=$(yq "$hv.extraResources // [] | map(select(.kind == \"PocketIDUserGroup\" or .kind == \"PocketIDOIDCClient\")) | length" "$tmpdir/hermes-worker.yaml")
+if [ "$crs" != "0" ]; then
+  echo "a non-leader roster entry re-rendered a Pocket ID CR" >&2
+  exit 1
+fi
+yq -e "$hv | (has(\"extraResources\"))" "$tmpdir/hermes-worker.yaml" >/dev/null \
+  || { echo "a non-leader roster entry lost its own extraResources (ingress)" >&2; exit 1; }
+
 # No tailnet, worker or base-domain literal in Argo config/values (comments
 # excluded). Hosts end in {{ baseDomain }}, so any literal .ts.net is a
 # hard-coded base domain.
