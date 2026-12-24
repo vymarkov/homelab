@@ -10,7 +10,6 @@ workload is Argo CD (`platform-pocket-id`) on shared CNPG PostgreSQL.
 | --- | --- |
 | Namespace + ConfigMap `pocket-id-public` + Ingress + `STATIC_API_KEY` Secret | `terraform/pocket-id.tf` (when `argocd_enabled`) |
 | OIDC clients and groups as pocket-id-operator CRs (ADR-037) | each app's own values (Coder, Backstage, Forgejo, OneTimeSecret, Vaultwarden, T3 relay) and `helm/charts/pocket-id-clients` (Argo row `platform-pocket-id-clients`: the instance, Argo CD, Homepage, LiteLLM, Hermes); operator `argocd/platform/pocket-id-operator` (row `platform-pocket-id-operator`); always on (ADR-037) |
-| `removed` blocks that make Terraform forget the old Layer 3 objects | `terraform/pocketid-oidc.tf` |
 | Database CR + role `SopsSecret` | `argocd/pocket-id/` |
 | CNPG managed role | `argocd/platform/cnpg-cluster/values.yaml` (`pocketid`) |
 | App secrets (`DB_CONNECTION_STRING`, `ENCRYPTION_KEY`) | `argocd/apps/pocket-id/secrets/` |

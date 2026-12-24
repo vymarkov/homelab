@@ -83,13 +83,15 @@ Status changes to `Accepted (owner, YYYY-MM-DD)` only when the owner says so.
   - IdP on shared CNPG; OIDC apps stay disabled until Pocket ID is Healthy;
     consumers at sync wave **≥ 10**
     ([ADR-006](../../../docs/decisions/ADR-006-pocket-id-oidc-deploy-order.md)).
-  - A dedicated group + client (`allowed_user_groups`), Terraform Layer 3
-    (`terraform/pocketid-oidc.tf`); name the group, client id and callback
-    URLs. No shared or unrestricted client without an ADR exception
+  - A dedicated group + client (`allowed_user_groups`) as pocket-id-operator
+    CRs in the app's own values
+    ([ADR-037](../../../docs/decisions/ADR-037-pocket-id-operator.md)); name
+    the group, client id and callback URLs. No shared or unrestricted client
+    without an ADR exception
     ([docs/oidc-pocket-id.md](../../../docs/oidc-pocket-id.md)).
-  - Group, client, TF-seeded Secret and outputs gated on
-    `var.pocketid_oidc_enabled && var.<app>_enabled` (issue #109); the group
-    `depends_on` the one always-created seed group (ADR-006 401 race).
+  - A chart that cannot carry the CRs goes into the central
+    `pocket-id-clients` chart, gated on `var.<app>_enabled` (issue #109). No
+    `pocketid_*` resource and no Terraform-seeded `*-oidc` Secret.
   - Coder: Pocket ID for UI login only; private clone = external auth
     ([ADR-009](../../../docs/decisions/ADR-009-coder-github-external-auth.md),
     exceptions in [ADR-007](../../../docs/decisions/ADR-007-coder-platform-k8s.md)).
