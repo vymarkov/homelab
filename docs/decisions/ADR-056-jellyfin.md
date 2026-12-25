@@ -431,4 +431,12 @@ changes decisions 6 and 7, the "Account takeover by name" consequence and T4.
   Pocket ID keeps the link, because it is keyed by `sub`.
 - **T4.** Additionally, the member renamed to `jf-admin` in Pocket ID gets a
   separate account named with its `sub`; the local administrator is untouched.
-  T5's manual link at `/SSOViews/linking` is unchanged.
+- **Manual linking (observed 2026-12-25).** The "Link account" button at
+  `/SSOViews/linking` does not work in plugin v5.1.1. The callback page built by
+  `WebResponse.Generator` removes `jellyfin_credentials` before it calls
+  `link()`, so no `POST /sso/OID/Link/...` is sent and the flow continues as a
+  normal sign-in: a new UUID-named account for a user without a link. Supported
+  paths: the first-login account above (rename it, grant libraries), or an
+  administrator links an existing account through
+  `POST /sso/OID/Link/pocket-id/{jellyfinUserId}` with the data of an unused
+  OIDC state. T5 uses the second path.

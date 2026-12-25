@@ -2,7 +2,7 @@
 
 - ADR: [ADR-056](../decisions/ADR-056-jellyfin.md) (Accepted, owner, 2026-12-24)
 - Implementation PR: [PR #14](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/14)
-  (draft until T4 is settled)
+  (draft)
 - Target release: pending until a tag is published.
 
 ## Scope
@@ -33,6 +33,8 @@ no downtime for other apps.
 - SSO accounts are keyed by the Pocket ID user id (`sub`), not by name
   (ADR-056 Amendment 2026-12-25): a user's first login creates an account
   named with that UUID; the administrator renames it and grants libraries.
+- **Do not use the "Link account" button** (`/SSOViews/linking`). It is broken in
+  plugin v5.1.1: it links nothing and signs the browser in as a new account.
 
 Placeholders: `<CONSUMER_ROOT>` (your Terraform root module), `<TAG>`,
 `<truenas-ip>`, `<pool>`, `<env>`, `<tailnet>`.
@@ -96,6 +98,20 @@ Run Terraform from `<CONSUMER_ROOT>`, never from this repository's `terraform/`.
    login URL is
    `https://jellyfin-<env>.<tailnet>.ts.net/sso/OID/start/pocket-id` (production
    has no `-<env>`).
+
+**Keeping an existing Jellyfin account.** Instead of the new UUID account, an
+administrator can link the existing one before the user's first SSO login:
+
+1. The user opens `.../sso/OID/start/pocket-id?isLinking=true` in a browser that
+   is not signed in to Jellyfin, with `POST /sso/OID/Auth/pocket-id` blocked
+   (developer tools request blocking), and signs in to Pocket ID.
+2. Within a few minutes, and before any pod restart, the administrator sends that
+   blocked request's JSON body to
+   `POST /sso/OID/Link/pocket-id/<jellyfin user id>` with an administrator token.
+   Expect `204`.
+
+The body is a one-time login secret: do not store or share it beyond this step.
+The k3d proof captured the request with a script, not with developer tools.
 
 ## Verification
 
