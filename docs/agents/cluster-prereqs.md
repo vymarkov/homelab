@@ -30,6 +30,7 @@ differ: do not assume the homelab k3s layout matches Talos, k3d, or CI.
 | Resource / feature | Needs ahead of time | Homelab k3s / k3d (hint) | Proxmox Talos (hint) | Notes |
 | --- | --- | --- | --- | --- |
 | **HPA** (CPU/memory) | **metrics-server** (or another `metrics.k8s.io` provider); container **CPU/memory requests** on the target Pods | Often bundled with k3s (homelab and k3d) — still confirm with `kubectl top nodes` / `kubectl get apiservice v1beta1.metrics.k8s.io` | Varies by cluster | HPA controller is built-in; without metrics it stays inactive / `FailedGetResourceMetric`. Fixed `replicas` (no HPA) does **not** need metrics-server. Owning metrics-server via TF (manual enable, default off, no live detect) is a **follow-up** implement/ADR — not defined here. |
+| **Inline `nfs:` volume** (Jellyfin media, ADR-056) | **NFS client** on every node that can run the pod (`nfs-common` on Ubuntu/Debian, `nfs-utils` on RHEL family) and TCP 2049 open to the server | k3s: install the package on each node. k3d: not needed, the profile uses a generated stand-in | Verify on the node: the kubelet must be able to mount NFSv4 | Kubelet mounts it; no CSI driver. Missing client: pod stays `ContainerCreating` with `mount.nfs` errors. Prove with a manual read-only mount from the node (ADR-056, NFS section). |
 
 Agent rules:
 

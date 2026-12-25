@@ -530,7 +530,7 @@ for app in platform-coder app-backstage app-forgejo; do
   item "$app" false | yq -e "($pg.global.pocketIdStoreClientSecret == \"false\") and ($pg.global.tsSuffix == \"-w1\") and (.spec.syncPolicy.retry.limit == 5)" >/dev/null \
     || { echo "$app: clusterParams must pass global.* and waitForCrds a retry" >&2; exit 1; }
 done
-for app in app-onetimesecret app-vaultwarden; do
+for app in app-onetimesecret app-vaultwarden app-jellyfin; do
   item "$app" false | yq -e "$pg.rawResources.pocket-id-client.spec.spec.secret.storeClientSecret == false" >/dev/null \
     || { echo "$app: adoption must set storeClientSecret=false" >&2; exit 1; }
   item "$app" true | yq -e "($pg | has(\"rawResources\")) | not" >/dev/null \

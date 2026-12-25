@@ -253,6 +253,26 @@
   waitForCrds: "true"
   wave: "10"
 
+# Jellyfin (ADR-056). Off in the base; the k3d overlay turns it on with a media
+# stand-in. The values leave the NFS server and path empty on purpose: a cluster
+# that enables the row without an ADR-040 overlay file gets a failed render, not
+# an empty library. No homepage block: the tile is on the Terraform Ingress. The
+# namespace comes from Terraform; the Pocket ID CRs are in the values.
+- name: app-jellyfin
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://bjw-s-labs.github.io/helm-charts
+  chart: app-template
+  chartVersion: "4.6.2"
+  valuesPath: argocd/apps/jellyfin
+  valueFile: values.yaml
+  namespace: jellyfin
+  createNamespace: "false"
+  pocketIdClient: "true"
+  waitForCrds: "true"
+  wave: "10"
+
 # Forgejo database + role (ADR-043, spec R8). Enabled in the base on purpose (as
 # app-vaultwarden-database): prod gets an empty `forgejo` database and role, and the
 # role's passwordSecret (postgresql-forgejo-role) ships encrypted in this directory,
