@@ -191,9 +191,13 @@ mount and a claim with a real account are not proven there.
 - **Lost or deleted config PVC:** there is no backup in v1. The guard holds the
   host-network pod in `Init`. Revert the overlay to phase 1, then claim again
   (a new server). Before deleting the PVC on purpose, revert to phase 1 first.
-- **Leaked server token, or any sign-out:** revert the overlay to phase 1
-  **first**, then sign the server out (the Plex account's *Authorized Devices*)
-  and claim again. The guard runs only at pod start, so signing out a
-  host-network server can leave it unclaimed on the LAN.
+- **Leaked server token, or any sign-out** (including a password change that
+  signs out devices): revert the overlay to phase 1 **first**, then sign the
+  server out (the Plex account's *Authorized Devices*) and claim again.
+  **The guard does not cover this.** It runs only at pod start, and PMS deletes a
+  token that plex.tv rejects: on k3d, a pod that passed the guard with an invalid
+  token was unclaimed within a minute, and answered `/:/prefs` without a token to
+  its subnet. If it already happened on the host network, revert to phase 1 at
+  once.
 - **Image upgrades** are manual pin changes (both containers). Copy `/config`
   first: a PMS database migration may not survive a downgrade.
