@@ -345,6 +345,11 @@
     "sensitive": true
   },
   {
+    "name": "jellyfin_enabled",
+    "required": false,
+    "sensitive": false
+  },
+  {
     "name": "litellm_enabled",
     "required": false,
     "sensitive": false

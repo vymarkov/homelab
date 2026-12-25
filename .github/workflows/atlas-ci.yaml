@@ -8,10 +8,18 @@ on:
   push:
     paths:
       - cli/atlas/**
+      # The tests read these: modschema snapshots terraform/*.tf variables,
+      # config validates atlas.yaml against atlas.schema.json.
+      - terraform/*.tf
+      - atlas.yaml
+      - atlas.schema.json
       - .github/workflows/atlas-ci.yaml
   pull_request:
     paths:
       - cli/atlas/**
+      - terraform/*.tf
+      - atlas.yaml
+      - atlas.schema.json
       - .github/workflows/atlas-ci.yaml
 
 permissions:

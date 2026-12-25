@@ -61,6 +61,7 @@ module:
   backstage_remote_reader_enabled: false
   onetimesecret_enabled: true
   vaultwarden_enabled: true
+  jellyfin_enabled: true
   forgejo_enabled: true
   forgejo_backup_enabled: false
   forgejo_data_bucket: forgejo-k3d-data
