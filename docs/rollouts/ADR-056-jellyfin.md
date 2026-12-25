@@ -2,7 +2,7 @@
 
 - ADR: [ADR-056](../decisions/ADR-056-jellyfin.md) (Accepted, owner, 2026-12-24)
 - Implementation PR: [PR #14](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/14)
-  (draft)
+  (ready for review)
 - Target release: pending until a tag is published.
 
 ## Scope
@@ -100,18 +100,11 @@ Run Terraform from `<CONSUMER_ROOT>`, never from this repository's `terraform/`.
    has no `-<env>`).
 
 **Keeping an existing Jellyfin account.** Instead of the new UUID account, an
-administrator can link the existing one before the user's first SSO login:
-
-1. The user opens `.../sso/OID/start/pocket-id?isLinking=true` in a browser that
-   is not signed in to Jellyfin, with `POST /sso/OID/Auth/pocket-id` blocked
-   (developer tools request blocking), and signs in to Pocket ID.
-2. Within a few minutes, and before any pod restart, the administrator sends that
-   blocked request's JSON body to
-   `POST /sso/OID/Link/pocket-id/<jellyfin user id>` with an administrator token.
-   Expect `204`.
-
-The body is a one-time login secret: do not store or share it beyond this step.
-The k3d proof captured the request with a script, not with developer tools.
+administrator can pre-link the existing one before the user's first SSO login
+through the plugin's link API (`POST /sso/OID/Link/pocket-id/<jellyfin user
+id>`), using the single-use state of an `?isLinking=true` sign-in flow that is
+still in progress. That needs a script or browser developer tools; the k3d
+proof captured the request with a script.
 
 ## Verification
 
@@ -125,7 +118,9 @@ The k3d proof captured the request with a script, not with developer tools.
 
 **Proof so far.** The k3d evidence on the PR lists what ran and what did not.
 It used two generated sample films instead of NFS, so the real mount (ADR test
-T9) is untested by this PR.
+T9) is untested by this PR. Quick Connect's server flow was verified through
+the API; a native-client click-through was waived by the owner on the headless
+sandbox and remains a per-device check.
 
 **k3d note.** A new sandbox Ingress also registers a new Let's Encrypt account,
 capped per egress IP. On a `429`, follow the rules in
