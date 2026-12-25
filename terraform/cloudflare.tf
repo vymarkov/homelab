@@ -18,9 +18,9 @@ locals {
     var.cloudflare_api_token != ""
   )
 
-  # atuin-<env>: one label, so Universal SSL (*.<zone>) covers it; a two-level
-  # atuin.sandbox.<zone> would need Advanced Certificate Manager.
-  atuin_subdomain = var.atuin_public_subdomain != "" ? var.atuin_public_subdomain : "atuin-${var.env}"
+  # atuin on prod, atuin-<env> elsewhere: one label, so Universal SSL (*.<zone>)
+  # covers it; a two-level atuin.sandbox.<zone> would need Advanced Certificate Manager.
+  atuin_subdomain = var.atuin_public_subdomain != "" ? var.atuin_public_subdomain : "atuin${local.ts_suffix}"
 
   atuin_public_fqdn = "${local.atuin_subdomain}.${var.public_domain}"
 

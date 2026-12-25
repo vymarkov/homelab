@@ -315,7 +315,7 @@ The repo root is the nearest ancestor containing `.git` or `atlas.yaml`; `atlas`
 
 | Today in `examples/complete/main.tf` | After Phase 1 |
 | --- | --- |
-| `atuin_public_subdomain = "atuin-${var.env}"` | Module defaults the subdomain to `atuin-<env>` when the input is empty. |
+| `atuin_public_subdomain = "atuin-${var.env}"` | Module defaults the subdomain to `atuin` on prod and `atuin-<env>` elsewhere (`local.ts_suffix`) when the input is empty. |
 | `cursor_self_hosted_agents_config.extra_env = merge(secrets.cursor.extra_env, {...})` | New sensitive module input for the secret part of `extra_env`, merged inside the module; the non-secret part stays in the config object. No secret ever lands in `main.tf.json`. |
 | `tailscale_dnsconfig_enabled = var.tailscale_dnsconfig_enabled \|\| var.t3_relay_enabled` | Module turns DNSConfig on when `t3_relay_enabled` is true. This also changes prod behaviour when the relay is enabled there. |
 

@@ -48,7 +48,7 @@ variable "public_domain" {
 }
 
 variable "atuin_public_subdomain" {
-  description = "Public Atuin host is <atuin_public_subdomain>.<public_domain> (ADR-036). Empty means atuin-<env>."
+  description = "Public Atuin host is <atuin_public_subdomain>.<public_domain> (ADR-036). Empty means atuin on prod, atuin-<env> elsewhere."
   type        = string
   default     = ""
 }
