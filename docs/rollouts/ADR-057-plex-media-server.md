@@ -1,7 +1,7 @@
 # ADR-057 rollout — Plex Media Server with LAN host networking
 
 - ADR: [ADR-057](../decisions/ADR-057-plex-media-server.md) (Accepted, owner, 2026-12-25)
-- Implementation PR: the pull request that adds this file.
+- Implementation PR: [PR #16](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/16)
 - Target release: pending until a tag is published.
 
 ## Scope
