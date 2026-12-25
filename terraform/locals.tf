@@ -69,6 +69,15 @@ locals {
       "gethomepage.dev/href"         = "https://vaultwarden${local.ts_suffix}.${local.base_domain}"
       "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=app-vaultwarden,app.kubernetes.io/controller=main"
     }
+    jellyfin = {
+      "gethomepage.dev/enabled"      = "true"
+      "gethomepage.dev/name"         = "Jellyfin"
+      "gethomepage.dev/group"        = "Media"
+      "gethomepage.dev/icon"         = "jellyfin.png"
+      "gethomepage.dev/description"  = "Media server"
+      "gethomepage.dev/href"         = "https://jellyfin${local.ts_suffix}.${local.base_domain}"
+      "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=app-jellyfin"
+    }
     forgejo = {
       "gethomepage.dev/enabled"      = "true"
       "gethomepage.dev/name"         = "Forgejo"

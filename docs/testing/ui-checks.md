@@ -159,6 +159,7 @@ screenshot or print tokens, cookies, OTP codes, or SOPS keys.
 | Forgejo (ADR-043) | Login page offers the `pocket-id` button and no register link; a `forgejo-users` member lands on Forgejo logged in (account auto-created); a non-member gets "You are not allowed to access this service" from Pocket ID |
 | LiteLLM (ADR-047) | `/ui` offers Pocket ID sign-in; a `litellm-admins` member lands as admin (`PROXY_ADMIN_ID`); a non-member is refused by Pocket ID |
 | Vaultwarden (ADR-041) | Login page offers only "Use single sign-on"; a verified `vaultwarden-users` member reaches the vault after the master-password step; an unverified email is rejected; a non-member is refused by Pocket ID |
+| Jellyfin (ADR-056) | `/sso/OID/start/pocket-id` signs a `jellyfin-users` member in through Pocket ID (libraries appear after an administrator grants them); a non-member is refused by Pocket ID; `jf-admin` still signs in locally |
 
 ## Cleanup
 

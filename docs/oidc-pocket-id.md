@@ -9,7 +9,7 @@ workload is Argo CD (`platform-pocket-id`) on shared CNPG PostgreSQL.
 | Piece | Location |
 | --- | --- |
 | Namespace + ConfigMap `pocket-id-public` + Ingress + `STATIC_API_KEY` Secret | `terraform/pocket-id.tf` (when `argocd_enabled`) |
-| OIDC clients and groups as pocket-id-operator CRs (ADR-037) | each app's own values (Coder, Backstage, Forgejo, OneTimeSecret, Vaultwarden, T3 relay) and `helm/charts/pocket-id-clients` (Argo row `platform-pocket-id-clients`: the instance, Argo CD, Homepage, LiteLLM, Hermes); operator `argocd/platform/pocket-id-operator` (row `platform-pocket-id-operator`); always on (ADR-037) |
+| OIDC clients and groups as pocket-id-operator CRs (ADR-037) | each app's own values (Coder, Backstage, Forgejo, OneTimeSecret, Vaultwarden, Jellyfin, T3 relay) and `helm/charts/pocket-id-clients` (Argo row `platform-pocket-id-clients`: the instance, Argo CD, Homepage, LiteLLM, Hermes); operator `argocd/platform/pocket-id-operator` (row `platform-pocket-id-operator`); always on (ADR-037) |
 | `removed` blocks that make Terraform forget the old Layer 3 objects | `terraform/pocketid-oidc.tf` |
 | Database CR + role `SopsSecret` | `argocd/pocket-id/` |
 | CNPG managed role | `argocd/platform/cnpg-cluster/values.yaml` (`pocketid`) |
@@ -73,7 +73,7 @@ longer has a Pocket ID provider or client secrets in its state.
 | --- | --- |
 | Always on with Argo CD | No switch: both Argo rows below are on in `features.yaml` and Argo CD SSO is configured (owner decision 2026-12-24: Pocket ID is part of the platform). The `disaster-recovery-test` profile turns Pocket ID and both rows off. |
 | `platform-pocket-id-operator` | pocket-id-operator chart `1.2.0` (image pinned by digest in the chart) in `pocket-id-operator-system`. Needs Pocket ID `>=v3.0.0 <v4.0.0`. |
-| App rows | Coder, Backstage, Forgejo, OneTimeSecret, Vaultwarden and T3 relay carry their own `PocketIDUserGroup` and `PocketIDOIDCClient` in their values, in their own namespace; they come and go with the app. Their rows set `waitForCrds` (and `clusterParams` / `pocketIdClient` for `global.*` and the adoption switch). |
+| App rows | Coder, Backstage, Forgejo, OneTimeSecret, Vaultwarden, Jellyfin and T3 relay carry their own `PocketIDUserGroup` and `PocketIDOIDCClient` in their values, in their own namespace; they come and go with the app. Their rows set `waitForCrds` (and `clusterParams` / `pocketIdClient` for `global.*` and the adoption switch). |
 | `platform-pocket-id-clients` | Local chart [`helm/charts/pocket-id-clients`](../helm/charts/pocket-id-clients): the `PocketIDInstance` (`spec.external`, API key `pocket-id-static-api`) and the group + client of the apps whose chart cannot carry them: Argo CD (Terraform release), Homepage (plain manifests), LiteLLM (no templated extra objects), Hermes (roster ApplicationSet). Groups in `pocket-id`, clients in the app's namespace. Terraform lists them (`local.pocketid_clients`, each app's own `var.<app>_enabled`, issue #109). |
 | `pocketid_adopt_existing_secrets` | Default `false`. `true` only while adopting clients an older module created: every client CR gets `storeClientSecret: false` ([rollout plan](rollouts/ADR-037-pocket-id-operator.md), step 5). |
 
@@ -94,6 +94,7 @@ and have no Secret. Callback URLs are built from `global.baseDomain` and
 | `backstage` | `backstage-users` | `/api/auth/oidc/handler/frame` | `backstage-oidc` |
 | `onetimesecret` | `onetimesecret-users` | `/oauth2/callback` | `onetimesecret-oidc` |
 | `vaultwarden` | `vaultwarden-users` | `/identity/connect/oidc-signin` | `vaultwarden-oidc` |
+| `jellyfin` | `jellyfin-users` | `/sso/OID/redirect/pocket-id`, `/sso/OID/r/pocket-id` | `jellyfin-oidc` |
 | `forgejo` (no PKCE) | `forgejo-users` | `/user/oauth2/pocket-id/callback` | `forgejo-oidc` (`key`, `secret`) |
 | `litellm` (no PKCE) | `litellm-admins` | `/sso/callback` | `litellm-oidc` |
 | `hermes` (public) | `hermes-users` | `/auth/callback` | none |
@@ -102,7 +103,7 @@ and have no Secret. Callback URLs are built from `global.baseDomain` and
 **Membership is managed in the Pocket ID UI.** `spec.users` is unset, so the
 operator never touches a group's members. Add the human user to the group of
 each app (`coder-users`, `argocd-admins`, `homepage-users`, `backstage-users`,
-`onetimesecret-users`, `vaultwarden-users`, `forgejo-users`, `litellm-admins`,
+`onetimesecret-users`, `vaultwarden-users`, `jellyfin-users`, `forgejo-users`, `litellm-admins`,
 `hermes-users`, `t3-relay-users`). A user outside the group is refused by
 Pocket ID. Per-app notes:
 
@@ -110,6 +111,10 @@ Pocket ID. Per-app notes:
   unless `email_verified` is true and matches a catalog `User`.
 - **Vaultwarden:** `SSO_ONLY=true`, so membership of `vaultwarden-users` is the
   only signup gate: keep it small and mark the email **verified**.
+- **Jellyfin:** membership of `jellyfin-users` decides who may sign in;
+  administrators are chosen in Jellyfin. A new account sees no libraries until an
+  administrator grants them. `jf-admin` is the local break-glass administrator:
+  no Pocket ID user may have that name.
 - **Forgejo:** the auth source is named `pocket-id`; renaming it breaks the
   callback URL and existing logins. Membership of `forgejo-users` is the only
   signup gate.
