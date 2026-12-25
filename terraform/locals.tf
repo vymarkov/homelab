@@ -78,6 +78,15 @@ locals {
       "gethomepage.dev/href"         = "https://jellyfin${local.ts_suffix}.${local.base_domain}"
       "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=app-jellyfin"
     }
+    plex = {
+      "gethomepage.dev/enabled"      = "true"
+      "gethomepage.dev/name"         = "Plex"
+      "gethomepage.dev/group"        = "Media"
+      "gethomepage.dev/icon"         = "plex.png"
+      "gethomepage.dev/description"  = "Media server for TV apps"
+      "gethomepage.dev/href"         = "https://plex${local.ts_suffix}.${local.base_domain}"
+      "gethomepage.dev/pod-selector" = "app.kubernetes.io/instance=app-plex"
+    }
     forgejo = {
       "gethomepage.dev/enabled"      = "true"
       "gethomepage.dev/name"         = "Forgejo"
