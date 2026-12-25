@@ -114,7 +114,7 @@ func k3dHint(stderr string) string {
 	case strings.Contains(stderr, "docker") && (strings.Contains(stderr, "connect") || strings.Contains(stderr, "daemon")):
 		return "Start Docker"
 	case strings.Contains(stderr, "already exists"):
-		return "Use the existing cluster or delete it with `atlas down --local`"
+		return "Use the existing cluster or delete it with `k3d cluster delete <name>`"
 	case strings.Contains(stderr, "port") && strings.Contains(stderr, "in use"):
 		return "Free the k3d API port"
 	default:

@@ -14,7 +14,7 @@ import (
 
 // ErrOrphanedState is returned when a local cluster is missing but the
 // target already has state: its gates would skip stages for a cluster that is gone.
-var ErrOrphanedState = errors.New("local cluster is missing but this target already has state; run `atlas down --local` (it archives the orphaned state) and then `atlas up --local` again")
+var ErrOrphanedState = errors.New("local cluster is missing but this target already has state; move the target directory .atlas/clusters/local-<name>/ aside (`atlas down --local` arrives in Phase 2) and then run `atlas up --local` again")
 
 const (
 	addrArgoHelm = "module.k8s.helm_release.argocd[0]"
