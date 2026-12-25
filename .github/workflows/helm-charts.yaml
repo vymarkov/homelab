@@ -16,6 +16,7 @@ on:
       - scripts/check-pocket-id-clients.sh
       - scripts/check-jellyfin.sh
       - scripts/testdata/jellyfin/**
+      - scripts/check-plex.sh
       - terraform/argocd.tf
       - argocd/apps/**
       - argocd/bootstrap/applicationset.yaml
@@ -33,6 +34,7 @@ on:
       - scripts/check-pocket-id-clients.sh
       - scripts/check-jellyfin.sh
       - scripts/testdata/jellyfin/**
+      - scripts/check-plex.sh
       - terraform/argocd.tf
       - argocd/apps/**
       - argocd/bootstrap/applicationset.yaml
@@ -80,6 +82,7 @@ jobs:
             ./scripts/check-pocket-id-clients.sh
           fi
           ./scripts/check-jellyfin.sh
+          ./scripts/check-plex.sh
 
       - name: Chart.yaml version must change when a chart already exists on master
         run: |

@@ -273,6 +273,25 @@
   waitForCrds: "true"
   wave: "10"
 
+# Plex Media Server (ADR-057): app-template, beside Jellyfin on the same NFS export.
+# Off here and in prod: a consumer turns it on with
+# argocd_app_enable_overrides = ["app-plex"] and gives it NFS values (ADR-040). The
+# values keep the pod off the host network until the server is claimed. The
+# privileged namespace plex and the Tailscale Ingress with the Homepage tile come
+# from Terraform (plex_enabled). No Pocket ID: Plex signs in through plex.tv only.
+- name: app-plex
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://bjw-s-labs.github.io/helm-charts
+  chart: app-template
+  chartVersion: "4.6.2"
+  valuesPath: argocd/apps/plex
+  valueFile: values.yaml
+  namespace: plex
+  createNamespace: "false"
+  wave: "10"
+
 # Forgejo database + role (ADR-043, spec R8). Enabled in the base on purpose (as
 # app-vaultwarden-database): prod gets an empty `forgejo` database and role, and the
 # role's passwordSecret (postgresql-forgejo-role) ships encrypted in this directory,
