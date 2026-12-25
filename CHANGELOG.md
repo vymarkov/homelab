@@ -1,3 +1,11 @@
+## [0.10.0](https://github.com/vymarkov/homelab/compare/v0.9.1...v0.10.0) (2026-12-25)
+
+### Features
+
+* **argocd:** add app-jellyfin with Pocket ID SSO (ADR-056) ([08a19a3](https://github.com/vymarkov/homelab/commit/08a19a35028f6a8bb2a12db1d5b08f85c61f838a))
+* **jellyfin:** key SSO links by Pocket ID sub (ADR-056 Q1=A) ([e391b6c](https://github.com/vymarkov/homelab/commit/e391b6c50483fd165d4c8bfdf243264d9e444148))
+* **terraform:** add the jellyfin namespace and Tailscale Ingress (ADR-056) ([dc9ea1e](https://github.com/vymarkov/homelab/commit/dc9ea1e8d91c0e0673a176ce25472e8cf74659b9))
+
 ## [0.9.1](https://github.com/vymarkov/homelab/compare/v0.9.0...v0.9.1) (2026-12-24)
 
 ### Bug Fixes
