@@ -1,3 +1,9 @@
+## [0.9.1](https://github.com/vymarkov/homelab/compare/v0.9.0...v0.9.1) (2026-12-24)
+
+### Bug Fixes
+
+* **homepage:** scope Vaultwarden pod-selector to the main controller ([e45cb08](https://github.com/vymarkov/homelab/commit/e45cb084f03eb8e0820267300f7a41667785884a))
+
 ## [0.9.0](https://github.com/vymarkov/homelab/compare/v0.8.0...v0.9.0) (2026-12-24)
 
 ### Features
