@@ -52,13 +52,14 @@ for store in true false; do
   want=$([[ $store == true ]] && echo "true|null" || echo "false")
   ots=$(render app-onetimesecret platform-apps $store);   expect "$ots" onetimesecret onetimesecret-users onetimesecret-oidc false
   vw=$(render app-vaultwarden vaultwarden $store);        expect "$vw" vaultwarden vaultwarden-users vaultwarden-oidc false
+  jf=$(render app-jellyfin jellyfin $store values-k3d.yaml); expect "$jf" jellyfin jellyfin-users jellyfin-oidc false
   t3=$(render app-t3-relay t3-relay $store);              expect "$t3" t3-code t3-relay-users - true
   coder=$(render platform-coder coder $store);            expect "$coder" coder coder-users coder-oidc false
   bs=$(render app-backstage platform-apps $store);        expect "$bs" backstage backstage-users backstage-oidc false
   fj=$(render app-forgejo platform-apps $store);          expect "$fj" forgejo forgejo-users forgejo-oidc false key secret
   # Helm replaces lists across value files: the backup layer must keep the CRs
   fjb=$(render app-forgejo platform-apps $store values-k3d.yaml values-backup.yaml); expect "$fjb" forgejo forgejo-users forgejo-oidc false key secret
-  for pair in ots:onetimesecret vw:vaultwarden coder:coder bs:backstage fj:forgejo fjb:forgejo; do
+  for pair in ots:onetimesecret vw:vaultwarden jf:jellyfin coder:coder bs:backstage fj:forgejo fjb:forgejo; do
     var=${pair%%:*} id=${pair##*:}
     got=$(store_of "${!var}" "$id")
     [[ $got =~ ^($want)$ ]] || fail "$id: storeClientSecret is $got with pocketIdStoreClientSecret=$store"

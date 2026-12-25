@@ -46,6 +46,10 @@ module "k8s" {
   # Vaultwarden. The workload is the Argo app app-vaultwarden (k3d overlay).
   vaultwarden_enabled = true
 
+  # ADR-056: Tailscale Ingress and Homepage tile for Jellyfin. The workload and its
+  # Pocket ID CRs are the Argo app app-jellyfin (k3d overlay, generated sample media).
+  jellyfin_enabled = true
+
   # ADR-043: ConfigMap, Tailscale Ingress, Pocket ID client and S3 Secrets for Forgejo.
   # The workload is the Argo app app-forgejo (k3d overlay). Backup off on k3d (owner
   # decision 2026-12-07); a restore drill turns it on: docs/runbooks/forgejo.md.

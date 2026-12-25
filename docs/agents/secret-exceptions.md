@@ -77,7 +77,7 @@ Exceptions (document clearly when they apply):
   and the `oidc.pocketid.clientSecret` Helm value of Argo CD). The operator
   (Argo row `platform-pocket-id-operator`, namespace `pocket-id-operator-system`)
   writes one Secret per confidential client in the client's own namespace
-  (`coder`, `homepage`, `vaultwarden`, `platform-apps`, and `argocd-oidc` in
+  (`coder`, `homepage`, `vaultwarden`, `jellyfin`, `platform-apps`, and `argocd-oidc` in
   `argocd`); Hermes and T3 Code are public clients with none. It is an operator
   with cluster-wide Secret access (its ClusterRole can get, list, watch and
   delete every Secret, and it has no narrower mode), like ESO in ADR-052. The
@@ -89,3 +89,10 @@ Exceptions (document clearly when they apply):
   narrower scopes is a later hardening step). The OneTimeSecret oauth2-proxy
   cookie secret is not one of these: it is Secret `onetimesecret-cookie`
   (SopsSecret or ExternalSecret, ADR-052).
+- **Jellyfin SSO plugin config** (ADR-056 decision 7): the plugin reads its
+  client secret only from `/config/plugins/configurations/SSO-Auth.xml`. The init
+  container `sso-config` copies `client_id`, `client_secret` and `issuer_url`
+  from the operator-made Secret `jellyfin-oidc` into that file on the config PVC
+  (mode 0600) at every start. The secret is therefore in plain text on the PVC
+  and in every copy of it. The Secret always wins; a rotation rewrites the file
+  after the Reloader restart. Never Helm values.
