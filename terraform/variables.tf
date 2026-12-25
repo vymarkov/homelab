@@ -230,6 +230,15 @@ variable "vaultwarden_enabled" {
   default     = false
 }
 
+# Jellyfin (ADR-056) — TF owns namespace jellyfin and the Tailscale Ingress. The
+# namespace follows argocd_enabled (Reloader lists it); the Ingress and its
+# Homepage tile follow this flag.
+variable "jellyfin_enabled" {
+  description = "Enable the Jellyfin Tailscale Ingress and Homepage tile in namespace jellyfin. The workload and its Pocket ID CRs are the Argo app app-jellyfin."
+  type        = bool
+  default     = false
+}
+
 # Forgejo (ADR-043) — TF owns the ConfigMap forgejo-public, the Tailscale Ingress, the
 # Pocket ID OIDC client/group, Secret/forgejo-oidc and Secret/forgejo-s3 in platform-apps
 # (ADR-019). The workload is the Argo app app-forgejo.
