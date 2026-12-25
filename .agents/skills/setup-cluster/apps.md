@@ -10,6 +10,7 @@ must agree: its Terraform arguments in `examples/complete/main.tf` (inside
 | --- | --- | --- | --- | --- |
 | Vaultwarden | on | `vaultwarden_enabled` | `app-vaultwarden`, `app-vaultwarden-database` | nothing |
 | Jellyfin | on | `jellyfin_enabled` | `app-jellyfin` | nothing (plays two generated clips; a real library needs an NFS export and an overlay file) |
+| Plex | on | `plex_enabled` | `app-plex` | nothing to start; claiming it needs a plex.tv account |
 | Forgejo | on | `forgejo_enabled` | `app-forgejo`, `app-forgejo-database` | nothing |
 | LiteLLM | on | `litellm_enabled` | `app-litellm`, `app-litellm-database` | LLM provider keys and a Tailscale API key in Secret `litellm` (the pod is not Ready without the Tailscale key), an Argo CD read-only token for its MCP |
 | OneTimeSecret | off | `onetimesecret_enabled` | `app-onetimesecret`, `app-onetimesecret-database` | nothing |
