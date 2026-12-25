@@ -106,6 +106,8 @@ controllers:
                 "EnableAuthorization": "false",
                 "PreserveAdminPermissions": "true",
                 "SchemeOverride": "https",
+                # Link key is the immutable Pocket ID user id (ADR-056 amendment).
+                "DefaultUsernameClaim": "sub",
             }.items():
                 child(provider, tag).text = value
 

@@ -43,11 +43,11 @@ get() { python3 -c 'import sys, xml.etree.ElementTree as E; print(E.parse(sys.ar
 
 init || fail "first render with a cached zip and no network"
 [[ $(ls "$cfg/plugins") == $'configurations\nsso-authentication_9.9.9' ]] || fail "old plugin version not removed"
-[[ $(get OidSecret) == first && $(get EnableAuthorization) == false && $(get SchemeOverride) == https && $(stat -c %a "$xml") == 600 ]] || fail "managed fields or file mode"
+[[ $(get OidSecret) == first && $(get EnableAuthorization) == false && $(get SchemeOverride) == https && $(get DefaultUsernameClaim) == sub && $(stat -c %a "$xml") == 600 ]] || fail "managed fields or file mode"
 # The shape Jellyfin 12.4 writes back: indented, with links and unmanaged fields.
 cp scripts/testdata/jellyfin/SSO-Auth.xml "$xml"
 init OIDC_CLIENT_SECRET=second || fail "update of a Jellyfin-written file"
-[[ $(get OidSecret) == second && $(get CanonicalLinks/item/key/string) == alice && $(get DisablePushedAuthorization) == true ]] || fail "links or unmanaged fields lost"
+[[ $(get OidSecret) == second && $(get DefaultUsernameClaim) == sub && $(get CanonicalLinks/item/key/string) == alice && $(get DisablePushedAuthorization) == true ]] || fail "links or unmanaged fields lost"
 [[ $(grep -c '<item>' "$xml") -eq 2 ]] || fail "provider duplicated"
 init OIDC_CLIENT_SECRET= && fail "empty Secret key must fail"
 init PLUGIN_SHA256=0000 && fail "wrong sha256 must fail"

@@ -224,9 +224,11 @@ vaultwarden).
    exist exactly while the row is enabled. Access is decided by Pocket ID;
    membership stays in the Pocket ID UI. The plugin runs with
    `EnableAuthorization` off and `PreserveAdminPermissions` on, provider key
-   `pocket-id`; administrators are chosen in the Jellyfin UI. A local
-   break-glass administrator named `jf-admin` (a name no Pocket ID user has)
-   is created in the setup wizard; local login stays enabled. The login button
+   `pocket-id`; administrators are chosen in the Jellyfin UI. The provider
+   sets `DefaultUsernameClaim` = `sub`, so SSO links key on the immutable
+   Pocket ID user id, not on a user name (Amendment 2026-12-25). A local
+   break-glass administrator named `jf-admin` is created in the setup wizard;
+   local login stays enabled. The login button
    is the plugin's start URL `/sso/OID/start/pocket-id`.
 7. **Plugin install and config (an ADR-005 exception).** An init container
    (`controllers.main.initContainers`) on the pinned **Python image (F5)**,
@@ -240,7 +242,8 @@ vaultwarden).
    it exists and does not parse, exit non-zero and leave it untouched** (F6:
    Jellyfin would overwrite it with defaults); set only the managed fields of
    the `pocket-id` provider (endpoint from `issuer_url`, client id/secret,
-   `Enabled`, `SchemeOverride`, `EnableAuthorization`, `PreserveAdminPermissions`);
+   `Enabled`, `SchemeOverride`, `EnableAuthorization`, `PreserveAdminPermissions`,
+   `DefaultUsernameClaim` = `sub`);
    keep `CanonicalLinks` and every other field; write to a temp file, parse it
    back, `rename`, mode `0600`. Any missing Secret key or failed step fails the
    pod; Jellyfin never starts without a rendered SSO config. The three values
@@ -294,9 +297,11 @@ vaultwarden).
   an administrator is decided in Jellyfin. Removing a user from the group stops
   new SSO logins but does not end their existing Jellyfin session or remove
   their Jellyfin account.
-- **Account takeover by name.** The plugin links by user name; the plugin README
-  warns that an SSO login with an existing user's name overrides that user.
-  `jf-admin` is reserved; the Test plan checks it.
+- **SSO identity is keyed by `sub`** (Amendment 2026-12-25). An SSO login
+  cannot link to an existing local account by name: a first login creates an
+  account named with the user's Pocket ID user id until an administrator
+  renames it. `jf-admin` stays a local-only break-glass account; the Test plan
+  checks it.
 - **No logout callback.** Logging out of Jellyfin does not log out of Pocket ID.
 - **TVs and phones outside the tailnet cannot connect.** Accepted for v1.
 - **Single replica, SQLite, `Recreate`.** No HA; each update has a short outage.
@@ -379,7 +384,9 @@ verified on a real node (T9).
   non-member is refused by Pocket ID. The `redirect_uri` the plugin sends
   equals a registered callback (`https`, correct host) for both `/start/` and
   `/p/` flows, and the issuer is reachable from the pod. A Pocket ID user whose
-  name equals `jf-admin` does **not** take over the local administrator.
+  name equals `jf-admin` does **not** take over the local administrator; the
+  first login creates a separate account named with the user's `sub`
+  (Amendment 2026-12-25).
 - **T5.** Links survive a restart: link an OIDC identity to a local user with a
   different name, restart the pod, sign in again, same Jellyfin user ID.
   Rotate the client secret by annotating the client CR
@@ -402,3 +409,26 @@ verified on a real node (T9).
   the NFS section), a library scan sees the files, a file added on TrueNAS
   appears after the scheduled scan, and a NAS outage then recovery does not
   need a pod re-creation beyond a restart. inotify limits are enough.
+
+## Amendment (2026-12-25): SSO links by `sub`, not by user name
+
+Owner answered the implementation question Q1 with option A: SSO accounts are
+matched by the immutable Pocket ID user id (`sub`), not by user name. This
+changes decisions 6 and 7, the "Account takeover by name" consequence and T4.
+
+- **What changes.** The init step (decision 7) also sets the provider field
+  `DefaultUsernameClaim` to `sub`, rewritten at every start like the other
+  managed fields. In plugin v5.1.1
+  `AuthorizationEvaluator.ResolveOidcUsername` takes the claim named by
+  `DefaultUsernameClaim` (default `preferred_username`), and
+  `CreateCanonicalLinkAndUserIfNotExist` looks the local user up by that value
+  and keys the `CanonicalLinks` entry by it. A `sub` (a Pocket ID UUID) never
+  equals a local account name, so an SSO login can no longer link to or sign
+  in as `jf-admin` or any other existing account.
+- **First login.** A `jellyfin-users` member with no link gets a new Jellyfin
+  account named with the UUID (`sub`) and no folders; an administrator renames
+  it and grants libraries (R2). Renaming the account in Jellyfin or the user in
+  Pocket ID keeps the link, because it is keyed by `sub`.
+- **T4.** Additionally, the member renamed to `jf-admin` in Pocket ID gets a
+  separate account named with its `sub`; the local administrator is untouched.
+  T5's manual link at `/SSOViews/linking` is unchanged.

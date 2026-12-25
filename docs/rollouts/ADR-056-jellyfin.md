@@ -2,7 +2,7 @@
 
 - ADR: [ADR-056](../decisions/ADR-056-jellyfin.md) (Accepted, owner, 2026-12-24)
 - Implementation PR: [PR #14](https://forgejo.tailc64409.ts.net/vymarkov/homelab/pulls/14)
-  (draft until Q1 is answered)
+  (draft until T4 is settled)
 - Target release: pending until a tag is published.
 
 ## Scope
@@ -30,8 +30,9 @@ no downtime for other apps.
 - StorageClass `local-path`.
 - One new Tailscale certificate
   ([tailscale-certificates.md](../agents/tailscale-certificates.md)).
-- The owner's answer to Q1: with no saved link, an SSO login signs in as the
-  local Jellyfin account with the same name, including `jf-admin`.
+- SSO accounts are keyed by the Pocket ID user id (`sub`), not by name
+  (ADR-056 Amendment 2026-12-25): a user's first login creates an account
+  named with that UUID; the administrator renames it and grants libraries.
 
 Placeholders: `<CONSUMER_ROOT>` (your Terraform root module), `<TAG>`,
 `<truenas-ip>`, `<pool>`, `<env>`, `<tailnet>`.
@@ -87,8 +88,10 @@ Run Terraform from `<CONSUMER_ROOT>`, never from this repository's `terraform/`.
    terraform apply jellyfin-2.plan
    ```
 
-5. Add users to `jellyfin-users` in Pocket ID. After each first login, grant
-   libraries in Jellyfin: a new SSO account sees none. Set a scheduled library
+5. Add users to `jellyfin-users` in Pocket ID. After each first login, rename
+   the UUID-named account to a readable name and grant libraries in Jellyfin:
+   a new SSO account sees none and is named with the user's Pocket ID id. Set
+   a scheduled library
    scan, because inotify does not see changes made on the NFS server. The SSO
    login URL is
    `https://jellyfin-<env>.<tailnet>.ts.net/sso/OID/start/pocket-id` (production
@@ -101,7 +104,7 @@ Run Terraform from `<CONSUMER_ROOT>`, never from this repository's `terraform/`.
 | After step 2 | `app-jellyfin` Synced/Healthy | pod stays `ContainerCreating` with `mount.nfs` errors, or `CreateContainerConfigError` |
 | Step 3 | As `jf-admin`: Dashboard > Plugins shows `SSO-Auth` 5.1.1.0 Active; `GetNames` returns `["pocket-id"]` | plugin missing or `Malfunctioned` (`/health` stays 200, so it is not proof) |
 | Step 4 | `curl https://jellyfin-<env>.<tailnet>.ts.net/health` | `429` in the `ts-jellyfin` proxy log: wait for its "retry after" |
-| Step 5 | A `jellyfin-users` member signs in through Pocket ID; a non-member is refused; a restart keeps the same Jellyfin account | a member lands in another account |
+| Step 5 | A `jellyfin-users` member signs in through Pocket ID; a non-member is refused; a restart keeps the same Jellyfin account; after a rename in Pocket ID the user still gets their own account | a member lands in another account or signs in as `jf-admin` |
 | NFS (consumer only) | The export is read-only from a node; a scan sees the files; a new file on TrueNAS appears after the scheduled scan; the app recovers after a NAS outage; inotify limits are enough | any of these fails |
 
 **Proof so far.** The k3d evidence on the PR lists what ran and what did not.
