@@ -22,6 +22,10 @@
   enabled: "true"
   valueFiles:
     - values-k3d.yaml
+- name: app-plex
+  enabled: "true"
+  valueFiles:
+    - values-k3d.yaml
 # Forgejo backup CronJob (values-backup.yaml) stays off on k3d (owner decision
 # 2026-12-07); add it here for a restore drill (docs/runbooks/forgejo.md).
 - name: app-forgejo

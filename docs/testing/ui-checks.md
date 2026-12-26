@@ -160,6 +160,7 @@ screenshot or print tokens, cookies, OTP codes, or SOPS keys.
 | LiteLLM (ADR-047) | `/ui` offers Pocket ID sign-in; a `litellm-admins` member lands as admin (`PROXY_ADMIN_ID`); a non-member is refused by Pocket ID |
 | Vaultwarden (ADR-041) | Login page offers only "Use single sign-on"; a verified `vaultwarden-users` member reaches the vault after the master-password step; an unverified email is rejected; a non-member is refused by Pocket ID |
 | Jellyfin (ADR-056) | `/sso/OID/start/pocket-id` signs a `jellyfin-users` member in through Pocket ID (libraries appear after an administrator grants them); a non-member is refused by Pocket ID; `jf-admin` still signs in locally |
+| Plex (ADR-057) | No Pocket ID: `/web` (through `kubectl port-forward` to `127.0.0.1:32400` while unclaimed) asks for a plex.tv sign-in; after the claim, the tailnet URL asks for the same account |
 
 ## Cleanup
 

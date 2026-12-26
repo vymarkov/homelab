@@ -432,16 +432,19 @@ against a real revoked token; the steps below are proposed.
 - **Until the mitigation is merged (interim, owner).** Before any server
   sign-out or password change, switch the overlay back to phase 1 (remove
   `hostNetwork`, set `PLEX_REQUIRE_CLAIMED` to `"false"`) and sync. Then sign out.
-- **Proposed mitigation.** Add a liveness check that runs
-  `GET /identity` on the pod's `127.0.0.1:32400` and fails unless the response
-  has `claimed="1"`. When it fails the kubelet restarts the container. The
-  guard then finds no token in `Preferences.xml` and holds the pod in `Init`,
-  so it does not answer on the LAN again. Exposure is the time between the
-  revocation and the next failed probe, not until the next manual restart.
+- **Proposed mitigation.** Add a liveness check that fails when `/config` holds
+  no server token, or when `GET /identity` on the pod's `127.0.0.1:32400` lacks
+  `claimed="1"` and `/:/prefs` answers without a token. When it fails the kubelet
+  restarts the container. A container restart does not re-run init containers,
+  so the main container runs the guard script before `/init`; the restarted
+  container then stops at the guard (`CrashLoopBackOff`) and does not answer on
+  the LAN again. Exposure is the time between the revocation and the next
+  failed probe, not until the next manual restart.
 - **Gate T10 (before the mitigation is accepted).** With a real test account:
   revoke the server token; confirm `/identity` shows `claimed="0"`; confirm the
-  liveness check fails within its period; confirm the restarted pod stays in
-  `Init`. Record the probe period and the measured window.
+  liveness check fails within its period; confirm the restarted container stops
+  at the claim guard and `32400` does not answer. Record the probe period and
+  the measured window.
 
 ## Test plan
 
