@@ -8,8 +8,8 @@
 # docs/rollouts/ADR-057-plex-media-server.md):
 #   defaultPodOptions.hostNetwork: true
 #   controllers.main.initContainers.claim-guard.env.PLEX_REQUIRE_CLAIMED: "true"
-# The second key is the one phase switch for the claim: the init guard, the main
-# container's start guard and the liveness probe all follow it.
+# The second key is the one switch for requiring the claim: the init guard, the
+# main container's start guard and the liveness probe all follow it.
 defaultPodOptions:
   automountServiceAccountToken: false
   enableServiceLinks: false
@@ -90,9 +90,13 @@ controllers:
               timeoutSeconds: 5
               failureThreshold: 180
           # PMS drops a token that plex.tv rejects and keeps running, unclaimed
-          # (ADR-057 amendment). Where the claim is required, that fails liveness;
-          # the restarted container then stops at the start guard. In phase 1 any
-          # answer from /identity passes, so the owner can still claim.
+          # (ADR-057 amendment). Where the claim is required, the probe fails when
+          # the token is gone (the claim-guard script), or when PMS is unclaimed
+          # and answers /:/prefs without a token; the restarted container then
+          # stops at the start guard. claimed="0" alone does not fail it: with
+          # plex.tv unreachable PMS says so but keeps the token and still asks for
+          # it, and a restart would change nothing. In phase 1 any answer from
+          # /identity passes, so the owner can still claim.
           liveness:
             enabled: true
             custom: true
@@ -101,15 +105,18 @@ controllers:
                 command:
                   - /bin/sh
                   - -ec
+                  - *claim-guard
+                  - claim-guard
+                  - /bin/sh
+                  - -ec
                   - |
-                    identity=$(curl -fsS --max-time 4 http://127.0.0.1:32400/identity)
+                    identity=$(curl -fsS --max-time 5 http://127.0.0.1:32400/identity)
                     [ "$PLEX_REQUIRE_CLAIMED" = "false" ] && exit 0
-                    case $identity in
-                      *'claimed="1"'*) ;;
-                      *) echo "liveness: PMS is not claimed"; exit 1 ;;
-                    esac
+                    case $identity in *'claimed="1"'*) exit 0 ;; esac
+                    code=$(curl -s --max-time 3 -o /dev/null -w '%{http_code}' 'http://127.0.0.1:32400/:/prefs') || true
+                    [ "$code" = 401 ] || { echo "liveness: PMS is unclaimed, /:/prefs without a token: $code"; exit 1; }
               periodSeconds: 10
-              timeoutSeconds: 5
+              timeoutSeconds: 10
               failureThreshold: 3
           readiness:
             enabled: true

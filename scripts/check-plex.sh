@@ -2,7 +2,7 @@
 # Static checks for Plex (ADR-057 T1): renders app-template (version from the
 # app-plex row) with the repo values in both claim phases, then runs the
 # claim-guard script against scratch Preferences.xml files and the liveness
-# script against a stubbed /identity. Needs helm, yq and network for the chart.
+# command against a stubbed PMS. Needs helm, yq and network for the chart.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -64,7 +64,8 @@ for out in "$phase1" "$phase2" "$k3d"; do
   [[ $(yq '[.. | select(has("secretKeyRef") or has("configMapKeyRef") or has("secretRef") or has("configMapRef") or has("secret") or has("configMap") or has("envFrom") or has("projected"))] | length' <<<"$p") == 0 ]] \
     || fail "the pod must read no Secret or ConfigMap"
   want "$p" '[.containers[0] | (.startupProbe, .readinessProbe) | select(.httpGet.path == "/identity" and .httpGet.port == 32400)] | length == 2' "startup and readiness /identity probes"
-  want "$p" '.containers[0].livenessProbe | ((.exec.command[2] | contains("http://127.0.0.1:32400/identity")) and .periodSeconds == 10 and .failureThreshold == 3)' "liveness claim check"
+  want "$p" '.containers[0].livenessProbe | ((.exec.command[6] | contains("http://127.0.0.1:32400/identity")) and .periodSeconds == 10 and .failureThreshold == 3 and .timeoutSeconds == 10)' "liveness claim check"
+  [[ $(yq '.containers[0].livenessProbe.exec.command[2]' <<<"$p") == "$(yq '.containers[0].args[0]' <<<"$p")" ]] || fail "liveness must run the claim-guard script"
   # A container restart does not re-run init containers, so main guards itself.
   [[ $(yq '.containers[0].args[0]' <<<"$p") == "$(yq '.initContainers[] | select(.name == "claim-guard") | .args[0]' <<<"$p")" ]] \
     || fail "the main container must run the claim-guard script"
@@ -104,21 +105,36 @@ prefs 'MachineIdentifier="m"'
 PLEX_REQUIRE_CLAIMED=true sh -ec "$(cat "$work/guard.sh")" claim-guard echo started >"$work/out" 2>&1 && fail "guard: unclaimed entrypoint must be refused"
 grep -qx started "$work/out" && fail "guard: ran the entrypoint although unclaimed"
 
-# The liveness script against a stub curl that answers like /identity.
-yq -r 'select(.kind == "Deployment") | .spec.template.spec.containers[0].livenessProbe.exec.command[2]' <<<"$phase1" >"$work/live.sh"
+# The whole liveness command (guard script, then the PMS checks) against a stub
+# curl. CLAIMED empty = no answer; PREFS = status of /:/prefs without a token.
+live_cmd=()
+n=$(yq -r 'select(.kind == "Deployment") | .spec.template.spec.containers[0].livenessProbe.exec.command | length' <<<"$phase1")
+for ((i = 0; i < n; i++)); do
+  arg=$(yq -r "select(.kind == \"Deployment\") | .spec.template.spec.containers[0].livenessProbe.exec.command[$i]" <<<"$phase1")
+  live_cmd+=("${arg//\/config\//$work/config/}")
+done
 mkdir "$work/bin"
 cat >"$work/bin/curl" <<'STUB'
 #!/bin/sh
 [ -n "$CLAIMED" ] || exit 7
-echo "<MediaContainer size=\"0\" claimed=\"$CLAIMED\" machineIdentifier=\"m\"></MediaContainer>"
+for url; do :; done
+case $url in
+  http://127.0.0.1:32400/identity) echo "<MediaContainer size=\"0\" claimed=\"$CLAIMED\"></MediaContainer>" ;;
+  http://127.0.0.1:32400/:/prefs) printf '%s' "$PREFS" ;;
+  *) exit 3 ;;
+esac
 STUB
 chmod +x "$work/bin/curl"
-live_run() { PATH="$work/bin:$PATH" PLEX_REQUIRE_CLAIMED=$1 CLAIMED=$2 sh -ec "$(cat "$work/live.sh")" >/dev/null 2>&1; }
-live_run false 0 || fail "liveness: phase 1 must pass while unclaimed"
-live_run false 1 || fail "liveness: phase 1 must pass when claimed"
-live_run true 1 || fail "liveness: phase 2 must pass when claimed"
-live_run true 0 && fail "liveness: phase 2 must fail when unclaimed"
-live_run True 0 && fail "liveness: any value but false requires the claim"
-live_run false "" && fail "liveness: no answer must fail"
-live_run true "" && fail "liveness: no answer must fail"
+live_run() { PATH="$work/bin:$PATH" PLEX_REQUIRE_CLAIMED=$1 CLAIMED=$2 PREFS=$3 "${live_cmd[@]}" >/dev/null 2>&1; }
+prefs 'PlexOnlineToken="s3cret-token"'
+live_run true 1 401 || fail "liveness: claimed server must pass"
+live_run true 0 401 || fail "liveness: token kept and auth still on (plex.tv unreachable) must pass"
+live_run true 0 200 && fail "liveness: unclaimed and open must fail"
+live_run True 0 200 && fail "liveness: any value but false requires the claim"
+live_run true "" 401 && fail "liveness: no answer must fail"
+prefs 'PlexOnlineToken=""' # what PMS leaves when plex.tv rejects the token
+live_run true 0 200 && fail "liveness: dropped token must fail"
+live_run true 0 401 && fail "liveness: dropped token must fail even if auth is still on"
+live_run false 0 200 || fail "liveness: phase 1 must pass while unclaimed"
+live_run false "" 200 && fail "liveness: phase 1 must fail without an answer"
 echo "check-plex: ok"
