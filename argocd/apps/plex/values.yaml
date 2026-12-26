@@ -8,6 +8,8 @@
 # docs/rollouts/ADR-057-plex-media-server.md):
 #   defaultPodOptions.hostNetwork: true
 #   controllers.main.initContainers.claim-guard.env.PLEX_REQUIRE_CLAIMED: "true"
+# The second key is the one phase switch for the claim: the init guard, the main
+# container's start guard and the liveness probe all follow it.
 defaultPodOptions:
   automountServiceAccountToken: false
   enableServiceLinks: false
@@ -21,7 +23,8 @@ controllers:
     replicas: 1
     initContainers:
       # Keeps an unclaimed or lost /config off the LAN. Prints only whether the
-      # token attribute exists, never its value.
+      # token attribute exists, never its value. The main container runs the same
+      # script before /init: a restarted container does not re-run init containers.
       claim-guard:
         image:
           repository: docker.io/plexinc/pms-docker
@@ -30,17 +33,23 @@ controllers:
           PLEX_REQUIRE_CLAIMED: "false"
         command: ["/bin/sh", "-ec"]
         args:
-          - |
+          - &claim-guard |
             prefs="/config/Library/Application Support/Plex Media Server/Preferences.xml"
+            has_token='[[:space:]]PlexOnlineToken="[^"]'
             token=absent
-            if grep -qs '[[:space:]]PlexOnlineToken="[^"]' "$prefs"; then token=present; fi
+            # The plex user owns the file (mode 0600). Root in the main container has
+            # no DAC_OVERRIDE, so it reads as that user.
+            if grep -qs "$has_token" "$prefs" ||
+              setpriv --reuid=1000 --regid=1000 --clear-groups grep -qs "$has_token" "$prefs" 2>/dev/null; then
+              token=present
+            fi
             echo "claim-guard: PlexOnlineToken $token, PLEX_REQUIRE_CLAIMED=$PLEX_REQUIRE_CLAIMED"
             # Anything but the literal "false" requires the claim.
             if [ "$PLEX_REQUIRE_CLAIMED" != "false" ] && [ "$token" = absent ]; then
               echo "claim-guard: not claimed, refusing to start. Revert the overlay to phase 1 and claim the server (ADR-057 decision 6)." >&2
               exit 1
             fi
-        # The image's plex user owns Preferences.xml (mode 0600).
+            exec "$@" # nothing in the init container, /init in the main one
         securityContext:
           runAsUser: 1000
           runAsGroup: 1000
@@ -57,14 +66,21 @@ controllers:
         image:
           repository: docker.io/plexinc/pms-docker
           tag: "1.43.6.11212-fa660d0cd@sha256:78be67b5a53da4ca21c9c78614486b9e54a39715f2c4eb558b451c7ff49e02ff"
+        # The claim guard again, on every container start, then the image's
+        # entrypoint as PID 1.
+        command: ["/bin/sh", "-ec"]
+        args: [*claim-guard, claim-guard, /init]
         env:
+          # Follows the claim-guard value: set only that one.
+          PLEX_REQUIRE_CLAIMED: '{{ index .Values.controllers.main.initContainers "claim-guard" "env" "PLEX_REQUIRE_CLAIMED" }}'
           TZ: Etc/UTC
           # Custom server access URLs. The image rewrites it at every pod start,
           # so Git owns it. PLEX_CLAIM and ALLOWED_NETWORKS stay unset.
           ADVERTISE_IP: "https://plex{{ .Values.global.tsSuffix }}.{{ .Values.global.baseDomain }}:443"
         probes:
           # /identity needs no token. The long startup budget covers database
-          # migrations on an image upgrade.
+          # migrations on an image upgrade. Startup and readiness never ask for
+          # the claim.
           startup:
             enabled: true
             custom: true
@@ -73,14 +89,28 @@ controllers:
               periodSeconds: 10
               timeoutSeconds: 5
               failureThreshold: 180
+          # PMS drops a token that plex.tv rejects and keeps running, unclaimed
+          # (ADR-057 amendment). Where the claim is required, that fails liveness;
+          # the restarted container then stops at the start guard. In phase 1 any
+          # answer from /identity passes, so the owner can still claim.
           liveness:
             enabled: true
             custom: true
             spec:
-              httpGet: {path: /identity, port: 32400}
+              exec:
+                command:
+                  - /bin/sh
+                  - -ec
+                  - |
+                    identity=$(curl -fsS --max-time 4 http://127.0.0.1:32400/identity)
+                    [ "$PLEX_REQUIRE_CLAIMED" = "false" ] && exit 0
+                    case $identity in
+                      *'claimed="1"'*) ;;
+                      *) echo "liveness: PMS is not claimed"; exit 1 ;;
+                    esac
               periodSeconds: 10
               timeoutSeconds: 5
-              failureThreshold: 6
+              failureThreshold: 3
           readiness:
             enabled: true
             custom: true

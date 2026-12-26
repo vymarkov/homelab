@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Static checks for Plex (ADR-057 T1): renders app-template (version from the
 # app-plex row) with the repo values in both claim phases, then runs the
-# claim-guard script against scratch Preferences.xml files. Needs helm, yq and
-# network for the chart.
+# claim-guard script against scratch Preferences.xml files and the liveness
+# script against a stubbed /identity. Needs helm, yq and network for the chart.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -44,12 +44,16 @@ pod() { yq 'select(.kind == "Deployment") | .spec.template.spec' <<<"$1"; }
 want() { yq -e "$2" <<<"$1" >/dev/null || fail "$3"; }
 guard='.initContainers[] | select(.name == "claim-guard") | .env[] | select(.name == "PLEX_REQUIRE_CLAIMED") | .value'
 
+# The main container's value is derived from the guard's: the overlay sets one key.
+main_env='.containers[0].env[] | select(.name == "PLEX_REQUIRE_CLAIMED") | .value'
 for out in "$phase1" "$k3d"; do
   want "$(pod "$out")" '(.hostNetwork // false) == false' "phase 1 must not use the host network"
   [[ $(yq -r "$guard" <<<"$(pod "$out")") == false ]] || fail "phase 1 must not require the claim"
+  [[ $(yq -r "$main_env" <<<"$(pod "$out")") == false ]] || fail "phase 1 main container must not require the claim"
 done
 want "$(pod "$phase2")" '.hostNetwork == true and .dnsPolicy == "ClusterFirstWithHostNet"' "phase 2 host network and DNS policy"
 [[ $(yq -r "$guard" <<<"$(pod "$phase2")") == true ]] || fail "phase 2 must require the claim"
+[[ $(yq -r "$main_env" <<<"$(pod "$phase2")") == true ]] || fail "phase 2 main container must require the claim"
 
 for out in "$phase1" "$phase2" "$k3d"; do
   d=$(yq 'select(.kind == "Deployment")' <<<"$out")
@@ -59,7 +63,12 @@ for out in "$phase1" "$phase2" "$k3d"; do
   want "$p" '.automountServiceAccountToken == false and .enableServiceLinks == false' "no ServiceAccount token, no service links"
   [[ $(yq '[.. | select(has("secretKeyRef") or has("configMapKeyRef") or has("secretRef") or has("configMapRef") or has("secret") or has("configMap") or has("envFrom") or has("projected"))] | length' <<<"$p") == 0 ]] \
     || fail "the pod must read no Secret or ConfigMap"
-  want "$p" '[.containers[0] | (.startupProbe, .livenessProbe, .readinessProbe) | select(.httpGet.path == "/identity" and .httpGet.port == 32400)] | length == 3' "three /identity probes"
+  want "$p" '[.containers[0] | (.startupProbe, .readinessProbe) | select(.httpGet.path == "/identity" and .httpGet.port == 32400)] | length == 2' "startup and readiness /identity probes"
+  want "$p" '.containers[0].livenessProbe | ((.exec.command[2] | contains("http://127.0.0.1:32400/identity")) and .periodSeconds == 10 and .failureThreshold == 3)' "liveness claim check"
+  # A container restart does not re-run init containers, so main guards itself.
+  [[ $(yq '.containers[0].args[0]' <<<"$p") == "$(yq '.initContainers[] | select(.name == "claim-guard") | .args[0]' <<<"$p")" ]] \
+    || fail "the main container must run the claim-guard script"
+  want "$p" '.containers[0] | ((.command | join(" ")) == "/bin/sh -ec" and (.args | length) == 3 and .args[1] == "claim-guard" and .args[2] == "/init")' "main must end in /init through the guard"
   want "$p" '.containers[0].startupProbe | (.periodSeconds == 10 and .failureThreshold == 180)' "startup budget"
   want "$p" '.containers[0].volumeMounts[] | select(.mountPath == "/data/media") | .readOnly == true' "/data/media must be read-only"
   want "$p" '.containers[0].env[] | select(.name == "ADVERTISE_IP") | .value == "https://plex-w1.example.test:443"' "ADVERTISE_IP"
@@ -88,4 +97,28 @@ prefs 'MachineIdentifier="m"'; guard_run true && fail "guard: unclaimed Preferen
 prefs 'PlexOnlineToken=""'; guard_run true && fail "guard: empty token must be refused"
 prefs 'MachineIdentifier="m" PlexOnlineToken="s3cret-token"'; guard_run true || fail "guard: claimed server must pass"
 grep -q 's3cret' "$work/out" && fail "guard printed the token"
+# As the main container's entrypoint it execs its arguments, only when it passes.
+PLEX_REQUIRE_CLAIMED=true sh -ec "$(cat "$work/guard.sh")" claim-guard echo started >"$work/out" 2>&1
+grep -qx started "$work/out" || fail "guard: must exec the entrypoint when claimed"
+prefs 'MachineIdentifier="m"'
+PLEX_REQUIRE_CLAIMED=true sh -ec "$(cat "$work/guard.sh")" claim-guard echo started >"$work/out" 2>&1 && fail "guard: unclaimed entrypoint must be refused"
+grep -qx started "$work/out" && fail "guard: ran the entrypoint although unclaimed"
+
+# The liveness script against a stub curl that answers like /identity.
+yq -r 'select(.kind == "Deployment") | .spec.template.spec.containers[0].livenessProbe.exec.command[2]' <<<"$phase1" >"$work/live.sh"
+mkdir "$work/bin"
+cat >"$work/bin/curl" <<'STUB'
+#!/bin/sh
+[ -n "$CLAIMED" ] || exit 7
+echo "<MediaContainer size=\"0\" claimed=\"$CLAIMED\" machineIdentifier=\"m\"></MediaContainer>"
+STUB
+chmod +x "$work/bin/curl"
+live_run() { PATH="$work/bin:$PATH" PLEX_REQUIRE_CLAIMED=$1 CLAIMED=$2 sh -ec "$(cat "$work/live.sh")" >/dev/null 2>&1; }
+live_run false 0 || fail "liveness: phase 1 must pass while unclaimed"
+live_run false 1 || fail "liveness: phase 1 must pass when claimed"
+live_run true 1 || fail "liveness: phase 2 must pass when claimed"
+live_run true 0 && fail "liveness: phase 2 must fail when unclaimed"
+live_run True 0 && fail "liveness: any value but false requires the claim"
+live_run false "" && fail "liveness: no answer must fail"
+live_run true "" && fail "liveness: no answer must fail"
 echo "check-plex: ok"
