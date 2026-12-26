@@ -233,8 +233,9 @@ fake-token run.
   unclaimed. In phase 2 the liveness probe (every 10 s, 3 failures) then
   restarts the container, and the start check keeps PMS from starting: the pod
   stays in `CrashLoopBackOff` with `claim-guard: not claimed` in the `main` log,
-  and `32400` does not answer. On k3d with a fake token this took 35 s from the
-  first unclaimed answer. It is not the `Init` state of the ADR amendment,
+  and `32400` does not answer. On k3d with a fake token this took 25 s from the
+  moment a running server dropped the token, and 35 s when it dropped it right
+  after a start. It is not the `Init` state of the ADR amendment,
   because a restarted container does not re-run init containers. A new pod (node
   reboot, rollout) stops in `Init` instead. Revert the overlay to phase 1, then
   claim again.
