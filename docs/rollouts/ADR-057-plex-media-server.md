@@ -212,7 +212,8 @@ Pass: `claimed="0"` appears; within about 35 s of it `32400` stops answering;
 Record the time from the first `claimed="0"` to `down`, and the probe period
 (10 s, 3 failures). **Stop** and revert to phase 1 if `/:/prefs` still answers
 `200` a minute later: PMS then kept the token, or reacted differently from the
-fake-token run.
+fake-token run. If `claimed="0"` stays with `401` and nothing restarts, the
+server is closed to anonymous clients but the mitigation did not fire: record it.
 
 ## Recovery
 
