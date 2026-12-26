@@ -18,6 +18,9 @@ changes for a consumer who leaves it off.
 - **Two phases.** The app starts on the pod network. It goes onto the home LAN
   only after you claim the server, because an unclaimed Plex server is an admin
   console for every device in its subnet.
+- **Lost claim.** In phase 2 a server whose token plex.tv rejects is restarted
+  and then held, off the LAN ([Recovery](#recovery)). This was tested with a fake
+  token only; gate T10 is open.
 
 ## Prerequisites
 
@@ -142,6 +145,13 @@ Run Terraform from `<CONSUMER_ROOT>`, never from this repository's `terraform/`.
    ```
 
    `true false` means the guard is off: revert the commit and fix the key path.
+   This one key drives the init container `claim-guard`, the same check at every
+   start of the main container, and the liveness probe (the main container's
+   `PLEX_REQUIRE_CLAIMED` is derived from it: do not set it separately).
+
+   ```bash
+   kubectl -n plex get deploy app-plex -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="PLEX_REQUIRE_CLAIMED")].value}{"\n"}'   # true
+   ```
 
 ## Verification
 
@@ -152,6 +162,7 @@ Run Terraform from `<CONSUMER_ROOT>`, never from this repository's `terraform/`.
 | After step 2 | `https://plex-<env>.<tailnet>.ts.net/identity` answers (production has no `-<env>`) | `429` in the `ts-plex` proxy log: wait for its "retry after" |
 | After step 6 | From a LAN host: `curl http://<node-ip>:32400/identity` shows `claimed="1"`; `curl -o /dev/null -w '%{http_code}' 'http://<node-ip>:32400/:/prefs'` is `401`; other nodes do not answer on `32400` | `/:/prefs` answers `200` |
 | After step 6 | The router shows no UPnP / NAT-PMP mapping for PMS | a mapping exists: check *Remote Access* |
+| After step 6 | 5 minutes later `kubectl -n plex get pod` shows `app-plex` `1/1` with no new restarts | restarts or `CrashLoopBackOff`: see *Lost claim* under Recovery, then revert to phase 1 |
 | TV | The TV app finds the server and direct plays a file; the dashboard shows the session **local**. Record TV model, HTTP or HTTPS, and whether it was Direct Play | the session is remote |
 | Tailnet | The web UI loads through the Ingress; video shows the remote restriction (expected without Plex Pass) | — |
 | NFS | Make the export unavailable briefly and restore it: items come back with their metadata, nothing leaves the trash on its own | metadata is gone |
@@ -174,6 +185,35 @@ kubectl -n jellyfin apply --dry-run=server -f plex-probe.yaml   # Forbidden: vio
 k3d has no TV, no NFS and no PodSecurity labels in use, so the LAN path, the real
 mount and a claim with a real account are not proven there.
 
+## Gates the owner still runs
+
+| Gate | What (ADR-057 test plan) | When |
+|---|---|---|
+| T3 | Claim with a real plex.tv account; the step 5 check; the server on `app.plex.tv`; a restarted pod keeps the claim | steps 3–5 |
+| T5 | Pod dry-run on the target cluster (above) | after step 2 |
+| T6 | Ports and NodePorts from a LAN host; router UPnP | before step 3 and after step 6 |
+| T7 | A real TV on the home LAN | after step 6 |
+| T9 | NFS outage | after step 6 |
+| T10 | A really revoked token (below) | after step 6; until it passes, the mitigation is not accepted |
+
+**T10.** Use a test account. Claim, move to phase 2, and from a LAN host watch
+the node. Then remove the server in the account's *Authorized Devices*.
+
+```bash
+while sleep 1; do date -u +%T
+  curl -s -m1 http://<node-ip>:32400/identity | grep -o 'claimed="."' || echo down
+  curl -s -m1 -o /dev/null -w 'prefs %{http_code}\n' 'http://<node-ip>:32400/:/prefs'
+done
+```
+
+Pass: `claimed="0"` appears; within about 35 s of it `32400` stops answering;
+`kubectl -n plex get pod` shows `CrashLoopBackOff`, and
+`kubectl -n plex logs deploy/app-plex -c main` says `claim-guard: not claimed`.
+Record the time from the first `claimed="0"` to `down`, and the probe period
+(10 s, 3 failures). **Stop** and revert to phase 1 if `/:/prefs` still answers
+`200` a minute later: PMS then kept the token, or reacted differently from the
+fake-token run.
+
 ## Recovery
 
 - **Back to the pod network:** remove the phase 2 keys from the overlay.
@@ -188,16 +228,26 @@ mount and a claim with a real account are not proven there.
   the namespace and with it the config PVC (server identity, metadata, watch
   history). To keep the server, copy `/config` off first
   (`kubectl -n plex cp` from a running pod). The NAS library is not affected.
+- **Lost claim** (plex.tv rejects the token: the server was signed out, or a
+  password change signed out devices). PMS deletes the token and keeps running
+  unclaimed. In phase 2 the liveness probe (every 10 s, 3 failures) then
+  restarts the container, and the start check keeps PMS from starting: the pod
+  stays in `CrashLoopBackOff` with `claim-guard: not claimed` in the `main` log,
+  and `32400` does not answer. On k3d with a fake token this took 35 s from the
+  first unclaimed answer. It is not the `Init` state of the ADR amendment,
+  because a restarted container does not re-run init containers. A new pod (node
+  reboot, rollout) stops in `Init` instead. Revert the overlay to phase 1, then
+  claim again.
+- **plex.tv unreachable** is not a lost claim: PMS keeps the token and `/:/prefs`
+  still asks for it, so nothing restarts, although `/identity` can say
+  `claimed="0"` (seen on k3d with a fake token).
 - **Lost or deleted config PVC:** there is no backup in v1. The guard holds the
   host-network pod in `Init`. Revert the overlay to phase 1, then claim again
   (a new server). Before deleting the PVC on purpose, revert to phase 1 first.
-- **Leaked server token, or any sign-out** (including a password change that
-  signs out devices): revert the overlay to phase 1 **first**, then sign the
-  server out (the Plex account's *Authorized Devices*) and claim again.
-  **The guard does not cover this.** It runs only at pod start, and PMS deletes a
-  token that plex.tv rejects: on k3d, a pod that passed the guard with an invalid
-  token was unclaimed within a minute, and answered `/:/prefs` without a token to
-  its subnet. If it already happened on the host network, revert to phase 1 at
-  once.
+- **Leaked server token, or a sign-out you plan** (including a password change
+  that signs out devices): revert the overlay to phase 1 **first**, then sign the
+  server out (the Plex account's *Authorized Devices*) and claim again. The probe
+  above leaves the server open to the LAN for some tens of seconds, and it has
+  not been tested with a really revoked token (T10).
 - **Image upgrades** are manual pin changes (both containers). Copy `/config`
   first: a PMS database migration may not survive a downgrade.
