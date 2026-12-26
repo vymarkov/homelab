@@ -420,6 +420,29 @@ Jellyfin both stay**, on the same read-only NFS export.
   play. Any transcode is best-effort.
 - **No backup in v1.**
 
+## Amendment (2026-12-26): revoked claim token
+
+Found while reviewing PR #16. A claim is only as good as the token on `/config`.
+If plex.tv revokes the server token (sign-out of the server, password change
+with sign-out everywhere), PMS deletes the token and the server becomes
+unclaimed while the pod keeps running on the LAN (phase 2). The `claim-guard`
+check runs only at pod start, so it does not see this. Nothing has been tested
+against a real revoked token; the steps below are proposed.
+
+- **Until the mitigation is merged (interim, owner).** Before any server
+  sign-out or password change, switch the overlay back to phase 1 (remove
+  `hostNetwork`, set `PLEX_REQUIRE_CLAIMED` to `"false"`) and sync. Then sign out.
+- **Proposed mitigation.** Add a liveness check that runs
+  `GET /identity` on the pod's `127.0.0.1:32400` and fails unless the response
+  has `claimed="1"`. When it fails the kubelet restarts the container. The
+  guard then finds no token in `Preferences.xml` and holds the pod in `Init`,
+  so it does not answer on the LAN again. Exposure is the time between the
+  revocation and the next failed probe, not until the next manual restart.
+- **Gate T10 (before the mitigation is accepted).** With a real test account:
+  revoke the server token; confirm `/identity` shows `claimed="0"`; confirm the
+  liveness check fails within its period; confirm the restarted pod stays in
+  `Init`. Record the probe period and the measured window.
+
 ## Test plan
 
 Prove the render and start on the reused k3d sandbox with
