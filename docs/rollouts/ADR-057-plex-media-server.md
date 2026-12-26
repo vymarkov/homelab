@@ -236,8 +236,8 @@ server is closed to anonymous clients but the mitigation did not fire: record it
   stays in `CrashLoopBackOff` with `claim-guard: not claimed` in the `main` log,
   and `32400` does not answer. On k3d with a fake token this took 25 s from the
   moment a running server dropped the token, and 35 s when it dropped it right
-  after a start. It is not the `Init` state of the ADR amendment,
-  because a restarted container does not re-run init containers. A new pod (node
+  after a start. A container restart does not re-run init containers, so the
+  main container's start guard stops it in `CrashLoopBackOff`; a new pod (node
   reboot, rollout) stops in `Init` instead. Revert the overlay to phase 1, then
   claim again.
 - **plex.tv unreachable** is not a lost claim: PMS keeps the token and `/:/prefs`
