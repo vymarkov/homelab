@@ -227,15 +227,17 @@ It ran as uid 1000 with a read-only root filesystem, all capabilities dropped,
        - --host=0.0.0.0
        - --allowed-hosts=app-playwright-mcp.platform-apps.svc.cluster.local:8931
        - --timeout-navigation=45000
+       - --output-max-size=10485760
      ```
 
      The port in `--allowed-hosts` is required (F3); `*` is not used. The
      navigation timeout stays below LiteLLM's 60 s (F9), so an agent gets an
      error that names the page. No extra `--caps`, and no
-     `--allow-unrestricted-file-access`.
-   - Volumes: `emptyDir` with `medium: Memory` at `/dev/shm`, and `emptyDir` at
-     `/home/node` and `/tmp`, each with a `sizeLimit`. In app-template these are
-     `type: emptyDir` with `medium` and `sizeLimit` beside it;
+     `--allow-unrestricted-file-access`. `--output-max-size` turns on output
+     eviction, 10 MiB per session (Amendment 2026-12-30).
+   - Volumes: `emptyDir` at `/home/node` and `/tmp`, each with a `sizeLimit` of
+     1 GiB, and no `/dev/shm` volume (Amendment 2026-12-30). In app-template
+     these are `type: emptyDir` with `sizeLimit` beside it;
      `advanced.emptyDir` fails the schema. There is no PVC.
    - Security: uid/gid 1000 set as numbers (`runAsNonRoot` cannot verify the
      image's named user), `readOnlyRootFilesystem: true`,
@@ -250,8 +252,8 @@ It ran as uid 1000 with a read-only root filesystem, all capabilities dropped,
      ServiceAccount and leaves the pod on `main`.
    - Probes: `tcpSocket` on `8931` for startup, readiness and liveness (F4).
      They prove that the server listens, not that Chromium starts.
-   - Requests and limits are set at implementation from the T8 measurement. A
-     memory limit is mandatory; `/dev/shm` use counts against it.
+   - Requests `100m` CPU and `256Mi`, limits `2` CPU and `2Gi`, checked by T8
+     (Amendment 2026-12-30). A memory limit is mandatory.
 5. **Network path.** LiteLLM calls
    `http://app-playwright-mcp.platform-apps.svc.cluster.local:8931/mcp`. This is
    plain HTTP inside the cluster and nothing terminates TLS on this hop. Agents
@@ -290,7 +292,8 @@ It ran as uid 1000 with a read-only root filesystem, all capabilities dropped,
    `ServiceAccount`, `Service` and `Deployment`, all named
    `app-playwright-mcp`, and the Deployment `serviceAccountName` is
    `app-playwright-mcp`. The planned pod has no `env`, no `envFrom`, only the
-   three `emptyDir` volumes, and **no reference to a Secret or ConfigMap**.
+   two `emptyDir` volumes (Amendment 2026-12-30), and **no reference to a
+   Secret or ConfigMap**.
    There is nothing to watch, so there is no annotation. If a ConfigMap or
    Secret is added later, the annotation is added with it.
 8. **Terraform.** No `playwright_mcp_enabled` flag, no Ingress and no
@@ -414,8 +417,8 @@ local proof above does not replace these steps: it did not use Kubernetes, the
   Secret or ConfigMap reference. `check-features-overlays.sh`,
   `check-litellm.sh` and `check-playwright-mcp.sh` pass.
 - **T2. Health.** `app-playwright-mcp` is `Synced`/`Healthy`. The pod is `Ready`
-  on the TCP probes with zero restarts after 10 minutes. `/dev/shm` in the pod
-  is the memory volume.
+  on the TCP probes with zero restarts after 10 minutes. `/dev/shm` is not a
+  pod volume (Amendment 2026-12-30).
 - **T3. Host check.** From a pod in `platform-apps`, `initialize` on the real
   Service DNS name returns `200`; the short name `app-playwright-mcp:8931`
   returns `403`.
@@ -439,8 +442,9 @@ local proof above does not replace these steps: it did not use Kubernetes, the
   error at about 45 s, and the next navigation works.
 - **T8. Memory.** Record the working set idle, with one heavy page, with three
   sessions open, and with several sessions abandoned without `DELETE`. After
-  the LiteLLM idle cleanup window, record whether memory falls. Set requests,
-  the limit and the `/dev/shm` size from these numbers.
+  the LiteLLM idle cleanup window, record whether memory falls. Set requests
+  and the limit from these numbers; there is no `/dev/shm` size to set
+  (Amendment 2026-12-30).
 - **T9. Exposure.** No Ingress and no Tailscale device exist for the app, and
   the Service type is `ClusterIP`. From a pod, with no LiteLLM key, call the
   Service `/mcp` and record that all 25 tools are listed, including
@@ -455,12 +459,75 @@ local proof above does not replace these steps: it did not use Kubernetes, the
 - **T12. Reachability.** Through LiteLLM, open Mailpit, the Kubernetes API,
   a node address and one LAN address, and record which ones the browser can
   load. This does not close SSRF; it records the accepted blast radius.
-- **T13. Browser down.** Pause auto-sync on `app-playwright-mcp` so
-  `selfHeal` does not restore the pod, scale it to zero, and record
-  `tools/list` time plus one tool call on each of the other four upstreams.
-  Restore the replica and auto-sync afterwards. **Gate:** if those calls miss
+- **T13. Browser down.** Pause the Argo CD application controller so
+  `selfHeal` does not restore the pod (Amendment 2026-12-30), scale
+  `app-playwright-mcp` to zero, and record `tools/list` time plus one tool
+  call on each of the other four upstreams. Restore the replica and the
+  controller afterwards. **Gate:** if those calls miss
   the client timeout, stop and return to the owner with the same three
   choices as T4. Separately, start or restart LiteLLM while the browser
   Service has no ready endpoint, and record whether the gateway becomes
   ready and whether the browser tools appear after the pod is Ready without
   another LiteLLM restart.
+
+## Amendment (2026-12-30): what the prototype found
+
+A prototype ran this ADR on `homelab-sandbox-103`, and the pinned
+`playwright-core` source and image were read again. The product, the trust
+model and the status of this ADR do not change. The
+[implementation design](../superpowers/specs/2026-12-30-adr-058-playwright-mcp-design.md)
+has the evidence for each point (its R1–R7 rows).
+The owner accepted A2, A3 and A6, which change the text above, on 2026-12-30.
+
+- **A1. A page is read with `browser_snapshot` (Consequences).**
+  `browser_navigate` and other actions return a link to a snapshot file in the
+  pod, not the page, and `file://` is blocked, so an agent cannot open it.
+  Agents call `browser_snapshot` to see a page. No flag changes this in
+  v0.0.88. A follow-up action still returns a short inline diff.
+  `--snapshot-mode=none` would write no files and also drop that diff; it is
+  not used.
+- **A2. Output eviction is on (decision 4).**
+  `--output-max-size=10485760` is added. Without it nothing is evicted. The
+  budget is per session, a session's directory stays after the session ends,
+  and a file saved with an explicit `filename` is never evicted. The volume's
+  `sizeLimit` bounds the pod: past 1 GiB the kubelet evicts it, with the
+  consequences of a restart.
+- **A3. No `/dev/shm` volume (decisions 4 and 7, T2, T8).** Playwright always
+  starts Chromium with `--disable-dev-shm-usage`, so its shared memory goes to
+  `/tmp`. The pod has two `emptyDir` volumes, not three. The runtime's own
+  64 MiB `/dev/shm` remains. T2 checks that `/dev/shm` is not a pod volume, and
+  T8 sets no `/dev/shm` size.
+- **A4. Resources (decision 4).** Requests `100m`/`256Mi`, limits `2`/`2Gi`.
+  Prototype working set: 64 MiB idle, 217 and 308 MiB with one and three
+  simple sessions, 745 MiB with one heavy page, 412 MiB with five abandoned
+  sessions. Two heavy pages project to about 1426 MiB, 93% of the prototype's
+  1536 MiB limit. T8 repeated the measurement on this configuration (peak
+  working set): 76 MiB idle, 233 and 343 MiB with one and three simple
+  sessions, 620 MiB with one heavy page (`theverge.com`), 1099 MiB with two
+  heavy pages in two sessions. The limit stays `2Gi`.
+- **A5. After the idle close the page is lost silently (F5, T5).** With
+  `--idle-timeout=15000`, the next `browser_snapshot` in the same MCP session
+  returned `about:blank` with no error, and navigation then worked. No new MCP
+  session is needed. T5 records what a client sees through LiteLLM.
+- **A6. T13 pauses the application controller (T13).** Pausing auto-sync on the
+  app does not stick, because the ApplicationSet writes the sync policy back
+  within a minute ([Argo CD notes](../agents/argocd.md)).
+- **A7. Each new gateway session loads the other upstreams (F8, T4, T13).** The
+  `tools/list` time stayed low (median 0.81 s with the entry, 0.47 s without),
+  but the entry has a second cost. On `initialize`, LiteLLM v1.113.0 opens a
+  notification relay to each upstream that advertises `listChanged`, and every
+  relay lists the catalog of **all** upstreams twice (`subscriptions.py`,
+  `_listing`). Playwright advertises it. On the sandbox one new session then
+  cost the `tailscale-mcp` sidecar about 12 requests, against almost none without
+  the entry, and that sidecar answers `429` after 120 requests in a minute.
+  About 5 to 9 new sessions in one minute reach the limit. For up to a minute
+  `tailscale_mcp` then fails and `tools/list` takes 4 to 25 s. Tool calls in an
+  open session add almost nothing.
+  - The figure without the entry comes from a sandbox where `openrouter_mcp`
+    answers `401`, which ends the relay setup early. `argocd_mcp` and
+    `tailscale_mcp` advertise `listChanged` too, so a cluster where every
+    upstream works may already pay this cost. That was not measured.
+  - By its source, `v1.117.0-rc.1` lists only the relay's own upstream. Stable
+    `v1.116.0` does not. The rc was not run.
+  - **Owner decision, 2026-12-30:** accept this on k3d with LiteLLM v1.113.0.
+    Prod stays off until a stable LiteLLM release contains that change.
