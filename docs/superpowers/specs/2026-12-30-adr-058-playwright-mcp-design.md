@@ -196,16 +196,20 @@ The work does not touch them.
    the override and the shims for the proof, say so in the evidence, and delete
    the shims afterwards. The shims never enter Git.
 
-**Gate G1: four working upstreams.** T4 and T13 are about the other upstreams
-answering in time, so they need a baseline in which all four answer *before* the
-browser entry is there.
+**Gate G1: upstream baseline.** T4 and T13 are about the other upstreams
+answering in time, so they need a baseline from *before* the browser entry.
 
 - Record `tools/list` and one read-only call per upstream on `master` first.
-- 401 or 403 there is a credential problem in Secret `litellm`, not a result of
-  this change. The owner supplies working values through `changing-app-secrets`.
-- If they do not arrive, run T4 and T13 on the upstreams that work and mark both
-  **partial**. A partial gate is not a pass: the PR stays a draft until it passes
-  or the owner waives it in writing.
+- `openrouter_mcp` (401) and `cloudflare_mcp` (403) are credential problems in
+  Secret `litellm`, not a result of this change.
+- **Owner waiver (2026-12-30):** T4 and T13 run on `argocd_mcp` and
+  `tailscale_mcp` only. No new credentials are needed, and the two failing
+  upstreams do not keep the PR a draft.
+- The waiver covers coverage, not the result. A client timeout, or a failure of
+  `argocd_mcp` or `tailscale_mcp`, still stops the work.
+- Not proven, and stated in the evidence and the rollout plan: `tools/list` time
+  with all four upstreams working. A cluster that has all four measures it when
+  it enables the entry.
 
 ## Test plan mapping
 
@@ -214,16 +218,16 @@ browser entry is there.
 | T1 | Check scripts | passed, without this script | 1, 2, 5 |
 | T2 | Ready, 0 restarts after 10 min; `/dev/shm` is no longer the memory volume (A3) | passed | 7 |
 | T3 | 200 on the Service DNS name, 403 on the short name | passed | 7 |
-| T4 | 24 tools, 401 without a key, timing with and without the entry; **gate** | partial (R8) | 6, 7 |
+| T4 | 24 tools, 401 without a key, timing with and without the entry; **gate**, two upstreams (waiver) | partial (R8) | 6, 7 |
 | T5 | Navigate and snapshot, one real agent client, more than 60 min idle | client and idle not run | 7, 8 |
 | T6 | Pod deleted during a session | passed | 7 |
 | T7 | Error at about 45 s, next navigation works | passed | 7 |
 | T8 | Memory table, including after idle cleanup; output growth | cleanup not run | 8 |
 | T9 | No Ingress or tailnet device; 25 tools without a key; prod has neither half | passed | 1, 7 |
 | T10 | Two plans, not applied | not run | 9 |
-| T11 | Rollback leaves nothing; four upstreams still answer | not run | 9 |
+| T11 | Rollback leaves nothing; `argocd_mcp` and `tailscale_mcp` still answer | not run | 9 |
 | T12 | Reachability list | recorded | 7 |
-| T13 | Browser down, and LiteLLM started first; **gate** | partial (R8) | 9 |
+| T13 | Browser down, and LiteLLM started first; **gate**, two upstreams (waiver) | partial (R8) | 9 |
 
 Every test runs again on the final commit. Prototype results are input, not
 evidence.

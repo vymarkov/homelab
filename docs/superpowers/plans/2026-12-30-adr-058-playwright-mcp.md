@@ -33,6 +33,9 @@ Terraform gains one allow rule that is off by default.
 - The prototype branch `t3/adr-058-playwright-prototype` is read-only input. The
   shims (`adr058-shim=true`) never enter Git.
 - Use `homelab-sandbox-103` only. Do not open files on 101 or 102.
+- Owner waiver (2026-12-30): T4, T11 and T13 are judged on `argocd_mcp` and
+  `tailscale_mcp` only. `openrouter_mcp` (401) and `cloudflare_mcp` (403) are
+  recorded as pre-existing failures. A client timeout still stops the work.
 - Never print a LiteLLM key, a Secret value, an OTP or a LAN address.
 - Commits: Conventional Commits, header ≤ 100 characters. The PR is not
   docs-only, so its head commit carries no skip marker.
@@ -542,8 +545,9 @@ kubectl -n platform-apps delete cm,secret -l adr058-shim=true
   budget is short (then use the spec's fallback). Apply, and wait until the
   operator has written `litellm-oidc` and LiteLLM is `3/3`.
 - [ ] **Step 6: Gate G1.** On `master`, record `tools/list` (five runs, median and
-  maximum) and one read-only call per upstream. All four must answer. 401 or 403:
-  ask the owner for working credentials; continue, but T4 and T13 stay partial.
+  maximum) and one read-only call per upstream. `argocd_mcp` and `tailscale_mcp`
+  must answer. Record the `openrouter_mcp` and `cloudflare_mcp` errors as
+  pre-existing drift; do not ask for credentials (owner waiver).
 - [ ] **Step 7: Baseline** `apps.txt` and `hosts.txt`, then point root at
   `t3/adr-058-playwright-impl`, plan (`1 to change`), apply.
 
@@ -555,8 +559,8 @@ kubectl -n platform-apps delete cm,secret -l adr058-shim=true
 - [ ] **T3.** Direct `Session` on the Service DNS name: 200. On
   `http://app-playwright-mcp:8931/mcp`: 403.
 - [ ] **T4 (gate).** Gateway `list()`: 24 names start with
-  `playwright_mcp-browser_`, none contains `browser_run_code_unsafe`, and the four
-  upstreams list what they listed in G1. Calling
+  `playwright_mcp-browser_`, none contains `browser_run_code_unsafe`, and
+  `argocd_mcp` and `tailscale_mcp` list what they listed in G1. Calling
   `playwright_mcp-browser_run_code_unsafe` is refused. Without a key: 401. Five
   timed runs beside the G1 numbers. If a client times out, **stop**: the three
   choices in the ADR go to the owner.
@@ -613,8 +617,8 @@ kubectl -n argocd scale statefulset/argocd-application-controller --replicas=0
 kubectl -n platform-apps scale deploy/app-playwright-mcp --replicas=0
 ```
 
-  Record `tools/list` time and one read-only call on each of the other four
-  upstreams. If those calls miss the client timeout, restore and **stop**: the
+  Record `tools/list` time and one read-only call each on `argocd_mcp` and
+  `tailscale_mcp`. If those calls miss the client timeout, restore and **stop**: the
   same three choices go to the owner. Then restart LiteLLM with the browser still
   down and record the time to Ready. Scale the browser to 1 and record whether
   its tools appear without another LiteLLM restart. **Always restore the
@@ -626,8 +630,8 @@ kubectl -n platform-apps scale deploy/app-playwright-mcp --replicas=0
   checkout. Delete the plan files and the worktree.
 - [ ] **T11.** On a temporary branch `t3/adr-058-rollback-test`, pushed to
   `github`: commit 1 removes `valueFiles` from `app-litellm`; commit 2 disables
-  the row. Point root at it. After commit 1, LiteLLM restarts and lists the four
-  upstreams. After commit 2, wait until the Application is gone, then:
+  the row. Point root at it. After commit 1, LiteLLM restarts and lists
+  what it listed in G1. After commit 2, wait until the Application is gone, then:
 
 ```bash
 kubectl -n platform-apps delete deployment,service,serviceaccount app-playwright-mcp
@@ -638,7 +642,8 @@ kubectl -n platform-apps get all,sa -l app.kubernetes.io/instance=app-playwright
   delete the temporary branch.
 - [ ] **Evidence.** Compare `apps.txt` and `hosts.txt` with the baseline; the only
   new host is LiteLLM's. Post the `testing-app-changes` comment with the head
-  SHA, a row per test, partial gates named as partial, and pre-existing drift.
+  SHA, a row per test and pre-existing drift. Under "Not verified" put `tools/list`
+  time with four working upstreams, "waived by owner".
 
 ### Task 10: Rollout plan
 
@@ -666,7 +671,8 @@ the measured numbers. Shape: [ADR-057 rollout](../../rollouts/ADR-057-plex-media
   restarts; 24 tools and no `browser_run_code_unsafe`; 401 without a key; navigate
   then `browser_snapshot`; the other upstreams answer within the client's timeout;
   no Ingress. Separate what the sandbox proved from what it did not (enforced
-  PodSecurity `baseline`, an enforcing CNI, the consumer's own LAN). State the
+  PodSecurity `baseline`, an enforcing CNI, the consumer's own LAN, and
+  `tools/list` time with all four other upstreams working). State the
   agent rules: keep `Mcp-Session-Id`, call `browser_snapshot`, reconnect after a
   restart.
 - [ ] **Step 5: Recovery.** Decision 11 as three ordered steps with the commands
@@ -679,7 +685,7 @@ the measured numbers. Shape: [ADR-057 rollout](../../rollouts/ADR-057-plex-media
   with no skip marker, because it is the head. Repeat Task 5 steps 1–4. If only
   docs changed since the sandbox run, say so beside the evidence SHA.
 - [ ] **Step 8: Mark the PR ready** when the mirror's checks are green, T4 and T13
-  passed or are waived in writing by the owner, and the rollout file and PR section
+  passed within the owner waiver, and the rollout file and PR section
   exist. Otherwise it stays a draft.
 
 ## After merge (`testing-app-changes` step 8)
