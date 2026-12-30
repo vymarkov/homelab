@@ -477,6 +477,7 @@ A prototype ran this ADR on `homelab-sandbox-103`, and the pinned
 model and the status of this ADR do not change. The
 [implementation design](../superpowers/specs/2026-12-30-adr-058-playwright-mcp-design.md)
 has the evidence for each point (its R1–R7 rows).
+The owner accepted A2, A3 and A6, which change the text above, on 2026-12-30.
 
 - **A1. A page is read with `browser_snapshot` (Consequences).**
   `browser_navigate` and other actions return a link to a snapshot file in the
