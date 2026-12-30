@@ -15,7 +15,7 @@ want() { yq -e "$2" <<<"$1" >/dev/null 2>&1 || fail "$3"; }
 [[ $(yq '.[] | select(.name == "app-playwright-mcp") | [has("pocketIdClient"), has("waitForCrds"), has("secretsPath"), has("homepage")] | any' argocd/config/features.yaml) == false ]] || fail "row must carry no OIDC, CRD, secrets or homepage key"
 [[ $(yq '[.[] | select(.name == "app-playwright-mcp")] | length' argocd/config/features.prod.yaml) == 0 ]] || fail "prod stays off"
 # The upstream and the browser are enabled together, or LiteLLM gets a dead upstream.
-[[ $(yq '.[] | select(.name == "app-playwright-mcp") | .enabled' argocd/config/features.k3d.yaml) == true ]] || fail "k3d row must be on"
+[[ $(yq '[.[] | select(.name == "app-playwright-mcp" or .name == "app-litellm") | .enabled] | unique | length' argocd/config/features.k3d.yaml) == 1 ]] || fail "k3d rows app-playwright-mcp and app-litellm must be on or off together"
 [[ $(yq '.[] | select(.name == "app-litellm") | .valueFiles // [] | join(",")' argocd/config/features.k3d.yaml) == values-k3d.yaml ]] || fail "k3d app-litellm must use values-k3d.yaml"
 
 out=$(helm template app-playwright-mcp "$(row chart)" --repo "$(row chartRepo)" --version "$(row chartVersion)" -n platform-apps -f argocd/apps/playwright-mcp/values.yaml 2>"$work/err") || fail "helm template: $(cat "$work/err")"
