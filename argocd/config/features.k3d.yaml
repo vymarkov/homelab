@@ -36,3 +36,7 @@
   enabled: "true"
 - name: app-litellm
   enabled: "true"
+  valueFiles:
+    - values-k3d.yaml
+- name: app-playwright-mcp
+  enabled: "true"
