@@ -159,12 +159,8 @@ proxy_config:
       auth_type: bearer_token
       auth_value: os.environ/ARGOCD_MCP_INBOUND_TOKEN
       allow_all_keys: true
-    openrouter_mcp:
-      url: "https://mcp.openrouter.ai/mcp"
-      transport: http
-      auth_type: bearer_token
-      auth_value: os.environ/OPENROUTER_API_KEY
-      allow_all_keys: true
+    # openrouter_mcp is off (ADR-047 D13 amendment, 2026-12-30): it slowed
+    # tools/list. A consumer overlay can add it back under mcp_servers.
     # Official Cloudflare API MCP. Bearer: unattended gateway, no OAuth dance.
     cloudflare_mcp:
       url: "https://mcp.cloudflare.com/mcp"

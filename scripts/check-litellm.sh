@@ -71,21 +71,21 @@ is "config.yaml model_list" "$(yq '.model_list | length' "$cfg")" 6
 is "config.yaml groups" "$(yq '[.model_list[].model_name] | unique | join(",")' "$cfg")" "free,paid"
 is "config.yaml num_retries" "$(yq '.litellm_settings.num_retries' "$cfg")" 5
 is "config.yaml max_budget" "$(yq '.litellm_settings.max_budget' "$cfg")" 10
-is "config.yaml mcp_servers" "$(yq '.mcp_servers | keys | join(",")' "$cfg" | sorted)" "argocd_mcp,cloudflare_mcp,openrouter_mcp,tailscale_mcp"
+is "config.yaml mcp_servers" "$(yq '.mcp_servers | keys | join(",")' "$cfg" | sorted)" "argocd_mcp,cloudflare_mcp,tailscale_mcp"
 is "config.yaml cloudflare_mcp url" "$(yq '.mcp_servers.cloudflare_mcp.url' "$cfg")" "https://mcp.cloudflare.com/mcp"
 is "config.yaml cloudflare_mcp auth" "$(yq '.mcp_servers.cloudflare_mcp | [.transport, .auth_type, .auth_value, .allow_all_keys] | join(",")' "$cfg")" "http,bearer_token,os.environ/CLOUDFLARE_API_KEY,true"
 is "config.yaml ui_access_mode" "$(yq '.general_settings.ui_access_mode' "$cfg")" admin_only
 is "config.yaml no disable_env_credential_login" "$(yq '.general_settings | has("disable_env_credential_login")' "$cfg")" false
 is "config.yaml secrets are os.environ refs" "$(yq '[.. | select(key == "api_key" or key == "auth_value" or key == "master_key" or key == "database_url") | select(test("^os\\.environ/") | not)] | length' "$cfg")" 0
 
-# ADR-058: the k3d overlay adds playwright_mcp and keeps the four base servers.
+# ADR-058: the k3d overlay adds playwright_mcp and keeps the three base servers.
 k3d=$work/k3d.yaml
 helm template app-litellm oci://ghcr.io/berriai/litellm-helm --version "$version" -n platform-apps --skip-tests \
   -f "$values" -f argocd/apps/litellm/values-k3d.yaml >"$k3d" 2>"$work/err" \
   || { cat "$work/err" >&2; fail "helm template values-k3d.yaml"; exit 1; }
 k3dcfg=$work/config-k3d.yaml
 yq 'select(.kind == "ConfigMap" and .metadata.name == "litellm-config") | .data["config.yaml"]' "$k3d" >"$k3dcfg"
-is "k3d config.yaml mcp_servers" "$(yq '.mcp_servers | keys | join(",")' "$k3dcfg" | sorted)" "argocd_mcp,cloudflare_mcp,openrouter_mcp,playwright_mcp,tailscale_mcp"
+is "k3d config.yaml mcp_servers" "$(yq '.mcp_servers | keys | join(",")' "$k3dcfg" | sorted)" "argocd_mcp,cloudflare_mcp,playwright_mcp,tailscale_mcp"
 is "k3d playwright_mcp url" "$(yq '.mcp_servers.playwright_mcp.url' "$k3dcfg")" "http://app-playwright-mcp.platform-apps.svc.cluster.local:8931/mcp"
 is "k3d playwright_mcp transport/auth" "$(yq '.mcp_servers.playwright_mcp | [.transport, .auth_type, .allow_all_keys] | join(",")' "$k3dcfg")" "http,none,true"
 is "k3d playwright_mcp disallowed_tools" "$(yq '.mcp_servers.playwright_mcp.disallowed_tools | join(",")' "$k3dcfg")" "browser_run_code_unsafe"
