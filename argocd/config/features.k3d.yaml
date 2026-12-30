@@ -36,3 +36,5 @@
   enabled: "true"
 - name: app-litellm
   enabled: "true"
+- name: app-playwright-mcp
+  enabled: "true"

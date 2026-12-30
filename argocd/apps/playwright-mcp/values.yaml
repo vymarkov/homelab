@@ -1,0 +1,94 @@
+# Playwright MCP (ADR-058) on app-template. ClusterIP only, no inbound auth: the
+# LiteLLM key is the gate for agents, any pod in the cluster can call it directly.
+# No Secret or ConfigMap, so no Reloader annotation. The image tag and digest are
+# bumped by hand (Renovate does not read this file).
+defaultPodOptions:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+
+serviceAccount:
+  app-playwright-mcp: {}
+
+controllers:
+  main:
+    forceRename: app-playwright-mcp
+    strategy: Recreate
+    replicas: 1
+    containers:
+      main:
+        image:
+          repository: mcr.microsoft.com/playwright/mcp
+          tag: "v0.0.88@sha256:e2b408bd18452f9fcdbdda0d00c8377c430aaa6525cdc647e06557e4ec240fd3"
+        # Added to the image entrypoint. --allowed-hosts compares the whole Host
+        # header, port included. Navigation times out before LiteLLM's 60 s.
+        args:
+          - --isolated
+          - --port=8931
+          - --host=0.0.0.0
+          - --allowed-hosts=app-playwright-mcp.platform-apps.svc.cluster.local:8931
+          - --timeout-navigation=45000
+        securityContext:
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+        # TCP only: the server has no health endpoint. Proves it listens, not
+        # that Chromium starts.
+        probes:
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              tcpSocket: {port: 8931}
+              periodSeconds: 5
+              failureThreshold: 30
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              tcpSocket: {port: 8931}
+              periodSeconds: 10
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              tcpSocket: {port: 8931}
+              periodSeconds: 10
+              failureThreshold: 6
+        # PROVISIONAL (prototype): final requests, limit and /dev/shm size come
+        # from the ADR-058 T8 measurement. /dev/shm use counts against the limit.
+        resources:
+          requests: {cpu: 100m, memory: 256Mi}
+          limits: {cpu: "2", memory: 1536Mi}
+
+service:
+  main:
+    controller: main
+    type: ClusterIP
+    ports:
+      http:
+        port: 8931
+
+persistence:
+  dshm:
+    type: emptyDir
+    medium: Memory
+    sizeLimit: 512Mi
+    globalMounts:
+      - path: /dev/shm
+  home:
+    type: emptyDir
+    sizeLimit: 1Gi
+    globalMounts:
+      - path: /home/node
+  tmp:
+    type: emptyDir
+    sizeLimit: 1Gi
+    globalMounts:
+      - path: /tmp

@@ -511,6 +511,22 @@
   createNamespace: "false"
   wave: "10"
 
+# Playwright MCP (ADR-058): browser for agents, ClusterIP only, reached through
+# LiteLLM /mcp. No Terraform flag, Ingress, Secret or Homepage tile. Disabling
+# the row leaves the pod running (preserveResourcesOnDeletion): delete by hand.
+- name: app-playwright-mcp
+  enabled: "false"
+  autoSync: "true"
+  sourceKind: helm
+  chartRepo: https://bjw-s-labs.github.io/helm-charts
+  chart: app-template
+  chartVersion: "4.6.2"
+  valuesPath: argocd/apps/playwright-mcp
+  valueFile: values.yaml
+  namespace: platform-apps
+  createNamespace: "false"
+  wave: "10"
+
 # T3 Connect relay (ADR-038): k3d-only opt-in. Off here and in every overlay;
 # examples/complete turns it on per cluster via argocd_app_enable_overrides
 # when t3_relay_enabled. Image is built locally (docs/runbooks/t3-relay-k3d.md).
