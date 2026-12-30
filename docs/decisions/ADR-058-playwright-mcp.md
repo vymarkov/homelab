@@ -500,7 +500,10 @@ has the evidence for each point (its R1–R7 rows).
   Prototype working set: 64 MiB idle, 217 and 308 MiB with one and three
   simple sessions, 745 MiB with one heavy page, 412 MiB with five abandoned
   sessions. Two heavy pages project to about 1426 MiB, 93% of the prototype's
-  1536 MiB limit. T8 repeats the measurement on this configuration.
+  1536 MiB limit. T8 repeated the measurement on this configuration (peak
+  working set): 76 MiB idle, 233 and 343 MiB with one and three simple
+  sessions, 620 MiB with one heavy page (`theverge.com`), 1099 MiB with two
+  heavy pages in two sessions. The limit stays `2Gi`.
 - **A5. After the idle close the page is lost silently (F5, T5).** With
   `--idle-timeout=15000`, the next `browser_snapshot` in the same MCP session
   returned `about:blank` with no error, and navigation then worked. No new MCP
@@ -508,3 +511,22 @@ has the evidence for each point (its R1–R7 rows).
 - **A6. T13 pauses the application controller (T13).** Pausing auto-sync on the
   app does not stick, because the ApplicationSet writes the sync policy back
   within a minute ([Argo CD notes](../agents/argocd.md)).
+- **A7. Each new gateway session loads the other upstreams (F8, T4, T13).** The
+  `tools/list` time stayed low (median 0.81 s with the entry, 0.47 s without),
+  but the entry has a second cost. On `initialize`, LiteLLM v1.113.0 opens a
+  notification relay to each upstream that advertises `listChanged`, and every
+  relay lists the catalog of **all** upstreams twice (`subscriptions.py`,
+  `_listing`). Playwright advertises it. On the sandbox one new session then
+  cost the `tailscale-mcp` sidecar about 12 requests, against almost none without
+  the entry, and that sidecar answers `429` after 120 requests in a minute.
+  About 5 to 9 new sessions in one minute reach the limit. For up to a minute
+  `tailscale_mcp` then fails and `tools/list` takes 4 to 25 s. Tool calls in an
+  open session add almost nothing.
+  - The figure without the entry comes from a sandbox where `openrouter_mcp`
+    answers `401`, which ends the relay setup early. `argocd_mcp` and
+    `tailscale_mcp` advertise `listChanged` too, so a cluster where every
+    upstream works may already pay this cost. That was not measured.
+  - By its source, `v1.117.0-rc.1` lists only the relay's own upstream. Stable
+    `v1.116.0` does not. The rc was not run.
+  - **Owner decision, 2026-12-30:** accept this on k3d with LiteLLM v1.113.0.
+    Prod stays off until a stable LiteLLM release contains that change.

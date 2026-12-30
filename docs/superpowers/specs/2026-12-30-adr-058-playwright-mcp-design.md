@@ -210,6 +210,10 @@ answering in time, so they need a baseline from *before* the browser entry.
 - Not proven, and stated in the evidence and the rollout plan: `tools/list` time
   with all four upstreams working. A cluster that has all four measures it when
   it enables the entry.
+- **Result and owner decision (2026-12-30):** no client timed out, but the entry
+  makes each new gateway session load `tailscale_mcp`, which then answers `429`
+  under bursts (ADR amendment A7). Accepted on k3d; prod waits for a stable
+  LiteLLM release with the fix.
 
 ## Test plan mapping
 
