@@ -1,6 +1,6 @@
 # ADR-058: Run Playwright MCP in the cluster behind the LiteLLM MCP gateway
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-30)
 - Date: 2026-12-30
 - Deciders: owner
 - Related:
