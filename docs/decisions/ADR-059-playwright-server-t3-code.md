@@ -7,7 +7,7 @@
   - [ADR-058](ADR-058-playwright-mcp.md) (Playwright MCP behind LiteLLM; same image, same findings F2–F6; unchanged by this ADR)
   - [ADR-052](ADR-052-eso-sops-provider.md) (the bearer token's Secret path: ExternalSecret + eso-sops-provider)
   - [ADR-015](ADR-015-stakater-reloader.md) (Reloader for the token Secret and the Caddy ConfigMap)
-  - [ADR-019](ADR-019-shared-platform-namespaces.md) (`platform-apps`, NetworkPolicy off)
+  - [ADR-019](ADR-019-shared-platform-namespaces.md) (`platform-apps`; decision 4: the CNI ADR that prod enablement waits for)
   - [ADR-038](ADR-038-t3-relay-k3d.md) (per-cluster opt-in through `argocd_app_enable_overrides`; Tailscale Ingress pattern)
   - [ADR-034](ADR-034-public-homelab-repo.md) (no tailnet name, host or token in this public repo)
 
@@ -31,6 +31,10 @@ Owner intake (2026-12-31):
 3. **Enablement:** prod only. k3d stays off, except for the temporary sandbox
    proof.
 4. **ADR-058:** stays as it is. Its pod keeps its own Chromium.
+5. **Egress (2026-12-31):** Playwright as is, with unrestricted egress, is
+   not acceptable on prod (F14). The pod requires an egress NetworkPolicy that
+   allows the internet only, and prod enablement waits until the cluster
+   enforces it.
 
 ### Findings (checked 2026-12-31)
 
@@ -143,6 +147,35 @@ capabilities dropped, no Kubernetes and no Tailscale.
   by T2. ADR-058 A4 measured 233 MiB for one simple session and 620 MiB for one
   heavy page, all in one shared Chromium; here every client gets its own
   Chromium process (F4), so T7 measures again.
+- **F14. Playwright as is is dangerous on prod.** Checked read-only on the
+  owner's prod cluster, 2026-12-31:
+  - The CNI is flannel (`ghcr.io/siderolabs/flannel:0.28.9`, the Talos
+    default) with `kube-proxy` v1.36.0. Flannel does not enforce
+    NetworkPolicy, and the cluster has no NetworkPolicy object.
+  - Pod CIDR is `10.244.0.0/16` (a `/24` per node) and the Service CIDR holds
+    `10.96.0.1` (API) and `10.96.0.10` (CoreDNS), both inside `10.0.0.0/8`.
+    The nodes sit on a home-LAN RFC 1918 subnet.
+  - `platform-apps` has no PodSecurity label, so the cluster default applies.
+
+  So a browser pod reaches every pod and Service in every namespace, the
+  Kubernetes API, the kubelets, the nodes' LAN and whatever is routed from it,
+  and the internet. Playwright gives no protection of its own: "Playwright MCP
+  is **not** a security boundary", and `--allowed-origins` /
+  `--blocked-origins` are not one either and do not affect redirects (ADR-058
+  F6). The browser is driven by an agent that reads untrusted pages. A page
+  can tell the agent to open an internal address, read the answer, and then
+  open an attacker URL that carries the answer in its query: internal data
+  leaves through the same browser. Today's workstation browser cannot do this,
+  because it does not see the pod network. The bearer token (decision 4)
+  limits who drives the browser, not where the browser goes.
+- **F15. NetworkPolicy in app-template 4.6.2.** The chart renders
+  `networkpolicies.<id>` with `controller`, `policyTypes` and `rules.egress`
+  (`charts/common/values.yaml`, `render/_networkpolicies.tpl`). A NetworkPolicy
+  is stateful: replies to allowed inbound connections pass. Loopback traffic
+  between the two containers is not subject to it. CoreDNS pods carry
+  `k8s-app: kube-dns` in `kube-system` (live prod). The homelab k3d sandbox
+  creates NetworkPolicy objects but does not attach them, so it cannot prove a
+  deny (`terraform/network-policies.tf`, header).
 - **Unknown, settled by the Test plan:** whether the Tailscale Ingress carries
   the WebSocket upgrade and the bearer (T3); whether T3 Code can deny one MCP
   tool for Claude Code and for Codex (T4).
@@ -185,6 +218,20 @@ capabilities dropped, no Kubernetes and no Tailscale.
   **Rejected.**
 - C. oauth2-proxy. It checks OIDC sessions, not a static bearer, and
   Playwright clients cannot do a browser login. **Rejected.**
+
+### Egress (owner chose A)
+- **A. Egress NetworkPolicy with the app, enforced before prod (chosen).**
+  Internet only on TCP 80/443, DNS to CoreDNS, nothing private. Cost: prod
+  waits for a CNI that enforces NetworkPolicy (ADR-019 decision 4: a separate
+  CNI ADR); sites on other ports do not load.
+- B. Accept the reach after T10 records it. **Rejected** by the owner (F14).
+- C. `--blocked-origins` for private ranges. Not a boundary, and redirects
+  bypass it (F14). **Rejected.**
+- D. iptables in the pod's network namespace from an init container. It would
+  work on flannel, but it needs `NET_ADMIN`, which PodSecurity `baseline`
+  does not allow, so the app would move to its own namespace with a
+  PodSecurity exception, its own SecretStore and a Reloader namespace.
+  **Rejected** for the cluster-wide path of A.
 
 ### Where prod turns it on
 - **A. `argocd_app_enable_overrides` in the owner's private deployment
@@ -272,7 +319,23 @@ capabilities dropped, no Kubernetes and no Tailscale.
      }
      ```
 
-5. **Network path.** T3 Code →
+5. **Egress NetworkPolicy (owner, F14).** The app's values carry
+   `networkpolicies.main` (`controller: main`, `policyTypes: [Egress]`), so the
+   policy exists whenever the app exists, independent of
+   `network_policies_enabled`. It allows only:
+   - UDP and TCP `53` to pods `k8s-app: kube-dns` in namespace `kube-system`;
+   - TCP `80` and `443` to `ipBlock 0.0.0.0/0` except `0.0.0.0/8`,
+     `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`,
+     `172.16.0.0/12` and `192.168.0.0/16`.
+
+   No IPv6 rule, so IPv6 egress is denied. This covers pods, Services (the
+   policy applies after `kube-proxy` translates a ClusterIP to a pod IP), the
+   API, nodes, the LAN and the tailnet range (F14). Ingress is not part of this
+   policy; the Tailscale allow rule of decision 12 stays where it is. This is
+   the first egress rule in the repo, and it lives with the app rather than in
+   `terraform/network-policies.tf` because it is a precondition of this app,
+   not part of the shared-namespace default (ADR-019).
+6. **Network path.** T3 Code →
    `wss://playwright-server.<tailnet>.ts.net/?browser=chromium&launch-options=%7B%22channel%22%3A%22chromium%22%7D`
    (F5; TLS ends at the Tailscale proxy pod) → Service `app-playwright-server`
    ClusterIP port `8080`, plain HTTP inside the cluster → Caddy (bearer check)
@@ -280,7 +343,7 @@ capabilities dropped, no Kubernetes and no Tailscale.
    `className: tailscale`, `tls.hosts: "playwright-server{{ .Values.global.tsSuffix }}"`.
    A pod in the cluster also needs the token: the Service port is Caddy, not
    the server. This closes the in-cluster gap that ADR-058 accepted.
-6. **Secret (ADR-052 path).** `argocd/apps/playwright-server/secrets/sopssecret-playwright-server.yaml.example`
+7. **Secret (ADR-052 path).** `argocd/apps/playwright-server/secrets/sopssecret-playwright-server.yaml.example`
    is the template (`PLAYWRIGHT_SERVER_TOKEN: '{{ template "hexsecret" "playwright-server" }}'`,
    64 lowercase hex characters). `externalsecrets/externalsecret-playwright-server.yaml`
    extracts `platform-apps/playwright-server` from `eso-sops`, copying the
@@ -288,27 +351,29 @@ capabilities dropped, no Kubernetes and no Tailscale.
    `examples/complete/secrets/sopssecret-playwright-server.enc.yaml` serves the
    sandbox proof. No secret appears in values, ConfigMaps or Terraform. This is
    a new Secret on the existing path, so `secret-exceptions.md` does not change.
-7. **Reloader (ADR-015).** On `controllers.main.annotations`:
+8. **Reloader (ADR-015).** On `controllers.main.annotations`:
    `secret.reloader.stakater.com/reload: "playwright-server"` and
    `configmap.reloader.stakater.com/reload: "app-playwright-server"`. T1
    asserts that the rendered pod reads no other Secret or ConfigMap. Either
    change restarts the pod and drops open browser sessions.
-8. **Enablement: the owner's prod cluster only (owner, F11).** No profile
+9. **Enablement: the owner's prod cluster only (owner, F11).** No profile
    overlay changes. The owner's private deployment adds
-   `app-playwright-server` to `argocd_app_enable_overrides`. Order on prod and
-   on a DR rebuild:
-   1. ESO and eso-sops-provider are on, and the `platform-apps` SecretStore is
-      `Ready`.
+   `app-playwright-server` to `argocd_app_enable_overrides`. **Precondition:**
+   the prod cluster enforces NetworkPolicy egress (the CNI ADR of ADR-019
+   decision 4 is implemented). Until then the override is not added and the
+   app stays off on prod. Order on prod and on a DR rebuild:
+   1. NetworkPolicy is enforced. ESO and eso-sops-provider are on, and the
+      `platform-apps` SecretStore is `Ready`.
    2. The encrypted file is in the private secrets repo, at the revision the
       provider reads.
    3. Add the override and apply. The row syncs and creates the ExternalSecret.
    4. ExternalSecret `Ready` → Secret exists → `proxy` starts → pod `Ready`.
-   5. T3 and T10 on prod, then the T3 Code entry of decision 9.
+   5. T3 and T10 on prod, then the T3 Code entry of decision 10.
 
    If the Secret is missing or invalid, `proxy` does not start: the endpoint
    fails closed. If the provider fails later, the Secret already issued stays
    and the pod keeps running on it.
-9. **T3 Code config (outside this repo).** The owner keeps two files in
+10. **T3 Code config (outside this repo).** The owner keeps two files in
    `~/.config/t3-mcp/`, mode `0600`: `playwright-server-token` (the token) and
    `playwright-server.json` (no secret):
 
@@ -335,26 +400,26 @@ capabilities dropped, no Kubernetes and no Tailscale.
    records whether Claude Code and Codex honour it). The MCP version is bumped
    with the image tag, always both (F2). A runbook
    `docs/runbooks/playwright-server-t3-code.md` records both files and the
-   entry with placeholders (ADR-034), and the rotation of decision 10.
-10. **Rotation.** (1) Put a new token into the secrets repo. (2) Force-sync
+   entry with placeholders (ADR-034), and the rotation of decision 11.
+11. **Rotation.** (1) Put a new token into the secrets repo. (2) Force-sync
     the ExternalSecret, or wait for its `1h` refresh. (3) Reloader restarts the
     pod; open sessions drop, and the old token gets `401`. (4) Replace the
     local token file atomically (write a temporary file, then `mv`). (5)
     Restart the MCP in T3 Code, since it reads the header only at start (F6).
-11. **Terraform.** No `*_enabled` flag and no `examples/` variable: Terraform
+12. **Terraform.** No `*_enabled` flag and no `examples/` variable: Terraform
     owns no object the app needs. One allow rule
     `playwright_server_allow_ingress` in `terraform/network-policies.tf`, gated
     on `network_policies_enabled`. It admits TCP `8080` to pods labelled
     `app.kubernetes.io/instance: app-playwright-server` from namespace
     `tailscale-system`. It is the second entry in the file comment's exception
     list, after ADR-058.
-12. **OIDC / Pocket ID: evaluated, not used.** No person logs in, and a
+13. **OIDC / Pocket ID: evaluated, not used.** No person logs in, and a
     Playwright client cannot follow an OIDC redirect. The bearer token is the
     gate. No group, client, Homepage tile or `*-oidc` Secret.
-13. **Rollback.** There is no data and nothing to migrate. (1) Remove the T3
+14. **Rollback.** There is no data and nothing to migrate. (1) Remove the T3
     Code entry and delete both local files. (2) Remove the override and apply;
     wait until the Application is gone. (3) Delete the Deployment, Service,
-    Ingress, ConfigMap, ServiceAccount, ExternalSecret and Secret by hand
+    Ingress, ConfigMap, NetworkPolicy, ServiceAccount, ExternalSecret and Secret by hand
     (`preserveResourcesOnDeletion`, as ADR-058 decision 11). (4) Remove the
     token from the secrets repo. (5) Remove any `playwright-server` device left
     in the Tailscale admin console.
@@ -365,29 +430,36 @@ capabilities dropped, no Kubernetes and no Tailscale.
   path filters), in the style of `check-playwright-mcp.sh`: object names, both
   digests, `--host=127.0.0.1`, no `--unsafe`, the token check in the `proxy`
   command, the Service port is the Caddy port, the Reloader annotation matches
-  the rendered Secret and ConfigMap names, the Ingress host, and that no
-  profile overlay enables the row.
+  the rendered Secret and ConfigMap names, the Ingress host, the egress
+  NetworkPolicy (DNS rule, TCP 80/443, every `except` range of decision 5, no
+  IPv6 rule), and that no profile overlay enables the row.
 - `scripts/check-dummy-secrets.sh` (23 → 24 dummy files) and
   `scripts/test-secrets-init.sh` (22 → 23 generated files), for the new
   template and dummy file. `docs/sops-age-secrets.md` lists the new Secret.
 - `terraform/tests/network_policies.tftest.hcl` covers the new rule.
 - The [shared-namespace checklist](../agents/shared-namespaces.md), the
   [`adding-an-app`](../../.agents/skills/adding-an-app/SKILL.md) touchpoints, a
-  `TODO.md` row, the runbook of decision 9, and a rollout plan in
+  `TODO.md` row, the runbook of decision 10, and a rollout plan in
   `docs/rollouts/`.
 
 ## Consequences
 
-- **The browser is a way into prod networks (SSRF).** Anyone with the token
-  can make Chromium open ClusterIP services, node addresses and the LAN if it
-  is routed from the nodes. The agents that hold it read untrusted pages.
-  NetworkPolicy here is ingress-only and not enforced on prod (ADR-019), so
-  nothing limits egress. Whether this is acceptable is open question 1; T10
-  gives the owner the list before any agent gets the token.
+- **Without the egress policy the browser is a way into prod networks
+  (SSRF, F14).** That is why decision 5 is a precondition, not a hardening
+  step. With it, the browser reaches the internet on TCP 80/443 and nothing
+  private; CoreDNS still answers internal names, but their addresses are
+  denied.
+- **Prod waits for a CNI ADR.** Flannel does not enforce the policy (F14). The
+  app ships disabled, and prod enablement depends on an ADR that is not
+  written yet: a policy agent beside flannel or a CNI replacement. That ADR
+  also has to keep the existing ingress rules of `terraform/network-policies.tf`
+  working.
+- **Internet only means TCP 80/443.** Sites on other ports and QUIC do not
+  work; Chromium falls back from QUIC to TCP.
 - **The agent can run code on the workstation.** `browser_run_code_unsafe`
   runs in the local MCP process with the workstation user's rights (F7). This
   path is new for T3 Code agents. A page that steers the agent can reach it.
-  Decision 9 denies the tool where T3 Code allows it; where it does not, the
+  Decision 10 denies the tool where T3 Code allows it; where it does not, the
   risk stays.
 - **Code that a page runs stays in Chromium in the pod.** The server gets no
   `--unsafe`, so a client cannot change the browser binary or its flags (F4).
@@ -396,7 +468,7 @@ capabilities dropped, no Kubernetes and no Tailscale.
 - **The token is all-or-nothing.** There is one token, no per-agent identity,
   and Caddy's access log records connections, not agents. A leaked token gives
   full browser access from anywhere on the tailnet that can reach the device.
-  Rotation restarts the pod (decision 10). Caddy compares the header as a
+  Rotation restarts the pod (decision 11). Caddy compares the header as a
   plain string, not in constant time.
 - **Version lock.** The local MCP must match the server image's
   `playwright-core` `major.minor` (F2). Bumping one without the other gives
@@ -412,22 +484,6 @@ capabilities dropped, no Kubernetes and no Tailscale.
 - **New on prod:** one Tailscale device and certificate
   (`playwright-server`), one Secret, one ConfigMap. No database and no backup.
 
-## Open questions for the owner
-
-1. Is the prod network reach of the browser (SSRF) acceptable for an agent
-   tool on a shared token?
-   - A: Accept it once T10's list is shown to the owner, before the T3 Code
-     entry is added — cost: the browser can open whatever the prod nodes can
-     reach; rules out nothing now.
-   - B: Require egress restriction first — cost: needs a CNI that enforces
-     NetworkPolicy (ADR-019), so prod waits for that CNI ADR.
-   - C: Limit the reach with `--blocked-origins` / `--allowed-origins` — cost:
-     Playwright states these are not a security boundary (ADR-058 F6);
-     redirects bypass them.
-   - Something else: <owner's answer>
-   - Recommendation: A, because egress enforcement does not exist on prod
-     today, and T10 turns the risk into a concrete list before agents get it.
-
 ## Test plan
 
 Prove on the reused k3d sandbox with
@@ -441,7 +497,8 @@ is read from that branch. Afterwards both point back at `master`
 
 - **T1. Render.** `helm template` gives the ServiceAccount, Service,
   Deployment, ConfigMap `app-playwright-server` and Ingress, and the
-  ExternalSecret path renders. The pod reads only `playwright-server` and that
+  ExternalSecret path renders, and the egress NetworkPolicy matches decision
+  5. The pod reads only `playwright-server` and that
   ConfigMap. `check-playwright-server.sh`, `check-dummy-secrets.sh` and
   `test-secrets-init.sh` pass.
 - **T2. Health.** The Application is `Synced`/`Healthy`, the ExternalSecret is
@@ -450,11 +507,11 @@ is read from that branch. Afterwards both point back at `master`
 - **T3. Auth and WebSocket over the tailnet.** From the workstation over real
   `wss://` with a valid certificate: no header → `401`; wrong token → `401`;
   right token → `101`, and a `playwright-core` `1.67.0-alpha-2026-12-17` script
-  `connect`s with the decision 5 URL, opens a page and reads its title. `101`
+  `connect`s with the decision 6 URL, opens a page and reads its title. `101`
   alone is not a pass: it comes before Chromium launches. The Caddy log shows
   the requests with `Authorization` redacted. **Gate:** if the Tailscale proxy
   does not carry the upgrade, stop and return to the owner.
-- **T4. T3 Code end to end.** With the decision 9 files and entry, one Claude
+- **T4. T3 Code end to end.** With the decision 10 files and entry, one Claude
   Code agent and one Codex agent each run `browser_navigate` and then
   `browser_snapshot` with a `filename`. The page content is right, the file is
   on the workstation, and the pod log shows a launch. Record each agent's tool
@@ -471,15 +528,18 @@ is read from that branch. Afterwards both point back at `master`
 - **T8. In-cluster.** From another pod in `platform-apps`, the Service without
   the token gets `401`. Port `3000` on the pod IP is refused.
 - **T9. Token and rotation.** A Secret with an empty value or `*` keeps
-  `proxy` from starting. Decision 10: the old WebSocket drops, the old token
+  `proxy` from starting. Decision 11: the old WebSocket drops, the old token
   gets `401`, the new one works, and T3 Code browses again after the MCP
   restart. A Caddyfile change also restarts the pod.
-- **T10. Reachability (prod).** Before the T3 Code entry is added: through the
-  server, open the Kubernetes API, a node address, one LAN address and one
-  ClusterIP service. Record which load, and show the list to the owner
-  (open question 1).
-- **T11. NetworkPolicy.** `terraform plan` with the default flag shows no
-  change; with `network_policies_enabled = true` it shows the decision 11
+- **T10. Egress deny (prod, after the CNI ADR).** Before the T3 Code entry is
+  added, through the server: one public HTTPS site loads; the Kubernetes API,
+  a ClusterIP Service, a pod IP, a node address, one LAN address and one
+  tailnet address all fail; a public site on a port other than 80/443 fails.
+  **Gate:** any private address that loads stops prod enablement. The k3d
+  sandbox cannot prove a deny (F15), so T1 only checks the rendered policy
+  there.
+- **T11. Ingress rule.** `terraform plan` with the default flag shows no
+  change; with `network_policies_enabled = true` it shows the decision 12
   rule.
-- **T12. Rollback.** Decision 13 leaves no object, no Secret and no Tailscale
+- **T12. Rollback.** Decision 14 leaves no object, no Secret and no Tailscale
   device.
