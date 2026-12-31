@@ -1,3 +1,14 @@
+## [0.12.0](https://github.com/vymarkov/homelab/compare/v0.11.0...v0.12.0) (2026-12-30)
+
+### Features
+
+* **playwright-mcp:** add browser MCP behind LiteLLM on k3d (ADR-058) ([c091978](https://github.com/vymarkov/homelab/commit/c0919789174e961f224b25961c4ce456efda8051))
+* **terraform:** allow LiteLLM to reach Playwright MCP under NetworkPolicy ([7f7ee11](https://github.com/vymarkov/homelab/commit/7f7ee112eaa89240d772a5b08c05ed42b40e62ac))
+
+### Bug Fixes
+
+* **playwright-mcp:** let the k3d check pass when LiteLLM and the browser are both off ([7b0141d](https://github.com/vymarkov/homelab/commit/7b0141df44880b7a6b1ccbdf004f1aa83ef0dce9))
+
 ## [0.11.0](https://github.com/vymarkov/homelab/compare/v0.10.0...v0.11.0) (2026-12-26)
 
 ### Features
