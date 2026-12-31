@@ -8,19 +8,18 @@
   - [ADR-052](ADR-052-eso-sops-provider.md) (the bearer token's Secret path: ExternalSecret + eso-sops-provider)
   - [ADR-015](ADR-015-stakater-reloader.md) (Reloader for the token Secret and the Caddy ConfigMap)
   - [ADR-019](ADR-019-shared-platform-namespaces.md) (`platform-apps`, NetworkPolicy off)
-  - [ADR-026](ADR-026-verdaccio-npm-registry.md) (per-profile overlays; prod-only enablement)
+  - [ADR-038](ADR-038-t3-relay-k3d.md) (per-cluster opt-in through `argocd_app_enable_overrides`; Tailscale Ingress pattern)
   - [ADR-034](ADR-034-public-homelab-repo.md) (no tailnet name, host or token in this public repo)
-  - [ADR-038](ADR-038-t3-relay-k3d.md) (T3 Code in this lab; Tailscale Ingress pattern)
 
 ## Context
 
 T3 Code agents (Claude Code, Codex) run on the owner's workstation and get
 MCP servers from T3 Code's environment config (stdio commands that read their
-tokens from `~/.config/t3-mcp/`). None of them has a browser in the cluster.
-ADR-058 runs Playwright MCP in `platform-apps`, but only as a ClusterIP
-upstream of LiteLLM, and it is off in prod. Its prototype also found that
-snapshot files stay in the pod, out of the agent's reach (ADR-058 A1), and
-that LiteLLM loses sessions after an upstream restart (ADR-058 F8).
+tokens from `~/.config/t3-mcp/`). None of them has a browser, and none has a
+Playwright MCP today. ADR-058 runs Playwright MCP in `platform-apps`, but only
+as a ClusterIP upstream of LiteLLM, and it is off in prod. Its prototype also
+found that snapshot files stay in the pod, out of the agent's reach (ADR-058
+A1), and that LiteLLM loses sessions after an upstream restart (ADR-058 F8).
 
 Owner intake (2026-12-31):
 
@@ -35,83 +34,126 @@ Owner intake (2026-12-31):
 
 ### Findings (checked 2026-12-31)
 
+"Code" below is `lib/coreBundle.js` of `playwright-core`
+`1.67.0-alpha-2026-12-17`. Docker results come from the review on
+2026-12-31: both images by digest, uid 1000, read-only root filesystem, all
+capabilities dropped, no Kubernetes and no Tailscale.
+
 - **F1. Edition and licenses.** Playwright and Playwright MCP are Apache-2.0
   (ADR-058 F1). Caddy is Apache-2.0
   ([repo](https://github.com/caddyserver/caddy)). No paid tier is involved.
 - **F2. Client and server versions must match.** The Playwright server
-  rejects a client whose `major.minor` differs (`userAgentVersionMatchesErrorMessage`
-  in `playwright-core` `1.67.0-alpha-2026-12-17`, `lib/coreBundle.js`).
-  `@playwright/mcp@0.0.88` pins `playwright-core` `1.67.0-alpha-2026-12-17`;
-  the newest stable Playwright is `1.66.1`
-  (npm, 2026-12-17), and `mcr.microsoft.com/playwright` has no `v1.67` tag.
-  So a server from the stable `mcr.microsoft.com/playwright:v1.66.1-noble`
-  image would reject the current MCP.
+  rejects a client whose `major.minor` differs
+  (`userAgentVersionMatchesErrorMessage`); in Docker a `1.66.1` client got
+  `428` with a version message. `@playwright/mcp@0.0.88` pins `playwright-core`
+  `1.67.0-alpha-2026-12-17`. The newest stable Playwright is `1.66.1` (npm,
+  2026-12-17), and `mcr.microsoft.com/playwright` has no `v1.67` tag. So a
+  server from the stable `mcr.microsoft.com/playwright:v1.66.1-noble` image
+  would reject the current MCP.
 - **F3. The MCP image contains the server.** `mcr.microsoft.com/playwright/mcp:v0.0.88`
   (digest in ADR-058 F2) ships `/app/node_modules/playwright-core` and
   Chromium. Its hidden `run-server` command takes `--port`, `--host`,
   `--allowed-hosts` (replaces the default list), `--path` (default `/`),
   `--max-clients`, `--mode` and `--unsafe`, and has no authentication
-  (`program4.command("run-server")` and `runServer` in the same file). Running
-  the server from this image with `npx -y @playwright/mcp@0.0.88` on the client
-  gives the same `playwright-core` build on both sides.
+  (`program4.command("run-server")`, `runServer`). Running the server from this
+  image and `npx -y @playwright/mcp@0.0.88` on the client gives the same
+  `playwright-core` build on both sides.
 - **F4. One Chromium per connection.** In default mode every WebSocket
   connection launches its own browser (`_initLaunchBrowserMode`) and closes it
   when the connection ends. Without `--unsafe`, a client cannot set `args`,
-  `executablePath` or `ignoreAllDefaultArgs` (`filterLaunchOptions`).
-  `chromiumSandbox` defaults to off, so Chromium gets `--no-sandbox`.
-  `--max-clients` is a semaphore: a connection over the limit waits; it is not
-  refused.
-- **F5. The client must name the browser.** The server takes the browser from
-  the `x-playwright-browser` header or the `browser` query parameter. Playwright
-  MCP's `connectToBrowser` sends no browser name, and a missing name leaves
-  `this._playwright[null]` undefined. The endpoint therefore carries
-  `?browser=chromium`.
-- **F6. Remote mode in Playwright MCP v0.0.88.** `--endpoint <url>` sets
-  `browser.remoteEndpoint`. `PLAYWRIGHT_MCP_REMOTE_HEADERS` (format
-  `Name: value`) adds headers to the WebSocket upgrade (`remoteConnectOptions`,
-  `headerParser`). With a remote endpoint the profile is not isolated, and the
-  MCP creates one context if the browser has none (`createRemoteBrowser`).
-  Ownership is `"attached"`, so the default one-hour idle close does not run;
-  an explicit `--idle-timeout` does (`createIdleTimer`). Snapshots, screenshots
-  and other output files are written by the local MCP process, on the
-  workstation.
-- **F7. Caddy as the proxy.** `caddy:2.11.9-alpine`, index digest
+  `executablePath` or `ignoreAllDefaultArgs` (`filterLaunchOptions`); it can
+  set `channel`. `chromiumSandbox` defaults to off, so Chromium gets
+  `--no-sandbox`. `--max-clients` is a semaphore: a connection over the limit
+  waits; it is not refused.
+- **F5. Launch parameters the client must send.** The server takes the browser
+  name from the `x-playwright-browser` header or the `browser` query parameter.
+  Playwright MCP sends none, and a missing name leaves `this._playwright[null]`
+  undefined. A server-side launch is headless by default
+  (`_validateLaunchOptions`), and a headless launch without `channel` picks
+  `chromium-headless-shell` (`getExecutableName`). The image installs Chromium
+  with `install --no-shell chromium`
+  ([Dockerfile](https://github.com/microsoft/playwright-mcp/blob/v0.0.88/Dockerfile)),
+  so that launch fails with `Executable doesn't exist at
+  /ms-playwright/chromium_headless_shell-…` (Docker). The endpoint therefore
+  carries `browser=chromium` and `launch-options={"channel":"chromium"}`; with
+  both, navigate and snapshot worked through Caddy with the token (Docker).
+- **F6. Remote mode in Playwright MCP v0.0.88.** `browser.remoteEndpoint` is
+  a string (`--endpoint`) or an object with `endpoint`, `headers` and
+  `timeout`, read from a `--config` file. `PLAYWRIGHT_MCP_REMOTE_HEADERS`
+  (format `Name: value`) adds headers to the WebSocket upgrade and is merged
+  with the object's headers (`remoteConnectOptions`, `headerParser`); the MCP
+  reads it once, at start. A string endpoint sets no connect deadline: in
+  Docker a fourth client over `--max-clients=3` waited 25 s with no error; with
+  `timeout: 5000` in the object it failed after 5008 ms. Ownership is
+  `"attached"`, so the default one-hour idle close does not run; an explicit
+  `--idle-timeout` does (`createIdleTimer`). In Docker, `--idle-timeout=5000`
+  closed the pod Chromium and the next call reconnected on `about:blank`.
+- **F7. Where code runs.** `browser_navigate` and the other tools drive
+  Chromium in the pod. `browser_run_code_unsafe` runs JavaScript in the local
+  MCP process, with the rights of the workstation user (Docker: same PID as
+  the MCP). The MCP lists 25 tools, including that one, and has no flag that
+  hides a tool. Output files (snapshots, screenshots) are written on the
+  workstation, in `.playwright-mcp/` under the MCP's working directory, which
+  the MCP marks with its own `.gitignore`.
+- **F8. Caddy as the proxy.** `caddy:2.11.9-alpine`, index digest
   `sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0`
-  (Docker Hub, released 2026-11-13, `linux/amd64` and `linux/arm64`).
-  `reverse_proxy` proxies WebSocket upgrades. The `header` matcher matches an
-  exact value. `{$VAR}` is substituted when the Caddyfile is parsed.
-  `header_up Host {upstream_hostport}` rewrites the upstream `Host`. Global
+  (Docker Hub tag pushed 2026-11-13; Caddy v2.11.9 released 2026-11-05;
+  `linux/amd64` and `linux/arm64`). `reverse_proxy` proxies WebSocket
+  upgrades. `{$VAR}` is substituted when the Caddyfile is parsed. The
+  `header` matcher is an exact match unless the value starts or ends with `*`,
+  which makes it a prefix, suffix or any-value match
+  ([matchers.go at v2.11.9](https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/matchers.go)).
+  A token of `*` would therefore admit any bearer. Caddy writes no access log
+  without the `log` directive; with it, `Authorization` is redacted
+  ([log](https://caddyserver.com/docs/caddyfile/directives/log)). Global
   `admin off`, `auto_https off` and `persist_config off` exist
-  ([options](https://caddyserver.com/docs/caddyfile/options),
-  [reverse_proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy),
-  [matchers](https://caddyserver.com/docs/caddyfile/matchers)). No other
-  in-repo app uses Caddy. The only proxy sidecar here is oauth2-proxy
+  ([options](https://caddyserver.com/docs/caddyfile/options)). No other
+  in-repo app uses Caddy; the only proxy sidecar here is oauth2-proxy
   (OneTimeSecret), which checks OIDC sessions, not a static bearer.
-- **F8. Secret path.** `platform-apps` already has the `eso-sops` SecretStore
+- **F9. Secret path.** `platform-apps` already has the `eso-sops` SecretStore
   (`argocd/bootstrap/eso-sops/secretstores.yaml`). LiteLLM is the pattern to
   copy: a `secretsPath` with a `*.yaml.example` template and an
   `esoSecretsPath` with an `ExternalSecret` (`extract.key:
-  platform-apps/<name>`). Reloader watches `platform-apps`.
-- **F9. Tailscale Ingress.** Apps in this repo publish through
-  `className: tailscale` with `tls.hosts: "<name>{{ .Values.global.tsSuffix }}"`
-  (Atuin, T3 relay). The proxy pod runs in `tailscale-system`, and
-  `terraform/network-policies.tf` has one allow rule per such app. This repo
-  does not manage the Tailscale ACL (`tailscale_acl` `count = 0`, ADR-021).
-- **F10. Prod cluster.** Workers have 2 vCPU and 8 GiB, and PodSecurity
-  `baseline` is enforced (ADR-057 F9). Chromium measured 233 MiB for one simple
-  session and 620 MiB for one heavy page (ADR-058 A4).
-- **Unknown, settled by the Test plan:** whether the Tailscale Ingress proxy
-  carries the WebSocket upgrade (T3); whether a server-side launch with no
-  launch options is headless (T4); what an explicit `--idle-timeout` does to
-  an attached remote browser (T6).
+  platform-apps/<name>`, `refreshInterval: 1h`). The ApplicationSet adds
+  `esoSecretsPath` as a source of the app's own Application
+  (`argocd/bootstrap/applicationset.yaml`, `$secretsPath`), so the
+  ExternalSecret appears only once the row is on. The path needs
+  `external_secrets_enabled` and `eso_sops_provider_enabled`
+  (`terraform/argocd.tf`). Reloader watches `platform-apps`.
+- **F10. Who can read a Secret in `platform-apps`.** Argo CD, ESO, the
+  Reloader Role, pocket-id-operator (cluster-wide Secret read,
+  [secret-exceptions.md](../agents/secret-exceptions.md)), and any principal
+  that can create or change a Pod in `platform-apps`
+  ([shared-namespaces.md](../agents/shared-namespaces.md)).
+- **F11. Profiles.** `argocd_features_profile` defaults to `prod`
+  (`terraform/variables.tf`), so a row in `features.prod.yaml` turns the app on
+  for every consumer on that profile. `argocd_app_enable_overrides` turns a row
+  on for one cluster only (ADR-038).
+- **F12. Tailscale Ingress.** Apps here publish through `className: tailscale`
+  with `tls.hosts: "<name>{{ .Values.global.tsSuffix }}"` (Atuin, T3 relay).
+  The proxy pod runs in `tailscale-system`; `terraform/network-policies.tf`
+  has an allow rule for each such app in `platform-apps`. Tailscale Serve
+  proxies with Go `httputil.ReverseProxy`, which carries upgrades
+  ([serve.go](https://github.com/tailscale/tailscale/blob/main/ipn/ipnlocal/serve.go));
+  this was not run through an Ingress (T3). The module does not manage the
+  tailnet ACL; ADR-021 records that, and no `tailscale_acl` resource exists
+  today.
+- **F13. Prod cluster.** Workers have 2 vCPU and 8 GiB. ADR-057 F9 found
+  PodSecurity `baseline` in `jellyfin`; the level in `platform-apps` is checked
+  by T2. ADR-058 A4 measured 233 MiB for one simple session and 620 MiB for one
+  heavy page, all in one shared Chromium; here every client gets its own
+  Chromium process (F4), so T7 measures again.
+- **Unknown, settled by the Test plan:** whether the Tailscale Ingress carries
+  the WebSocket upgrade and the bearer (T3); whether T3 Code can deny one MCP
+  tool for Claude Code and for Codex (T4).
 
 ## Options
 
 ### Topology (owner chose A)
 - **A. Browser server in the cluster, MCP local in T3 Code (chosen).** Output
   files stay with the agent, and LiteLLM sessions are not involved. Cost: a
-  WebSocket endpoint on the tailnet, and the local MCP version is tied to the
-  server image (F2).
+  WebSocket endpoint on the tailnet, `browser_run_code_unsafe` on the
+  workstation (F7), and the local MCP version is tied to the server image (F2).
 - B. Browser server plus an MCP Deployment, with the MCP on the tailnet.
   It publishes `browser_run_code_unsafe` (RCE in the pod, ADR-058 F6), and the
   snapshot files stay in the pod. **Rejected.**
@@ -137,31 +179,37 @@ Owner intake (2026-12-31):
 
 ### Proxy
 - **A. Caddy (chosen).** WebSocket support needs no configuration, and the
-  config is a few lines (F7).
+  config is a few lines (F8).
 - B. nginx (`nginx-unprivileged`). It works too, but it needs an explicit
   `Upgrade`/`Connection` block and an `envsubst` template for the token.
   **Rejected.**
 - C. oauth2-proxy. It checks OIDC sessions, not a static bearer, and
   Playwright clients cannot do a browser login. **Rejected.**
 
+### Where prod turns it on
+- **A. `argocd_app_enable_overrides` in the owner's private deployment
+  (chosen).** Only the owner's prod cluster gets it, after its secret exists
+  (F11, ADR-038 pattern).
+- B. `features.prod.yaml`. Every consumer on the `prod` profile would get an app
+  whose `proxy` never starts without its secret. **Rejected.**
+
 ## Decision
 
 1. **Topology and trust (owner).** Run a Playwright server in the cluster
    that only a bearer-token proxy can reach. Publish that proxy on the tailnet
-   through a Tailscale Ingress. T3 Code runs Playwright MCP locally over stdio,
-   with `--endpoint` pointing at the proxy. No MCP server is published.
+   through a Tailscale Ingress. T3 Code runs Playwright MCP locally over stdio
+   and connects to the proxy. No MCP server is published.
 2. **Argo row `app-playwright-server`** in `argocd/config/features.yaml`:
    chart `app-template` **4.6.2**, `valuesPath: argocd/apps/playwright-server`,
    `secretsPath: argocd/apps/playwright-server/secrets`, `esoSecretsPath:
    argocd/apps/playwright-server/externalsecrets`, `namespace: platform-apps`,
    `createNamespace: "false"`, `autoSync: "true"`, wave `10`,
    `enabled: "false"`. It has no `pocketIdClient`, `waitForCrds` or `homepage`
-   key.
+   key. No profile overlay lists it.
 3. **Namespace `platform-apps`,** next to ADR-058. No other app depends on this
    service, so it does not belong in `platform-system` (ADR-019). The SecretStore
-   and the Reloader watch already exist there (F8). Who else can read the
-   token: any principal that can read Secrets in `platform-apps`, which today
-   is Argo CD, ESO and the Reloader Role. No other workload mounts it.
+   and the Reloader watch already exist there (F9). The token can be read by
+   the principals in F10; no other workload mounts it.
 4. **Pod: one controller `main`,** `forceRename: app-playwright-server`,
    `replicas: 1`, `strategy: Recreate`. It has its own ServiceAccount
    (`serviceAccount.app-playwright-server: {}`, as in ADR-058),
@@ -180,20 +228,28 @@ Owner intake (2026-12-31):
 
      It listens on loopback, so only Caddy in the same pod can reach it. With
      no `--allowed-hosts`, the default loopback list applies; Caddy rewrites
-     `Host` to `127.0.0.1:3000`. No `--unsafe` (F4).
-     `--max-clients=3` bounds memory: three heavy pages are about 1.8 GiB (F10).
+     `Host` to `127.0.0.1:3000`. No `--unsafe` (F4). `--max-clients=3` bounds
+     memory; T7 checks the limit against three Chromium processes.
      Volumes: `emptyDir` at `/home/node` and `/tmp`, 1 GiB `sizeLimit` each, no
-     `/dev/shm` volume (ADR-058 A3). Probes: `exec`
-     `node -e` connecting to `127.0.0.1:3000`, because a kubelet TCP probe
-     uses the pod IP and the server listens on loopback. Requests `100m`/`256Mi`,
-     limits `2`/`2Gi`, checked by T7.
-   - **Container `proxy`:** image `caddy:2.11.9-alpine` with the F7 digest,
-     `caddy run --config /etc/caddy/Caddyfile --adapter caddyfile`.
-     `PLAYWRIGHT_SERVER_TOKEN` comes from `secretKeyRef` (Secret
-     `playwright-server`, key `PLAYWRIGHT_SERVER_TOKEN`). `XDG_CONFIG_HOME` and
-     `XDG_DATA_HOME` point at `emptyDir` volumes. Requests `10m`/`32Mi`, limits
-     `500m`/`128Mi`. Probes: `httpGet /healthz` on `8080`. The Caddyfile is an
-     app-template ConfigMap:
+     `/dev/shm` volume (ADR-058 A3). Probes: `exec` `node -e` connecting to
+     `127.0.0.1:3000`, because a kubelet TCP probe uses the pod IP and the
+     server listens on loopback. Requests `100m`/`256Mi`, limits `2`/`2Gi`,
+     checked by T7.
+   - **Container `proxy`:** image `caddy:2.11.9-alpine` with the F8 digest.
+     `PLAYWRIGHT_SERVER_TOKEN` comes from a required `secretKeyRef` (Secret
+     `playwright-server`, key `PLAYWRIGHT_SERVER_TOKEN`), so the container
+     does not start without it. The command refuses any token that is not 64
+     lowercase hex characters, which also rules out the wildcard forms of F8:
+
+     ```yaml
+     command: ["/bin/sh", "-c", "printf %s \"$PLAYWRIGHT_SERVER_TOKEN\" | grep -Eqx '[0-9a-f]{64}' || { echo 'PLAYWRIGHT_SERVER_TOKEN must be 64 lowercase hex characters' >&2; exit 1; }; exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile"]
+     ```
+
+     `XDG_CONFIG_HOME` and `XDG_DATA_HOME` point at `emptyDir` volumes.
+     Requests `10m`/`32Mi`, limits `500m`/`128Mi`. Probes: `httpGet /healthz`
+     on `8080`. The Caddyfile is the app-template ConfigMap
+     `app-playwright-server` (the name `helm template` gives for one
+     `configMaps` entry), mounted at `/etc/caddy/Caddyfile`:
 
      ```caddy
      {
@@ -202,6 +258,7 @@ Owner intake (2026-12-31):
        persist_config off
      }
      :8080 {
+       log
        @health path /healthz
        respond @health 200
        @authorized header Authorization "Bearer {$PLAYWRIGHT_SERVER_TOKEN}"
@@ -215,74 +272,105 @@ Owner intake (2026-12-31):
      }
      ```
 
-5. **Network path.** T3 Code → `wss://playwright-server.<tailnet>.ts.net/?browser=chromium`
-   (TLS ends at the Tailscale proxy pod) → Service `app-playwright-server`
-   ClusterIP port `8080`, plain HTTP → Caddy (bearer check) → `127.0.0.1:3000`.
-   The Ingress follows the T3 relay shape: `className: tailscale`,
-   `tls.hosts: "playwright-server{{ .Values.global.tsSuffix }}"`.
+5. **Network path.** T3 Code →
+   `wss://playwright-server.<tailnet>.ts.net/?browser=chromium&launch-options=%7B%22channel%22%3A%22chromium%22%7D`
+   (F5; TLS ends at the Tailscale proxy pod) → Service `app-playwright-server`
+   ClusterIP port `8080`, plain HTTP inside the cluster → Caddy (bearer check)
+   → `127.0.0.1:3000`. The Ingress follows the T3 relay shape:
+   `className: tailscale`, `tls.hosts: "playwright-server{{ .Values.global.tsSuffix }}"`.
    A pod in the cluster also needs the token: the Service port is Caddy, not
    the server. This closes the in-cluster gap that ADR-058 accepted.
 6. **Secret (ADR-052 path).** `argocd/apps/playwright-server/secrets/sopssecret-playwright-server.yaml.example`
-   is the template (`PLAYWRIGHT_SERVER_TOKEN: '{{ template "hexsecret" "playwright-server" }}'`).
-   `externalsecrets/externalsecret-playwright-server.yaml` extracts
-   `platform-apps/playwright-server` from `eso-sops`. The owner puts the
-   encrypted file into the private secrets repo before prod enablement. The
-   k3d proof uses a dummy `examples/complete/secrets/sopssecret-playwright-server.enc.yaml`.
-   No secret appears in values, ConfigMaps or Terraform. This is a new Secret,
-   not a new secret path, so `secret-exceptions.md` does not change.
+   is the template (`PLAYWRIGHT_SERVER_TOKEN: '{{ template "hexsecret" "playwright-server" }}'`,
+   64 lowercase hex characters). `externalsecrets/externalsecret-playwright-server.yaml`
+   extracts `platform-apps/playwright-server` from `eso-sops`, copying the
+   LiteLLM ExternalSecret. A dummy
+   `examples/complete/secrets/sopssecret-playwright-server.enc.yaml` serves the
+   sandbox proof. No secret appears in values, ConfigMaps or Terraform. This is
+   a new Secret on the existing path, so `secret-exceptions.md` does not change.
 7. **Reloader (ADR-015).** On `controllers.main.annotations`:
    `secret.reloader.stakater.com/reload: "playwright-server"` and
-   `configmap.reloader.stakater.com/reload: "<rendered Caddyfile ConfigMap name>"`.
-   T1 takes the ConfigMap name from `helm template` and asserts that the pod
-   reads no other Secret or ConfigMap. A rotation restarts the pod and drops
-   open browser sessions.
-8. **Enablement: prod only (owner).** `features.prod.yaml` sets
-   `app-playwright-server` to `enabled: "true"`. `features.k3d.yaml` does not
-   list it. The sandbox proof enables it on a temporary branch overlay
-   ([`testing-app-changes`](../../.agents/skills/testing-app-changes/SKILL.md)),
-   which is never merged. Order on prod: the secret is in the secrets repo, the
-   ExternalSecret is `Ready`, then the row is synced.
-9. **T3 Code config (outside this repo).** The owner adds one entry to the T3
-   Code environment (T3 Code's MCP server settings, not a file in this repo)
-   and keeps the token in `~/.config/t3-mcp/playwright-server-token` (mode
-   `0600`), as the other entries do:
+   `configmap.reloader.stakater.com/reload: "app-playwright-server"`. T1
+   asserts that the rendered pod reads no other Secret or ConfigMap. Either
+   change restarts the pod and drops open browser sessions.
+8. **Enablement: the owner's prod cluster only (owner, F11).** No profile
+   overlay changes. The owner's private deployment adds
+   `app-playwright-server` to `argocd_app_enable_overrides`. Order on prod and
+   on a DR rebuild:
+   1. ESO and eso-sops-provider are on, and the `platform-apps` SecretStore is
+      `Ready`.
+   2. The encrypted file is in the private secrets repo, at the revision the
+      provider reads.
+   3. Add the override and apply. The row syncs and creates the ExternalSecret.
+   4. ExternalSecret `Ready` → Secret exists → `proxy` starts → pod `Ready`.
+   5. T3 and T10 on prod, then the T3 Code entry of decision 9.
+
+   If the Secret is missing or invalid, `proxy` does not start: the endpoint
+   fails closed. If the provider fails later, the Secret already issued stays
+   and the pod keeps running on it.
+9. **T3 Code config (outside this repo).** The owner keeps two files in
+   `~/.config/t3-mcp/`, mode `0600`: `playwright-server-token` (the token) and
+   `playwright-server.json` (no secret):
+
+   ```json
+   {"browser": {"remoteEndpoint": {
+     "endpoint": "wss://playwright-server.<tailnet>.ts.net/?browser=chromium&launch-options=%7B%22channel%22%3A%22chromium%22%7D",
+     "timeout": 30000}}}
+   ```
+
+   and adds one entry to the T3 Code environment (T3 Code's MCP server
+   settings, not a file in this repo):
 
    ```json
    "playwright": {
      "command": "sh",
-     "args": ["-c", "PLAYWRIGHT_MCP_REMOTE_HEADERS=\"Authorization: Bearer $(cat \"$HOME/.config/t3-mcp/playwright-server-token\")\" exec npx -y @playwright/mcp@0.0.88 --endpoint 'wss://playwright-server.<tailnet>.ts.net/?browser=chromium' --idle-timeout=600000"]
+     "args": ["-c", "PLAYWRIGHT_MCP_REMOTE_HEADERS=\"Authorization: Bearer $(cat \"$HOME/.config/t3-mcp/playwright-server-token\")\" exec npx -y @playwright/mcp@0.0.88 --config \"$HOME/.config/t3-mcp/playwright-server.json\" --idle-timeout=600000"]
    }
    ```
 
-   `--idle-timeout=600000` frees a pod browser after 10 idle minutes (F6,
-   settled by T6). The MCP version is bumped with the image tag, always both
-   (F2). A runbook `docs/runbooks/playwright-server-t3-code.md` records this
-   entry with placeholders, since the public repo names no tailnet (ADR-034).
-10. **Terraform.** No `*_enabled` flag and no `examples/` variable: Terraform
+   `timeout` makes a client over capacity fail after 30 s instead of waiting
+   (F6). `--idle-timeout=600000` frees a pod browser after 10 idle minutes
+   (F6). A missing token file sends `Bearer ` and gets `401`. Where T3 Code
+   lets an agent deny one MCP tool, `browser_run_code_unsafe` is denied (T4
+   records whether Claude Code and Codex honour it). The MCP version is bumped
+   with the image tag, always both (F2). A runbook
+   `docs/runbooks/playwright-server-t3-code.md` records both files and the
+   entry with placeholders (ADR-034), and the rotation of decision 10.
+10. **Rotation.** (1) Put a new token into the secrets repo. (2) Force-sync
+    the ExternalSecret, or wait for its `1h` refresh. (3) Reloader restarts the
+    pod; open sessions drop, and the old token gets `401`. (4) Replace the
+    local token file atomically (write a temporary file, then `mv`). (5)
+    Restart the MCP in T3 Code, since it reads the header only at start (F6).
+11. **Terraform.** No `*_enabled` flag and no `examples/` variable: Terraform
     owns no object the app needs. One allow rule
     `playwright_server_allow_ingress` in `terraform/network-policies.tf`, gated
     on `network_policies_enabled`. It admits TCP `8080` to pods labelled
     `app.kubernetes.io/instance: app-playwright-server` from namespace
     `tailscale-system`. It is the second entry in the file comment's exception
     list, after ADR-058.
-11. **OIDC / Pocket ID: evaluated, not used.** No person logs in, and a
+12. **OIDC / Pocket ID: evaluated, not used.** No person logs in, and a
     Playwright client cannot follow an OIDC redirect. The bearer token is the
     gate. No group, client, Homepage tile or `*-oidc` Secret.
-12. **Rollback.** There is no data and nothing to migrate. (1) Remove the T3
-    Code entry. (2) Disable the row in `features.prod.yaml` and wait until the
-    Application is gone. (3) Delete the Deployment, Service, Ingress,
-    ConfigMap, ServiceAccount and ExternalSecret by hand
+13. **Rollback.** There is no data and nothing to migrate. (1) Remove the T3
+    Code entry and delete both local files. (2) Remove the override and apply;
+    wait until the Application is gone. (3) Delete the Deployment, Service,
+    Ingress, ConfigMap, ServiceAccount, ExternalSecret and Secret by hand
     (`preserveResourcesOnDeletion`, as ADR-058 decision 11). (4) Remove the
-    stale Tailscale device in the admin console.
+    token from the secrets repo. (5) Remove any `playwright-server` device left
+    in the Tailscale admin console.
 
 ### Implementation touchpoints
 
-- `scripts/check-features-overlays.sh`: add `app-playwright-server` to the prod
-  allow list only.
-- `scripts/check-playwright-server.sh`, wired into `helm-charts.yaml`, in the
-  style of `check-playwright-mcp.sh`: object names, both digests, `--host=127.0.0.1`,
-  no `--unsafe`, the Service port is the Caddy port, the Reloader annotation
-  matches the rendered Secret and ConfigMap names, and the Ingress host.
+- `scripts/check-playwright-server.sh`, wired into `helm-charts.yaml` (both
+  path filters), in the style of `check-playwright-mcp.sh`: object names, both
+  digests, `--host=127.0.0.1`, no `--unsafe`, the token check in the `proxy`
+  command, the Service port is the Caddy port, the Reloader annotation matches
+  the rendered Secret and ConfigMap names, the Ingress host, and that no
+  profile overlay enables the row.
+- `scripts/check-dummy-secrets.sh` (23 → 24 dummy files) and
+  `scripts/test-secrets-init.sh` (22 → 23 generated files), for the new
+  template and dummy file. `docs/sops-age-secrets.md` lists the new Secret.
+- `terraform/tests/network_policies.tftest.hcl` covers the new rule.
 - The [shared-namespace checklist](../agents/shared-namespaces.md), the
   [`adding-an-app`](../../.agents/skills/adding-an-app/SKILL.md) touchpoints, a
   `TODO.md` row, the runbook of decision 9, and a rollout plan in
@@ -292,25 +380,30 @@ Owner intake (2026-12-31):
 
 - **The browser is a way into prod networks (SSRF).** Anyone with the token
   can make Chromium open ClusterIP services, node addresses and the LAN if it
-  is routed from the nodes. The token is on the owner's workstation, and the
-  agents that use it read untrusted pages. T10 records what is reachable.
-- **Code that a page or agent runs stays in Chromium.** The server gets no
+  is routed from the nodes. The agents that hold it read untrusted pages.
+  NetworkPolicy here is ingress-only and not enforced on prod (ADR-019), so
+  nothing limits egress. Whether this is acceptable is open question 1; T10
+  gives the owner the list before any agent gets the token.
+- **The agent can run code on the workstation.** `browser_run_code_unsafe`
+  runs in the local MCP process with the workstation user's rights (F7). This
+  path is new for T3 Code agents. A page that steers the agent can reach it.
+  Decision 9 denies the tool where T3 Code allows it; where it does not, the
+  risk stays.
+- **Code that a page runs stays in Chromium in the pod.** The server gets no
   `--unsafe`, so a client cannot change the browser binary or its flags (F4).
   Chromium runs without its own sandbox (F4), so the container is the only
   barrier.
-- **`browser_run_code_unsafe` now runs on the workstation.** The local MCP
-  exposes all its tools, as `.cursor/mcp.json` already does. Playwright MCP
-  has no flag that hides one tool. This ADR does not change that risk.
 - **The token is all-or-nothing.** There is one token, no per-agent identity,
-  and no audit beyond Caddy's access log. A leaked token gives full browser
-  access from anywhere on the tailnet. Rotation restarts the pod (decision 7).
-  Caddy compares the header as a plain string, not in constant time.
+  and Caddy's access log records connections, not agents. A leaked token gives
+  full browser access from anywhere on the tailnet that can reach the device.
+  Rotation restarts the pod (decision 10). Caddy compares the header as a
+  plain string, not in constant time.
 - **Version lock.** The local MCP must match the server image's
   `playwright-core` `major.minor` (F2). Bumping one without the other gives
   every agent a version-mismatch error.
 - **Capacity is three browsers.** Each T3 Code thread with the MCP open holds
-  one Chromium until it is idle for 10 minutes or exits. A fourth waits (F4),
-  and the client times out. A pod restart ends every open session; the next
+  one Chromium until it is idle for 10 minutes or exits. A fourth fails after
+  the 30 s `timeout` (F6). A pod restart ends every open session; the next
   tool call reconnects, but cookies and open pages are lost.
 - **Two Chromium deployments.** ADR-058 keeps its own pod. Moving it onto this
   server is a later, separate decision.
@@ -319,44 +412,74 @@ Owner intake (2026-12-31):
 - **New on prod:** one Tailscale device and certificate
   (`playwright-server`), one Secret, one ConfigMap. No database and no backup.
 
+## Open questions for the owner
+
+1. Is the prod network reach of the browser (SSRF) acceptable for an agent
+   tool on a shared token?
+   - A: Accept it once T10's list is shown to the owner, before the T3 Code
+     entry is added — cost: the browser can open whatever the prod nodes can
+     reach; rules out nothing now.
+   - B: Require egress restriction first — cost: needs a CNI that enforces
+     NetworkPolicy (ADR-019), so prod waits for that CNI ADR.
+   - C: Limit the reach with `--blocked-origins` / `--allowed-origins` — cost:
+     Playwright states these are not a security boundary (ADR-058 F6);
+     redirects bypass them.
+   - Something else: <owner's answer>
+   - Recommendation: A, because egress enforcement does not exist on prod
+     today, and T10 turns the risk into a concrete list before agents get it.
+
 ## Test plan
 
 Prove on the reused k3d sandbox with
 [`testing-app-changes`](../../.agents/skills/testing-app-changes/SKILL.md),
-with the row on through a temporary branch overlay (decision 8), then on prod
-after the owner's go.
+then on prod after the owner's go. The sandbox proof uses one temporary branch
+that is never merged: it adds `app-playwright-server` to the sandbox's
+`argocd_app_enable_overrides` and points `secrets_repo_branch`
+(`examples/complete/main.tf`, default `master`) at itself, so the dummy Secret
+is read from that branch. Afterwards both point back at `master`
+(`testing-app-changes`, step 8).
 
-- **T1. Render.** `helm template` gives the ServiceAccount, Service, Deployment,
-  ConfigMap and Ingress, and the ExternalSecret path renders. Record the
-  ConfigMap name used in decision 7. The pod reads only `playwright-server` and
-  that ConfigMap. `check-features-overlays.sh` and `check-playwright-server.sh`
-  pass.
+- **T1. Render.** `helm template` gives the ServiceAccount, Service,
+  Deployment, ConfigMap `app-playwright-server` and Ingress, and the
+  ExternalSecret path renders. The pod reads only `playwright-server` and that
+  ConfigMap. `check-playwright-server.sh`, `check-dummy-secrets.sh` and
+  `test-secrets-init.sh` pass.
 - **T2. Health.** The Application is `Synced`/`Healthy`, the ExternalSecret is
   `Ready`, and both containers are `Ready` with zero restarts after 10 minutes.
-- **T3. Auth and WebSocket over the tailnet.** From the workstation: no header
-  → `401`; wrong token → `401`; right token → WebSocket `101`. A
-  `playwright-core` `1.67.0-alpha-2026-12-17` script `connect`s, opens a page
-  and reads its title. **Gate:** if the Tailscale proxy does not carry the
-  upgrade, stop and return to the owner.
-- **T4. T3 Code end to end.** With the decision 9 entry, one agent runs
-  `browser_navigate` and then `browser_snapshot`. The snapshot file is on the
-  workstation, and the pod log shows a launch. Record whether the launched
-  Chromium is headless. **Gate:** if not, add `launch-options` with
-  `{"headless":true}` to the endpoint query and repeat.
+  Record the PodSecurity level of `platform-apps` and that the pod is admitted.
+- **T3. Auth and WebSocket over the tailnet.** From the workstation over real
+  `wss://` with a valid certificate: no header → `401`; wrong token → `401`;
+  right token → `101`, and a `playwright-core` `1.67.0-alpha-2026-12-17` script
+  `connect`s with the decision 5 URL, opens a page and reads its title. `101`
+  alone is not a pass: it comes before Chromium launches. The Caddy log shows
+  the requests with `Authorization` redacted. **Gate:** if the Tailscale proxy
+  does not carry the upgrade, stop and return to the owner.
+- **T4. T3 Code end to end.** With the decision 9 files and entry, one Claude
+  Code agent and one Codex agent each run `browser_navigate` and then
+  `browser_snapshot` with a `filename`. The page content is right, the file is
+  on the workstation, and the pod log shows a launch. Record each agent's tool
+  list and whether a deny for `browser_run_code_unsafe` takes effect.
 - **T5. Version mismatch.** A `1.66.1` client gets the mismatch error, not a
   hang. This proves the error agents see after a one-sided bump.
-- **T6. Idle and capacity.** With `--idle-timeout=600000`, record that the pod
-  Chromium closes after 10 idle minutes and that the next call reconnects.
-  Open four clients and record what the fourth sees.
+- **T6. Idle and capacity.** Through T3 Code, record that the pod Chromium
+  closes after 10 idle minutes and that the next call reconnects. With three
+  clients open, a fourth fails after about 30 s, and connects once a slot is
+  free.
 - **T7. Memory.** Working set idle, with one heavy page, and with three
-  sessions. Set requests and limits from these numbers.
+  clients (three Chromium processes). Set requests and limits from these
+  numbers.
 - **T8. In-cluster.** From another pod in `platform-apps`, the Service without
   the token gets `401`. Port `3000` on the pod IP is refused.
-- **T9. Rotation.** Change the token; Reloader restarts the pod; the old token
-  gets `401` and the new one works.
-- **T10. Reachability (prod).** Through the server, open the Kubernetes API, a
-  node address, one LAN address and one ClusterIP service. Record which load.
-  This does not close SSRF; it records the accepted blast radius.
-- **T11. NetworkPolicy.** `terraform plan` with the default flag shows no change;
-  with `network_policies_enabled = true` it shows the decision 10 rule.
-- **T12. Rollback.** Decision 12 leaves no object and no Tailscale device.
+- **T9. Token and rotation.** A Secret with an empty value or `*` keeps
+  `proxy` from starting. Decision 10: the old WebSocket drops, the old token
+  gets `401`, the new one works, and T3 Code browses again after the MCP
+  restart. A Caddyfile change also restarts the pod.
+- **T10. Reachability (prod).** Before the T3 Code entry is added: through the
+  server, open the Kubernetes API, a node address, one LAN address and one
+  ClusterIP service. Record which load, and show the list to the owner
+  (open question 1).
+- **T11. NetworkPolicy.** `terraform plan` with the default flag shows no
+  change; with `network_policies_enabled = true` it shows the decision 11
+  rule.
+- **T12. Rollback.** Decision 13 leaves no object, no Secret and no Tailscale
+  device.
