@@ -1,3 +1,5 @@
 # CloudNativePG operator — Argo Application platform-cnpg-operator.
-# Chart defaults; add overrides as needed.
-{}
+# Resources: cnpg-system enforces them (ADR-060).
+resources:
+  requests: {cpu: 100m, memory: 100Mi}
+  limits: {cpu: 100m, memory: 200Mi}

@@ -392,7 +392,7 @@ resource "helm_release" "argocd" {
         "policy.csv" = local.argocd_rbac_policy_csv
       }
     }
-  })]
+  }), file("${path.module}/helm-values/argocd-resources.yaml")]
 
   depends_on = [
     helm_release.tailscale_operator,

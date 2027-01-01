@@ -57,7 +57,7 @@ resource "helm_release" "sops_secrets_operator" {
       name  = "SOPS_AGE_KEY_FILE"
       value = "/etc/sops-age-key-file/key"
     }]
-  })]
+  }), file("${path.module}/helm-values/sops-secrets-operator-resources.yaml")]
 
   depends_on = [kubernetes_secret_v1.sops_age_key_file]
 }

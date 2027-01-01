@@ -42,6 +42,16 @@ controllerServiceAccount:
   namespace: arc-systems
   name: platform-gha-runner-scale-set-controller-gha-rs-controller
 
+# The listener runs in arc-systems, which enforces resources (ADR-060). ARC merges
+# this into its own container by name; another name would add a side-car.
+listenerTemplate:
+  spec:
+    containers:
+      - name: listener
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}
+          limits: {cpu: 200m, memory: 128Mi}
+
 template:
   spec:
     automountServiceAccountToken: false

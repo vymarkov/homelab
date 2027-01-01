@@ -12,4 +12,6 @@ resource "helm_release" "external_secrets" {
   create_namespace = true
   wait             = true
   timeout          = 600
+
+  values = [file("${path.module}/helm-values/external-secrets-resources.yaml")]
 }
