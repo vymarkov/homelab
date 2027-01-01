@@ -89,6 +89,18 @@
   namespace: sops
   wave: "-15"
 
+# Pod resource admission policy (ADR-060): cluster-scoped VAP and binding, on everywhere.
+# A namespace opts in with the label resource-policy=enforce-resources in its owning
+# config. Removing this row leaves both objects behind (preserveResourcesOnDeletion).
+- name: platform-pod-resource-policy
+  enabled: "true"
+  autoSync: "true"
+  sourceKind: directory
+  sourcePath: argocd/platform/pod-resource-policy
+  namespace: platform-system
+  createNamespace: "false"
+  wave: "-10"
+
 # CNPG operator — Argo CD (GitOps). Do not also enable terraform helm_release.cloudnative_pg.
 - name: platform-cnpg-operator
   enabled: "true"
@@ -100,6 +112,7 @@
   valuesPath: argocd/platform/cnpg-operator
   valueFile: values.yaml
   namespace: cnpg-system
+  createNamespace: "false"
   wave: "-5"
 
 # Stakater Reloader (ADR-015). Opt-in restarts on Secret/ConfigMap create/update.
