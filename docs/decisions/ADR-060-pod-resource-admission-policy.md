@@ -1,6 +1,6 @@
 # ADR-060: Require CPU and memory requests and limits for Pods with ValidatingAdmissionPolicy
 
-- Status: Proposed
+- Status: Accepted (owner, 2027-01-01)
 - Date: 2027-01-01
 - Deciders: owner
 - Related:
