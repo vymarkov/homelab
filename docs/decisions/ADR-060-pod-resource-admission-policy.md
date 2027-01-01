@@ -126,10 +126,13 @@ even when requests are present.
 | `vaultwarden` | 13/13 compliant | 8 objects: Deployment plus CronJob/Jobs | Terraform `terraform/vaultwarden.tf` | includes backup CronJob and its Job Pods; all fields set |
 
 Owner phase 1 selection (2027-01-01): `arc-systems`,
-`eso-sops-provider-system`, `pocket-id` and `argocd`. `argocd` is not in this
-compliant table; its resources are fixed first, then it is labeled. The five
-other compliant namespaces (`atuin`, `coder`, `jellyfin`, `plex`,
-`vaultwarden`) remain unlabeled for now.
+`eso-sops-provider-system`, `pocket-id` and `argocd`. Owner update
+(2027-01-01): the critical namespaces `cnpg-system`, `sops` and
+`external-secrets` also join phase 1 as priority labels. `argocd`,
+`cnpg-system`, `sops` and `external-secrets` are not in this compliant table;
+their resources are fixed first, then they are labeled. The five other
+compliant namespaces (`atuin`, `coder`, `jellyfin`, `plex`, `vaultwarden`)
+remain unlabeled for now.
 
 **Never label (system namespaces):**
 
@@ -153,14 +156,14 @@ other compliant namespaces (`atuin`, `coder`, `jellyfin`, `plex`,
   initContainer `fix-workspace-ownership` has no resources. Fix before
   labeling.
 
-**Phase 2: non-compliant namespaces and what blocks the label**
+**Non-compliant namespaces and what blocks the label**
 
 | Namespace | Non-compliant now | Where the gap lives / blocker |
 | --- | --- | --- |
 | `argocd` | 6/6 Pods and templates BestEffort: application-controller, applicationset-controller, notifications-controller, redis, repo-server (+ init `copyutil`), server | Terraform `helm_release.argocd` (chart `argo-cd` 9.3.7, `create_namespace = true`, inline values in `terraform/argocd.tf`). Requires values for every component; verify the chart exposes resources for the `copyutil` init container. Owner chose it for phase 1 (2027-01-01): fix resources and verify rollout before adding its label. |
-| `external-secrets` | 3/3 Pods BestEffort: controller, cert-controller, webhook | Terraform `terraform/external-secrets.tf` chart 3.0.0, `create_namespace = true`, no values yet. Add component resources in the chart values. |
-| `sops` | 1/1 Pod BestEffort: sops-secrets-operator | Terraform `terraform/sops-secrets-operator.tf` chart 0.22.0; values exist but no resources. |
-| `cnpg-system` | 1/1 Pod BestEffort: platform-cnpg-operator manager | Argo app `platform-cnpg-operator`, chart `cloudnative-pg` 0.29.0; `argocd/platform/cnpg-operator/values.yaml` is `{}`. Namespace is currently Argo-created. |
+| `external-secrets` | 3/3 Pods BestEffort: controller, cert-controller, webhook | Terraform `terraform/external-secrets.tf` chart 3.0.0, `create_namespace = true`, no values yet. Add component resources in the chart values. Phase 1 critical (owner update 2027-01-01): fix resources, verify rollout, then label. |
+| `sops` | 1/1 Pod BestEffort: sops-secrets-operator | Terraform `terraform/sops-secrets-operator.tf` chart 0.22.0; values exist but no resources. Phase 1 critical (owner update 2027-01-01): fix resources, verify rollout, then label. |
+| `cnpg-system` | 1/1 Pod BestEffort: platform-cnpg-operator manager | Argo app `platform-cnpg-operator`, chart `cloudnative-pg` 0.29.0; `argocd/platform/cnpg-operator/values.yaml` is `{}`. Namespace is currently Argo-created. Phase 1 critical (owner update 2027-01-01): fix resources, verify rollout, then label. |
 | `postgresql` | 2/2 Pods: `postgresql-1` and initdb Job; bootstrap-controller init and postgres/initdb containers all BestEffort | Argo app `platform-cnpg-cluster-helm`, chart `cluster` 0.8.1; `argocd/platform/cnpg-cluster/values.yaml` has no `cluster.resources`. CNPG v1.30.0 applies `Cluster.Spec.Resources` to the postgres containers and bootstrap init (`pkg/specs/containers.go:45`) and to the initdb Job container (`pkg/specs/jobs.go:385`). Namespace is Terraform-owned (`terraform/postgresql.tf`). |
 | `t3-relay` | 1/2 Pods: app-t3-relay is compliant; CNPG `t3-relay-db-1` is BestEffort | `argocd/apps/t3-relay/values.yaml` `rawResources.db` CNPG Cluster lacks resources. Namespace is Terraform-owned (`terraform/t3-relay.tf`). |
 | `reloader` | 1/1 Pod missing only `limits.cpu` | Argo app `platform-reloader`, `argocd/platform/reloader/values.yaml` `reloader.deployment.resources` has requests and memory limit only. Namespace is Argo-created. |
@@ -423,20 +426,21 @@ starts before acceptance and a separate go.
       its owning config. Apply and verify the next rollout/replacement in that
       namespace.
    4. For phase 1, the owner chose `arc-systems`,
-      `eso-sops-provider-system`, `pocket-id` and `argocd` (per cluster where
-      they exist and match the evidence; `arc-systems`,
-      `eso-sops-provider-system` and `pocket-id` are already live-compliant).
-      `argocd` is currently BestEffort, so fix its component resources and
-      verify a healthy rollout before labeling it. The other five
-      live-compliant namespaces (`atuin`, `coder`, `jellyfin`, `plex`,
+      `eso-sops-provider-system`, `pocket-id` and `argocd`; owner update
+      (2027-01-01) adds the critical namespaces `cnpg-system`, `sops` and
+      `external-secrets` as priority labels (per cluster where they exist and
+      match the evidence; `arc-systems`, `eso-sops-provider-system` and
+      `pocket-id` are already live-compliant). `argocd`, `cnpg-system`, `sops`
+      and `external-secrets` are currently BestEffort, so fix their component
+      resources and verify a healthy rollout before labeling them. The other
+      five live-compliant namespaces (`atuin`, `coder`, `jellyfin`, `plex`,
       `vaultwarden`) remain unlabeled for now. For phase 2, follow the table
-      above; do not label `external-secrets`, `cnpg-system`, `postgresql`,
-      `platform-apps`, `tailscale-system`, `cloudflare-operator-system`,
-      `reloader`, `pocket-id-operator-system`, `homepage`, `t3-relay`, `sops`,
-      `arc-runners` or `cursor-agents` until the listed gap is fixed. Never
-      label `kube-system`, `kube-public` or `kube-node-lease`. Leave empty
-      namespaces unlabeled until they have workloads and passed the same
-      check.
+      above; do not label `postgresql`, `platform-apps`, `tailscale-system`,
+      `cloudflare-operator-system`, `reloader`, `pocket-id-operator-system`,
+      `homepage`, `t3-relay`, `arc-runners` or `cursor-agents` until the
+      listed gap is fixed. Never label `kube-system`, `kube-public` or
+      `kube-node-lease`. Leave empty namespaces unlabeled until they have
+      workloads and passed the same check.
 
    Adding a label before fixing resources does not retroactively invalidate
    running Pods, but it blocks their replacements and controller rollouts; a
@@ -497,8 +501,9 @@ starts before acceptance and a separate go.
 - **A label added too early can block recovery.** Existing non-compliant Pods
   keep running, but replacements, restarts, CronJob/Job Pods and operator
   reconciliations are denied. This is why the three already-compliant phase 1
-  namespaces are labeled as-is, `argocd` gets resources before its label, and
-  phase 2 resources land first.
+  namespaces are labeled as-is, while `argocd`, `cnpg-system`, `sops` and
+  `external-secrets` get resources before their labels, and other phase 2
+  resources land first.
 - **Controller-created Pods fail at Pod creation, not at the controller
   object.** Creating a Deployment or CronJob with a non-compliant template can
   succeed while its Pods fail; for CNPG the initdb Job and postgres Pod fail;
@@ -526,11 +531,12 @@ starts before acceptance and a separate go.
   patch, monitor or scale; the API server evaluates the policy. The policy
   objects are cluster-scoped and outlive Application deletion unless removed
   deliberately.
-- **Existing in-repo apps still have resource gaps.** The phase 2 namespaces
-  (including `platform-apps` and `tailscale-system`) and `argocd`'s
-  BestEffort components remain non-compliant until their resources land;
-  `argocd` is fixed in phase 1 before its label, and the rest stay unlabeled
-  until fixed. This ADR does not silently fix them.
+- **Existing in-repo apps still have resource gaps.** `argocd`,
+  `external-secrets`, `sops`, `cnpg-system` (phase 1) and the phase 2
+  namespaces (including `platform-apps` and `tailscale-system`) remain
+  non-compliant until their resources land; the phase 1 ones are fixed before
+  their labels, and the rest stay unlabeled until fixed. This ADR does not
+  silently fix them.
 
 ## Open questions for the owner
 
@@ -578,10 +584,13 @@ Owner answers recorded 2027-01-01:
    - Recommendation: **A** because the compliance evidence already exists
      for these namespaces and the label is reversible.
    - **Owner answer (2027-01-01): custom phase 1 scope — `arc-systems`,
-     `eso-sops-provider-system`, `pocket-id`, `argocd`.** For `argocd`, fix
-     component resources and verify rollout before the label (owner confirmed
-     resources-first); the other five live-compliant namespaces (`atuin`,
-     `coder`, `jellyfin`, `plex`, `vaultwarden`) stay unlabeled for now.
+     `eso-sops-provider-system`, `pocket-id`, `argocd`.** Owner update
+     (2027-01-01): the critical namespaces `cnpg-system`, `sops` and
+     `external-secrets` join phase 1 as priority labels. For `argocd`,
+     `cnpg-system`, `sops` and `external-secrets`, fix component resources and
+     verify rollout before the label (owner confirmed resources-first); the
+     other five live-compliant namespaces (`atuin`, `coder`, `jellyfin`,
+     `plex`, `vaultwarden`) stay unlabeled for now.
 
 4. **How should `local-path-storage` be handled?**
    - A: add resources in its owning cluster-provisioning config outside this
@@ -653,11 +662,12 @@ separate go.
   the manual `kubectl delete` order (binding then policy) as the full
   rollback.
 - **T8. Prod phase 1 gate (after separate go).** Confirm policy and binding
-  exist with no labels; fix `argocd` component resources and verify its
-  rollout, then add labels only to the phase 1 namespaces (`arc-systems`,
-  `eso-sops-provider-system`, `pocket-id`, `argocd`) in their owning configs;
-  verify a sample deployment restart/replacement in each succeeds and all
-  Pods remain Ready. Confirm all other namespaces (including the other five
+  exist with no labels; fix `argocd`, `cnpg-system`, `sops` and
+  `external-secrets` component resources and verify their rollouts, then add
+  labels only to the phase 1 namespaces (`arc-systems`,
+  `eso-sops-provider-system`, `pocket-id`, `argocd`, `cnpg-system`, `sops`,
+  `external-secrets`) in their owning configs; verify a sample deployment
+  restart/replacement in each succeeds and all Pods remain Ready. Confirm all other namespaces (including the other five
   live-compliant namespaces and phase 2) remain unlabeled and their existing
   non-compliant Pods are untouched. Record the before/after namespace label
   list and Pod counts.
