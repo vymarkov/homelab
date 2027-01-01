@@ -26,6 +26,10 @@ on:
       - terraform/verdaccio.tf
       - argocd/config/features.yaml
       - argocd/config/features.*.yaml
+      - scripts/check-pod-resource-policy.sh
+      - argocd/platform/**
+      - argocd/bootstrap/namespaces.yaml
+      - terraform/**
   pull_request:
     paths:
       - helm/charts/**
@@ -46,6 +50,10 @@ on:
       - terraform/verdaccio.tf
       - argocd/config/features.yaml
       - argocd/config/features.*.yaml
+      - scripts/check-pod-resource-policy.sh
+      - argocd/platform/**
+      - argocd/bootstrap/namespaces.yaml
+      - terraform/**
 
 permissions:
   contents: read
@@ -89,6 +97,7 @@ jobs:
           ./scripts/check-plex.sh
           ./scripts/check-litellm.sh
           ./scripts/check-playwright-mcp.sh
+          ./scripts/check-pod-resource-policy.sh
 
       - name: Chart.yaml version must change when a chart already exists on master
         run: |

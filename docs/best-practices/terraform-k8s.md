@@ -67,7 +67,7 @@ writes into before Argo syncs (`coder`, `homepage`, `pocket-id`, `vaultwarden`, 
 `platform-apps` / `platform-system` (ADR-019, `terraform/namespaces.tf` only)
 and `cloudflare-operator-system` (ADR-036, always created in
 `terraform/cloudflare.tf`) — the Argo rows for the last two set `createNamespace: "false"`.
-`atuin` is the one Git-owned exception (`argocd/bootstrap/namespaces.yaml`).
+`atuin` and `cnpg-system` (ADR-060) are the Git-owned exceptions.
 
 ---
 

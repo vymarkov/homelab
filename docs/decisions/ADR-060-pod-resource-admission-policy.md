@@ -676,3 +676,19 @@ separate go.
   policy. Full removal test: remove labels, delete binding then policy,
   confirm no VAP/Binding remains and admission behaves as before. No data or
   PVC state is involved.
+
+## Amendment (2027-01-01): implementation findings
+
+**A1 (T2).** A missing request is copied from the limit before admission, so
+such a Pod is admitted. Missing limits and missing `resources` are denied. A
+request above its limit gets the built-in error.
+
+**A2 (baseline table, decision 6).** `arc-systems` also hosts the ARC listener,
+absent during the inventory. It gets resources before the label.
+
+**A3 (T3).** k3s `v1.32.5` has no `pods/resize`. That test needs Kubernetes
+1.33 or newer.
+
+**A4 (decision 7).** Never downgrade straight past this release. Return to
+`RESOURCES_SHA` first, so the `cnpg-system` label is gone before the operator
+loses its resources.

@@ -138,6 +138,10 @@ change. Skip what does not apply (prod/DR files when the app is k3d-only).
   `docs/testing/ui-checks.md` when the app has a login.
 - **Cluster prerequisites.** For each new kind of object ask what controller
   or CRD it needs ([cluster-prereqs.md](../../../docs/agents/cluster-prereqs.md)).
+- **Labeled namespaces (ADR-060).** Every container and init container in a
+  namespace with `resource-policy=enforce-resources` sets CPU and memory
+  requests and limits; extend `scripts/check-pod-resource-policy.sh` for a new
+  one.
 
 ## Terraform `helm_release` path (only when step 1 picked it)
 
