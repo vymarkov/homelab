@@ -112,7 +112,7 @@ requests and limits on every `containers` and `initContainers` entry, with
 requests <= limits. A missing `limits.cpu`, for example, is non-compliant
 even when requests are present.
 
-**Phase 1: live-compliant namespaces (8)**
+**Live-compliant namespaces (8)**
 
 | Namespace | Live Pods | Templates/workloads | Namespace owner in repo | Evidence |
 | --- | --- | --- | --- | --- |
@@ -124,6 +124,12 @@ even when requests are present.
 | `plex` | 1/1 compliant | Deployment `app-plex` | Terraform `terraform/plex.tf` | all fields set |
 | `pocket-id` | 1/1 compliant | Deployment `platform-pocket-id` | Terraform `terraform/pocket-id.tf` | all fields set |
 | `vaultwarden` | 13/13 compliant | 8 objects: Deployment plus CronJob/Jobs | Terraform `terraform/vaultwarden.tf` | includes backup CronJob and its Job Pods; all fields set |
+
+Owner phase 1 selection (2027-01-01): `arc-systems`,
+`eso-sops-provider-system`, `pocket-id` and `argocd`. `argocd` is not in this
+compliant table; its resources are fixed first, then it is labeled. The five
+other compliant namespaces (`atuin`, `coder`, `jellyfin`, `plex`,
+`vaultwarden`) remain unlabeled for now.
 
 **Never label (system namespaces):**
 
@@ -151,7 +157,7 @@ even when requests are present.
 
 | Namespace | Non-compliant now | Where the gap lives / blocker |
 | --- | --- | --- |
-| `argocd` | 6/6 Pods and templates BestEffort: application-controller, applicationset-controller, notifications-controller, redis, repo-server (+ init `copyutil`), server | Terraform `helm_release.argocd` (chart `argo-cd` 9.3.7, `create_namespace = true`, inline values in `terraform/argocd.tf`). Requires values for every component; verify the chart exposes resources for the `copyutil` init container. |
+| `argocd` | 6/6 Pods and templates BestEffort: application-controller, applicationset-controller, notifications-controller, redis, repo-server (+ init `copyutil`), server | Terraform `helm_release.argocd` (chart `argo-cd` 9.3.7, `create_namespace = true`, inline values in `terraform/argocd.tf`). Requires values for every component; verify the chart exposes resources for the `copyutil` init container. Owner chose it for phase 1 (2027-01-01): fix resources and verify rollout before adding its label. |
 | `external-secrets` | 3/3 Pods BestEffort: controller, cert-controller, webhook | Terraform `terraform/external-secrets.tf` chart 3.0.0, `create_namespace = true`, no values yet. Add component resources in the chart values. |
 | `sops` | 1/1 Pod BestEffort: sops-secrets-operator | Terraform `terraform/sops-secrets-operator.tf` chart 0.22.0; values exist but no resources. |
 | `cnpg-system` | 1/1 Pod BestEffort: platform-cnpg-operator manager | Argo app `platform-cnpg-operator`, chart `cloudnative-pg` 0.29.0; `argocd/platform/cnpg-operator/values.yaml` is `{}`. Namespace is currently Argo-created. |
@@ -282,19 +288,19 @@ even when requests are present.
 ## Decision
 
 The owner fixed the mechanism and enforcement shape in the intake. This
-section records the proposed implementation details; the four policy choices
-remain open until the owner answers them. This ADR is **Proposed**; no
-implementation starts before acceptance and a separate go.
+section records the proposed implementation details with the owner's answers
+to the four questions (2027-01-01). This ADR is **Proposed**; no implementation
+starts before acceptance and a separate go.
 
 1. **Mechanism.** Use one `ValidatingAdmissionPolicy` named
    `require-pod-resources` and one `ValidatingAdmissionPolicyBinding` named
    `require-pod-resources-enforce`.
 2. **Policy.** `failurePolicy: Fail`. Match `apiGroups: [""]`,
    `apiVersions: ["v1"]`, `scope: Namespaced`, and the resource/operation set
-   chosen in open question 1 (recommended: `pods` with `CREATE` and `UPDATE`,
-   plus `pods/resize` with `UPDATE`). Validate every `containers` and
-   `initContainers` entry for all four fields and requests <= limits. A
-   candidate manifest (recommended Q1 A) is:
+   chosen in open question 1 (`A`: `pods` with `CREATE` and `UPDATE`, plus
+   `pods/resize` with `UPDATE`). Validate every `containers` and
+   `initContainers` entry for all four fields and requests <= limits. The
+   chosen manifest (Q1 A) is:
 
    ```yaml
    apiVersion: admissionregistration.k8s.io/v1
@@ -343,11 +349,10 @@ implementation starts before acceptance and a separate go.
          message: "Every initContainer must set cpu and memory requests and limits, and requests must not exceed limits."
    ```
 
-   If the owner picks Q1 B, add `pods/ephemeralcontainers` (`UPDATE`) and a
-   third validation over `ephemeralContainers`. If Q1 C wins, drop the
-   `pods/resize` rule and limit the `pods` rule to `CREATE`. The CEL is
-   deliberately guard-first; `status.typeChecking` must be clean before
-   enabling any label (Test plan T1).
+   The owner chose Q1 A; Q1 B and Q1 C remain recorded as rejected
+   alternatives in Open questions. The CEL is deliberately guard-first;
+   `status.typeChecking` must be clean before enabling any label (Test plan
+   T1).
 
 3. **Binding.** The binding carries `validationActions: [Deny]` and the
    namespace selector; the policy stays independent of namespace labels:
@@ -376,7 +381,7 @@ implementation starts before acceptance and a separate go.
 
    - `sourceKind: directory`, `sourcePath: argocd/platform/pod-resource-policy`
    - `namespace: platform-system`, `createNamespace: "false"`
-   - `autoSync: "true"`, `enabled: "true"` subject to open question 2
+   - `autoSync: "true"`, `enabled: "true"` (Q2 A)
    - `wave: "-10"` (readability convention; the ApplicationSet has no
      Progressive Syncs, and the objects are cluster-scoped)
    - no `secretsPath`, `esoSecretsPath`, `pocketIdClient`, `homepage` or
@@ -417,15 +422,21 @@ implementation starts before acceptance and a separate go.
    3. Only then add `resource-policy: enforce-resources` to that namespace in
       its owning config. Apply and verify the next rollout/replacement in that
       namespace.
-   4. For phase 1, apply only the 8 verified-compliant namespaces (per cluster
-      where they exist and match the evidence). For phase 2, follow the table
-      above; do not label `argocd`, `external-secrets`, `cnpg-system`,
-      `postgresql`, `platform-apps`, `tailscale-system`,
-      `cloudflare-operator-system`, `reloader`, `pocket-id-operator-system`,
-      `homepage`, `t3-relay`, `sops`, `arc-runners` or `cursor-agents` until
-      the listed gap is fixed. Never label `kube-system`, `kube-public` or
-      `kube-node-lease`. Leave empty namespaces unlabeled until they have
-      workloads and passed the same check.
+   4. For phase 1, the owner chose `arc-systems`,
+      `eso-sops-provider-system`, `pocket-id` and `argocd` (per cluster where
+      they exist and match the evidence; `arc-systems`,
+      `eso-sops-provider-system` and `pocket-id` are already live-compliant).
+      `argocd` is currently BestEffort, so fix its component resources and
+      verify a healthy rollout before labeling it. The other five
+      live-compliant namespaces (`atuin`, `coder`, `jellyfin`, `plex`,
+      `vaultwarden`) remain unlabeled for now. For phase 2, follow the table
+      above; do not label `external-secrets`, `cnpg-system`, `postgresql`,
+      `platform-apps`, `tailscale-system`, `cloudflare-operator-system`,
+      `reloader`, `pocket-id-operator-system`, `homepage`, `t3-relay`, `sops`,
+      `arc-runners` or `cursor-agents` until the listed gap is fixed. Never
+      label `kube-system`, `kube-public` or `kube-node-lease`. Leave empty
+      namespaces unlabeled until they have workloads and passed the same
+      check.
 
    Adding a label before fixing resources does not retroactively invalidate
    running Pods, but it blocks their replacements and controller rollouts; a
@@ -485,8 +496,9 @@ implementation starts before acceptance and a separate go.
   Pods; labels must be maintained with the owning namespace config.
 - **A label added too early can block recovery.** Existing non-compliant Pods
   keep running, but replacements, restarts, CronJob/Job Pods and operator
-  reconciliations are denied. This is why phase 1 is limited to verified
-  compliant namespaces and phase 2 resources land first.
+  reconciliations are denied. This is why the three already-compliant phase 1
+  namespaces are labeled as-is, `argocd` gets resources before its label, and
+  phase 2 resources land first.
 - **Controller-created Pods fail at Pod creation, not at the controller
   object.** Creating a Deployment or CronJob with a non-compliant template can
   succeed while its Pods fail; for CNPG the initdb Job and postgres Pod fail;
@@ -507,20 +519,22 @@ implementation starts before acceptance and a separate go.
   error or malformed quantity blocks matching Pod creation/updates. The
   policy must be tested and `status.typeChecking` inspected before labels are
   added.
-- **`pods/resize` and `UPDATE` change the blast radius.** With Q1 A/B, an
-  in-place resize or metadata update on a non-compliant existing Pod is
-  denied; with Q1 C, resize is a bypass. The owner chooses that tradeoff in
-  open question 1.
+- **`pods/resize` and `UPDATE` change the blast radius.** With Q1 A (owner
+  answer), an in-place resize or metadata update on a non-compliant existing
+  Pod is denied until it is compliant; Q1 C would leave resize as a bypass.
 - **No new runtime component.** There is no controller, webhook or CRD to
   patch, monitor or scale; the API server evaluates the policy. The policy
   objects are cluster-scoped and outlive Application deletion unless removed
   deliberately.
-- **Existing in-repo apps still have resource gaps.** 14 phase 2 namespaces
-  (including `argocd`, `platform-apps` and `tailscale-system`) remain
-  non-compliant after the policy is installed; they stay unlabeled until
-  fixed. This ADR does not silently fix them.
+- **Existing in-repo apps still have resource gaps.** The phase 2 namespaces
+  (including `platform-apps` and `tailscale-system`) and `argocd`'s
+  BestEffort components remain non-compliant until their resources land;
+  `argocd` is fixed in phase 1 before its label, and the rest stay unlabeled
+  until fixed. This ADR does not silently fix them.
 
 ## Open questions for the owner
+
+Owner answers recorded 2027-01-01:
 
 1. **Which Pod mutations does the policy cover?**
    - A: `pods` `CREATE`+`UPDATE` plus `pods/resize` `UPDATE` — closes the
@@ -537,6 +551,7 @@ implementation starts before acceptance and a separate go.
    - Recommendation: **A** because prod runs Kubernetes 1.36 with in-place
      resize enabled (F3) and because the stated requirement is `containers`
      plus `initContainers`, not ephemeral containers.
+   - **Owner answer (2027-01-01): A.**
 
 2. **Is the policy Application always on, with namespaces opting in by
    label?**
@@ -548,6 +563,7 @@ implementation starts before acceptance and a separate go.
    - Something else: owner's answer.
    - Recommendation: **A** because the label is the switch and an always-on
      reusable policy prevents the fail-open state.
+   - **Owner answer (2027-01-01): A.**
 
 3. **What is the phase 1 rollout scope?**
    - A: label the 8 live-compliant namespaces now
@@ -561,6 +577,11 @@ implementation starts before acceptance and a separate go.
    - Something else: owner's answer.
    - Recommendation: **A** because the compliance evidence already exists
      for these namespaces and the label is reversible.
+   - **Owner answer (2027-01-01): custom phase 1 scope — `arc-systems`,
+     `eso-sops-provider-system`, `pocket-id`, `argocd`.** For `argocd`, fix
+     component resources and verify rollout before the label (owner confirmed
+     resources-first); the other five live-compliant namespaces (`atuin`,
+     `coder`, `jellyfin`, `plex`, `vaultwarden`) stay unlabeled for now.
 
 4. **How should `local-path-storage` be handled?**
    - A: add resources in its owning cluster-provisioning config outside this
@@ -573,6 +594,7 @@ implementation starts before acceptance and a separate go.
    - Recommendation: **A** because it is critical for CNPG PVCs; if the
      provisioning config cannot own it, B must be recorded as an explicit
      exception in the namespace list.
+   - **Owner answer (2027-01-01): A.**
 
 ## Test plan
 
@@ -631,11 +653,14 @@ separate go.
   the manual `kubectl delete` order (binding then policy) as the full
   rollback.
 - **T8. Prod phase 1 gate (after separate go).** Confirm policy and binding
-  exist with no labels; add labels only to the 8 phase 1 namespaces in their
-  owning configs; verify a sample deployment restart/replacement in each
-  succeeds and all Pods remain Ready. Confirm `argocd` and all phase 2
-  namespaces remain unlabeled and their existing non-compliant Pods are
-  untouched. Record the before/after namespace label list and Pod counts.
+  exist with no labels; fix `argocd` component resources and verify its
+  rollout, then add labels only to the phase 1 namespaces (`arc-systems`,
+  `eso-sops-provider-system`, `pocket-id`, `argocd`) in their owning configs;
+  verify a sample deployment restart/replacement in each succeeds and all
+  Pods remain Ready. Confirm all other namespaces (including the other five
+  live-compliant namespaces and phase 2) remain unlabeled and their existing
+  non-compliant Pods are untouched. Record the before/after namespace label
+  list and Pod counts.
 - **T9. Prod rollback gate.** Remove one phase 1 namespace label and verify
   its next Pod create is admitted even if non-compliant; re-add if keeping
   policy. Full removal test: remove labels, delete binding then policy,
