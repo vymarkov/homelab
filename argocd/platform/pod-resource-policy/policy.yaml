@@ -19,8 +19,11 @@ spec:
   variables:
     - name: containers
       expression: "has(object.spec.containers) ? object.spec.containers : []"
-    - name: initContainers
-      expression: "has(object.spec.initContainers) ? object.spec.initContainers : []"
+    - name: sidecars
+      expression: >-
+        has(object.spec.initContainers)
+          ? object.spec.initContainers.filter(c, has(c.restartPolicy) && c.restartPolicy == 'Always')
+          : []
   validations:
     - expression: >-
         variables.containers.all(c,
@@ -33,7 +36,7 @@ spec:
         )
       message: "Every container must set cpu and memory requests and limits, and requests must not exceed limits."
     - expression: >-
-        variables.initContainers.all(c,
+        variables.sidecars.all(c,
           has(c.resources)
           && has(c.resources.requests) && has(c.resources.limits)
           && 'cpu' in c.resources.requests && 'memory' in c.resources.requests
@@ -41,4 +44,4 @@ spec:
           && !quantity(c.resources.requests['cpu']).isGreaterThan(quantity(c.resources.limits['cpu']))
           && !quantity(c.resources.requests['memory']).isGreaterThan(quantity(c.resources.limits['memory']))
         )
-      message: "Every initContainer must set cpu and memory requests and limits, and requests must not exceed limits."
+      message: "Every sidecar must set cpu and memory requests and limits, and requests must not exceed limits."

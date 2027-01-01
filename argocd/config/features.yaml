@@ -89,9 +89,8 @@
   namespace: sops
   wave: "-15"
 
-# Pod resource admission policy (ADR-060): cluster-scoped VAP and binding, on everywhere.
-# A namespace opts in with the label resource-policy=enforce-resources in its owning
-# config. Removing this row leaves both objects behind (preserveResourcesOnDeletion).
+# Pod resource admission (ADR-060). The base installs only the shared policy.
+# Enable each service binding separately after verifying its Pod resources.
 - name: platform-pod-resource-policy
   enabled: "true"
   autoSync: "true"
@@ -112,7 +111,6 @@
   valuesPath: argocd/platform/cnpg-operator
   valueFile: values.yaml
   namespace: cnpg-system
-  createNamespace: "false"
   wave: "-5"
 
 # Stakater Reloader (ADR-015). Opt-in restarts on Secret/ConfigMap create/update.

@@ -1,5 +1,7 @@
 # ADR-060 Pod Resource Admission Policy Implementation Plan
 
+> Historical plan for namespace-wide admission. Use the [amended ADR](../../decisions/ADR-060-pod-resource-admission-policy.md) and [rollout plan](../../rollouts/ADR-060-pod-resource-admission-policy.md) for the service-binding implementation.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans
 > (or superpowers:subagent-driven-development) to implement this plan task by
 > task. Repo skills: `testing-app-changes`, `terraform-skill`,

@@ -1,0 +1,15 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: require-pod-resources-eso-sops-provider
+spec:
+  policyName: require-pod-resources
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: eso-sops-provider-system
+    objectSelector:
+      matchLabels:
+        app.kubernetes.io/name: eso-sops-provider
+        app.kubernetes.io/instance: eso-sops-provider

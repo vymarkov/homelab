@@ -1,5 +1,7 @@
 # ADR-060 implementation — design
 
+> Historical plan for namespace-wide admission. Use the [amended ADR](../../decisions/ADR-060-pod-resource-admission-policy.md) and [rollout plan](../../rollouts/ADR-060-pod-resource-admission-policy.md) for the service-binding implementation.
+
 Date: 2027-01-01. ADR-060 is Accepted (owner, 2027-01-01). This spec covers one
 PR and a k3d sandbox proof. It authorizes no merge and no production change.
 Implements [ADR-060](../../decisions/ADR-060-pod-resource-admission-policy.md),

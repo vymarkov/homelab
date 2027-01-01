@@ -15,20 +15,3 @@ resource "helm_release" "external_secrets" {
 
   values = [file("${path.module}/helm-values/external-secrets-resources.yaml")]
 }
-
-# The chart creates this namespace, so only the label is managed here (as
-# kubernetes_labels.tailscale_system_psa). After the release: resources first (ADR-060).
-resource "kubernetes_labels" "external_secrets_resource_policy" {
-  count = var.external_secrets_enabled ? 1 : 0
-
-  api_version = "v1"
-  kind        = "Namespace"
-  metadata {
-    name = "external-secrets"
-  }
-  labels = {
-    "resource-policy" = "enforce-resources"
-  }
-
-  depends_on = [helm_release.external_secrets]
-}

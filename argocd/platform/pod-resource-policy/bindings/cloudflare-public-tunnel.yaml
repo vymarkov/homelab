@@ -1,0 +1,15 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: require-pod-resources-cloudflare-public-tunnel
+spec:
+  policyName: require-pod-resources
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: cloudflare-operator-system
+    objectSelector:
+      matchLabels:
+        cfargotunnel.com/app: cloudflared
+        cfargotunnel.com/tunnel: homelab-public

@@ -12,9 +12,6 @@ resource "kubernetes_namespace_v1" "sops" {
 
   metadata {
     name = local.sops_namespace
-    labels = {
-      "resource-policy" = "enforce-resources"
-    }
   }
 }
 

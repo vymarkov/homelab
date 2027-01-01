@@ -1,0 +1,16 @@
+rawResources:
+  resource-policy:
+    apiVersion: admissionregistration.k8s.io/v1
+    kind: ValidatingAdmissionPolicyBinding
+    forceRename: require-pod-resources-atuin
+    spec:
+      spec:
+        policyName: require-pod-resources
+        validationActions: [Deny]
+        matchResources:
+          namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: atuin
+          objectSelector:
+            matchLabels:
+              app.kubernetes.io/name: app-atuin

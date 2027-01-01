@@ -497,11 +497,10 @@ adr035_items='map(with(select(.homepage.href != null); .homepage |= with_entries
 # The current side loses secretsPath (asserted in check-homepage-appset.sh) and app-atuin's
 # createNamespace (its Namespace is now declared in argocd/bootstrap/namespaces.yaml).
 secrets_removed='map(select(.name != "app-atuin-secrets" and .name != "platform-pocket-id-secrets" and .name != "platform-coder-secrets" and .name != "app-backstage-secrets" and .name != "app-onetimesecret-secrets"))'
-# ADR-060: platform-cnpg-operator createNamespace moved to namespaces.yaml.
 adr035_items="$adr035_items | $secrets_removed"
 # ADR-037: Pocket ID CR keys on existing rows (clusterParams on helm apps,
 # waitForCrds, pocketIdClient) are asserted in check-homepage-appset.sh.
-current_norm='map(del(.secretsPath) | del(.esoSecretsPath) | del(.esoSourcePath) | del(.clusterParams) | del(.waitForCrds) | del(.pocketIdClient)) | del(.[] | select(.name == "app-atuin" or .name == "platform-cnpg-operator") | .createNamespace)'
+current_norm='map(del(.secretsPath) | del(.esoSecretsPath) | del(.esoSourcePath) | del(.clusterParams) | del(.waitForCrds) | del(.pocketIdClient)) | del(.[] | select(.name == "app-atuin") | .createNamespace)'
 # Normalise ${against} the same way: once #119 is on master it carries secretsPath too,
 # and a one-sided del() turns every secretsPath row into a false "changed" diff.
 adr035_items="$adr035_items | $current_norm"
@@ -750,7 +749,7 @@ render_patches() {
       # ADR-037 waitForCrds (asserted in check-homepage-appset.sh)
       | del(.patch.spec.syncPolicy.retry)
       | with(select(.patch.spec.syncPolicy.syncOptions != null); .patch.spec.syncPolicy.syncOptions |= map(select(. != "SkipDryRunOnMissingResource=true")))
-      | with(select(.name == "app-atuin" or .name == "platform-cnpg-operator"); .patch.spec.syncPolicy.syncOptions |= map(select(. == "CreateNamespace=false") = "CreateNamespace=true"))
+      | with(select(.name == "app-atuin"); .patch.spec.syncPolicy.syncOptions |= map(select(. == "CreateNamespace=false") = "CreateNamespace=true"))
       | del(.patch.spec.sources[0].helm.valuesObject.global)
       | del(.patch.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/href"])
       | with(select((.patch.spec.sources[0].helm.valuesObject // {"x": 1} | length) == 0); del(.patch.spec.sources[0].helm.valuesObject))

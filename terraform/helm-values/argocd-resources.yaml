@@ -1,4 +1,4 @@
-# Resources for every container chart argo-cd renders here; argocd enforces them (ADR-060).
+# Apply these resources before enabling the Argo CD binding (ADR-060).
 # Merged over the inline values in terraform/argocd.tf.
 controller:
   resources:

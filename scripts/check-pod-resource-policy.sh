@@ -1,84 +1,148 @@
 #!/usr/bin/env bash
-# Static checks for the Pod resource policy (ADR-060): the policy and binding, the
-# set of labeled namespaces, and the resources of every container the charts render
-# into a labeled namespace. Needs helm, kustomize, yq and network for the charts.
+# Render the VAP and each prepared opt-in against the pinned workload chart.
 set -euo pipefail
-export LC_ALL=C  # stable sort order
-root=$(cd "$(dirname "$0")/.." && pwd)
-cd "$root"
+export LC_ALL=C
+cd "$(dirname "$0")/.."
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 fail() { echo "check-pod-resource-policy: $*" >&2; exit 1; }
-want() { yq -e "$2" <<<"$1" >/dev/null 2>&1 || fail "$3"; }
-features=argocd/config/features.yaml
-row() { yq -r ".[] | select(.name == \"$1\") | .$2" "$features"; }
+want() { yq -e "$2" <<<"$1" >/dev/null || fail "$3"; }
+row() { yq -r ".[] | select(.name == \"$1\") | .$2" argocd/config/features.yaml; }
+json() { yq -o=json -I0 '.' "$1" | jq -s '[.[] | objects]'; }
 
-# --- policy and binding ---
-built=$(kustomize build argocd/platform/pod-resource-policy)
-[[ $(yq -N '.kind + "/" + .metadata.name' <<<"$built" | sort | paste -sd, -) == ValidatingAdmissionPolicy/require-pod-resources,ValidatingAdmissionPolicyBinding/require-pod-resources-enforce ]] || fail "exactly one policy and one binding"
+policy_dir=argocd/platform/pod-resource-policy
+built=$(kustomize build "$policy_dir")
+[[ $(yq -N 'select(.kind != "ValidatingAdmissionPolicyBinding") | .kind + "/" + .metadata.name' <<<"$built") == ValidatingAdmissionPolicy/require-pod-resources ]] ||
+  fail "the platform source must contain one shared policy and only optional bindings"
 p=$(yq 'select(.kind == "ValidatingAdmissionPolicy") | .spec' <<<"$built")
-b=$(yq 'select(.kind == "ValidatingAdmissionPolicyBinding") | .spec' <<<"$built")
-[[ $(yq -r .failurePolicy <<<"$p") == Fail ]] || fail "failurePolicy must be Fail"
-[[ $(yq -r '.matchConstraints.resourceRules[] | (.resources | join("+")) + ":" + (.operations | join("+"))' <<<"$p" | paste -sd' ' -) == "pods:CREATE+UPDATE pods/resize:UPDATE" ]] || fail "rules must be pods CREATE+UPDATE and pods/resize UPDATE"
-want "$p" '(.validations | length) == 2' "two validations"
-for list in containers initContainers; do
-  e=$(LIST="variables.$list.all(" yq -r '.validations[].expression | select(contains(strenv(LIST)))' <<<"$p")
-  for r in cpu memory; do
-    for part in "'$r' in c.resources.requests" "'$r' in c.resources.limits" "!quantity(c.resources.requests['$r']).isGreaterThan(quantity(c.resources.limits['$r']))"; do
-      [[ $e == *"$part"* ]] || fail "$list: missing $part"
+want "$p" '.failurePolicy == "Fail" and (.validations | length) == 2' 'fail closed with two validations'
+[[ $(yq -r '.matchConstraints.resourceRules[] | (.resources | join("+")) + ":" + (.operations | join("+"))' <<<"$p" | paste -sd' ' -) == "pods:CREATE+UPDATE pods/resize:UPDATE" ]] ||
+  fail "rules must be pods CREATE+UPDATE and pods/resize UPDATE"
+[[ $(yq -r '.variables[] | select(.name == "sidecars") | .expression' <<<"$p") == *"object.spec.initContainers.filter(c, has(c.restartPolicy) && c.restartPolicy == 'Always')"* ]] ||
+  fail "only native sidecars belong in the init-container validation"
+for list in containers sidecars; do
+  expression=$(LIST="variables.$list.all(" yq -r '.validations[].expression | select(contains(strenv(LIST)))' <<<"$p")
+  for resource in cpu memory; do
+    for part in "'$resource' in c.resources.requests" "'$resource' in c.resources.limits" "!quantity(c.resources.requests['$resource']).isGreaterThan(quantity(c.resources.limits['$resource']))"; do
+      [[ $expression == *"$part"* ]] || fail "$list: missing $part"
     done
   done
 done
-want "$b" '.policyName == "require-pod-resources" and (.validationActions | length) == 1 and .validationActions[0] == "Deny"' "binding must Deny with require-pod-resources"
-[[ $(yq -o=json -I0 .matchResources <<<"$b") == '{"namespaceSelector":{"matchLabels":{"resource-policy":"enforce-resources"}}}' ]] || fail "binding must select only resource-policy=enforce-resources"
-[[ $(row platform-pod-resource-policy enabled) == true && $(row platform-pod-resource-policy createNamespace) == false ]] || fail "row must be on in the base, no namespace creation"
-for f in argocd/config/*.yaml; do
-  [[ $f == "$features" ]] || [[ $(yq '[.[] | select(.name == "platform-pod-resource-policy")] | length' "$f") == 0 ]] || fail "$f must not override the policy row"
+[[ $(row platform-pod-resource-policy sourcePath) == "$policy_dir" &&
+   $(row platform-pod-resource-policy enabled) == true &&
+   $(row platform-pod-resource-policy createNamespace) == false ]] || fail "policy-only platform row"
+if grep -nE 'resource-policy"?[[:space:]]*[:=][[:space:]]*"?enforce-resources' terraform/*.tf argocd/bootstrap/namespaces.yaml; then
+  fail "legacy namespace opt-in must not be reapplied"
+fi
+
+validate_binding() {
+  jq -e '
+    .kind == "ValidatingAdmissionPolicyBinding" and
+    .apiVersion == "admissionregistration.k8s.io/v1" and
+    (.metadata.name | startswith("require-pod-resources-") and . != "require-pod-resources-enforce") and
+    .metadata.namespace == null and
+    .spec.policyName == "require-pod-resources" and .spec.validationActions == ["Deny"] and
+    (.spec.matchResources.namespaceSelector.matchLabels."kubernetes.io/metadata.name" |
+      type == "string" and length > 0 and
+      . != "kube-system" and . != "kube-public" and . != "kube-node-lease") and
+    (.spec.matchResources.objectSelector.matchLabels | type == "object" and length > 0)
+  ' <<<"$1" >/dev/null
+}
+
+for file in "$policy_dir"/bindings/*.yaml; do
+  binding=$(json "$file" | jq -ec 'if length == 1 then .[0] else error("expected one binding") end')
+  validate_binding "$binding" || fail "invalid service selector in $file"
+  [[ $(jq -r .metadata.name <<<"$binding") == "require-pod-resources-$(basename "$file" .yaml)" ]] ||
+    fail "binding name must match $file"
 done
+while IFS= read -r binding; do
+  validate_binding "$binding" || fail "invalid binding in built platform source"
+done < <(yq -N -o=json -I0 'select(.kind == "ValidatingAdmissionPolicyBinding")' <<<"$built")
 
-# --- labeled namespaces: phase 1 only ---
-tf_want=kubernetes_labels.argocd_resource_policy,kubernetes_labels.external_secrets_resource_policy,kubernetes_namespace_v1.eso_sops_provider,kubernetes_namespace_v1.pocket_id,kubernetes_namespace_v1.sops
-git_want=cnpg-system
-tf_labeled=$(awk '/^resource "/ {r = $2 "." $3; gsub(/"/, "", r)} /"resource-policy"[[:space:]]*=/ {print r}' terraform/*.tf | sort | paste -sd, -)
-[[ $tf_labeled == "$tf_want" ]] || fail "Terraform labels: $tf_labeled"
-[[ $(yq -N 'select(.metadata.labels["resource-policy"] == "enforce-resources") | .metadata.name' argocd/bootstrap/namespaces.yaml) == "$git_want" ]] || fail "namespaces.yaml must label exactly: ${git_want:-nothing}"
-want "$(yq 'select(.metadata.name == "cnpg-system")' argocd/bootstrap/namespaces.yaml)" '.metadata.annotations["argocd.argoproj.io/sync-options"] == "Prune=false,Delete=false"' "cnpg-system must survive a prune"
-[[ $(row platform-cnpg-operator createNamespace) == false ]] || fail "platform-cnpg-operator must not create cnpg-system"
-
-# --- every container in a labeled namespace ---
 version() { awk -v r="resource \"helm_release\" \"$2\"" 'index($0, r) {f = 1} f && $1 == "version" {gsub(/"/, "", $3); print $3; exit}' "$1"; }
 render() { local out=$1; shift; helm template "$@" >"$work/$out.yaml" 2>"$work/$out.err"; }
-argo_row() { # <out> <row>: the chart reference as the ApplicationSet builds it
-  local repo; repo=$(row "$2" chartRepo)
-  local ref=("$(row "$2" chart)" --repo "$repo"); [[ $repo == https://* ]] || ref=("oci://$repo/$(row "$2" chart)")
-  render "$1" "$2" "${ref[@]}" --version "$(row "$2" chartVersion)" -n "$(row "$2" namespace)" -f "$(row "$2" valuesPath)/$(row "$2" valueFile)"
+argo_row() {
+  local out=$1 app=$2 repo
+  shift 2
+  repo=$(row "$app" chartRepo)
+  local ref=("$(row "$app" chart)" --repo "$repo")
+  [[ $repo == https://* ]] || ref=("oci://$repo/$(row "$app" chart)")
+  render "$out" "$app" "${ref[@]}" --version "$(row "$app" chartVersion)" -n "$(row "$app" namespace)" \
+    -f "$(row "$app" valuesPath)/$(row "$app" valueFile)" "$@"
 }
-grep -Pzq 'dex = \{\s*enabled = false' terraform/argocd.tf && ! grep -q commitServer terraform/argocd.tf || fail "dex or commitServer is on: give it resources and render it here"
+
 v=terraform/helm-values
 esop=$(awk -F'"' '/eso_sops_provider_chart_version *=/ {print $2}' terraform/eso-sops-provider.tf)
 declare -A pids
-render argocd argocd argo-cd --repo https://argoproj.github.io/argo-helm --version "$(version terraform/argocd.tf argocd)" -n argocd --set dex.enabled=false -f $v/argocd-resources.yaml & pids[argocd]=$!
-render external-secrets external-secrets external-secrets --repo https://charts.external-secrets.io --version "$(version terraform/external-secrets.tf external_secrets)" -n external-secrets -f $v/external-secrets-resources.yaml & pids[external-secrets]=$!
-render sops sops-secrets-operator sops-secrets-operator --repo https://isindir.github.io/sops-secrets-operator/ --version "$(version terraform/sops-secrets-operator.tf sops_secrets_operator)" -n sops -f $v/sops-secrets-operator-resources.yaml & pids[sops]=$!
+render argocd argocd argo-cd --repo https://argoproj.github.io/argo-helm --version "$(version terraform/argocd.tf argocd)" -n argocd --set dex.enabled=false -f "$v/argocd-resources.yaml" & pids[argocd]=$!
+render external-secrets external-secrets external-secrets --repo https://charts.external-secrets.io --version "$(version terraform/external-secrets.tf external_secrets)" -n external-secrets -f "$v/external-secrets-resources.yaml" & pids[external-secrets]=$!
+render sops-secrets-operator sops-secrets-operator sops-secrets-operator --repo https://isindir.github.io/sops-secrets-operator/ --version "$(version terraform/sops-secrets-operator.tf sops_secrets_operator)" -n sops -f "$v/sops-secrets-operator-resources.yaml" & pids[sops-secrets-operator]=$!
 render eso-sops-provider eso-sops-provider oci://ghcr.io/vymarkov/charts/eso-sops-provider --version "$esop" -n eso-sops-provider-system & pids[eso-sops-provider]=$!
-argo_row cnpg platform-cnpg-operator & pids[cnpg]=$!
-argo_row arc platform-gha-runner-scale-set-controller & pids[arc]=$!
-argo_row pocket-id platform-pocket-id & pids[pocket-id]=$!
-for name in "${!pids[@]}"; do wait "${pids[$name]}" || fail "helm template $name: $(cat "$work/$name.err")"; done
-# The listener Pod is built by the ARC controller, not rendered by a chart.
-yq '{"kind": "Pod", "metadata": {"name": "listener"}, "spec": .listenerTemplate.spec}' argocd/platform/gha-runner-scale-set/values.yaml >"$work/listener.yaml"
+argo_row cnpg-operator platform-cnpg-operator & pids[cnpg-operator]=$!
+argo_row arc-controller platform-gha-runner-scale-set-controller & pids[arc-controller]=$!
+argo_row arc-runners self-hosted-github-runners & pids[arc-runners]=$!
 
-# name requests.cpu requests.memory limits.cpu limits.memory, "-" when missing
-containers='select(.spec.template.spec.containers or .spec.jobTemplate or .kind == "Pod") | .kind + "/" + .metadata.name as $w
-  | (.spec.jobTemplate.spec.template.spec // .spec.template.spec // .spec) | ((.containers // []) + (.initContainers // []))[]
-  | $w + "/" + .name + " " + (.resources.requests.cpu // "-") + " " + (.resources.requests.memory // "-") + " " + (.resources.limits.cpu // "-") + " " + (.resources.limits.memory // "-")'
-declare -A count=([argocd]=8 [external-secrets]=3 [sops]=1 [eso-sops-provider]=1 [cnpg]=1 [arc]=1 [pocket-id]=1 [listener]=1)
-for name in "${!count[@]}"; do
-  yq -N "$containers" "$work/$name.yaml" >"$work/$name.txt"
-  [[ $(grep -c . "$work/$name.txt") == "${count[$name]}" ]] || fail "$name: want ${count[$name]} containers, got: $(cat "$work/$name.txt")"
-  awk -v n="$name" '
-    function q(s, u) { if (s !~ /^[0-9.]+(m|Ki|Mi|Gi)?$/) return -1; u = s; gsub(/[0-9.]/, "", u); return (s + 0) * (u == "m" ? 0.001 : u == "Ki" ? 1024 : u == "Mi" ? 1048576 : u == "Gi" ? 1073741824 : 1) }
-    { for (i = 2; i <= 5; i++) if (q($i) < 0) { print n ": " $0; bad = 1; next } }
-    q($2) > q($4) || q($3) > q($5) { print n ": request above limit: " $0; bad = 1 }
-    END { exit bad }' "$work/$name.txt" >&2 || fail "$name: a container would be denied"
+declare -A app_rows=([pocket-id]=platform-pocket-id [atuin]=app-atuin [jellyfin]=app-jellyfin [plex]=app-plex [vaultwarden]=app-vaultwarden [onetimesecret]=app-onetimesecret [t3-relay]=app-t3-relay)
+for service in "${!app_rows[@]}"; do
+  args=(-f "argocd/apps/$service/values-resource-policy.yaml")
+  if [[ $service == jellyfin || $service == plex ]]; then
+    args+=(-f "argocd/apps/$service/values-k3d.yaml")
+  fi
+  argo_row "$service" "${app_rows[$service]}" "${args[@]}" & pids[$service]=$!
+done
+for service in "${!pids[@]}"; do
+  wait "${pids[$service]}" || fail "helm template $service: $(cat "$work/$service.err")"
+done
+
+# ARC generates the listener Pod from the scale-set CR rather than a workload
+# template. These are the labels assigned by ARC 0.15.1's resource builder.
+yq 'select(.kind == "AutoscalingRunnerSet") | {
+    "kind": "Pod", "metadata": {"name": "listener", "namespace": "arc-systems", "labels": {
+      "app.kubernetes.io/component": "runner-scale-set-listener",
+      "actions.github.com/scale-set-name": .metadata.name,
+      "actions.github.com/scale-set-namespace": .metadata.namespace}},
+    "spec": .spec.listenerTemplate.spec}' "$work/arc-runners.yaml" >"$work/arc-listener.yaml"
+
+check_binding() {
+  local service=$1 namespace=$2 templates=$3 binding=$4
+  validate_binding "$binding" || fail "$service binding scope"
+  jq -e --arg namespace "$namespace" --arg service "$service" '
+    .metadata.name == ("require-pod-resources-" + $service) and
+    .spec.matchResources.namespaceSelector == {matchLabels: {"kubernetes.io/metadata.name": $namespace}}
+  ' <<<"$binding" >/dev/null || fail "$service namespace selector"
+
+  jq --argjson binding "$binding" --arg ns "$namespace" '
+    def template: .spec.jobTemplate.spec.template // .spec.template // (select(.kind == "Pod"));
+    $binding.spec.matchResources.objectSelector.matchLabels as $labels |
+    [ .[] | . as $workload | template | select(.spec.containers) | {
+      name: $workload.metadata.name,
+      selected: (($workload.metadata.namespace // $ns) == $ns and
+        (.metadata.labels as $actual | all($labels | to_entries[]; $actual[.key] == .value))),
+      containers: (.spec.containers + [.spec.initContainers[]? | select(.restartPolicy == "Always")])
+    } ] |
+    if length == 0 or any(.[]; .selected | not) then error("binding does not match all rendered Pod templates") else . end
+  ' <<<"$templates" >"$work/$service.selected.json" || fail "$service binding does not match its Pod templates"
+}
+
+declare -A platform_namespaces=([argocd]=argocd [external-secrets]=external-secrets [eso-sops-provider]=eso-sops-provider-system [sops-secrets-operator]=sops [cnpg-operator]=cnpg-system [arc-controller]=arc-systems [arc-listener]=arc-systems)
+for service in "${!platform_namespaces[@]}"; do
+  binding=$(json "$policy_dir/bindings/$service.yaml" | jq -ec 'if length == 1 then .[0] else error("expected one binding") end')
+  check_binding "$service" "${platform_namespaces[$service]}" "$(json "$work/$service.yaml")" "$binding"
+done
+for service in "${!app_rows[@]}"; do
+  templates=$(json "$work/$service.yaml")
+  binding=$(jq -ec '[.[] | select(.kind == "ValidatingAdmissionPolicyBinding")] | if length == 1 then .[0] else error("expected one binding") end' <<<"$templates")
+  check_binding "$service" "$(row "${app_rows[$service]}" namespace)" "$templates" "$binding"
+done
+
+# Phase 1 chart resources are ready for sandbox trials. Later services have
+# selectors prepared, but each still has to pass its own rollout gate.
+for service in "${!platform_namespaces[@]}" pocket-id; do
+  jq -r '.[] | .name as $name | .containers[] |
+    [$name, .name, .resources.requests.cpu // "-", .resources.requests.memory // "-", .resources.limits.cpu // "-", .resources.limits.memory // "-"] | join(" ")' \
+    "$work/$service.selected.json" | awk '
+    function q(s, unit) { if (s !~ /^[0-9.]+(m|Ki|Mi|Gi)?$/) return -1; unit=s; gsub(/[0-9.]/, "", unit); return (s+0)*(unit=="m"?.001:unit=="Ki"?1024:unit=="Mi"?1048576:unit=="Gi"?1073741824:1) }
+    { for (i=3; i<=6; i++) if (q($i)<0) { print; bad=1; next } }
+    q($3)>q($5) || q($4)>q($6) { print; bad=1 }
+    END { exit bad || NR==0 }' >&2 || fail "$service has non-compliant app containers or sidecars"
 done
 echo "check-pod-resource-policy: ok"

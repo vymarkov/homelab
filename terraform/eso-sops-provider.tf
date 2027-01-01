@@ -29,9 +29,6 @@ resource "kubernetes_namespace_v1" "eso_sops_provider" {
 
   metadata {
     name = local.eso_sops_provider_namespace
-    labels = {
-      "resource-policy" = "enforce-resources"
-    }
   }
 }
 
