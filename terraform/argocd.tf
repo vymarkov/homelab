@@ -400,6 +400,23 @@ resource "helm_release" "argocd" {
   ]
 }
 
+# The chart creates this namespace, so only the label is managed here (as
+# kubernetes_labels.tailscale_system_psa). After the release: resources first (ADR-060).
+resource "kubernetes_labels" "argocd_resource_policy" {
+  count = var.argocd_enabled ? 1 : 0
+
+  api_version = "v1"
+  kind        = "Namespace"
+  metadata {
+    name = "argocd"
+  }
+  labels = {
+    "resource-policy" = "enforce-resources"
+  }
+
+  depends_on = [helm_release.argocd]
+}
+
 # Private clone credentials for Application/ApplicationSet sources, any Git
 # host over HTTPS. Set argocd_github_token via sops in the deployment tfvars
 # (private homelab-infra repo) (GitHub classic repo scope or fine-grained

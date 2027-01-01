@@ -36,7 +36,7 @@ for f in argocd/config/*.yaml; do
 done
 
 # --- labeled namespaces: phase 1 only ---
-tf_want=kubernetes_labels.argocd_resource_policy,kubernetes_labels.external_secrets_resource_policy,kubernetes_namespace_v1.arc_systems,kubernetes_namespace_v1.eso_sops_provider,kubernetes_namespace_v1.pocket_id,kubernetes_namespace_v1.sops
+tf_want=kubernetes_labels.argocd_resource_policy,kubernetes_labels.external_secrets_resource_policy,kubernetes_namespace_v1.eso_sops_provider,kubernetes_namespace_v1.pocket_id,kubernetes_namespace_v1.sops
 git_want=cnpg-system
 tf_labeled=$(awk '/^resource "/ {r = $2 "." $3; gsub(/"/, "", r)} /"resource-policy"[[:space:]]*=/ {print r}' terraform/*.tf | sort | paste -sd, -)
 [[ $tf_labeled == "$tf_want" ]] || fail "Terraform labels: $tf_labeled"
