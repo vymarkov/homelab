@@ -85,7 +85,10 @@ jobs:
           fi
           for chart in "${charts[@]}"; do
             helm lint "$chart"
-            helm template "$(basename "$chart")" "$chart" >/tmp/helm-template-out.yaml
+            # A chart whose upstream dependency needs values to render ships ci/values.yaml.
+            ci_values=()
+            [ -f "$chart/ci/values.yaml" ] && ci_values=(-f "$chart/ci/values.yaml")
+            helm template "$(basename "$chart")" "$chart" "${ci_values[@]}" >/tmp/helm-template-out.yaml
           done
           if [ -d helm/charts/verdaccio ]; then
             ./scripts/check-verdaccio.sh

@@ -1,0 +1,9 @@
+# CI-only values for the bare `helm template` in .github/workflows/helm-charts.yaml.
+# The upstream chart refuses to render without a GitHub URL, a Secret and the
+# controller's ServiceAccount; the real values are argocd/platform/gha-runner-scale-set/.
+gha-runner-scale-set:
+  githubConfigUrl: https://github.com/example/example
+  githubConfigSecret: gha-runner-github
+  controllerServiceAccount:
+    name: ci-controller
+    namespace: arc-systems
