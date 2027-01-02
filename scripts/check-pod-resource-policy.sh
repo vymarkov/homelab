@@ -49,9 +49,9 @@ validate_binding() {
 }
 
 # ADR-060 rule: a binding lives with the app that deploys its Pods. Only apps
-# that cannot carry one keep it here (Terraform installs, upstream charts with
-# no extra-object field, workloads outside this repo).
-platform_only="arc-controller arc-listener arc-runners argocd cnpg-operator cursor-agent eso-sops-provider external-secrets local-path-provisioner pocket-id-operator postgresql reloader sops-secrets-operator tailscale-nameserver tailscale-operator tailscale-proxy"
+# that cannot carry one keep it here (Terraform installs, workloads outside
+# this repo).
+platform_only="argocd cursor-agent eso-sops-provider external-secrets local-path-provisioner sops-secrets-operator tailscale-nameserver tailscale-operator tailscale-proxy"
 [[ $(cd "$policy_dir/bindings" && ls -- *.yaml | sed 's/\.yaml$//' | paste -sd' ') == "$platform_only" ]] ||
   fail "bindings/ must hold only the ADR-060 platform exceptions; put the binding with its app"
 for file in "$policy_dir"/bindings/*.yaml; do
@@ -68,14 +68,19 @@ version() { awk -v r="resource \"helm_release\" \"$2\"" 'index($0, r) {f = 1} f 
 # Run from $work: a repo-root folder named like a chart (coder/) hides the repo chart.
 render() { local out=$1; shift; (cd "$work" && helm template "$@") >"$work/$out.yaml" 2>"$work/$out.err"; }
 argo_row() {
-  local out=$1 app=$2 repo
+  local out=$1 app=$2 repo ref
   shift 2
-  repo=$(row "$app" chartRepo)
-  local ref=("$(row "$app" chart)" --repo "$repo")
-  [[ $repo == https://* ]] || ref=("oci://$repo/$(row "$app" chart)")
+  if [[ $(row "$app" chartPath) != null ]]; then
+    # Wrapper chart (ADR-060): the upstream chart is vendored in charts/.
+    ref=("$PWD/$(row "$app" chartPath)")
+  else
+    repo=$(row "$app" chartRepo)
+    ref=("$(row "$app" chart)" --repo "$repo" --version "$(row "$app" chartVersion)")
+    [[ $repo == https://* ]] || ref=("oci://$repo/$(row "$app" chart)" --version "$(row "$app" chartVersion)")
+  fi
   # clusterParams rows get global.* from the ApplicationSet (ADR-037).
   [[ $(row "$app" clusterParams) == true ]] && set -- --set global.baseDomain=example.test "$@"
-  render "$out" "$app" "${ref[@]}" --version "$(row "$app" chartVersion)" -n "$(row "$app" namespace)" \
+  render "$out" "$app" "${ref[@]}" -n "$(row "$app" namespace)" \
     -f "$PWD/$(row "$app" valuesPath)/$(row "$app" valueFile)" "$@"
 }
 
@@ -86,9 +91,22 @@ render argocd argocd argo-cd --repo https://argoproj.github.io/argo-helm --versi
 render external-secrets external-secrets external-secrets --repo https://charts.external-secrets.io --version "$(version terraform/external-secrets.tf external_secrets)" -n external-secrets -f "$v/external-secrets-resources.yaml" & pids[external-secrets]=$!
 render sops-secrets-operator sops-secrets-operator sops-secrets-operator --repo https://isindir.github.io/sops-secrets-operator/ --version "$(version terraform/sops-secrets-operator.tf sops_secrets_operator)" -n sops -f "$v/sops-secrets-operator-resources.yaml" & pids[sops-secrets-operator]=$!
 render eso-sops-provider eso-sops-provider oci://ghcr.io/vymarkov/charts/eso-sops-provider --version "$esop" -n eso-sops-provider-system & pids[eso-sops-provider]=$!
-argo_row cnpg-operator platform-cnpg-operator & pids[cnpg-operator]=$!
-argo_row arc-controller platform-gha-runner-scale-set-controller & pids[arc-controller]=$!
-argo_row arc-runners self-hosted-github-runners & pids[arc-runners]=$!
+# Wrapper charts (ADR-060): render each with its binding switch off and on.
+declare -A wrapper_rows=([cnpg-operator]=platform-cnpg-operator [arc-controller]=platform-gha-runner-scale-set-controller [arc-runners]=self-hosted-github-runners [reloader]=platform-reloader [pocket-id-operator]=platform-pocket-id-operator [postgresql]=platform-cnpg-cluster-helm)
+# A wrapper renders whatever charts/ holds: Chart.yaml, Chart.lock and the
+# vendored archive must name the same upstream version.
+for app in "${wrapper_rows[@]}"; do
+  dir=$(row "$app" chartPath)
+  dep=$(yq -r '.dependencies[0] | .name + "-" + .version' "$dir/Chart.yaml")
+  [[ $(yq -r '.dependencies[0] | .name + "-" + .version' "$dir/Chart.lock") == "$dep" && $(ls "$dir/charts") == "$dep.tgz" ]] ||
+    fail "$dir: Chart.yaml, Chart.lock and charts/ disagree on $dep; run helm dependency update"
+done
+for service in "${!wrapper_rows[@]}"; do
+  on=(--set resourcePolicy.enabled=true)
+  [[ $service == arc-runners ]] && on=(--set resourcePolicy.runners.enabled=true --set resourcePolicy.listener.enabled=true)
+  argo_row "$service-off" "${wrapper_rows[$service]}" & pids[$service-off]=$!
+  argo_row "$service" "${wrapper_rows[$service]}" "${on[@]}" & pids[$service]=$!
+done
 
 declare -A app_rows=([pocket-id]=platform-pocket-id [atuin]=app-atuin [jellyfin]=app-jellyfin [plex]=app-plex [vaultwarden]=app-vaultwarden [onetimesecret]=app-onetimesecret [t3-relay]=app-t3-relay [forgejo]=app-forgejo [coder]=platform-coder)
 # Each binding sits in the app's values.yaml behind enabled: false.
@@ -146,11 +164,28 @@ check_binding() {
   ' <<<"$templates" >"$work/$service.selected.json" || fail "$service binding does not match its Pod templates"
 }
 
-declare -A platform_namespaces=([argocd]=argocd [external-secrets]=external-secrets [eso-sops-provider]=eso-sops-provider-system [sops-secrets-operator]=sops [cnpg-operator]=cnpg-system [arc-controller]=arc-systems [arc-listener]=arc-systems)
+declare -A platform_namespaces=([argocd]=argocd [external-secrets]=external-secrets [eso-sops-provider]=eso-sops-provider-system [sops-secrets-operator]=sops)
 for service in "${!platform_namespaces[@]}"; do
   binding=$(json "$policy_dir/bindings/$service.yaml" | jq -ec 'if length == 1 then .[0] else error("expected one binding") end')
   check_binding "$service" "${platform_namespaces[$service]}" "$(json "$work/$service.yaml")" "$binding"
 done
+named() { jq -ec --arg n "require-pod-resources-$2" '[.[] | select(.kind == "ValidatingAdmissionPolicyBinding" and .metadata.name == $n)] | if length == 1 then .[0] else error("expected one binding") end' <<<"$(json "$work/$1.yaml")"; }
+for service in "${!wrapper_rows[@]}"; do
+  [[ -z $(yq 'select(.kind == "ValidatingAdmissionPolicyBinding") | .metadata.name' "$work/$service-off.yaml") ]] ||
+    fail "$service renders its binding while it is off"
+done
+declare -A wrapper_namespaces=([cnpg-operator]=cnpg-system [arc-controller]=arc-systems [reloader]=reloader [pocket-id-operator]=pocket-id-operator-system)
+for service in "${!wrapper_namespaces[@]}"; do
+  check_binding "$service" "${wrapper_namespaces[$service]}" "$(json "$work/$service.yaml")" "$(named "$service" "$service")"
+done
+check_binding arc-listener arc-systems "$(json "$work/arc-listener.yaml")" "$(named arc-runners arc-listener)"
+# Runner and PostgreSQL Pods are operator-generated: check the binding itself.
+binding=$(named arc-runners arc-runners)
+validate_binding "$binding" && jq -e '.spec.matchResources.namespaceSelector.matchLabels."kubernetes.io/metadata.name" == "arc-runners" and
+  .spec.matchResources.objectSelector.matchLabels."actions.github.com/scale-set-name" == "gha-runners"' <<<"$binding" >/dev/null || fail "arc-runners binding"
+binding=$(named postgresql postgresql)
+validate_binding "$binding" && jq -e '.spec.matchResources.namespaceSelector.matchLabels."kubernetes.io/metadata.name" == "postgresql" and
+  .spec.matchResources.objectSelector.matchLabels == {"cnpg.io/cluster": "postgresql"}' <<<"$binding" >/dev/null || fail "postgresql binding"
 for service in "${!app_rows[@]}"; do
   templates=$(json "$work/$service.yaml")
   binding=$(jq -ec '[.[] | select(.kind == "ValidatingAdmissionPolicyBinding")] | if length == 1 then .[0] else error("expected one binding") end' <<<"$templates")
@@ -191,7 +226,7 @@ validate_binding "$binding" && jq -e '.spec.matchResources.objectSelector.matchL
 
 # Phase 1 chart resources are ready for sandbox trials. Later services have
 # selectors prepared, but each still has to pass its own rollout gate.
-for service in "${!platform_namespaces[@]}" pocket-id; do
+for service in "${!platform_namespaces[@]}" cnpg-operator arc-controller arc-listener pocket-id; do
   jq -r '.[] | .name as $name | .containers[] |
     [$name, .name, .resources.requests.cpu // "-", .resources.requests.memory // "-", .resources.limits.cpu // "-", .resources.limits.memory // "-"] | join(" ")' \
     "$work/$service.selected.json" | awk '

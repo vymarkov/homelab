@@ -52,8 +52,11 @@ serves `pods/resize`. The rollout changes no database or PVC state.
    `argocd/platform/pod-resource-policy/bindings/` to the platform
    `kustomization.yaml`. For app-owned bindings, use the switch in the
    service's own home as in step 3: its `values.yaml` flag
-   (`resourcePolicy.enabled` for Forgejo, Coder, Verdaccio and
-   `cloudflare-public-edge`; `rawResources.resource-policy-db.enabled` for
+   (`resourcePolicy.enabled` for Forgejo, Coder, Verdaccio,
+   `cloudflare-public-edge` and the wrapper charts of the ARC controller,
+   CNPG operator, PostgreSQL, Reloader and Pocket ID operator;
+   `resourcePolicy.runners.enabled` and `resourcePolicy.listener.enabled`
+   for the ARC scale set; `rawResources.resource-policy-db.enabled` for
    the T3 Relay database), the commented line in the Homepage or Cloudflare
    operator `kustomization.yaml`, or `resourcePolicy` in the Hermes roster
    file. Apply and verify

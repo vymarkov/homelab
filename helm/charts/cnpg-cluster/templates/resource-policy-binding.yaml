@@ -1,3 +1,5 @@
+{{- if .Values.resourcePolicy.enabled }}
+---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
@@ -8,7 +10,8 @@ spec:
   matchResources:
     namespaceSelector:
       matchLabels:
-        kubernetes.io/metadata.name: postgresql
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
     objectSelector:
       matchLabels:
         cnpg.io/cluster: postgresql
+{{- end }}

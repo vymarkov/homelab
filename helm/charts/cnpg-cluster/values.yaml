@@ -1,0 +1,4 @@
+# ADR-060 binding (templates/resource-policy-binding.yaml). The app's own
+# values file flips it in its own revision after the Pod resources are verified.
+resourcePolicy:
+  enabled: false

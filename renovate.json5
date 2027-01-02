@@ -31,6 +31,7 @@
     "mise",
     "github-actions",
     "custom.regex",
+    "helmv3",
   ],
 
   // Weekly on Monday before 06:00; at most 3 PRs at a time.
@@ -57,6 +58,18 @@
   // A version-only bump would desync those files (ADR-053). Q4=B: manual now.
   "mise": {
     "ignorePaths": ["images/hermes-vaultwarden-source/mise.toml"],
+  },
+
+  // ADR-060 wrapper charts: the upstream pin is the Chart.yaml dependency.
+  // Renovate rewrites Chart.lock and the vendored charts/*.tgz, and bumps the
+  // wrapper's own version (helm-charts CI requires it). Other local charts
+  // have no dependencies and stay out.
+  "helmv3": {
+    "managerFilePatterns": [
+      "/^helm/charts/(cloudnative-pg|cnpg-cluster|reloader|pocket-id-operator|gha-runner-scale-set|gha-runner-scale-set-controller)/Chart\\.yaml$/",
+    ],
+    "postUpdateOptions": ["helmUpdateSubChartArchives"],
+    "bumpVersion": "patch",
   },
 
   // custom.regex is only for files the native managers do not edit:
@@ -151,6 +164,11 @@
       "description": "One PR for Argo CD chart rows",
       "matchManagers": ["custom.regex"],
       "matchFileNames": ["argocd/config/features*.yaml"],
+      "groupName": "argocd helm charts",
+    },
+    {
+      "description": "ADR-060 wrapper charts join the Argo chart group (ARC controller and scale set move together)",
+      "matchManagers": ["helmv3"],
       "groupName": "argocd helm charts",
     },
     {

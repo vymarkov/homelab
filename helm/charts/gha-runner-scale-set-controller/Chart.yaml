@@ -1,0 +1,12 @@
+apiVersion: v2
+name: gha-runner-scale-set-controller
+description: >-
+  Upstream ARC controller plus this repo's ADR-060 Pod resource binding.
+  The upstream chart renders everything else unchanged; its values sit under
+  the `gha-runner-scale-set-controller:` key (ADR-060).
+type: application
+version: 0.1.0
+dependencies:
+  - name: gha-runner-scale-set-controller
+    version: 0.15.1
+    repository: oci://ghcr.io/actions/actions-runner-controller-charts

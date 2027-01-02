@@ -501,6 +501,11 @@ adr035_items="$adr035_items | $secrets_removed"
 # ADR-037: Pocket ID CR keys on existing rows (clusterParams on helm apps,
 # waitForCrds, pocketIdClient) are asserted in check-homepage-appset.sh.
 current_norm='map(del(.secretsPath) | del(.esoSecretsPath) | del(.esoSourcePath) | del(.clusterParams) | del(.waitForCrds) | del(.pocketIdClient)) | del(.[] | select(.name == "app-atuin") | .createNamespace)'
+# ADR-060: six rows moved from an upstream chart repo to a local wrapper chart
+# (chartPath); the pins are asserted in check-gha-runners.sh, check-homepage-appset.sh
+# and the wrappers' Chart.yaml. Drop the chart source fields on both sides.
+adr060_rows='.name == "platform-pocket-id-operator" or .name == "platform-gha-runner-scale-set-controller" or .name == "self-hosted-github-runners" or .name == "platform-cnpg-operator" or .name == "platform-reloader" or .name == "platform-cnpg-cluster-helm"'
+current_norm="$current_norm"' | del(.[] | select('"$adr060_rows"') | (.chart, .chartRepo, .chartVersion, .chartPath))'
 # Normalise ${against} the same way: once #119 is on master it carries secretsPath too,
 # and a one-sided del() turns every secretsPath row into a false "changed" diff.
 adr035_items="$adr035_items | $current_norm"
@@ -642,6 +647,21 @@ tp = re.sub(
     count=1,
     flags=re.S,
 )
+# ADR-060: a helm row with chartPath renders a local wrapper chart from the code
+# repo (checked by check-homepage-appset.sh); drop that branch and its extra end.
+tp = re.sub(
+    r"\n[ \t]*\{\{- if and \(hasKey \. \"chartPath\"\) \.chartPath \}\}.*?\{\{- else \}\}",
+    "",
+    tp,
+    count=1,
+    flags=re.S,
+)
+tp = re.sub(
+    r"(targetRevision: \{\{ \.chartVersion \| toJson \}\}\n[ \t]*\{\{- end \}\})\n[ \t]*\{\{- end \}\}",
+    r"\1",
+    tp,
+    count=1,
+)
 # ADR-035: the app-template valuesObject block (homepage-only on master,
 # global cluster parameters + homepage now) is checked by
 # check-homepage-appset.sh; strip it from both sides.
@@ -753,6 +773,8 @@ render_patches() {
       | del(.patch.spec.sources[0].helm.valuesObject.global)
       | del(.patch.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/href"])
       | with(select((.patch.spec.sources[0].helm.valuesObject // {"x": 1} | length) == 0); del(.patch.spec.sources[0].helm.valuesObject))
+      # ADR-060 wrapper rows: the chart source moved (asserted in check-homepage-appset.sh)
+      | with(select('"$adr060_rows"'); del(.patch.spec.sources[0].chart, .patch.spec.sources[0].repoURL, .patch.spec.sources[0].targetRevision, .patch.spec.sources[0].path))
     ) | sort_by(.name) | map(sort_keys(..))' >"$out"
 }
 

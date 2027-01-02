@@ -477,16 +477,18 @@ yq -e '.spec.ignoreDifferences[] | select(.kind == "Cluster") | .jqPathExpressio
 yq -e '.spec.ignoreDifferences[] | select(.kind == "Cluster") | .jqPathExpressions[] | select(. == ".spec.storage")' "$tmpdir/cnpg.yaml" >/dev/null
 
 yq -e '.[] | select(.name == "platform-reloader") | .chart == "reloader"' "$root/argocd/config/features.yaml" >/dev/null
-yq -e '.[] | select(.name == "platform-reloader") | .chartVersion == "2.2.18"' "$root/argocd/config/features.yaml" >/dev/null
+# ADR-060 wrapper: the row points at the local chart; the upstream pin is its dependency.
+yq -e '.[] | select(.name == "platform-reloader") | .chartPath == "helm/charts/reloader"' "$root/argocd/config/features.yaml" >/dev/null
+yq -e '.dependencies[0] | ((.name == "reloader") and (.version == "2.2.18"))' "$root/helm/charts/reloader/Chart.yaml" >/dev/null
 yq -e '.[] | select(.name == "platform-reloader") | .namespace == "reloader"' "$root/argocd/config/features.yaml" >/dev/null
-yq -e '.reloader.reloadOnCreate == true' "$root/argocd/platform/reloader/values.yaml" >/dev/null
-yq -e '.reloader.syncAfterRestart == true' "$root/argocd/platform/reloader/values.yaml" >/dev/null
-yq -e '.reloader.reloadStrategy == "annotations"' "$root/argocd/platform/reloader/values.yaml" >/dev/null
-yq -e '.reloader.autoReloadAll == false' "$root/argocd/platform/reloader/values.yaml" >/dev/null
-yq -e '.reloader.watchGlobally == false' "$root/argocd/platform/reloader/values.yaml" >/dev/null
-yq -e '.reloader.ignoreConfigMaps == false' "$root/argocd/platform/reloader/values.yaml" >/dev/null
-yq -e '.reloader.namespaces[0] == "homepage"' "$root/argocd/platform/reloader/values.yaml" >/dev/null
-yq -e '.reloader.namespaces[1] == "platform-apps"' "$root/argocd/platform/reloader/values.yaml" >/dev/null
+yq -e '.reloader.reloader.reloadOnCreate == true' "$root/argocd/platform/reloader/values.yaml" >/dev/null
+yq -e '.reloader.reloader.syncAfterRestart == true' "$root/argocd/platform/reloader/values.yaml" >/dev/null
+yq -e '.reloader.reloader.reloadStrategy == "annotations"' "$root/argocd/platform/reloader/values.yaml" >/dev/null
+yq -e '.reloader.reloader.autoReloadAll == false' "$root/argocd/platform/reloader/values.yaml" >/dev/null
+yq -e '.reloader.reloader.watchGlobally == false' "$root/argocd/platform/reloader/values.yaml" >/dev/null
+yq -e '.reloader.reloader.ignoreConfigMaps == false' "$root/argocd/platform/reloader/values.yaml" >/dev/null
+yq -e '.reloader.reloader.namespaces[0] == "homepage"' "$root/argocd/platform/reloader/values.yaml" >/dev/null
+yq -e '.reloader.reloader.namespaces[1] == "platform-apps"' "$root/argocd/platform/reloader/values.yaml" >/dev/null
 
 # ADR-035: Git ships empty cluster parameters; Terraform patches them in.
 appset="$root/argocd/bootstrap/applicationset.yaml"
@@ -538,6 +540,12 @@ for app in app-onetimesecret app-vaultwarden app-jellyfin; do
 done
 item platform-reloader false | yq -e '.spec.sources[0].helm | has("valuesObject") | not' >/dev/null \
   || { echo "platform-reloader: a helm row without clusterParams must get no valuesObject" >&2; exit 1; }
+# ADR-060: a helm row with chartPath renders the local wrapper chart from the code
+# repo; a row without it keeps the upstream chart repo.
+item platform-reloader false | yq -e '.spec.sources[0] | ((.repoURL == "https://example.test/code.git") and (.targetRevision == "v9.9.9") and (.path == "helm/charts/reloader") and (has("chart") | not))' >/dev/null \
+  || { echo "platform-reloader: chartPath must render the wrapper chart from codeRepoUrl" >&2; exit 1; }
+item app-forgejo false | yq -e '.spec.sources[0] | ((.chart == "forgejo") and (has("path") | not))' >/dev/null \
+  || { echo "app-forgejo: a helm row without chartPath must keep its chart repo" >&2; exit 1; }
 yq -e '.[] | select(.name == "platform-cloudflare-operator") | ((.enabled == "true") and (.createNamespace == "false") and ((has("clusterParams")) | not))' "$root/argocd/config/features.yaml" >/dev/null
 yq -e '.spec.generators[0].matrix.generators[1].list.elements[0] | ((.baseDomain == "") and (.tsSuffix == "") and (.mcpGatewayUrl == ""))' "$roster" >/dev/null
 

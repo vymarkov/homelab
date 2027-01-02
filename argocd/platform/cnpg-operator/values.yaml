@@ -1,5 +1,11 @@
 # CloudNativePG operator — Argo Application platform-cnpg-operator.
 # Resources: cnpg-system enforces them (ADR-060).
-resources:
-  requests: {cpu: 100m, memory: 100Mi}
-  limits: {cpu: 100m, memory: 200Mi}
+# ADR-060 binding (helm/charts/cloudnative-pg). Flip to true in its own revision
+# after the Pod resources are verified.
+resourcePolicy:
+  enabled: false
+# Upstream cloudnative-pg chart values (wrapped by helm/charts/cloudnative-pg).
+cloudnative-pg:
+  resources:
+    requests: {cpu: 100m, memory: 100Mi}
+    limits: {cpu: 100m, memory: 200Mi}

@@ -1,0 +1,6 @@
+dependencies:
+- name: pocket-id-operator
+  repository: oci://ghcr.io/aclerici38/charts
+  version: 1.2.0
+digest: sha256:745dfd714298818944f514db760ab895d9e0dc969f364ec6b02115531ab4d5cd
+generated: "2027-01-02T02:37:51.214071322Z"

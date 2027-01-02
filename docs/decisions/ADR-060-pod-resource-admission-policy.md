@@ -463,6 +463,21 @@ enforcement for the affected workload while other services can proceed.
      4. **Values built by an ApplicationSet:** when the template sets the
         list itself, it renders the binding from a flag in the app's own
         generator file (Hermes roster `resourcePolicy: "false"`).
+     5. **Upstream chart without an extra-object field:** a wrapper chart
+        in `helm/charts/<app>/` whose only dependency is the pinned upstream
+        chart, vendored as `charts/*.tgz` with its `Chart.lock`, plus a
+        `resource-policy-binding.yaml` template gated on
+        `resourcePolicy.enabled: false`. The row sets `chartPath` instead of
+        `chartRepo` and `chartVersion`, and the upstream values move under
+        the dependency key in the app's `values.yaml` (ARC controller and
+        scale set, CNPG operator, CNPG `cluster` for PostgreSQL, Reloader,
+        Pocket ID operator). An upstream upgrade changes the dependency
+        version, reruns `helm dependency update` and bumps the wrapper
+        version; Renovate's `helmv3` manager does all three. A guard in
+        `scripts/check-pod-resource-policy.sh` fails when `Chart.yaml`,
+        `Chart.lock` and `charts/` disagree. Moving the ARC scale set changes its
+        `actions.github.com/values-hash` annotation once, so the listener
+        restarts once on migration.
    - **Platform-owned exceptions:** `argocd/platform/pod-resource-policy/bindings/`
      keeps a binding only when its app has no home above. List the file in
      the platform `kustomization.yaml` to enable it.
@@ -470,12 +485,6 @@ enforcement for the affected workload while other services can proceed.
        Secrets Operator, ESO SOPS provider, the Tailscale operator, proxies
        and DNS nameserver, and the Cursor agent. Terraform applies outside
        the pinned Argo revision that gates production.
-     - The pinned upstream chart has no extra-object field: the ARC
-       controller, listener and runners (0.15.1), the CNPG operator,
-       Reloader, the Pocket ID operator, and the CNPG `cluster` chart for
-       PostgreSQL. `argocd/postgresql/` has no `kustomization.yaml`;
-       adding one would stop applying any unlisted consumer SopsSecret
-       there.
      - The workload is managed outside this repo: local-path-provisioner.
      Move a binding out of this list when its app gains a home above.
    - **One owner per binding:** Record the owning Application, namespace,
@@ -493,10 +502,10 @@ enforcement for the affected workload while other services can proceed.
 
    | Rollout group | App-owned bindings | Platform-owned bindings and activation gates |
    | --- | --- | --- |
-   | Phase 1 pilot | Pocket ID first, using the values example above. | ARC controller and ESO SOPS provider. If an ARC listener is present, verify its separate selector and resources before binding it. |
-   | Phase 1 critical | — | Argo CD, External Secrets, SOPS Secrets Operator and the CNPG operator. Verify the resource fixes before enforcement. Include the Argo CD `argocd-redis-secret-init` Helm hook in render and upgrade checks and set `redisSecretInit.resources` if it matches the binding. |
+   | Phase 1 pilot | Pocket ID first, using the values example above. The ARC controller through its wrapper chart; if an ARC listener is present, verify its separate selector and resources before enabling `resourcePolicy.listener`. | ESO SOPS provider. |
+   | Phase 1 critical | The CNPG operator through its wrapper chart. | Argo CD, External Secrets and SOPS Secrets Operator. Verify the resource fixes before enforcement. Include the Argo CD `argocd-redis-secret-init` Helm hook in render and upgrade checks and set `redisSecretInit.resources` if it matches the binding. |
    | Later workloads already compliant in the baseline | Atuin, Jellyfin, Plex and Vaultwarden through their `app-template` values, and Coder through `extraTemplates`. Include Vaultwarden's Jobs and backup CronJob in selector tests. Verify current coverage before enabling any of these bindings. | — |
-   | Later workloads requiring a separate check | OneTimeSecret, the T3 Relay application and its database (`rawResources.resource-policy-db`) through their `app-template` values; Forgejo through `extraDeploy`; Homepage through its `kustomization.yaml`; Verdaccio through its chart; the Hermes leader through its roster file. The Forgejo binding leaves the opt-in backup CronJob unselected. | PostgreSQL and its initdb Job, Reloader, Pocket ID operator, ARC runner Pods, the Cursor agent StatefulSet and local-path-provisioner. Verify representative Pods for scaled-to-zero workloads and fix the provisioner through its owning repo. |
+   | Later workloads requiring a separate check | OneTimeSecret, the T3 Relay application and its database (`rawResources.resource-policy-db`) through their `app-template` values; Forgejo through `extraDeploy`; Homepage through its `kustomization.yaml`; Verdaccio through its chart; the Hermes leader through its roster file; PostgreSQL and its initdb Job, Reloader, the Pocket ID operator and ARC runner Pods through their wrapper charts. The Forgejo binding leaves the opt-in backup CronJob unselected. Verify representative Pods for scaled-to-zero workloads. | The Cursor agent StatefulSet and local-path-provisioner. Fix the provisioner through its owning repo. |
    | Networking workloads | Cloudflare operator through its `kustomization.yaml`; `homelab-public` cloudflared through the `cloudflare-public-edge` chart. | Tailscale operator, proxies and DNS nameserver. Give each a separate binding. DNS nameserver and cloudflared need supported resource configuration before enforcement. |
 
    For Hermes, the roster ApplicationSet renders the binding because it

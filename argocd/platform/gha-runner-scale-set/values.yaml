@@ -31,107 +31,116 @@
 # Override points for a consumer values file (defaults are this repo):
 #   githubConfigUrl — repo or org the scale set registers against
 #   template.spec.initContainers[].image and template.spec.containers[].image
-githubConfigUrl: https://github.com/vymarkov/homelab
-githubConfigSecret: gha-runner-github
+# ADR-060 bindings (helm/charts/gha-runner-scale-set). Flip each to true in
+# its own revision after the Pod resources are verified.
+resourcePolicy:
+  runners:
+    enabled: false
+  listener:
+    enabled: false
+# Upstream gha-runner-scale-set chart values (wrapped by helm/charts/gha-runner-scale-set).
+gha-runner-scale-set:
+  githubConfigUrl: https://github.com/vymarkov/homelab
+  githubConfigSecret: gha-runner-github
 
-runnerScaleSetName: gha-runners
-minRunners: 0
-maxRunners: 3
+  runnerScaleSetName: gha-runners
+  minRunners: 0
+  maxRunners: 3
 
-controllerServiceAccount:
-  namespace: arc-systems
-  name: platform-gha-runner-scale-set-controller-gha-rs-controller
+  controllerServiceAccount:
+    namespace: arc-systems
+    name: platform-gha-runner-scale-set-controller-gha-rs-controller
 
-# ARC merges listener resources by container name before its ADR-060 binding can be enabled.
-listenerTemplate:
-  spec:
-    containers:
-      - name: listener
-        resources:
-          requests: {cpu: 50m, memory: 64Mi}
-          limits: {cpu: 200m, memory: 128Mi}
+  # ARC merges listener resources by container name before its ADR-060 binding can be enabled.
+  listenerTemplate:
+    spec:
+      containers:
+        - name: listener
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 128Mi}
 
-template:
-  spec:
-    automountServiceAccountToken: false
-    initContainers:
-      - name: init-dind-externals
-        image: ghcr.io/vymarkov/homelab/actions-runner:master@sha256:8dbce94ecf0380c261d223ce1ef603fc3150d3236ab493bb90e3f186dad00343
-        command: ["cp", "-r", "/home/runner/externals/.", "/home/runner/tmpDir/"]
-        volumeMounts:
-          - name: dind-externals
-            mountPath: /home/runner/tmpDir
-      - name: dind
-        image: docker:27.4.1-dind@sha256:3c8fb358b82767a38189e54a89a2ba8d71109f0a17efa87fd009ef8283c46df6
-        # Native dockerd flags (docker 27.4.1). Chart containerMode.type: dind
-        # is unset on purpose (ADR-027): that plus a dind override emits two
-        # init containers named dind. Same flags the chart would pass.
-        # 1450 matches pod eth0 on overlay CNI (k3s flannel VXLAN / Tailscale
-        # overhead). Nested docker0 defaults to 1500; TLS Client Hello
-        # (~1556 B) then PMTU-black-holes (curl 28/35).
-        args:
-          - dockerd
-          - --host=unix:///var/run/docker.sock
-          - --group=$(DOCKER_GROUP_GID)
-          - --mtu=1450
-          - --default-network-opt=bridge=com.docker.network.driver.mtu=1450
-        env:
-          - name: DOCKER_GROUP_GID
-            value: "123"
-        securityContext:
-          privileged: true
-        restartPolicy: Always
-        startupProbe:
-          exec:
-            command:
-              - docker
-              - info
-          initialDelaySeconds: 0
-          failureThreshold: 24
-          periodSeconds: 5
-        resources:
-          requests:
-            cpu: 500m
-            memory: 1Gi
-            ephemeral-storage: 4Gi
-          limits:
-            cpu: "2"
-            memory: 4Gi
-            ephemeral-storage: 8Gi
-        volumeMounts:
-          - name: work
-            mountPath: /home/runner/_work
-          - name: dind-sock
-            mountPath: /var/run
-          - name: dind-externals
-            mountPath: /home/runner/externals
-    containers:
-      - name: runner
-        image: ghcr.io/vymarkov/homelab/actions-runner:master@sha256:8dbce94ecf0380c261d223ce1ef603fc3150d3236ab493bb90e3f186dad00343
-        command: ["/home/runner/run.sh"]
-        env:
-          - name: DOCKER_HOST
-            value: unix:///var/run/docker.sock
-          - name: RUNNER_WAIT_FOR_DOCKER_IN_SECONDS
-            value: "120"
-        resources:
-          requests:
-            cpu: 250m
-            memory: 512Mi
-            ephemeral-storage: 1Gi
-          limits:
-            cpu: "1"
-            memory: 2Gi
-            ephemeral-storage: 2Gi
-        volumeMounts:
-          - name: work
-            mountPath: /home/runner/_work
-          - name: dind-sock
-            mountPath: /var/run
-    volumes:
-      - name: work
-        emptyDir: {}
-      - name: dind-sock
-        emptyDir: {}
-      - name: dind-externals
-        emptyDir: {}
+  template:
+    spec:
+      automountServiceAccountToken: false
+      initContainers:
+        - name: init-dind-externals
+          image: ghcr.io/vymarkov/homelab/actions-runner:master@sha256:8dbce94ecf0380c261d223ce1ef603fc3150d3236ab493bb90e3f186dad00343
+          command: ["cp", "-r", "/home/runner/externals/.", "/home/runner/tmpDir/"]
+          volumeMounts:
+            - name: dind-externals
+              mountPath: /home/runner/tmpDir
+        - name: dind
+          image: docker:27.4.1-dind@sha256:3c8fb358b82767a38189e54a89a2ba8d71109f0a17efa87fd009ef8283c46df6
+          # Native dockerd flags (docker 27.4.1). Chart containerMode.type: dind
+          # is unset on purpose (ADR-027): that plus a dind override emits two
+          # init containers named dind. Same flags the chart would pass.
+          # 1450 matches pod eth0 on overlay CNI (k3s flannel VXLAN / Tailscale
+          # overhead). Nested docker0 defaults to 1500; TLS Client Hello
+          # (~1556 B) then PMTU-black-holes (curl 28/35).
+          args:
+            - dockerd
+            - --host=unix:///var/run/docker.sock
+            - --group=$(DOCKER_GROUP_GID)
+            - --mtu=1450
+            - --default-network-opt=bridge=com.docker.network.driver.mtu=1450
+          env:
+            - name: DOCKER_GROUP_GID
+              value: "123"
+          securityContext:
+            privileged: true
+          restartPolicy: Always
+          startupProbe:
+            exec:
+              command:
+                - docker
+                - info
+            initialDelaySeconds: 0
+            failureThreshold: 24
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+              ephemeral-storage: 4Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+              ephemeral-storage: 8Gi
+          volumeMounts:
+            - name: work
+              mountPath: /home/runner/_work
+            - name: dind-sock
+              mountPath: /var/run
+            - name: dind-externals
+              mountPath: /home/runner/externals
+      containers:
+        - name: runner
+          image: ghcr.io/vymarkov/homelab/actions-runner:master@sha256:8dbce94ecf0380c261d223ce1ef603fc3150d3236ab493bb90e3f186dad00343
+          command: ["/home/runner/run.sh"]
+          env:
+            - name: DOCKER_HOST
+              value: unix:///var/run/docker.sock
+            - name: RUNNER_WAIT_FOR_DOCKER_IN_SECONDS
+              value: "120"
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+              ephemeral-storage: 1Gi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+              ephemeral-storage: 2Gi
+          volumeMounts:
+            - name: work
+              mountPath: /home/runner/_work
+            - name: dind-sock
+              mountPath: /var/run
+      volumes:
+        - name: work
+          emptyDir: {}
+        - name: dind-sock
+          emptyDir: {}
+        - name: dind-externals
+          emptyDir: {}

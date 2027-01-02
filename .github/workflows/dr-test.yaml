@@ -10,6 +10,7 @@ on:
       - examples/disaster-recovery/**
       - argocd/config/disaster-recovery-test.yaml
       - argocd/platform/cnpg-cluster/values-dr-*.yaml
+      - helm/charts/cnpg-cluster/**
       - argocd/profiles/disaster-recovery-test/**
       - terraform/postgresql.tf
       - terraform/variables.tf
@@ -22,6 +23,7 @@ on:
       - examples/disaster-recovery/**
       - argocd/config/disaster-recovery-test.yaml
       - argocd/platform/cnpg-cluster/values-dr-*.yaml
+      - helm/charts/cnpg-cluster/**
       - argocd/profiles/disaster-recovery-test/**
       - terraform/postgresql.tf
       - terraform/variables.tf

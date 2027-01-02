@@ -21,6 +21,9 @@ tf=terraform/gha-runners.tf
 features=argocd/config/features.yaml
 values=argocd/platform/gha-runner-scale-set/values.yaml
 controller_values=argocd/platform/gha-runner-scale-set-controller/values.yaml
+# Upstream values sit under the wrapper's dependency key (ADR-060).
+rs='.["gha-runner-scale-set"]'
+ctl='.["gha-runner-scale-set-controller"]'
 
 grep -q 'variable "github_actions_runners_enabled"' "$tf"
 awk '/variable "github_actions_runners_enabled"/,/^}/' "$tf" | grep -q 'default[[:space:]]*=[[:space:]]*false'
@@ -65,14 +68,15 @@ for name in platform-gha-runner-scale-set-controller self-hosted-github-runners;
     echo "$name must set createNamespace: \"false\"" >&2
     exit 1
   }
-  repo=$(yq -r ".[] | select(.name == \"$name\") | .chartRepo" "$features")
-  [[ "$repo" == "ghcr.io/actions/actions-runner-controller-charts" ]] || {
-    echo "$name chartRepo must be ghcr.io without oci://; got $repo" >&2
+  # Wrapper chart (ADR-060): the upstream pin lives in its Chart.yaml dependency.
+  chart_path=$(yq -r ".[] | select(.name == \"$name\") | .chartPath" "$features")
+  [[ "$chart_path" == helm/charts/gha-runner-scale-set* ]] || {
+    echo "$name chartPath must be a helm/charts/gha-runner-scale-set* wrapper; got $chart_path" >&2
     exit 1
   }
-  ver=$(yq -r ".[] | select(.name == \"$name\") | .chartVersion" "$features")
-  [[ "$ver" == "0.15.1" ]] || {
-    echo "$name chartVersion must be 0.15.1; got $ver" >&2
+  dep=$(yq -r '.dependencies[0] | .repository + " " + .version' "$chart_path/Chart.yaml")
+  [[ "$dep" == "oci://ghcr.io/actions/actions-runner-controller-charts 0.15.1" ]] || {
+    echo "$chart_path must depend on ARC 0.15.1 from ghcr.io; got $dep" >&2
     exit 1
   }
 done
@@ -91,28 +95,28 @@ prod_scaleset=$(yq -r '.[] | select(.name == "self-hosted-github-runners") | .en
   exit 1
 }
 
-if [[ "$(yq -r 'has("containerMode")' "$values")" == "true" ]]; then
+if [[ "$(yq -r "$rs | has(\"containerMode\")" "$values")" == "true" ]]; then
   echo "$values must not set containerMode" >&2
   exit 1
 fi
 
-secret_kind=$(yq -r '.githubConfigSecret | tag' "$values")
+secret_kind=$(yq -r "$rs.githubConfigSecret | tag" "$values")
 [[ "$secret_kind" == "!!str" ]] || {
   echo "githubConfigSecret must be a string (variation C); got $secret_kind" >&2
   exit 1
 }
-[[ "$(yq -r '.githubConfigSecret' "$values")" == "gha-runner-github" ]]
-[[ "$(yq -r '.runnerScaleSetName' "$values")" == "gha-runners" ]]
-[[ "$(yq -r '.maxRunners' "$values")" == "3" ]]
-[[ "$(yq -r '.minRunners' "$values")" == "0" ]]
+[[ "$(yq -r "$rs.githubConfigSecret" "$values")" == "gha-runner-github" ]]
+[[ "$(yq -r "$rs.runnerScaleSetName" "$values")" == "gha-runners" ]]
+[[ "$(yq -r "$rs.maxRunners" "$values")" == "3" ]]
+[[ "$(yq -r "$rs.minRunners" "$values")" == "0" ]]
 
-runner_pin=$(yq -r '.template.spec.containers[] | select(.name == "runner") | .image' "$values")
-init_pin=$(yq -r '.template.spec.initContainers[] | select(.name == "init-dind-externals") | .image' "$values")
+runner_pin=$(yq -r "$rs.template.spec.containers[] | select(.name == \"runner\") | .image" "$values")
+init_pin=$(yq -r "$rs.template.spec.initContainers[] | select(.name == \"init-dind-externals\") | .image" "$values")
 [[ "$runner_pin" == "$init_pin" ]]
 # Custom ARC image (ADR-027 / images/gha-runner): same digest on init + runner.
 [[ "$runner_pin" == ghcr.io/*/actions-runner:*@sha256:* ]]
-[[ "$(yq -r '.image.tag' "$controller_values")" == 0.15.1@sha256:* ]]
-[[ "$(yq -r '.flags.logLevel' "$controller_values")" == "info" ]]
+[[ "$(yq -r "$ctl.image.tag" "$controller_values")" == 0.15.1@sha256:* ]]
+[[ "$(yq -r "$ctl.flags.logLevel" "$controller_values")" == "info" ]]
 
 sa_suffix="-gha-rs-no-permission"
 # Scale-set name stays fixed (gha-runners); only the per-env suffix varies.
@@ -132,8 +136,7 @@ fi
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 helm template self-hosted-github-runners \
-  oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set \
-  --version 0.15.1 \
+  helm/charts/gha-runner-scale-set \
   --namespace arc-runners \
   --skip-crds \
   -f "$values" >"$tmpdir/scaleset.yaml"
@@ -145,12 +148,11 @@ ars_name=$(yq -r 'select(.kind == "AutoscalingRunnerSet") | .metadata.name' "$tm
 }
 
 helm template self-hosted-github-runners \
-  oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set \
-  --version 0.15.1 \
+  helm/charts/gha-runner-scale-set \
   --namespace arc-runners \
   --skip-crds \
   -f "$values" \
-  --set runnerScaleSetName="$long_name" >"$tmpdir/scaleset-long.yaml"
+  --set gha-runner-scale-set.runnerScaleSetName="$long_name" >"$tmpdir/scaleset-long.yaml"
 ars_long=$(yq -r 'select(.kind == "AutoscalingRunnerSet") | .metadata.name' "$tmpdir/scaleset-long.yaml")
 [[ "$ars_long" == "$long_name" ]] || {
   echo "parameter override AutoscalingRunnerSet name is $ars_long" >&2
@@ -164,8 +166,7 @@ sa_long=$(yq -r 'select(.kind == "ServiceAccount") | .metadata.name' "$tmpdir/sc
 [[ ${#sa_long} -le 63 ]]
 
 helm template platform-gha-runner-scale-set-controller \
-  oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller \
-  --version 0.15.1 \
+  helm/charts/gha-runner-scale-set-controller \
   --namespace arc-systems \
   -f "$controller_values" >"$tmpdir/controller.yaml"
 grep -q 'image: "ghcr.io/actions/gha-runner-scale-set-controller:0.15.1@sha256:' "$tmpdir/controller.yaml"

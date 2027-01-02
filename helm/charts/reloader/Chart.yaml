@@ -1,0 +1,12 @@
+apiVersion: v2
+name: reloader
+description: >-
+  Upstream Stakater Reloader plus this repo's ADR-060 Pod resource binding.
+  The upstream chart renders everything else unchanged; its values sit under
+  the `reloader:` key (ADR-060).
+type: application
+version: 0.1.0
+dependencies:
+  - name: reloader
+    version: 2.2.18
+    repository: https://stakater.github.io/stakater-charts

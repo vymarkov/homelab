@@ -1,0 +1,12 @@
+apiVersion: v2
+name: pocket-id-operator
+description: >-
+  Upstream pocket-id-operator plus this repo's ADR-060 Pod resource binding.
+  The upstream chart renders everything else unchanged; its values sit under
+  the `pocket-id-operator:` key (ADR-060).
+type: application
+version: 0.1.0
+dependencies:
+  - name: pocket-id-operator
+    version: 1.2.0
+    repository: oci://ghcr.io/aclerici38/charts

@@ -1,0 +1,38 @@
+{{- if .Values.resourcePolicy.runners.enabled }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: require-pod-resources-arc-runners
+spec:
+  policyName: require-pod-resources
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
+    objectSelector:
+      matchLabels:
+        app.kubernetes.io/component: runner
+        actions.github.com/scale-set-name: {{ index .Values "gha-runner-scale-set" "runnerScaleSetName" }}
+        actions.github.com/scale-set-namespace: {{ .Release.Namespace }}
+{{- end }}
+{{- if .Values.resourcePolicy.listener.enabled }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: require-pod-resources-arc-listener
+spec:
+  policyName: require-pod-resources
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Values.resourcePolicy.listener.namespace }}
+    objectSelector:
+      matchLabels:
+        app.kubernetes.io/component: runner-scale-set-listener
+        actions.github.com/scale-set-name: {{ index .Values "gha-runner-scale-set" "runnerScaleSetName" }}
+        actions.github.com/scale-set-namespace: {{ .Release.Namespace }}
+{{- end }}
