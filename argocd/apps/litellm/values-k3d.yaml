@@ -1,14 +1,16 @@
 # k3d only (ADR-058): the Playwright MCP upstream lives next to the row that
 # enables the browser (features.k3d.yaml app-playwright-mcp), so a cluster
-# without the browser gets no dead upstream. Helm merges this map with values.yaml.
-proxy_config:
-  mcp_servers:
-    playwright_mcp:
-      url: "http://app-playwright-mcp.platform-apps.svc.cluster.local:8931/mcp"
-      transport: http
-      auth_type: none
-      allow_all_keys: true
-      # Remote code execution in the browser server process. A gateway filter,
-      # not authorization: any pod can still call the Service directly.
-      disallowed_tools:
-        - browser_run_code_unsafe
+# without the browser gets no dead upstream. Helm merges this map with the
+# wrapper chart's litellm.proxy_config (the child alias).
+litellm:
+  proxy_config:
+    mcp_servers:
+      playwright_mcp:
+        url: "http://app-playwright-mcp.platform-apps.svc.cluster.local:8931/mcp"
+        transport: http
+        auth_type: none
+        allow_all_keys: true
+        # Remote code execution in the browser server process. A gateway filter,
+        # not authorization: any pod can still call the Service directly.
+        disallowed_tools:
+          - browser_run_code_unsafe

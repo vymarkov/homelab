@@ -96,9 +96,13 @@ is "config.yaml no disable_env_credential_login" "$(yq '.general_settings | has(
 is "config.yaml secrets are os.environ refs" "$(yq '[.. | select(key == "api_key" or key == "auth_value" or key == "master_key" or key == "database_url") | select(test("^os\\.environ/") | not)] | length' "$cfg")" 0
 
 # ADR-058: the k3d overlay adds playwright_mcp and keeps the four base servers.
+# Template the wrapper chart like the base render above: the app deploys the
+# wrapper (upstream vendored as the `litellm` child), not the OCI chart.
 k3d=$work/k3d.yaml
-helm template app-litellm oci://ghcr.io/berriai/litellm-helm --version "$version" -n platform-apps --skip-tests \
-  -f "$values" -f argocd/apps/litellm/values-k3d.yaml >"$k3d" 2>"$work/err" \
+helm template app-litellm "$chart" -n platform-apps --skip-tests \
+  -f "$values" -f argocd/apps/litellm/values-k3d.yaml \
+  --set global.baseDomain=example.test --set global.tsSuffix=-w1 \
+  --set-string global.pocketIdStoreClientSecret=true >"$k3d" 2>"$work/err" \
   || { cat "$work/err" >&2; fail "helm template values-k3d.yaml"; exit 1; }
 k3dcfg=$work/config-k3d.yaml
 yq 'select(.kind == "ConfigMap" and .metadata.name == "litellm-config") | .data["config.yaml"]' "$k3d" >"$k3dcfg"

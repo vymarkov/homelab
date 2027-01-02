@@ -38,7 +38,7 @@ want "$p" '.containers[0].resources | ((.requests.memory != null) and (.limits.m
 
 args=$(yq -r '.containers[0].args[]' <<<"$p")
 # LiteLLM sends the URL's host:port as Host and the server compares the whole header.
-url=$(yq -r '.proxy_config.mcp_servers.playwright_mcp.url' argocd/apps/litellm/values-k3d.yaml)
+url=$(yq -r '.litellm.proxy_config.mcp_servers.playwright_mcp.url' argocd/apps/litellm/values-k3d.yaml)
 [[ $url =~ ^http://([^/]+)/mcp$ ]] || fail "unexpected LiteLLM URL: $url"
 expected="--allowed-hosts=${BASH_REMATCH[1]} --host=0.0.0.0 --isolated --output-max-size=10485760 --port=8931 --timeout-navigation=45000"
 [[ $(sort <<<"$args" | paste -sd' ' -) == "$expected" ]] || fail "args: got '$(sort <<<"$args" | paste -sd' ' -)', want '$expected'"
