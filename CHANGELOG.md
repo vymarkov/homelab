@@ -1,3 +1,9 @@
+## [0.14.0](https://github.com/vymarkov/homelab/compare/v0.13.0...v0.14.0) (2027-01-02)
+
+### Features
+
+* **policy:** enforce Pod resources for Pocket ID and PostgreSQL (ADR-060) ([d93c891](https://github.com/vymarkov/homelab/commit/d93c89122ed6922920d9a73d40c52ccad61975a8))
+
 ## [0.13.0](https://github.com/vymarkov/homelab/compare/v0.12.0...v0.13.0) (2027-01-02)
 
 ### Features
