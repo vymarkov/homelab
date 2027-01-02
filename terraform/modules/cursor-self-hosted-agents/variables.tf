@@ -83,3 +83,9 @@ variable "env" {
 }
 
 
+
+variable "resource_policy_binding" {
+  description = "Create the ADR-060 binding for the agent Pods. Turn on only after their requests and limits are verified."
+  type        = bool
+  default     = false
+}

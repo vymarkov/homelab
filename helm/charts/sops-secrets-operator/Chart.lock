@@ -1,0 +1,6 @@
+dependencies:
+- name: sops-secrets-operator
+  repository: https://isindir.github.io/sops-secrets-operator/
+  version: 0.22.0
+digest: sha256:8d601e212241860ef3ff502eb8d7aee69dd2c91a983848d5d87e389b12c5f2f8
+generated: "2027-01-02T14:20:27.766632376Z"

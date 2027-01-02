@@ -1,0 +1,12 @@
+apiVersion: v2
+name: eso-sops-provider
+description: >-
+  Upstream eso-sops-provider plus this repo's ADR-060 Pod resource binding. Terraform installs it
+  (helm_release.eso_sops_provider); the upstream chart renders everything else unchanged and
+  its values sit under the `eso-sops-provider:` key.
+type: application
+version: 0.1.0
+dependencies:
+  - name: eso-sops-provider
+    version: 0.1.2
+    repository: oci://ghcr.io/vymarkov/charts

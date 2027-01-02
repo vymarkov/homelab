@@ -162,3 +162,42 @@ run "empty_workspace_repo_url_when_disabled" {
     error_message = "enabled = false must plan with an empty workspace_repo_url."
   }
 }
+
+run "resource_policy_binding_off_by_default" {
+  command = plan
+
+  module {
+    source = "./tests/harness"
+  }
+
+  assert {
+    condition     = output.resource_policy_binding == null
+    error_message = "The ADR-060 binding must stay off until resource_policy_binding is true."
+  }
+}
+
+run "resource_policy_binding_selects_the_agent_pods" {
+  command = plan
+
+  module {
+    source = "./tests/harness"
+  }
+
+  variables {
+    resource_policy_binding = true
+  }
+
+  # kubernetes_manifest builds a REST client even under mock_provider.
+  override_resource {
+    target = module.agents.kubernetes_manifest.resource_policy_binding
+  }
+
+  assert {
+    condition     = output.resource_policy_binding.namespaceSelector.matchLabels["kubernetes.io/metadata.name"] == "cursor-agents"
+    error_message = "The binding must select the agents' namespace."
+  }
+  assert {
+    condition     = output.resource_policy_binding.objectSelector.matchLabels == { app = "cursor-agent-sandbox" }
+    error_message = "The binding must select the StatefulSet Pod label app=cursor-agent-<env>."
+  }
+}

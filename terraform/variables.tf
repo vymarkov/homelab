@@ -900,3 +900,17 @@ variable "postgresql_restore_destination_path" {
   type        = string
   default     = ""
 }
+
+variable "pod_resource_policy_bindings" {
+  description = "ADR-060 service bindings for the Pods Terraform installs. Add a service only after its Pods have verified requests and limits: argocd, external-secrets, sops-secrets-operator, eso-sops-provider, tailscale-operator, tailscale-proxy, tailscale-nameserver, cursor-agent."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition = alltrue([for s in var.pod_resource_policy_bindings : contains([
+      "argocd", "external-secrets", "sops-secrets-operator", "eso-sops-provider",
+      "tailscale-operator", "tailscale-proxy", "tailscale-nameserver", "cursor-agent",
+    ], s)])
+    error_message = "pod_resource_policy_bindings: unknown service; see the variable description."
+  }
+}

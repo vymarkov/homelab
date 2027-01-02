@@ -147,8 +147,10 @@ change. Skip what does not apply (prod/DR files when the app is k3d-only).
   `resource-policy-binding.yaml` listed in its `kustomization.yaml` only when
   enabled, or, for an upstream chart with no extra-object field, a wrapper
   chart in `helm/charts/<app>/` that vendors it as its dependency (row uses
-  `chartPath`; upstream values move under the dependency key). Never add it to `argocd/platform/pod-resource-policy/bindings/`
-  unless the app cannot carry one
+  `chartPath`; upstream values move under the dependency key). A workload
+  Terraform installs carries it in its `helm_release` (chart `extraObjects`
+  or a wrapper chart) behind `pod_resource_policy_bindings`. There is no
+  separate bindings directory
   ([ADR-060 rule](../../../docs/decisions/ADR-060-pod-resource-admission-policy.md#decision)).
   Enable it in its own revision after verifying its scope and rollout, and
   add it to `scripts/check-pod-resource-policy.sh`.

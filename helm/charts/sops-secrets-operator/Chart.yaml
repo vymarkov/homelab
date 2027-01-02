@@ -1,0 +1,12 @@
+apiVersion: v2
+name: sops-secrets-operator
+description: >-
+  Upstream sops-secrets-operator plus this repo's ADR-060 Pod resource binding. Terraform installs it
+  (helm_release.sops_secrets_operator); the upstream chart renders everything else unchanged and
+  its values sit under the `sops-secrets-operator:` key.
+type: application
+version: 0.1.0
+dependencies:
+  - name: sops-secrets-operator
+    version: 0.22.0
+    repository: https://isindir.github.io/sops-secrets-operator/

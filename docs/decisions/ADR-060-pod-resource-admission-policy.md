@@ -425,8 +425,7 @@ enforcement for the affected workload while other services can proceed.
 
 4. **GitOps delivery.** The directory Application
    `platform-pod-resource-policy` at `argocd/platform/pod-resource-policy/`
-   owns the VAP and platform-managed manifests under `bindings/`, listed
-   by its `kustomization.yaml` as each service is approved for enforcement. Its row in
+   owns only the VAP; no binding lives there. Its row in
    [features.yaml](../../argocd/config/features.yaml) has
    `sourceKind: directory`, `sourcePath: argocd/platform/pod-resource-policy`,
    `namespace: platform-system`, `createNamespace: "false"`,
@@ -478,15 +477,26 @@ enforcement for the affected workload while other services can proceed.
         `Chart.lock` and `charts/` disagree. Moving the ARC scale set changes its
         `actions.github.com/values-hash` annotation once, so the listener
         restarts once on migration.
-   - **Platform-owned exceptions:** `argocd/platform/pod-resource-policy/bindings/`
-     keeps a binding only when its app has no home above. List the file in
-     the platform `kustomization.yaml` to enable it.
-     - Terraform installs the workload: Argo CD, External Secrets, SOPS
-       Secrets Operator, ESO SOPS provider, the Tailscale operator, proxies
-       and DNS nameserver, and the Cursor agent. Terraform applies outside
-       the pinned Argo revision that gates production.
-     - The workload is managed outside this repo: local-path-provisioner.
-     Move a binding out of this list when its app gains a home above.
+     6. **Terraform installs the workload** (owner, 2027-01-02): the binding
+        sits with its `helm_release` or module and turns on when the module
+        variable `pod_resource_policy_bindings` names the service. Terraform
+        applies outside the pinned Argo revision that gates production.
+        - Argo CD and External Secrets: their charts' `extraObjects`, in
+          `terraform/helm-values/<release>-resource-policy.yaml`, added to
+          the release values only when named.
+        - SOPS Secrets Operator, ESO SOPS provider and the Tailscale operator:
+          wrapper charts as in home 5 (`helm/charts/<release>/`), installed by
+          `helm_release` from the local path with values under the dependency
+          key. The Tailscale wrapper carries three bindings (`operator`,
+          `proxy`, `nameserver`) and pins the operator chart, which
+          Terraform left unpinned before (1.102.4, the production version).
+        - Cursor agent: a `kubernetes_manifest` in its module. A binding is
+          a built-in API kind, so the CRD ordering of ADR-003 does not apply.
+   - **No platform-owned bindings.** `argocd/platform/pod-resource-policy/`
+     holds only the VAP, and `scripts/check-pod-resource-policy.sh` fails if
+     a `bindings/` directory returns. local-path-provisioner is installed
+     outside this repo (k3s or Talos), so its binding belongs with that
+     provisioning config, not here.
    - **One owner per binding:** Record the owning Application, namespace,
      Pod selectors and scoped workloads before rollout. For a transfer,
      prune the previous owner and verify the resource is gone before the
@@ -500,12 +510,12 @@ enforcement for the affected workload while other services can proceed.
    services, then verify a compliant replacement and a denied
    non-compliant sandbox Pod. Production phase 1 requires a separate go.
 
-   | Rollout group | App-owned bindings | Platform-owned bindings and activation gates |
+   | Rollout group | Argo-delivered bindings | Terraform-owned bindings (`pod_resource_policy_bindings`) and activation gates |
    | --- | --- | --- |
    | Phase 1 pilot | Pocket ID first, using the values example above. The ARC controller through its wrapper chart; if an ARC listener is present, verify its separate selector and resources before enabling `resourcePolicy.listener`. | ESO SOPS provider. |
    | Phase 1 critical | The CNPG operator through its wrapper chart. | Argo CD, External Secrets and SOPS Secrets Operator. Verify the resource fixes before enforcement. Include the Argo CD `argocd-redis-secret-init` Helm hook in render and upgrade checks and set `redisSecretInit.resources` if it matches the binding. |
    | Later workloads already compliant in the baseline | Atuin, Jellyfin, Plex and Vaultwarden through their `app-template` values, and Coder through `extraTemplates`. Include Vaultwarden's Jobs and backup CronJob in selector tests. Verify current coverage before enabling any of these bindings. | — |
-   | Later workloads requiring a separate check | OneTimeSecret, the T3 Relay application and its database (`rawResources.resource-policy-db`) through their `app-template` values; Forgejo through `extraDeploy`; Homepage through its `kustomization.yaml`; Verdaccio through its chart; the Hermes leader through its roster file; PostgreSQL and its initdb Job, Reloader, the Pocket ID operator and ARC runner Pods through their wrapper charts. The Forgejo binding leaves the opt-in backup CronJob unselected. Verify representative Pods for scaled-to-zero workloads. | The Cursor agent StatefulSet and local-path-provisioner. Fix the provisioner through its owning repo. |
+   | Later workloads requiring a separate check | OneTimeSecret, the T3 Relay application and its database (`rawResources.resource-policy-db`) through their `app-template` values; Forgejo through `extraDeploy`; Homepage through its `kustomization.yaml`; Verdaccio through its chart; the Hermes leader through its roster file; PostgreSQL and its initdb Job, Reloader, the Pocket ID operator and ARC runner Pods through their wrapper charts. The Forgejo binding leaves the opt-in backup CronJob unselected. Verify representative Pods for scaled-to-zero workloads. | The Cursor agent StatefulSet. local-path-provisioner is outside this repo: fix and bind it in its provisioning config. |
    | Networking workloads | Cloudflare operator through its `kustomization.yaml`; `homelab-public` cloudflared through the `cloudflare-public-edge` chart. | Tailscale operator, proxies and DNS nameserver. Give each a separate binding. DNS nameserver and cloudflared need supported resource configuration before enforcement. |
 
    For Hermes, the roster ApplicationSet renders the binding because it
@@ -603,7 +613,7 @@ Production verification follows a separate owner go.
   still matches when the old object has the label. Use a sandbox version
   supporting resize if the reused k3d cluster does not expose it.
 - **T4. Selector isolation and rollback.** Render the pinned Pocket ID
-  example and the platform-owned form with the expected Pod labels. In
+  example and a Terraform-owned binding with the expected Pod labels. In
   k3d, deny a non-compliant Pod only when both selectors match. Check
   a neighbor Pod in the same namespace and an identically labeled Pod in
   a different namespace. Prune the target binding and verify a later Pod
@@ -618,7 +628,7 @@ Production verification follows a separate owner go.
   with a bad native sidecar fails to create Pods, and a matching Job with a
   resource-less conventional init container completes. Confirm each enabled
   binding excludes system namespaces.
-- **T6. Argo lifecycle.** Verify application-owned and platform-owned
+- **T6. Argo lifecycle.** Verify Argo-delivered and Terraform-owned
   bindings sync with one owner each. Prune a binding from its source while
   its Application is active. In the sandbox, test both an orphaned binding
   and a binding that prevents Argo CD recovery. Use independent cluster

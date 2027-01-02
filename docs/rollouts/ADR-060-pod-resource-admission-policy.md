@@ -58,10 +58,12 @@ serves `pods/resize`. The rollout changes no database or PVC state.
    `require-pod-resources-pocket-id` binding, Pocket ID readiness and Pod
    admission. Set it back to `false` to roll back its binding.
 4. Opt in each remaining service after its covered containers have
-   resources and replacements have passed verification. For managed
-   platform bindings, add only the service's file under
-   `argocd/platform/pod-resource-policy/bindings/` to the platform
-   `kustomization.yaml`. For app-owned bindings, use the switch in the
+   resources and replacements have passed verification. For a workload
+   Terraform installs, add its name to `pod_resource_policy_bindings` in the
+   deployment's root module and apply (`argocd`, `external-secrets`,
+   `sops-secrets-operator`, `eso-sops-provider`, `tailscale-operator`,
+   `tailscale-proxy`, `tailscale-nameserver`, `cursor-agent`); remove it to
+   roll back. For Argo-delivered bindings, use the switch in the
    service's own home as in step 3: its `values.yaml` flag
    (`resourcePolicy.enabled` for Forgejo, Coder, Verdaccio,
    `cloudflare-public-edge` and the wrapper charts of the ARC controller,
@@ -103,8 +105,9 @@ serves `pods/resize`. The rollout changes no database or PVC state.
 
 ## Recovery
 
-1. Turn the service's switch back off (flag to `false`, or comment out its
-   `kustomization.yaml` line), and sync with prune. Verify the binding is gone, another binding does not still match
+1. Turn the service's switch back off (flag to `false`, comment out its
+   `kustomization.yaml` line, or drop its name from
+   `pod_resource_policy_bindings` and apply), and sync with prune. Verify the binding is gone, another binding does not still match
    the service, and admission behaves as expected.
 2. If the affected Argo CD components cannot sync, remove the binding from
    Git and use independent cluster-admin access to explicitly delete that

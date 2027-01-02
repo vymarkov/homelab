@@ -24,6 +24,11 @@ variable "github_username" {
   type = string
 }
 
+variable "resource_policy_binding" {
+  type    = bool
+  default = false
+}
+
 module "agents" {
   source = "../.."
 
@@ -32,6 +37,8 @@ module "agents" {
   cursor_api_key  = var.cursor_api_key
   github_pat      = var.github_pat
   github_username = var.github_username
+
+  resource_policy_binding = var.resource_policy_binding
 }
 
 output "deploy" {
@@ -48,4 +55,8 @@ output "replicas" {
 
 output "worker_env_names" {
   value = nonsensitive(module.agents.worker_env_names)
+}
+
+output "resource_policy_binding" {
+  value = nonsensitive(module.agents.resource_policy_binding)
 }

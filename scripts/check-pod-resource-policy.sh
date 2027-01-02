@@ -11,8 +11,8 @@ json() { yq -o=json -I0 '.' "$1" | jq -s '[.[] | objects]'; }
 
 policy_dir=argocd/platform/pod-resource-policy
 built=$(kustomize build "$policy_dir")
-[[ $(yq -N 'select(.kind != "ValidatingAdmissionPolicyBinding") | .kind + "/" + .metadata.name' <<<"$built") == ValidatingAdmissionPolicy/require-pod-resources ]] ||
-  fail "the platform source must contain one shared policy and only optional bindings"
+[[ $(yq -N '.kind + "/" + .metadata.name' <<<"$built") == ValidatingAdmissionPolicy/require-pod-resources ]] ||
+  fail "the platform source must contain only the shared policy"
 p=$(yq 'select(.kind == "ValidatingAdmissionPolicy") | .spec' <<<"$built")
 want "$p" '.failurePolicy == "Fail" and (.validations | length) == 2' 'fail closed with two validations'
 [[ $(yq -r '.matchConstraints.resourceRules[] | (.resources | join("+")) + ":" + (.operations | join("+"))' <<<"$p" | paste -sd' ' -) == "pods:CREATE+UPDATE pods/resize:UPDATE" ]] ||
@@ -48,21 +48,9 @@ validate_binding() {
   ' <<<"$1" >/dev/null
 }
 
-# ADR-060 rule: a binding lives with the app that deploys its Pods. Only apps
-# that cannot carry one keep it here (Terraform installs, workloads outside
-# this repo).
-platform_only="argocd cursor-agent eso-sops-provider external-secrets local-path-provisioner sops-secrets-operator tailscale-nameserver tailscale-operator tailscale-proxy"
-[[ $(cd "$policy_dir/bindings" && ls -- *.yaml | sed 's/\.yaml$//' | paste -sd' ') == "$platform_only" ]] ||
-  fail "bindings/ must hold only the ADR-060 platform exceptions; put the binding with its app"
-for file in "$policy_dir"/bindings/*.yaml; do
-  binding=$(json "$file" | jq -ec 'if length == 1 then .[0] else error("expected one binding") end')
-  validate_binding "$binding" || fail "invalid service selector in $file"
-  [[ $(jq -r .metadata.name <<<"$binding") == "require-pod-resources-$(basename "$file" .yaml)" ]] ||
-    fail "binding name must match $file"
-done
-while IFS= read -r binding; do
-  validate_binding "$binding" || fail "invalid binding in built platform source"
-done < <(yq -N -o=json -I0 'select(.kind == "ValidatingAdmissionPolicyBinding")' <<<"$built")
+# ADR-060 rule: a binding lives with the app or Terraform release that deploys
+# its Pods; the policy source holds no bindings.
+[[ ! -e $policy_dir/bindings ]] || fail "$policy_dir/bindings: put each binding with the app that deploys its Pods"
 
 version() { awk -v r="resource \"helm_release\" \"$2\"" 'index($0, r) {f = 1} f && $1 == "version" {gsub(/"/, "", $3); print $3; exit}' "$1"; }
 # Run from $work: a repo-root folder named like a chart (coder/) hides the repo chart.
@@ -85,20 +73,33 @@ argo_row() {
 }
 
 v=$PWD/terraform/helm-values
-esop=$(awk -F'"' '/eso_sops_provider_chart_version *=/ {print $2}' terraform/eso-sops-provider.tf)
+c=$PWD/helm/charts
 declare -A pids
-render argocd argocd argo-cd --repo https://argoproj.github.io/argo-helm --version "$(version terraform/argocd.tf argocd)" -n argocd --set dex.enabled=false -f "$v/argocd-resources.yaml" & pids[argocd]=$!
-render external-secrets external-secrets external-secrets --repo https://charts.external-secrets.io --version "$(version terraform/external-secrets.tf external_secrets)" -n external-secrets -f "$v/external-secrets-resources.yaml" & pids[external-secrets]=$!
-render sops-secrets-operator sops-secrets-operator sops-secrets-operator --repo https://isindir.github.io/sops-secrets-operator/ --version "$(version terraform/sops-secrets-operator.tf sops_secrets_operator)" -n sops -f "$v/sops-secrets-operator-resources.yaml" & pids[sops-secrets-operator]=$!
-render eso-sops-provider eso-sops-provider oci://ghcr.io/vymarkov/charts/eso-sops-provider --version "$esop" -n eso-sops-provider-system & pids[eso-sops-provider]=$!
+# Terraform releases: each renders with its binding off, then on. Argo CD and
+# ESO add a values file with extraObjects; the others are wrapper charts.
+argocd=(argocd argo-cd --repo https://argoproj.github.io/argo-helm --version "$(version terraform/argocd.tf argocd)" -n argocd --set dex.enabled=false -f "$v/argocd-resources.yaml")
+eso=(external-secrets external-secrets --repo https://charts.external-secrets.io --version "$(version terraform/external-secrets.tf external_secrets)" -n external-secrets -f "$v/external-secrets-resources.yaml")
+render argocd-off "${argocd[@]}" & pids[argocd-off]=$!
+render argocd "${argocd[@]}" -f "$v/argocd-resource-policy.yaml" & pids[argocd]=$!
+render external-secrets-off "${eso[@]}" & pids[external-secrets-off]=$!
+render external-secrets "${eso[@]}" -f "$v/external-secrets-resource-policy.yaml" & pids[external-secrets]=$!
+sops=(sops-secrets-operator "$c/sops-secrets-operator" -n sops -f "$v/sops-secrets-operator-resources.yaml")
+render sops-secrets-operator-off "${sops[@]}" & pids[sops-secrets-operator-off]=$!
+render sops-secrets-operator "${sops[@]}" --set resourcePolicy.enabled=true & pids[sops-secrets-operator]=$!
+render eso-sops-provider-off eso-sops-provider "$c/eso-sops-provider" -n eso-sops-provider-system & pids[eso-sops-provider-off]=$!
+render eso-sops-provider eso-sops-provider "$c/eso-sops-provider" -n eso-sops-provider-system --set resourcePolicy.enabled=true & pids[eso-sops-provider]=$!
+ts=(tailscale-operator "$c/tailscale-operator" -n tailscale-system --set tailscale-operator.oauth.clientId=ci --set tailscale-operator.oauth.clientSecret=ci)
+render tailscale-off "${ts[@]}" & pids[tailscale-off]=$!
+render tailscale "${ts[@]}" --set resourcePolicy.operator.enabled=true --set resourcePolicy.proxy.enabled=true --set resourcePolicy.nameserver.enabled=true & pids[tailscale]=$!
 # Wrapper charts (ADR-060): render each with its binding switch off and on.
 declare -A wrapper_rows=([cnpg-operator]=platform-cnpg-operator [arc-controller]=platform-gha-runner-scale-set-controller [arc-runners]=self-hosted-github-runners [reloader]=platform-reloader [pocket-id-operator]=platform-pocket-id-operator [postgresql]=platform-cnpg-cluster-helm)
 # A wrapper renders whatever charts/ holds: Chart.yaml, Chart.lock and the
-# vendored archive must name the same upstream version.
-for app in "${wrapper_rows[@]}"; do
-  dir=$(row "$app" chartPath)
-  dep=$(yq -r '.dependencies[0] | .name + "-" + .version' "$dir/Chart.yaml")
-  [[ $(yq -r '.dependencies[0] | .name + "-" + .version' "$dir/Chart.lock") == "$dep" && $(ls "$dir/charts") == "$dep.tgz" ]] ||
+# one vendored archive must name the same upstream version.
+for dir in $(for app in "${wrapper_rows[@]}"; do row "$app" chartPath; done) helm/charts/sops-secrets-operator helm/charts/eso-sops-provider helm/charts/tailscale-operator; do
+  name=$(yq -r '.dependencies[0].name' "$dir/Chart.yaml") dep=$(yq -r '.dependencies[0] | .name + "-" + .version' "$dir/Chart.yaml")
+  archives=("$dir"/charts/*.tgz)
+  [[ $(yq -r '.dependencies[0] | .name + "-" + .version' "$dir/Chart.lock") == "$dep" && ${#archives[@]} == 1 &&
+     $(tar -xzOf "${archives[0]}" "$name/Chart.yaml" | yq -r '.name + "-" + .version') == "$dep" ]] ||
     fail "$dir: Chart.yaml, Chart.lock and charts/ disagree on $dep; run helm dependency update"
 done
 for service in "${!wrapper_rows[@]}"; do
@@ -164,16 +165,21 @@ check_binding() {
   ' <<<"$templates" >"$work/$service.selected.json" || fail "$service binding does not match its Pod templates"
 }
 
-declare -A platform_namespaces=([argocd]=argocd [external-secrets]=external-secrets [eso-sops-provider]=eso-sops-provider-system [sops-secrets-operator]=sops)
-for service in "${!platform_namespaces[@]}"; do
-  binding=$(json "$policy_dir/bindings/$service.yaml" | jq -ec 'if length == 1 then .[0] else error("expected one binding") end')
-  check_binding "$service" "${platform_namespaces[$service]}" "$(json "$work/$service.yaml")" "$binding"
-done
 named() { jq -ec --arg n "require-pod-resources-$2" '[.[] | select(.kind == "ValidatingAdmissionPolicyBinding" and .metadata.name == $n)] | if length == 1 then .[0] else error("expected one binding") end' <<<"$(json "$work/$1.yaml")"; }
-for service in "${!wrapper_rows[@]}"; do
+for service in "${!wrapper_rows[@]}" argocd external-secrets sops-secrets-operator eso-sops-provider tailscale; do
   [[ -z $(yq 'select(.kind == "ValidatingAdmissionPolicyBinding") | .metadata.name' "$work/$service-off.yaml") ]] ||
     fail "$service renders its binding while it is off"
 done
+declare -A platform_namespaces=([argocd]=argocd [external-secrets]=external-secrets [eso-sops-provider]=eso-sops-provider-system [sops-secrets-operator]=sops)
+for service in "${!platform_namespaces[@]}"; do
+  check_binding "$service" "${platform_namespaces[$service]}" "$(json "$work/$service.yaml")" "$(named "$service" "$service")"
+done
+check_binding tailscale-operator tailscale-system "$(json "$work/tailscale.yaml")" "$(named tailscale tailscale-operator)"
+# The operator creates proxy and nameserver Pods: check the bindings themselves.
+binding=$(named tailscale tailscale-proxy)
+validate_binding "$binding" && jq -e '.spec.matchResources.objectSelector.matchLabels == {"homelab/resource-policy": "tailscale-proxy"}' <<<"$binding" >/dev/null || fail "tailscale-proxy binding"
+binding=$(named tailscale tailscale-nameserver)
+validate_binding "$binding" && jq -e '.spec.matchResources.objectSelector.matchLabels == {"tailscale.com/parent-resource-type": "nameserver", "tailscale.com/parent-resource": "ts-dns"}' <<<"$binding" >/dev/null || fail "tailscale-nameserver binding"
 declare -A wrapper_namespaces=([cnpg-operator]=cnpg-system [arc-controller]=arc-systems [reloader]=reloader [pocket-id-operator]=pocket-id-operator-system)
 for service in "${!wrapper_namespaces[@]}"; do
   check_binding "$service" "${wrapper_namespaces[$service]}" "$(json "$work/$service.yaml")" "$(named "$service" "$service")"

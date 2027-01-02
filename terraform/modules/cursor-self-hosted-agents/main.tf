@@ -366,3 +366,35 @@ resource "kubernetes_stateful_set_v1" "cursor_agent" {
     }
   }
 }
+
+# ADR-060 service binding for the agent Pods; off until the root module's
+# pod_resource_policy_bindings contains "cursor-agent".
+locals {
+  resource_policy_binding = {
+    apiVersion = "admissionregistration.k8s.io/v1"
+    kind       = "ValidatingAdmissionPolicyBinding"
+    metadata = {
+      name = "require-pod-resources-cursor-agent"
+    }
+    spec = {
+      policyName        = "require-pod-resources"
+      validationActions = ["Deny"]
+      matchResources = {
+        namespaceSelector = {
+          matchLabels = { "kubernetes.io/metadata.name" = var.config.namespace }
+        }
+        objectSelector = {
+          matchLabels = { app = local.sts_name }
+        }
+      }
+    }
+  }
+}
+
+resource "kubernetes_manifest" "resource_policy_binding" {
+  count = local.deploy && var.resource_policy_binding ? 1 : 0
+
+  manifest = local.resource_policy_binding
+
+  depends_on = [kubernetes_namespace_v1.cursor_agents]
+}

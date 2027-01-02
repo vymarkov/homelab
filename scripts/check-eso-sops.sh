@@ -7,7 +7,7 @@ cd "$root"
 fail() { echo "check-eso-sops: $*" >&2; exit 1; }
 
 grep -q 'version *= *"3.0.0"' terraform/external-secrets.tf || fail "ESO chart pin must be 3.0.0"
-grep -q 'eso_sops_provider_chart_version = "0.1.2"' terraform/eso-sops-provider.tf || fail "provider chart pin must be 0.1.2"
+[[ $(yq -r '.dependencies[0] | .repository + " " + .version' helm/charts/eso-sops-provider/Chart.yaml) == "oci://ghcr.io/vymarkov/charts 0.1.2" ]] || fail "provider chart pin must be 0.1.2 (helm/charts/eso-sops-provider)"
 grep -q 'eso_sops_provider_image_tag *= *"v0.1.2"' terraform/eso-sops-provider.tf || fail "provider image pin must be v0.1.2"
 grep -q 'eso_sops_additional_ca_pems' terraform/variables.tf || fail "CA rotation needs eso_sops_additional_ca_pems"
 grep -q 'eso_sops_ca_cert_pem' terraform/variables.tf || fail "CA rotation needs eso_sops_ca_cert_pem"

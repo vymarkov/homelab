@@ -1,0 +1,12 @@
+apiVersion: v2
+name: tailscale-operator
+description: >-
+  Upstream Tailscale operator plus this repo's ADR-060 Pod resource binding. Terraform installs it
+  (helm_release.tailscale_operator); the upstream chart renders everything else unchanged and
+  its values sit under the `tailscale-operator:` key.
+type: application
+version: 0.1.0
+dependencies:
+  - name: tailscale-operator
+    version: 1.102.4
+    repository: https://pkgs.tailscale.com/helmcharts

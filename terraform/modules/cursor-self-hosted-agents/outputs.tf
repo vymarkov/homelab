@@ -31,3 +31,8 @@ output "worker_env_names" {
   sensitive   = true
   value       = local.deploy ? [for e in kubernetes_stateful_set_v1.cursor_agent[0].spec[0].template[0].spec[0].container[0].env : e.name] : []
 }
+
+output "resource_policy_binding" {
+  description = "ADR-060 binding match rules for the agent Pods, or null when off"
+  value       = local.deploy && var.resource_policy_binding ? local.resource_policy_binding.spec.matchResources : null
+}

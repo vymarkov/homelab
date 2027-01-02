@@ -1,5 +1,5 @@
 # sops-secrets-operator (ADR-003) — platform in-cluster SOPS + age
-# Chart pin 0.22.0 matches k8s 1.33 matrix (see argocd/platform/sops-secrets-operator/).
+# Chart pin 0.22.0 (helm/charts/sops-secrets-operator/Chart.yaml) matches k8s 1.33 matrix (see argocd/platform/sops-secrets-operator/).
 # Age private key ends up in Terraform state; never commit plaintext keys to Git.
 
 locals {
@@ -38,25 +38,27 @@ resource "kubernetes_secret_v1" "sops_age_key_file" {
 resource "helm_release" "sops_secrets_operator" {
   count = var.sops_secrets_operator_enabled ? 1 : 0
 
-  name       = "sops-secrets-operator"
-  repository = "https://isindir.github.io/sops-secrets-operator/"
-  chart      = "sops-secrets-operator"
-  version    = "0.22.0"
-  namespace  = local.sops_namespace
+  name = "sops-secrets-operator"
+  # Wrapper chart (ADR-060): upstream 0.22.0 vendored, values under its key.
+  chart     = "${path.module}/../helm/charts/sops-secrets-operator"
+  namespace = local.sops_namespace
 
   # Namespace is managed above so the age Secret can exist before install.
   create_namespace = false
 
   values = [yamlencode({
-    secretsAsFiles = [{
-      mountPath  = "/etc/sops-age-key-file"
-      name       = "sops-age-key-file"
-      secretName = "sops-age-key-file"
-    }]
-    extraEnv = [{
-      name  = "SOPS_AGE_KEY_FILE"
-      value = "/etc/sops-age-key-file/key"
-    }]
+    resourcePolicy = { enabled = contains(var.pod_resource_policy_bindings, "sops-secrets-operator") }
+    sops-secrets-operator = {
+      secretsAsFiles = [{
+        mountPath  = "/etc/sops-age-key-file"
+        name       = "sops-age-key-file"
+        secretName = "sops-age-key-file"
+      }]
+      extraEnv = [{
+        name  = "SOPS_AGE_KEY_FILE"
+        value = "/etc/sops-age-key-file/key"
+      }]
+    }
   }), file("${path.module}/helm-values/sops-secrets-operator-resources.yaml")]
 
   depends_on = [kubernetes_secret_v1.sops_age_key_file]

@@ -66,14 +66,14 @@
   // have no dependencies and stay out.
   "helmv3": {
     "managerFilePatterns": [
-      "/^helm/charts/(cloudnative-pg|cnpg-cluster|reloader|pocket-id-operator|gha-runner-scale-set|gha-runner-scale-set-controller)/Chart\\.yaml$/",
+      "/^helm/charts/(cloudnative-pg|cnpg-cluster|reloader|pocket-id-operator|gha-runner-scale-set|gha-runner-scale-set-controller|sops-secrets-operator|eso-sops-provider|tailscale-operator)/Chart\\.yaml$/",
     ],
     "postUpdateOptions": ["helmUpdateSubChartArchives"],
     "bumpVersion": "patch",
   },
 
   // custom.regex is only for files the native managers do not edit:
-  // features.yaml chartVersion, and the eso-sops-provider local pin.
+  // features.yaml chartVersion.
   // Terraform helm_release is handled by the terraform manager (Renovate 45).
   "customManagers": [
     {
@@ -95,17 +95,6 @@
       "registryUrlTemplate": "https://{{{registryHost}}}",
       "packageNameTemplate": "{{{repoPath}}}/{{{chartName}}}",
       "datasourceTemplate": "docker",
-    },
-    {
-      "customType": "regex",
-      "description": "eso-sops-provider chart pin lives in a local, not in helm_release.version",
-      "managerFilePatterns": ["/^terraform/eso-sops-provider\\.tf$/"],
-      "matchStrings": [
-        "eso_sops_provider_chart_version\\s*=\\s*\"(?<currentValue>[^\"]+)\"",
-      ],
-      "datasourceTemplate": "docker",
-      "depNameTemplate": "ghcr.io/vymarkov/charts/eso-sops-provider",
-      "packageNameTemplate": "ghcr.io/vymarkov/charts/eso-sops-provider",
     },
   ],
 
@@ -155,12 +144,6 @@
       "groupName": "github actions",
     },
     {
-      "description": "helm_release version is a local; the regex manager bumps the literal",
-      "matchManagers": ["terraform"],
-      "matchDepNames": ["eso-sops-provider"],
-      "enabled": false,
-    },
-    {
       "description": "One PR for Argo CD chart rows",
       "matchManagers": ["custom.regex"],
       "matchFileNames": ["argocd/config/features*.yaml"],
@@ -170,6 +153,12 @@
       "description": "ADR-060 wrapper charts join the Argo chart group (ARC controller and scale set move together)",
       "matchManagers": ["helmv3"],
       "groupName": "argocd helm charts",
+    },
+    {
+      "description": "ADR-060 wrappers that Terraform installs join the Terraform Helm group",
+      "matchManagers": ["helmv3"],
+      "matchFileNames": ["helm/charts/{sops-secrets-operator,eso-sops-provider,tailscale-operator}/Chart.yaml"],
+      "groupName": "terraform helm charts",
     },
     {
       "description": "Reference-only sops-secrets-operator row; Terraform owns the live pin (ADR-003)",
@@ -194,12 +183,6 @@
       "description": "One PR for root mise.toml tool pins",
       "matchManagers": ["mise"],
       "groupName": "mise tools",
-    },
-    {
-      "description": "eso-sops-provider local chart pin joins the Terraform Helm group",
-      "matchManagers": ["custom.regex"],
-      "matchFileNames": ["terraform/eso-sops-provider.tf"],
-      "groupName": "terraform helm charts",
     },
     {
       "description": "Major updates wait for a manual approval on the dependency dashboard",
