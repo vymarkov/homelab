@@ -26,6 +26,17 @@ serves `pods/resize`. The rollout changes no database or PVC state.
   before implementation merges. Check any separate values overlay revision
   that supplies app values. Advance production only after the owner gives a
   separate rollout go.
+- The six wrapper rows (`chartPath` in `argocd/config/features.yaml`) read
+  upstream values one level down, under the dependency key. Before the
+  revision bump, add the nested copy to every consumer overlay for those
+  rows, and keep the old top-level keys until the bump is live. An overlay
+  read from a moving branch serves both revisions during the switch. For
+  example, `platform-cnpg-cluster-helm` needs `cluster.backups` and
+  `cluster.cluster.env`; a top-level `backups` alone silently turns CNPG
+  backups off.
+- The Terraform resource files in `terraform/helm-values/` take effect on
+  the next apply, whatever the binding switches say. Compare their limits
+  with the live working set before the bump.
 
 ## Upgrade
 
