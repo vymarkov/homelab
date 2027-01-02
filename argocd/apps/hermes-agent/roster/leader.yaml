@@ -9,3 +9,6 @@ releaseName: hermes-leader
 enabled: "false"
 host: hermes
 apiHost: hermes-api
+# ADR-060 Pod resource binding. Flip to "true" in its own revision after the
+# Pod resources are verified.
+resourcePolicy: "false"

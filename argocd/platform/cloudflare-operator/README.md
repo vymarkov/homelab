@@ -13,7 +13,7 @@ renders nothing until Terraform sets `cloudflare_api_token`
 ## Custom bits: re-check on every upgrade
 
 Upstream `config/default` enables the conversion webhook and cert-manager.
-This repo does not run cert-manager, so `kustomization.yaml`:
+This repo does not run cert-manager, so `operator/kustomization.yaml`:
 
 1. Uses `config/crd/bases/*.yaml` directly, not `config/crd` (that adds
    `conversion.strategy: Webhook` to `clustertunnels` and cert-manager CA

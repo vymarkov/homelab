@@ -566,6 +566,17 @@ yq -e '.spec.sources[0].helm.valuesObject.config.mcp_servers.litellm.enabled == 
 } > "$tmpdir/hermes-nogw.item.yaml"
 (cd "$render_pkg" && go run . "$tmpdir/hermes.tmpl" "$tmpdir/hermes-nogw.item.yaml") > "$tmpdir/hermes-nogw.yaml"
 yq -e "$hv | (has(\"config\") | not)" "$tmpdir/hermes-nogw.yaml" >/dev/null
+# ADR-060: the binding renders only when the roster file turns it on.
+yq -e "$hv.extraResources | length == 1" "$tmpdir/hermes.yaml" >/dev/null
+sed 's/^resourcePolicy: "false"$/resourcePolicy: "true"/' "$tmpdir/hermes.item.yaml" > "$tmpdir/hermes-rp.item.yaml"
+(cd "$render_pkg" && go run . "$tmpdir/hermes.tmpl" "$tmpdir/hermes-rp.item.yaml") > "$tmpdir/hermes-rp.yaml"
+b="$hv.extraResources[1]"
+for want in '.kind == "ValidatingAdmissionPolicyBinding"' '.metadata.name == "require-pod-resources-hermes-leader"' \
+  '.spec.matchResources.namespaceSelector.matchLabels["kubernetes.io/metadata.name"] == "platform-apps"' \
+  '.spec.matchResources.objectSelector.matchLabels["app.kubernetes.io/name"] == "hermes-agent"' \
+  '.spec.matchResources.objectSelector.matchLabels["app.kubernetes.io/instance"] == "hermes-leader"'; do
+  yq -e "$b$want" "$tmpdir/hermes-rp.yaml" >/dev/null || { echo "hermes-roster binding: $want" >&2; exit 1; }
+done
 
 # No tailnet, worker or base-domain literal in Argo config/values (comments
 # excluded). Hosts end in {{ baseDomain }}, so any literal .ts.net is a

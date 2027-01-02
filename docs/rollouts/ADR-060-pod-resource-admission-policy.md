@@ -50,9 +50,13 @@ serves `pods/resize`. The rollout changes no database or PVC state.
    resources and replacements have passed verification. For managed
    platform bindings, add only the service's file under
    `argocd/platform/pod-resource-policy/bindings/` to the platform
-   `kustomization.yaml`. For the prepared app-owned bindings, flip the
-   service's own `enabled` flag in its `values.yaml` as in step 3
-   (`resourcePolicy.enabled` for Forgejo and Coder). Apply and verify
+   `kustomization.yaml`. For app-owned bindings, use the switch in the
+   service's own home as in step 3: its `values.yaml` flag
+   (`resourcePolicy.enabled` for Forgejo, Coder, Verdaccio and
+   `cloudflare-public-edge`; `rawResources.resource-policy-db.enabled` for
+   the T3 Relay database), the commented line in the Homepage or Cloudflare
+   operator `kustomization.yaml`, or `resourcePolicy` in the Hermes roster
+   file. Apply and verify
    platform workloads' resources first, including the Argo CD Redis hook,
    the CNPG operator, and the ARC listener when present.
 5. Verify later services individually using the ADR table. For Cursor,
@@ -77,7 +81,7 @@ serves `pods/resize`. The rollout changes no database or PVC state.
   binding still enforces its own scope.
 - On the reused k3d v1.32.5 sandbox, an isolated admission test passed those
   cases, request defaulting and the update check for removing a target Pod
-  label. The API server also accepted all 24 prepared platform bindings
+  label. The API server also accepted all 24 then-platform bindings
   in a server-side dry run. The sandbox was following `feat/eso-sops-steady-state`; its root
   revision and deployed applications were left alone. Temporary policies,
   bindings and namespaces were cleaned up. The full Argo branch rollout and
@@ -85,8 +89,8 @@ serves `pods/resize`. The rollout changes no database or PVC state.
 
 ## Recovery
 
-1. Set the service's `enabled` flag to `false` or remove its manifest
-   reference, and sync with prune. Verify the binding is gone, another binding does not still match
+1. Turn the service's switch back off (flag to `false`, or comment out its
+   `kustomization.yaml` line), and sync with prune. Verify the binding is gone, another binding does not still match
    the service, and admission behaves as expected.
 2. If the affected Argo CD components cannot sync, remove the binding from
    Git and use independent cluster-admin access to explicitly delete that

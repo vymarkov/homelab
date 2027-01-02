@@ -139,8 +139,16 @@ change. Skip what does not apply (prod/DR files when the app is k3d-only).
 - **Cluster prerequisites.** For each new kind of object ask what controller
   or CRD it needs ([cluster-prereqs.md](../../../docs/agents/cluster-prereqs.md)).
 - **Pod resource binding (ADR-060).** Verify CPU and memory requests and
-  limits for application containers and native sidecars. Enable a binding
-  with the exact namespace and Pod labels after verifying its scope and rollout.
+  limits for application containers and native sidecars. Put the app's
+  binding with the app itself, off by default: its `values.yaml`
+  (`rawResources.resource-policy` with `enabled: false` on `app-template`),
+  its local chart (template gated on `resourcePolicy.enabled`), or a
+  `resource-policy-binding.yaml` listed in its `kustomization.yaml` only when
+  enabled. Never add it to `argocd/platform/pod-resource-policy/bindings/`
+  unless the app cannot carry one
+  ([ADR-060 rule](../../../docs/decisions/ADR-060-pod-resource-admission-policy.md#decision)).
+  Enable it in its own revision after verifying its scope and rollout, and
+  add it to `scripts/check-pod-resource-policy.sh`.
 
 ## Terraform `helm_release` path (only when step 1 picked it)
 

@@ -48,6 +48,12 @@ validate_binding() {
   ' <<<"$1" >/dev/null
 }
 
+# ADR-060 rule: a binding lives with the app that deploys its Pods. Only apps
+# that cannot carry one keep it here (Terraform installs, upstream charts with
+# no extra-object field, workloads outside this repo).
+platform_only="arc-controller arc-listener arc-runners argocd cnpg-operator cursor-agent eso-sops-provider external-secrets local-path-provisioner pocket-id-operator postgresql reloader sops-secrets-operator tailscale-nameserver tailscale-operator tailscale-proxy"
+[[ $(cd "$policy_dir/bindings" && ls -- *.yaml | sed 's/\.yaml$//' | paste -sd' ') == "$platform_only" ]] ||
+  fail "bindings/ must hold only the ADR-060 platform exceptions; put the binding with its app"
 for file in "$policy_dir"/bindings/*.yaml; do
   binding=$(json "$file" | jq -ec 'if length == 1 then .[0] else error("expected one binding") end')
   validate_binding "$binding" || fail "invalid service selector in $file"
@@ -150,6 +156,38 @@ for service in "${!app_rows[@]}"; do
   binding=$(jq -ec '[.[] | select(.kind == "ValidatingAdmissionPolicyBinding")] | if length == 1 then .[0] else error("expected one binding") end' <<<"$templates")
   check_binding "$service" "$(row "${app_rows[$service]}" namespace)" "$templates" "$binding"
 done
+
+one_binding() { jq -ec '[.[] | select(.kind == "ValidatingAdmissionPolicyBinding")] | if length == 1 then .[0] else error("expected one binding") end' <<<"$1"; }
+no_binding() { [[ -z $(yq 'select(.kind == "ValidatingAdmissionPolicyBinding") | .metadata.name' "$work/$1.yaml") ]] || fail "$1 renders its binding while it is off"; }
+
+# Kustomize apps list their binding file in kustomization.yaml only once it is
+# enabled. Pods the operator creates are not in the build; the operator's are.
+for app in app-homepage platform-cloudflare-operator; do
+  dir=$(row "$app" sourcePath) service=$(basename "$(row "$app" sourcePath)")
+  kustomize build "$dir" >"$work/$service.yaml" || fail "kustomize build $dir"
+  no_binding "$service"
+  check_binding "$service" "$(row "$app" namespace)" "$(json "$work/$service.yaml")" "$(json "$dir/resource-policy-binding.yaml" | jq -ec '.[0]')"
+done
+
+# Local charts gate a template on resourcePolicy.enabled.
+for chart in verdaccio cloudflare-public-edge; do
+  app=$([[ $chart == verdaccio ]] && echo app-verdaccio || echo platform-cloudflare-public-edge)
+  ns=$(row "$app" namespace)
+  render "$chart-off" "$chart" "$PWD/helm/charts/$chart" -n "$ns" || fail "helm template $chart: $(cat "$work/$chart-off.err")"
+  no_binding "$chart-off"
+  render "$chart" "$chart" "$PWD/helm/charts/$chart" -n "$ns" --set resourcePolicy.enabled=true || fail "helm template $chart: $(cat "$work/$chart.err")"
+done
+check_binding verdaccio platform-apps "$(json "$work/verdaccio.yaml")" "$(one_binding "$(json "$work/verdaccio.yaml")")"
+# cloudflared and the T3 Relay database Pods are operator-generated: check the
+# binding itself; their labels are verified live before enabling (rollout plan).
+binding=$(one_binding "$(json "$work/cloudflare-public-edge.yaml")")
+validate_binding "$binding" && jq -e '.metadata.name == "require-pod-resources-cloudflare-public-tunnel" and
+  .spec.matchResources.objectSelector.matchLabels == {"cfargotunnel.com/app": "cloudflared", "cfargotunnel.com/tunnel": "homelab-public"}' <<<"$binding" >/dev/null ||
+  fail "cloudflare-public-edge binding"
+argo_row t3-relay-db app-t3-relay --set rawResources.resource-policy-db.enabled=true || fail "helm template t3-relay-db: $(cat "$work/t3-relay-db.err")"
+binding=$(jq -ec '[.[] | select(.metadata.name == "require-pod-resources-t3-relay-db")] | .[0]' <<<"$(json "$work/t3-relay-db.yaml")")
+validate_binding "$binding" && jq -e '.spec.matchResources.objectSelector.matchLabels == {"cnpg.io/cluster": "t3-relay-db"}' <<<"$binding" >/dev/null ||
+  fail "t3-relay-db binding"
 
 # Phase 1 chart resources are ready for sandbox trials. Later services have
 # selectors prepared, but each still has to pass its own rollout gate.

@@ -258,9 +258,9 @@ remain later targets.
 
 ### Binding delivery
 
-- **One shared policy and one binding per service (amendment).** Services
-  that support extra manifests render their binding from their own values.
-  The platform Application owns bindings for other services. Each service
+- **One shared policy and one binding per service (amendment).** Each
+  binding lives with the app that deploys its Pods. The platform
+  Application keeps only those whose app cannot carry one. Each service
   gets independent enforcement and rollback. Each binding needs tested Pod
   selectors and one Git owner.
 - **One binding for all Pods in opted-in namespaces (original decision).**
@@ -443,22 +443,41 @@ enforcement for the affected workload while other services can proceed.
    missing VAP is ignored.
    [Binding API source](https://github.com/kubernetes/api/blob/v0.36.0/admissionregistration/v1/types.go#L435-L455)
 
-   - **Argo Helm apps with extra objects:** The app owns the binding in its
-     values. Use `rawResources` with the pinned `app-template`, or the Argo
-     chart's supported extra-object field. Charts that already own their
-     dependencies can use a reusable binding-only subchart. The binding
-     stays in the app's `values.yaml` behind `enabled: false`. For Forgejo
-     `extraDeploy` and Coder `extraTemplates`, one list item renders
-     `resourcePolicy.binding` only when `resourcePolicy.enabled` is true.
-     Forgejo's `values-backup.yaml` replaces that list, so it repeats the
-     item.
-   - **Platform-owned fallback:** Use a binding manifest in the platform
-     Application for every Terraform-installed app, even when its chart
-     supports extra objects. Use the same path for plain manifests, charts
-     without extra objects, workloads outside this repo and
-     operator-generated components without an app-owned binding. The ARC
-     controller and scale-set charts (0.15.1) have no extra-object field,
-     so their bindings stay here.
+   - **Rule: a binding lives with the app that deploys its Pods** (owner,
+     2027-01-02). It stays off until its own rollout revision turns it on.
+     Use the first home that fits:
+     1. **Helm chart with an extra-object field:** the app's `values.yaml`
+        behind `enabled: false`. On `app-template` that is
+        `rawResources.<name>.enabled`. Forgejo `extraDeploy` and Coder
+        `extraTemplates` use `resourcePolicy.enabled` and one list item that
+        renders `resourcePolicy.binding`. A values file that replaces that
+        list repeats the item (Forgejo `values-backup.yaml`).
+     2. **Local chart in `helm/charts/`:** a `resource-policy-binding.yaml`
+        template gated on `resourcePolicy.enabled: false` (Verdaccio, and
+        `cloudflare-public-edge` for cloudflared). Bump the chart version.
+     3. **Kustomize directory:** `resource-policy-binding.yaml` next to the
+        manifests, listed in its `kustomization.yaml` only when enabled
+        (Homepage, Cloudflare operator). Keep `namespace` and `namePrefix`
+        transformers away from the cluster-scoped binding; the Cloudflare
+        operator overlay sits in `operator/` for that.
+     4. **Values built by an ApplicationSet:** when the template sets the
+        list itself, it renders the binding from a flag in the app's own
+        generator file (Hermes roster `resourcePolicy: "false"`).
+   - **Platform-owned exceptions:** `argocd/platform/pod-resource-policy/bindings/`
+     keeps a binding only when its app has no home above. List the file in
+     the platform `kustomization.yaml` to enable it.
+     - Terraform installs the workload: Argo CD, External Secrets, SOPS
+       Secrets Operator, ESO SOPS provider, the Tailscale operator, proxies
+       and DNS nameserver, and the Cursor agent. Terraform applies outside
+       the pinned Argo revision that gates production.
+     - The pinned upstream chart has no extra-object field: the ARC
+       controller, listener and runners (0.15.1), the CNPG operator,
+       Reloader, the Pocket ID operator, and the CNPG `cluster` chart for
+       PostgreSQL. `argocd/postgresql/` has no `kustomization.yaml`;
+       adding one would stop applying any unlisted consumer SopsSecret
+       there.
+     - The workload is managed outside this repo: local-path-provisioner.
+     Move a binding out of this list when its app gains a home above.
    - **One owner per binding:** Record the owning Application, namespace,
      Pod selectors and scoped workloads before rollout. For a transfer,
      prune the previous owner and verify the resource is gone before the
@@ -472,16 +491,16 @@ enforcement for the affected workload while other services can proceed.
    services, then verify a compliant replacement and a denied
    non-compliant sandbox Pod. Production phase 1 requires a separate go.
 
-   | Rollout group | App-owned bindings in Helm values | Platform-owned bindings and activation gates |
+   | Rollout group | App-owned bindings | Platform-owned bindings and activation gates |
    | --- | --- | --- |
    | Phase 1 pilot | Pocket ID first, using the values example above. | ARC controller and ESO SOPS provider. If an ARC listener is present, verify its separate selector and resources before binding it. |
    | Phase 1 critical | — | Argo CD, External Secrets, SOPS Secrets Operator and the CNPG operator. Verify the resource fixes before enforcement. Include the Argo CD `argocd-redis-secret-init` Helm hook in render and upgrade checks and set `redisSecretInit.resources` if it matches the binding. |
    | Later workloads already compliant in the baseline | Atuin, Jellyfin, Plex and Vaultwarden through their `app-template` values, and Coder through `extraTemplates`. Include Vaultwarden's Jobs and backup CronJob in selector tests. Verify current coverage before enabling any of these bindings. | — |
-   | Later workloads requiring a separate check | OneTimeSecret and the T3 Relay application through their `app-template` values, and Forgejo through `extraDeploy`. The Forgejo binding leaves the opt-in backup CronJob unselected. | PostgreSQL and its initdb Job, the T3 Relay database, Reloader, Pocket ID operator, Homepage, Hermes leader, Verdaccio, ARC runner Pods, the Cursor agent StatefulSet and local-path-provisioner. Verify representative Pods for scaled-to-zero workloads and fix the provisioner through its owning repo. |
-   | Networking workloads | — | Tailscale operator, proxies and DNS nameserver; Cloudflare operator and `homelab-public` cloudflared. Give each a separate binding. DNS nameserver and cloudflared need supported resource configuration before enforcement. |
+   | Later workloads requiring a separate check | OneTimeSecret, the T3 Relay application and its database (`rawResources.resource-policy-db`) through their `app-template` values; Forgejo through `extraDeploy`; Homepage through its `kustomization.yaml`; Verdaccio through its chart; the Hermes leader through its roster file. The Forgejo binding leaves the opt-in backup CronJob unselected. | PostgreSQL and its initdb Job, Reloader, Pocket ID operator, ARC runner Pods, the Cursor agent StatefulSet and local-path-provisioner. Verify representative Pods for scaled-to-zero workloads and fix the provisioner through its owning repo. |
+   | Networking workloads | Cloudflare operator through its `kustomization.yaml`; `homelab-public` cloudflared through the `cloudflare-public-edge` chart. | Tailscale operator, proxies and DNS nameserver. Give each a separate binding. DNS nameserver and cloudflared need supported resource configuration before enforcement. |
 
-   For Hermes, the platform retains binding ownership because the roster
-   ApplicationSet sets `valuesObject.extraResources` itself. For
+   For Hermes, the roster ApplicationSet renders the binding because it
+   sets `valuesObject.extraResources` itself. For
    `platform-cnpg-cluster-helm`, verify the live Cluster and Pods after
    applying resources. Its Argo Application ignores `.spec.resources` in
    the diff, so explicitly sync the Application if a resource-only edit
