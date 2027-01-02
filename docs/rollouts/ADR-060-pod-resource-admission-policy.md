@@ -10,9 +10,20 @@ bindings. Pocket ID is the first opt-in. The
 records the phase 1 targets and the later workload gates.
 
 The starting point is the deployment's currently pinned, healthy revision
-without this policy. A release tag is pending. Kubernetes 1.30 or newer
+without this policy. The policy shipped in v0.13.0. Kubernetes 1.30 or newer
 serves the stable admission API. The resize test needs a sandbox that
 serves `pods/resize`. The rollout changes no database or PVC state.
+
+## Status
+
+| Service | Switch | On in prod since |
+|---|---|---|
+| Pocket ID | `rawResources.resource-policy.enabled` in `argocd/apps/pocket-id/values.yaml` | 2027-01-02 |
+| PostgreSQL (`postgresql` cluster) | `resourcePolicy.enabled` in `argocd/platform/cnpg-cluster/values.yaml` | 2027-01-02 |
+| Argo CD, External Secrets, eso-sops-provider | `pod_resource_policy_bindings` in the deployment's Terraform root | 2027-01-02 |
+
+`scripts/check-pod-resource-policy.sh` lists the Git-enabled services in
+`enabled_in_git`; every other switch must stay false.
 
 ## Prerequisites
 

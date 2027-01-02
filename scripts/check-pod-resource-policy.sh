@@ -103,21 +103,37 @@ for dir in $(for app in "${wrapper_rows[@]}"; do row "$app" chartPath; done) hel
     fail "$dir: Chart.yaml, Chart.lock and charts/ disagree on $dep; run helm dependency update"
 done
 for service in "${!wrapper_rows[@]}"; do
-  on=(--set resourcePolicy.enabled=true)
-  [[ $service == arc-runners ]] && on=(--set resourcePolicy.runners.enabled=true --set resourcePolicy.listener.enabled=true)
-  argo_row "$service-off" "${wrapper_rows[$service]}" & pids[$service-off]=$!
+  on=(--set resourcePolicy.enabled=true) off=(--set resourcePolicy.enabled=false)
+  [[ $service == arc-runners ]] && on=(--set resourcePolicy.runners.enabled=true --set resourcePolicy.listener.enabled=true) \
+    off=(--set resourcePolicy.runners.enabled=false --set resourcePolicy.listener.enabled=false)
+  argo_row "$service-off" "${wrapper_rows[$service]}" "${off[@]}" & pids[$service-off]=$!
   argo_row "$service" "${wrapper_rows[$service]}" "${on[@]}" & pids[$service]=$!
 done
 
 declare -A app_rows=([pocket-id]=platform-pocket-id [atuin]=app-atuin [jellyfin]=app-jellyfin [plex]=app-plex [vaultwarden]=app-vaultwarden [onetimesecret]=app-onetimesecret [t3-relay]=app-t3-relay [forgejo]=app-forgejo [coder]=platform-coder)
-# Each binding sits in the app's values.yaml behind enabled: false.
+# Each binding sits in the app's values.yaml behind its enabled switch.
 flag() { [[ $1 == forgejo || $1 == coder ]] && echo resourcePolicy.enabled || echo rawResources.resource-policy.enabled; }
+
+# ADR-060 rollout: the services whose binding is on in Git. Every other switch
+# must stay false, so a binding is never turned on by accident.
+enabled_in_git=" pocket-id postgresql "
+for service in "${!wrapper_rows[@]}" "${!app_rows[@]}"; do
+  app=${wrapper_rows[$service]:-${app_rows[$service]}}
+  paths=(.resourcePolicy.enabled)
+  [[ -n ${app_rows[$service]:-} ]] && paths=(".$(flag "$service" | sed 's/resource-policy/"resource-policy"/')")
+  [[ $service == arc-runners ]] && paths=(.resourcePolicy.runners.enabled .resourcePolicy.listener.enabled)
+  want=false; [[ $enabled_in_git == *" $service "* ]] && want=true
+  for path in "${paths[@]}"; do
+    [[ $(yq -r "$path // false" "$PWD/$(row "$app" valuesPath)/$(row "$app" valueFile)") == "$want" ]] ||
+      fail "$service: $path must be $want in Git (enabled_in_git)"
+  done
+done
 for service in "${!app_rows[@]}"; do
   args=()
   if [[ $service == jellyfin || $service == plex ]]; then
     args+=(-f "$PWD/argocd/apps/$service/values-k3d.yaml")
   fi
-  argo_row "$service-off" "${app_rows[$service]}" "${args[@]}" & pids[$service-off]=$!
+  argo_row "$service-off" "${app_rows[$service]}" "${args[@]}" --set "$(flag "$service")=false" & pids[$service-off]=$!
   argo_row "$service" "${app_rows[$service]}" "${args[@]}" --set "$(flag "$service")=true" & pids[$service]=$!
 done
 for service in "${!pids[@]}"; do
@@ -192,6 +208,11 @@ validate_binding "$binding" && jq -e '.spec.matchResources.namespaceSelector.mat
 binding=$(named postgresql postgresql)
 validate_binding "$binding" && jq -e '.spec.matchResources.namespaceSelector.matchLabels."kubernetes.io/metadata.name" == "postgresql" and
   .spec.matchResources.objectSelector.matchLabels == {"cnpg.io/cluster": "postgresql"}' <<<"$binding" >/dev/null || fail "postgresql binding"
+# CNPG builds the Pod from Cluster.spec.resources: with the binding on and no
+# resources, the operator cannot recreate postgresql-1 (outage).
+json "$work/postgresql.yaml" | jq -e '[.[] | select(.kind == "Cluster")] | length == 1 and
+  (.[0].spec.resources | .requests.cpu and .requests.memory and .limits.cpu and .limits.memory)' >/dev/null ||
+  fail "postgresql: the binding needs cluster.cluster.resources (requests and limits, cpu and memory)"
 for service in "${!app_rows[@]}"; do
   templates=$(json "$work/$service.yaml")
   binding=$(jq -ec '[.[] | select(.kind == "ValidatingAdmissionPolicyBinding")] | if length == 1 then .[0] else error("expected one binding") end' <<<"$templates")
