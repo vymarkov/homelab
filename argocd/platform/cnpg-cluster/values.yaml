@@ -4,10 +4,10 @@
 #
 # Chart 0.8.1+ omits empty externalClusters in standalone mode (0.5.0 emitted null
 # and failed CRD validation). Cluster metadata name = fullnameOverride.
-# ADR-060 binding (helm/charts/cnpg-cluster). Flip to true in its own revision
-# after the Pod resources are verified.
+# ADR-060 binding (helm/charts/cnpg-cluster), on since 2027-01-02. It needs
+# cluster.cluster.resources below: without them CNPG cannot recreate the Pod.
 resourcePolicy:
-  enabled: false
+  enabled: true
 # Upstream cluster chart values (wrapped by helm/charts/cnpg-cluster).
 cluster:
   fullnameOverride: postgresql
@@ -19,6 +19,12 @@ cluster:
 
   cluster:
     instances: 1
+
+    # ADR-060. Prod 2027-01-02: 10m CPU, 264Mi. The limit leaves room for
+    # base backups and WAL archiving, which run in this container.
+    resources:
+      requests: {cpu: 100m, memory: 512Mi}
+      limits: {cpu: "1", memory: 2Gi}
 
     storage:
       size: 10Gi
