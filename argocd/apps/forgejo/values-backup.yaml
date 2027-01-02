@@ -21,7 +21,7 @@
 extraDeploy:
   - '{{ tpl .Values.pocketIdOidc.group . }}'
   - '{{ tpl .Values.pocketIdOidc.client . }}'
-  - '{{ tpl .Values.resourcePolicy.binding . }}'
+  - '{{ if .Values.resourcePolicy.enabled }}{{ tpl .Values.resourcePolicy.binding . }}{{ end }}'
   - apiVersion: batch/v1
     kind: CronJob
     metadata:

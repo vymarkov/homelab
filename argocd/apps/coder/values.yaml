@@ -120,12 +120,28 @@ pocketIdOidc:
       secret:
         name: coder-oidc
         storeClientSecret: {{ ne (toString .Values.global.pocketIdStoreClientSecret) "false" }}
-# ADR-060 service binding, empty until values-resource-policy.yaml sets it.
-# A map key, not a list item: Helm replaces lists across value files, so the
-# opt-in layer sets only this key and keeps the Pocket ID CRs above.
+# ADR-060 service binding. Flip enabled to true in its own revision after the
+# Pod resources are verified; false renders nothing. Rendered by the list
+# item below.
 resourcePolicy:
-  binding: ""
+  enabled: false
+  binding: |
+    apiVersion: admissionregistration.k8s.io/v1
+    kind: ValidatingAdmissionPolicyBinding
+    metadata:
+      name: require-pod-resources-coder
+    spec:
+      policyName: require-pod-resources
+      validationActions: [Deny]
+      matchResources:
+        namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: coder
+        objectSelector:
+          matchLabels:
+            app.kubernetes.io/name: coder
+            app.kubernetes.io/instance: platform-coder
 extraTemplates:
   - '{{ tpl .Values.pocketIdOidc.group . }}'
   - '{{ tpl .Values.pocketIdOidc.client . }}'
-  - '{{ tpl .Values.resourcePolicy.binding . }}'
+  - '{{ if .Values.resourcePolicy.enabled }}{{ tpl .Values.resourcePolicy.binding . }}{{ end }}'

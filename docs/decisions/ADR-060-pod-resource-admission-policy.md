@@ -396,15 +396,17 @@ enforcement for the affected workload while other services can proceed.
    sets target Pod labels as part of the binding contract. It cannot force
    admission checks on arbitrary Pods created without those labels.
 
-   For Pocket ID, add this block to
-   [its opt-in values](../../argocd/apps/pocket-id/values-resource-policy.yaml)
-   after the shared VAP is ready. The nested `spec.spec` is the pinned v4
-   chart's input shape. Enable it by appending the opt-in file to the
-   target profile's `valueFiles` in a separate rollout revision.
+   For Pocket ID, the block sits in
+   [its values](../../argocd/apps/pocket-id/values.yaml) with
+   `enabled: false`. The nested `spec.spec` is the pinned v4 chart's input
+   shape. Enable it by setting `enabled: true` in a separate rollout
+   revision after the shared VAP is ready. Production follows only when its
+   pinned `argocd_code_revision` advances.
 
    ```yaml
    rawResources:
      resource-policy:
+       enabled: false
        apiVersion: admissionregistration.k8s.io/v1
        kind: ValidatingAdmissionPolicyBinding
        forceRename: require-pod-resources-pocket-id
@@ -444,11 +446,12 @@ enforcement for the affected workload while other services can proceed.
    - **Argo Helm apps with extra objects:** The app owns the binding in its
      values. Use `rawResources` with the pinned `app-template`, or the Argo
      chart's supported extra-object field. Charts that already own their
-     dependencies can use a reusable binding-only subchart. Helm replaces
-     lists across value files, so when the list already carries other
-     objects (Forgejo `extraDeploy`, Coder `extraTemplates`), the base
-     values add one list item that renders `resourcePolicy.binding`, empty
-     by default, and the opt-in file sets only that key.
+     dependencies can use a reusable binding-only subchart. The binding
+     stays in the app's `values.yaml` behind `enabled: false`. For Forgejo
+     `extraDeploy` and Coder `extraTemplates`, one list item renders
+     `resourcePolicy.binding` only when `resourcePolicy.enabled` is true.
+     Forgejo's `values-backup.yaml` replaces that list, so it repeats the
+     item.
    - **Platform-owned fallback:** Use a binding manifest in the platform
      Application for every Terraform-installed app, even when its chart
      supports extra objects. Use the same path for plain manifests, charts

@@ -42,17 +42,17 @@ serves `pods/resize`. The rollout changes no database or PVC state.
    contains no binding referencing this policy. Production advances to this
    revision first after its separate go.
 3. Verify the actual Pocket ID Pod labels and resources. In a later
-   revision, append `values-resource-policy.yaml` to the Pocket ID row's
-   `valueFiles` for the target profile. Keep its existing values files in
-   order. Sync and verify the app-owned `require-pod-resources-pocket-id`
-   binding, Pocket ID readiness and Pod admission. Remove that values entry
-   to roll back its binding.
+   revision, set `rawResources.resource-policy.enabled: true` in
+   `argocd/apps/pocket-id/values.yaml`. Sync and verify the app-owned
+   `require-pod-resources-pocket-id` binding, Pocket ID readiness and Pod
+   admission. Set it back to `false` to roll back its binding.
 4. Opt in each remaining service after its covered containers have
    resources and replacements have passed verification. For managed
    platform bindings, add only the service's file under
    `argocd/platform/pod-resource-policy/bindings/` to the platform
-   `kustomization.yaml`. For the prepared app-owned bindings, use the
-   service's own `values-resource-policy.yaml` as in step 3. Apply and verify
+   `kustomization.yaml`. For the prepared app-owned bindings, flip the
+   service's own `enabled` flag in its `values.yaml` as in step 3
+   (`resourcePolicy.enabled` for Forgejo and Coder). Apply and verify
    platform workloads' resources first, including the Argo CD Redis hook,
    the CNPG operator, and the ARC listener when present.
 5. Verify later services individually using the ADR table. For Cursor,
@@ -85,8 +85,8 @@ serves `pods/resize`. The rollout changes no database or PVC state.
 
 ## Recovery
 
-1. Remove the service's values entry or manifest reference and sync with
-   prune. Verify the binding is gone, another binding does not still match
+1. Set the service's `enabled` flag to `false` or remove its manifest
+   reference, and sync with prune. Verify the binding is gone, another binding does not still match
    the service, and admission behaves as expected.
 2. If the affected Argo CD components cannot sync, remove the binding from
    Git and use independent cluster-admin access to explicitly delete that

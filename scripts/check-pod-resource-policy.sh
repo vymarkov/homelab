@@ -85,20 +85,27 @@ argo_row arc-controller platform-gha-runner-scale-set-controller & pids[arc-cont
 argo_row arc-runners self-hosted-github-runners & pids[arc-runners]=$!
 
 declare -A app_rows=([pocket-id]=platform-pocket-id [atuin]=app-atuin [jellyfin]=app-jellyfin [plex]=app-plex [vaultwarden]=app-vaultwarden [onetimesecret]=app-onetimesecret [t3-relay]=app-t3-relay [forgejo]=app-forgejo [coder]=platform-coder)
+# Each binding sits in the app's values.yaml behind enabled: false.
+flag() { [[ $1 == forgejo || $1 == coder ]] && echo resourcePolicy.enabled || echo rawResources.resource-policy.enabled; }
 for service in "${!app_rows[@]}"; do
-  args=(-f "$PWD/argocd/apps/$service/values-resource-policy.yaml")
+  args=()
   if [[ $service == jellyfin || $service == plex ]]; then
     args+=(-f "$PWD/argocd/apps/$service/values-k3d.yaml")
   fi
-  argo_row "$service" "${app_rows[$service]}" "${args[@]}" & pids[$service]=$!
+  argo_row "$service-off" "${app_rows[$service]}" "${args[@]}" & pids[$service-off]=$!
+  argo_row "$service" "${app_rows[$service]}" "${args[@]}" --set "$(flag "$service")=true" & pids[$service]=$!
 done
 for service in "${!pids[@]}"; do
   wait "${pids[$service]}" || fail "helm template $service: $(cat "$work/$service.err")"
 done
+for service in "${!app_rows[@]}"; do
+  [[ -z $(yq 'select(.kind == "ValidatingAdmissionPolicyBinding") | .metadata.name' "$work/$service-off.yaml") ]] ||
+    fail "$service renders its binding while enabled is false"
+done
 
 # values-backup.yaml replaces extraDeploy, so it must keep the binding item too.
 f=$PWD/argocd/apps/forgejo
-argo_row forgejo-backup app-forgejo -f "$f/values-k3d.yaml" -f "$f/values-backup.yaml" -f "$f/values-resource-policy.yaml" ||
+argo_row forgejo-backup app-forgejo -f "$f/values-k3d.yaml" -f "$f/values-backup.yaml" --set resourcePolicy.enabled=true ||
   fail "helm template forgejo-backup: $(cat "$work/forgejo-backup.err")"
 [[ $(yq 'select(.kind == "ValidatingAdmissionPolicyBinding") | .metadata.name' "$work/forgejo-backup.yaml") == require-pod-resources-forgejo ]] ||
   fail "values-backup.yaml drops the Forgejo binding"
