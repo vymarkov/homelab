@@ -1,3 +1,20 @@
+## [0.13.0](https://github.com/vymarkov/homelab/compare/v0.12.0...v0.13.0) (2027-01-02)
+
+### Features
+
+* **cnpg:** own the cnpg-system namespace in Git (ADR-060) ([54d3866](https://github.com/vymarkov/homelab/commit/54d3866a6f7f0d7578522152c89ea05f094cc521))
+* **platform:** set resources for Argo CD, ESO, SOPS, CNPG and the ARC listener ([730422a](https://github.com/vymarkov/homelab/commit/730422a3b305d5e064b4bc3f5b321171986b34b7))
+* **policy:** add the Pod resource admission policy (ADR-060) ([73f0490](https://github.com/vymarkov/homelab/commit/73f04908e8be3af1b2e000863ba3e0420b88af05))
+* **policy:** enforce Pod resources in the phase 1 namespaces (ADR-060) ([d1f3cab](https://github.com/vymarkov/homelab/commit/d1f3cab375caf0f1254fd7a036946ce0c10a6d63))
+* **policy:** render Forgejo and Coder bindings from their own values ([f78818b](https://github.com/vymarkov/homelab/commit/f78818b5ec4773f885f4d212151dda9d31b3e1ad))
+* **policy:** scope pod resource admission to individual services ([3cb62d4](https://github.com/vymarkov/homelab/commit/3cb62d45941605ab8bd8de638c7f3444e1e0afb7))
+* **policy:** wrap upstream charts so their apps own ADR-060 bindings ([9c9bcc9](https://github.com/vymarkov/homelab/commit/9c9bcc9d0fe20572668996c43094d0bc36e10d66))
+
+### Bug Fixes
+
+* **argocd:** size ADR-060 resources above prod peaks ([2c29982](https://github.com/vymarkov/homelab/commit/2c29982c2d19ca932504fec270360a77a17943ad))
+* **ci:** render the ARC scale-set wrapper with CI values in helm-charts ([2b36472](https://github.com/vymarkov/homelab/commit/2b36472d2d37473d945c47cb3f23acca3ebecdf8))
+
 ## [0.12.0](https://github.com/vymarkov/homelab/compare/v0.11.0...v0.12.0) (2026-12-30)
 
 ### Features
