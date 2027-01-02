@@ -14,6 +14,7 @@ grep -q 'merge(local.tailscale_ingress_annotations, local.homepage_annotations\[
 grep -q 'merge(local.tailscale_ingress_annotations, local.homepage_annotations\["verdaccio"\])' terraform/verdaccio.tf
 grep -q 'merge(local.tailscale_ingress_annotations, local.homepage_annotations\["vaultwarden"\])' terraform/vaultwarden.tf
 grep -q 'merge(local.tailscale_ingress_annotations, local.homepage_annotations\["jellyfin"\])' terraform/jellyfin.tf
+grep -q 'merge(local.tailscale_ingress_annotations, local.homepage_annotations\["plex"\])' terraform/plex.tf
 grep -q 'merge(local.tailscale_ingress_annotations, local.homepage_annotations\["forgejo"\])' terraform/forgejo.tf
 grep -q 'merge(local.tailscale_ingress_annotations, local.homepage_annotations\["litellm"\])' terraform/litellm.tf
 grep -q 'gethomepage.dev/pod-selector' terraform/locals.tf
@@ -31,6 +32,8 @@ grep -q 'vaultwarden\${local.ts_suffix}' terraform/locals.tf
 grep -q 'app.kubernetes.io/instance=app-vaultwarden' terraform/locals.tf
 grep -q 'jellyfin\${local.ts_suffix}' terraform/locals.tf
 grep -q 'app.kubernetes.io/instance=app-jellyfin' terraform/locals.tf
+grep -q 'plex\${local.ts_suffix}' terraform/locals.tf
+grep -q 'app.kubernetes.io/instance=app-plex' terraform/locals.tf
 grep -q 'forgejo\${local.ts_suffix}' terraform/locals.tf
 grep -q 'app.kubernetes.io/instance=app-forgejo' terraform/locals.tf
 grep -q 'litellm\${local.ts_suffix}' terraform/locals.tf

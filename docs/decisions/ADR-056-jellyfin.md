@@ -348,8 +348,9 @@ version is unknown).
    sudo umount /mnt/t
    ```
 6. **Give the values to the deployment** (private `homelab-infra` consumer
-   overlay, ADR-040): `persistence.media.nfsServer: <truenas-ip>` and
-   `nfsPath: /mnt/<pool>/media`. The server address and path never land in this
+   overlay, ADR-040): `persistence.media.server: <truenas-ip>` and
+   `persistence.media.path: /mnt/<pool>/media` (the keys
+   `argocd/apps/jellyfin/values.yaml` reads). The server address and path never land in this
    repo.
 7. **Stop conditions.** Export not mountable → share disabled or *Networks*
    misses the node. `Permission denied` on `ls` → Mapall user lacks read on the

@@ -87,6 +87,8 @@ change. Skip what does not apply (prod/DR files when the app is k3d-only).
   `terraform/network-policies.tf` ingress from `tailscale-system` when the
   app has an Ingress. Namespaces: reference
   `kubernetes_namespace_v1.platform_apps.metadata[0].name`, never a literal.
+  An app with no Terraform flag gates its NetworkPolicy on
+  `network_policies_enabled` alone (`playwright_mcp_allow_ingress`, ADR-058).
 - **Config vs Secrets (required).** Every setting the app reads must be
   settable from Kubernetes objects in Git, never baked into the image
   (container `args` in values are fine, as OTS's oauth2-proxy does). Sort each

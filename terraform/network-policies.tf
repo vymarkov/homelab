@@ -4,6 +4,7 @@
 # cluster to verify deny.
 # Ingress only; egress stays open. Per-app allow rules live here too and also
 # need that app's flag (for example backstage_enabled).
+# Exception: playwright_mcp_allow_ingress, whose app has no Terraform flag (ADR-058).
 # Before turning it on, the CNI ADR must add allow rules for whatever reaches
 # these pods directly: platform-system consumers in other namespaces and
 # Homepage siteMonitor probes to in-cluster URLs.
@@ -174,6 +175,42 @@ resource "kubernetes_network_policy_v1" "litellm_allow_ingress" {
       ports {
         protocol = "TCP"
         port     = local.litellm_port
+      }
+    }
+  }
+}
+
+# Playwright MCP (ADR-058) has no inbound auth and no Tailscale Ingress; LiteLLM in
+# this namespace is its only intended client. No app flag in the count: the app has
+# no Terraform flag. Labels of chart app-template 4.6.2 (release = Argo app name).
+resource "kubernetes_network_policy_v1" "playwright_mcp_allow_ingress" {
+  count = var.network_policies_enabled ? 1 : 0
+
+  metadata {
+    name      = "playwright-mcp-allow-ingress"
+    namespace = kubernetes_namespace_v1.platform_apps.metadata[0].name
+  }
+
+  spec {
+    pod_selector {
+      match_labels = {
+        "app.kubernetes.io/instance" = "app-playwright-mcp"
+      }
+    }
+    policy_types = ["Ingress"]
+
+    ingress {
+      from {
+        pod_selector {
+          match_labels = {
+            "app.kubernetes.io/instance" = "app-litellm"
+            "app.kubernetes.io/name"     = "litellm"
+          }
+        }
+      }
+      ports {
+        protocol = "TCP"
+        port     = 8931
       }
     }
   }

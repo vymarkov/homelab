@@ -239,6 +239,14 @@ variable "jellyfin_enabled" {
   default     = false
 }
 
+# Plex Media Server (ADR-057) — TF owns the privileged namespace plex and the
+# Tailscale Ingress, both only while this flag is on.
+variable "plex_enabled" {
+  description = "Enable the Plex namespace (PodSecurity privileged, for host networking), Tailscale Ingress and Homepage tile. The workload is the Argo app app-plex. Turning it off deletes the namespace and the Plex config PVC."
+  type        = bool
+  default     = false
+}
+
 # Forgejo (ADR-043) — TF owns the ConfigMap forgejo-public, the Tailscale Ingress, the
 # Pocket ID OIDC client/group, Secret/forgejo-oidc and Secret/forgejo-s3 in platform-apps
 # (ADR-019). The workload is the Argo app app-forgejo.

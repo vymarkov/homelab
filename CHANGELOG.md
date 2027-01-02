@@ -1,3 +1,26 @@
+## [0.12.0](https://github.com/vymarkov/homelab/compare/v0.11.0...v0.12.0) (2026-12-30)
+
+### Features
+
+* **playwright-mcp:** add browser MCP behind LiteLLM on k3d (ADR-058) ([c091978](https://github.com/vymarkov/homelab/commit/c0919789174e961f224b25961c4ce456efda8051))
+* **terraform:** allow LiteLLM to reach Playwright MCP under NetworkPolicy ([7f7ee11](https://github.com/vymarkov/homelab/commit/7f7ee112eaa89240d772a5b08c05ed42b40e62ac))
+
+### Bug Fixes
+
+* **playwright-mcp:** let the k3d check pass when LiteLLM and the browser are both off ([7b0141d](https://github.com/vymarkov/homelab/commit/7b0141df44880b7a6b1ccbdf004f1aa83ef0dce9))
+
+## [0.11.0](https://github.com/vymarkov/homelab/compare/v0.10.0...v0.11.0) (2026-12-26)
+
+### Features
+
+* **argocd:** add app-plex, off the LAN until claimed (ADR-057) ([8ec2f27](https://github.com/vymarkov/homelab/commit/8ec2f27f4377ca0d9ad6e00775627e2b145ac4b4))
+* **terraform:** add the plex namespace and Tailscale Ingress (ADR-057) ([6ecaabc](https://github.com/vymarkov/homelab/commit/6ecaabc7aed2ff8243dffa6290ff760347483961))
+
+### Bug Fixes
+
+* **plex:** fail liveness on an unclaimed server and guard every start (ADR-057) ([eafd170](https://github.com/vymarkov/homelab/commit/eafd1705fedd6bd1f6355313ec31090051021bdf))
+* **plex:** restart only when the claim is lost, not when plex.tv is unreachable (ADR-057) ([cc3f88e](https://github.com/vymarkov/homelab/commit/cc3f88e8675bc63c153e0f97efa698064f05ad86))
+
 ## [0.10.0](https://github.com/vymarkov/homelab/compare/v0.9.1...v0.10.0) (2026-12-25)
 
 ### Features

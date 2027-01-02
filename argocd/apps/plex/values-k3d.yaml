@@ -1,0 +1,41 @@
+# k3d only: no NFS. An init container generates two sample films into an emptyDir
+# that the main container mounts read-only (the ADR-056 fixture, built with the
+# Jellyfin image's ffmpeg). The base media entry is disabled, not retyped: the
+# chart schema rejects its leftover server/path on another type.
+controllers:
+  main:
+    initContainers:
+      media-fixture:
+        image:
+          repository: docker.io/jellyfin/jellyfin
+          tag: "12.4@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771"
+        command: ["/bin/sh", "-ec"]
+        args:
+          - |
+            gen() { # <title> <video codec args...>: 60 s of 720p test pattern with a tone
+              d="/media/movies/$1"; mkdir -p "$d"; f="$d/$1.$2"; shift 2
+              /usr/lib/jellyfin-ffmpeg/ffmpeg -hide_banner -loglevel error -y \
+                -f lavfi -i testsrc2=size=1280x720:rate=24:duration=60 \
+                -f lavfi -i sine=frequency=440:duration=60 \
+                "$@" -pix_fmt yuv420p -c:a aac -shortest "$f"
+            }
+            gen "Sample Direct (2024)" mp4 -c:v libx264 -preset ultrafast -movflags +faststart
+            gen "Sample Transcode (2024)" mkv -c:v libx265 -preset ultrafast -x265-params log-level=error
+            ls -lR /media
+        resources:
+          requests: {cpu: 250m, memory: 256Mi}
+          limits: {cpu: "2", memory: 1Gi}
+
+persistence:
+  media:
+    enabled: false
+  media-fixture:
+    type: emptyDir
+    sizeLimit: 2Gi
+    advancedMounts:
+      main:
+        media-fixture:
+          - path: /media
+        main:
+          - path: /data/media
+            readOnly: true
