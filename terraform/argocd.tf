@@ -322,7 +322,7 @@ resource "helm_release" "argocd" {
   timeout = 600
 
   # Use values for cleaner configuration
-  values = [yamlencode({
+  values = concat([yamlencode({
     # Global settings
     global = {
       # Single replica for homelab
@@ -392,7 +392,9 @@ resource "helm_release" "argocd" {
         "policy.csv" = local.argocd_rbac_policy_csv
       }
     }
-  })]
+    }), file("${path.module}/helm-values/argocd-resources.yaml")],
+    contains(var.pod_resource_policy_bindings, "argocd") ? [file("${path.module}/helm-values/argocd-resource-policy.yaml")] : [],
+  )
 
   depends_on = [
     helm_release.tailscale_operator,

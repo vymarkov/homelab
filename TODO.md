@@ -26,3 +26,4 @@
 - [ ] Move [Immich](https://immich.app/) from TrueNAS into Kubernetes ([ADR-049](docs/decisions/ADR-049-immich-kubernetes.md) Accepted 2026-12-09, issue #106) — implement pending owner go
 - [ ] Deploy [Hermes Agents](https://hermes-agent.nousresearch.com/) team ([ADR-029](docs/decisions/ADR-029-hermes-agent.md); [`jyje/hermes-agent-helm`](https://github.com/jyje/hermes-agent-helm) `1.23.0`; design [2026-11-07](docs/superpowers/specs/2026-11-07-hermes-agent-team-design.md); Postgres follow-up [ADR-030](docs/decisions/ADR-030-hermes-postgres-state-follow-up.md))
 - [ ] Migrate from Terraform to OpenTofu as primary IaC tool ([ADR-045](docs/decisions/ADR-045-opentofu-primary-iac.md))
+- [ ] ADR-060 phase 2: verify and opt in the remaining services individually (see [ADR-060](docs/decisions/ADR-060-pod-resource-admission-policy.md) non-compliant table)

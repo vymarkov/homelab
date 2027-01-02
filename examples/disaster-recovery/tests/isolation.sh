@@ -294,8 +294,8 @@ grep -Fq 'values-dr-' "$wf" || fail "dr-test paths must include values-dr-*"
 base_cnpg="$root/argocd/platform/cnpg-cluster/values.yaml"
 k3d_cnpg="$root/argocd/platform/cnpg-cluster/values-k3d.yaml"
 [[ -f "$base_cnpg" && -f "$k3d_cnpg" ]] || fail "missing CNPG values.yaml / values-k3d.yaml"
-grep -Eq '^  enabled: false' "$base_cnpg" || fail "base cnpg values must keep backups.enabled false"
-grep -Eq '^  enabled: true' "$k3d_cnpg" || fail "k3d cnpg overlay must enable backups"
+yq -e '.cluster.backups.enabled == false' "$base_cnpg" >/dev/null || fail "base cnpg values must keep backups.enabled false"
+yq -e '.cluster.backups.enabled == true' "$k3d_cnpg" >/dev/null || fail "k3d cnpg overlay must enable backups"
 grep -Fq 'name: postgresql-s3-backup' "$k3d_cnpg" \
   || fail "k3d overlay must use existing Secret postgresql-s3-backup"
 grep -Fq 'garage.garage.svc.cluster.local:3900' "$k3d_cnpg" \
@@ -308,13 +308,11 @@ if command -v helm >/dev/null && command -v yq >/dev/null; then
   host_s3="$root/argocd/platform/cnpg-cluster/values-dr-host-s3.yaml"
   rec_vals="$root/argocd/platform/cnpg-cluster/values-dr-recovery.yaml"
   if [[ -f "$host_s3" && -f "$rec_vals" ]]; then
+    # The wrapper chart vendors the upstream cluster chart (ADR-060).
     chart_dir=$(mktemp -d)
-    helm pull cnpg/cluster --version 0.8.1 --untar --untardir "$chart_dir" 2>/dev/null \
-      || helm pull --repo https://cloudnative-pg.github.io/charts cluster \
-        --version 0.8.1 --untar --untardir "$chart_dir"
-    helm template postgresql "$chart_dir/cluster" -f "$base_cnpg" -f "$host_s3" \
+    helm template postgresql "$root/helm/charts/cnpg-cluster" -f "$base_cnpg" -f "$host_s3" \
       >"$chart_dir/dr-src.yaml"
-    helm template postgresql "$chart_dir/cluster" -f "$rec_vals" >"$chart_dir/dr-rec.yaml"
+    helm template postgresql "$root/helm/charts/cnpg-cluster" -f "$rec_vals" >"$chart_dir/dr-rec.yaml"
     yq -e 'select(.kind=="Cluster") | .spec.backup.barmanObjectStore.endpointURL == "http://host.k3d.internal:19091"' \
       "$chart_dir/dr-src.yaml" >/dev/null \
       || fail "dr-host-s3 helm template must set host Garage endpoint"

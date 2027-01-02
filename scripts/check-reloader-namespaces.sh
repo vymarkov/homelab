@@ -14,7 +14,9 @@ violation() { echo "check-reloader-namespaces: $1: $2" >&2; fail=1; }
 
 declare -A tf=([coder]="terraform/coder.tf:coder" [pocket-id]="terraform/pocket-id.tf:pocket_id" [vaultwarden]="terraform/vaultwarden.tf:vaultwarden" [jellyfin]="terraform/jellyfin.tf:jellyfin")
 
-mapfile -t namespaces < <(yq -r '.reloader.namespaces[]' argocd/platform/reloader/values.yaml)
+mapfile -t namespaces < <(yq -r '.reloader.reloader.namespaces[]' argocd/platform/reloader/values.yaml)
+# Values sit under the wrapper's dependency key (ADR-060); an empty list means the key moved.
+(( ${#namespaces[@]} )) || violation values "reloader.reloader.namespaces is empty"
 for ns in "${namespaces[@]}"; do
   case $ns in
     homepage | platform-apps) ;;

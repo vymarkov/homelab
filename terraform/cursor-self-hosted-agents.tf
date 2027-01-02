@@ -21,6 +21,8 @@ module "cursor_self_hosted_agents" {
   github_pat      = var.cursor_self_hosted_agents_github_pat
   github_username = var.cursor_self_hosted_agents_github_username
   env             = var.env
+
+  resource_policy_binding = contains(var.pod_resource_policy_bindings, "cursor-agent")
 }
 
 output "cursor_agents_deploy" {

@@ -1,0 +1,6 @@
+dependencies:
+- name: eso-sops-provider
+  repository: oci://ghcr.io/vymarkov/charts
+  version: 0.1.2
+digest: sha256:a1bc140644e61e851f206ae41893e7131f2732feb4e9b91285bda28d90107352
+generated: "2027-01-02T14:20:28.578204326Z"

@@ -1,0 +1,12 @@
+# ADR-060 bindings (templates/resource-policy-binding.yaml), one per Pod kind.
+# Terraform sets them from var.pod_resource_policy_bindings after the Pod
+# resources are verified. The operator creates the proxy and nameserver Pods:
+# proxies carry the selector label only through a ProxyClass, and the
+# nameserver belongs to the DNSConfig in terraform/tailscale-dns.tf.
+resourcePolicy:
+  operator:
+    enabled: false
+  proxy:
+    enabled: false
+  nameserver:
+    enabled: false

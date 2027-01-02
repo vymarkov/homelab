@@ -12,4 +12,9 @@ resource "helm_release" "external_secrets" {
   create_namespace = true
   wait             = true
   timeout          = 600
+
+  values = concat(
+    [file("${path.module}/helm-values/external-secrets-resources.yaml")],
+    contains(var.pod_resource_policy_bindings, "external-secrets") ? [file("${path.module}/helm-values/external-secrets-resource-policy.yaml")] : [],
+  )
 }

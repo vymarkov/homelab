@@ -26,6 +26,10 @@ on:
       - terraform/verdaccio.tf
       - argocd/config/features.yaml
       - argocd/config/features.*.yaml
+      - scripts/check-pod-resource-policy.sh
+      - argocd/platform/**
+      - argocd/bootstrap/namespaces.yaml
+      - terraform/**
   pull_request:
     paths:
       - helm/charts/**
@@ -46,6 +50,10 @@ on:
       - terraform/verdaccio.tf
       - argocd/config/features.yaml
       - argocd/config/features.*.yaml
+      - scripts/check-pod-resource-policy.sh
+      - argocd/platform/**
+      - argocd/bootstrap/namespaces.yaml
+      - terraform/**
 
 permissions:
   contents: read
@@ -77,7 +85,10 @@ jobs:
           fi
           for chart in "${charts[@]}"; do
             helm lint "$chart"
-            helm template "$(basename "$chart")" "$chart" >/tmp/helm-template-out.yaml
+            # A chart whose upstream dependency needs values to render ships ci/values.yaml.
+            ci_values=()
+            [ -f "$chart/ci/values.yaml" ] && ci_values=(-f "$chart/ci/values.yaml")
+            helm template "$(basename "$chart")" "$chart" "${ci_values[@]}" >/tmp/helm-template-out.yaml
           done
           if [ -d helm/charts/verdaccio ]; then
             ./scripts/check-verdaccio.sh
@@ -89,6 +100,7 @@ jobs:
           ./scripts/check-plex.sh
           ./scripts/check-litellm.sh
           ./scripts/check-playwright-mcp.sh
+          ./scripts/check-pod-resource-policy.sh
 
       - name: Chart.yaml version must change when a chart already exists on master
         run: |

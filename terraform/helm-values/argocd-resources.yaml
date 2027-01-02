@@ -1,0 +1,36 @@
+# Apply these resources before enabling the Argo CD binding (ADR-060).
+# Merged over the inline values in terraform/argocd.tf. Limits sit above the
+# prod peaks seen on 2027-01-02 (controller 690Mi, repo-server 108Mi; a 128Mi
+# repo-server was OOMKilled on k3d).
+controller:
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: 1, memory: 1Gi}
+server:
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 100m, memory: 128Mi}
+repoServer:
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 512Mi}
+  copyutil:
+    resources:
+      requests: {cpu: 50m, memory: 64Mi}
+      limits: {cpu: 100m, memory: 128Mi}
+applicationSet:
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: 100m, memory: 128Mi}
+notifications:
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: 100m, memory: 128Mi}
+redis:
+  resources:
+    requests: {cpu: 100m, memory: 64Mi}
+    limits: {cpu: 200m, memory: 128Mi}
+redisSecretInit:
+  resources:
+    requests: {cpu: 100m, memory: 64Mi}
+    limits: {cpu: 200m, memory: 128Mi}

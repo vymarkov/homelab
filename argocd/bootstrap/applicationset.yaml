@@ -6,6 +6,9 @@
 # sourceKind:
 #   directory (default) — Git path {{.sourcePath}}
 #   helm — multi-source: upstream chart + valueFiles from this repo ({{.valuesPath}})
+#          optional chartPath: a local wrapper chart in this repo (upstream chart
+#          vendored as its dependency, plus the ADR-060 binding) instead of
+#          chartRepo/chartVersion; valueFiles, SSA and secretsPath stay the same
 #          optional secretsPath: a third source (directory) from the code repo with the
 #          app's SopsSecrets, so secrets sync inside the app's own Application (#119)
 #
@@ -147,11 +150,17 @@ spec:
     spec:
       {{- if eq .sourceKind "helm" }}
       sources:
+        {{- if and (hasKey . "chartPath") .chartPath }}
+        - repoURL: {{ .values.codeRepoUrl | toJson }}
+          targetRevision: {{ .values.codeRevision | toJson }}
+          path: {{ .chartPath | toJson }}
+        {{- else }}
         - repoURL: {{ .chartRepo | toJson }}
           chart: {{ .chart | toJson }}
           {{- if and .chartVersion (ne .chartVersion "") }}
           targetRevision: {{ .chartVersion | toJson }}
           {{- end }}
+        {{- end }}
           helm:
             valueFiles:
               - $values/{{ .valuesPath }}/{{ .valueFile }}

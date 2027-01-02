@@ -141,6 +141,42 @@ persistence:
 # Postgres 16 (what the fork's compose file runs), one instance, local-path.
 # Own Cluster, not the shared one: adding a role there would change prod values.
 rawResources:
+  resource-policy-db:
+    # ADR-060 binding for the Pods CNPG creates from rawResources.db. Flip to
+    # true in its own revision after the Pod resources are verified.
+    enabled: false
+    apiVersion: admissionregistration.k8s.io/v1
+    kind: ValidatingAdmissionPolicyBinding
+    forceRename: require-pod-resources-t3-relay-db
+    spec:
+      spec:
+        policyName: require-pod-resources
+        validationActions: [Deny]
+        matchResources:
+          namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: t3-relay
+          objectSelector:
+            matchLabels:
+              cnpg.io/cluster: t3-relay-db
+  resource-policy:
+    # ADR-060 service binding. Flip to true in its own revision after the
+    # Pod resources are verified; false renders nothing.
+    enabled: false
+    apiVersion: admissionregistration.k8s.io/v1
+    kind: ValidatingAdmissionPolicyBinding
+    forceRename: require-pod-resources-t3-relay
+    spec:
+      spec:
+        policyName: require-pod-resources
+        validationActions: [Deny]
+        matchResources:
+          namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: t3-relay
+          objectSelector:
+            matchLabels:
+              app.kubernetes.io/name: app-t3-relay
   db:
     apiVersion: postgresql.cnpg.io/v1
     kind: Cluster

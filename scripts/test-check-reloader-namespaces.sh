@@ -11,7 +11,7 @@ run_case() {
   local name=$1 want=$2 list=$3 atuin=$4 coder_gate=$5 pocket_gate=$6 tmp got
   tmp=$(mktemp -d)
   mkdir -p "$tmp/argocd/platform/reloader" "$tmp/argocd/bootstrap" "$tmp/terraform"
-  printf 'reloader:\n  namespaces: %s\n' "$list" >"$tmp/argocd/platform/reloader/values.yaml"
+  printf 'reloader:\n  reloader:\n    namespaces: %s\n' "$list" >"$tmp/argocd/platform/reloader/values.yaml"
   case $atuin in
     none) : >"$tmp/argocd/bootstrap/namespaces.yaml" ;;
     noprune) printf 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: atuin\n  annotations:\n    argocd.argoproj.io/sync-wave: "-1"\n' >"$tmp/argocd/bootstrap/namespaces.yaml" ;;

@@ -501,13 +501,18 @@ adr035_items="$adr035_items | $secrets_removed"
 # ADR-037: Pocket ID CR keys on existing rows (clusterParams on helm apps,
 # waitForCrds, pocketIdClient) are asserted in check-homepage-appset.sh.
 current_norm='map(del(.secretsPath) | del(.esoSecretsPath) | del(.esoSourcePath) | del(.clusterParams) | del(.waitForCrds) | del(.pocketIdClient)) | del(.[] | select(.name == "app-atuin") | .createNamespace)'
+# ADR-060: six rows moved from an upstream chart repo to a local wrapper chart
+# (chartPath); the pins are asserted in check-gha-runners.sh, check-homepage-appset.sh
+# and the wrappers' Chart.yaml. Drop the chart source fields on both sides.
+adr060_rows='.name == "platform-pocket-id-operator" or .name == "platform-gha-runner-scale-set-controller" or .name == "self-hosted-github-runners" or .name == "platform-cnpg-operator" or .name == "platform-reloader" or .name == "platform-cnpg-cluster-helm"'
+current_norm="$current_norm"' | del(.[] | select('"$adr060_rows"') | (.chart, .chartRepo, .chartVersion, .chartPath))'
 # Normalise ${against} the same way: once #119 is on master it carries secretsPath too,
 # and a one-sided del() turns every secretsPath row into a false "changed" diff.
 adr035_items="$adr035_items | $current_norm"
 echo "$master_prod" | yq -o=json "$adr035_items" >"$tmpdir/master-prod.json"
 echo "$prod_items" | yq -o=json "$current_norm" >"$tmpdir/prod.json"
 cat >"$tmpdir/prod-allowed.json" <<'EOF'
-["app-onetimesecret-database", "app-vaultwarden-database", "app-onetimesecret-secrets", "app-onetimesecret", "app-vaultwarden", "app-forgejo-database", "app-forgejo", "app-litellm-database", "app-litellm", "platform-sops-secrets-operator", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners", "platform-cloudflare-operator", "platform-cloudflare-public-edge", "platform-pocket-id-operator", "platform-pocket-id-clients"]
+["app-onetimesecret-database", "app-vaultwarden-database", "app-onetimesecret-secrets", "app-onetimesecret", "app-vaultwarden", "app-forgejo-database", "app-forgejo", "app-litellm-database", "app-litellm", "platform-sops-secrets-operator", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners", "platform-cloudflare-operator", "platform-cloudflare-public-edge", "platform-pocket-id-operator", "platform-pocket-id-clients", "platform-pod-resource-policy"]
 EOF
 yq -n -o=json '
   (load("'"$tmpdir/prod.json"'") | map(.name)) - (load("'"$tmpdir/master-prod.json"'") | map(.name))
@@ -524,8 +529,8 @@ if [[ "$(echo "$prod_missing" | yq 'length')" -ne 0 ]]; then
   exit 1
 fi
 if ! diff -u \
-  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "app-vaultwarden" and .name != "app-forgejo-database" and .name != "app-forgejo" and .name != "app-litellm-database" and .name != "app-litellm" and .name != "platform-sops-secrets-operator" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge" and .name != "platform-pocket-id-operator" and .name != "platform-pocket-id-clients")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/master-prod.json") \
-  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "app-vaultwarden" and .name != "app-forgejo-database" and .name != "app-forgejo" and .name != "app-litellm-database" and .name != "app-litellm" and .name != "platform-sops-secrets-operator" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge" and .name != "platform-pocket-id-operator" and .name != "platform-pocket-id-clients")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/prod.json"); then
+  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "app-vaultwarden" and .name != "app-forgejo-database" and .name != "app-forgejo" and .name != "app-litellm-database" and .name != "app-litellm" and .name != "platform-sops-secrets-operator" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge" and .name != "platform-pocket-id-operator" and .name != "platform-pocket-id-clients" and .name != "platform-pod-resource-policy")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/master-prod.json") \
+  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "app-vaultwarden" and .name != "app-forgejo-database" and .name != "app-forgejo" and .name != "app-litellm-database" and .name != "app-litellm" and .name != "platform-sops-secrets-operator" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge" and .name != "platform-pocket-id-operator" and .name != "platform-pocket-id-clients" and .name != "platform-pod-resource-policy")) | sort_by(.name) | map(sort_keys(.))' "$tmpdir/prod.json"); then
   echo "prod changed existing app fields vs ${against}" >&2
   exit 1
 fi
@@ -534,7 +539,7 @@ fi
 echo "$before" | yq -o=json "$adr035_items" >"$tmpdir/before.json"
 echo "$k3d_items" | yq -o=json "$current_norm" >"$tmpdir/k3d.json"
 cat >"$tmpdir/allowed.json" <<'EOF'
-["app-verdaccio", "app-onetimesecret-database", "app-vaultwarden-database", "app-onetimesecret-secrets", "app-onetimesecret", "app-vaultwarden", "app-jellyfin", "app-plex", "app-forgejo-database", "app-forgejo", "app-litellm-database", "app-litellm", "app-playwright-mcp", "platform-sops-secrets-operator", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners", "platform-cloudflare-operator", "platform-cloudflare-public-edge", "platform-pocket-id-operator", "platform-pocket-id-clients"]
+["app-verdaccio", "app-onetimesecret-database", "app-vaultwarden-database", "app-onetimesecret-secrets", "app-onetimesecret", "app-vaultwarden", "app-jellyfin", "app-plex", "app-forgejo-database", "app-forgejo", "app-litellm-database", "app-litellm", "app-playwright-mcp", "platform-sops-secrets-operator", "platform-gha-runner-scale-set-controller", "self-hosted-github-runners", "platform-cloudflare-operator", "platform-cloudflare-public-edge", "platform-pocket-id-operator", "platform-pocket-id-clients", "platform-pod-resource-policy"]
 EOF
 yq -n -o=json '
   (load("'"$tmpdir/k3d.json"'") | map(.name)) - (load("'"$tmpdir/before.json"'") | map(.name))
@@ -561,8 +566,8 @@ fi
 # (as onetimesecret, verdaccio, the runners and cloudflare now do), filtering
 # only k3d reports a false diff. Same reasoning as the prod comparison above.
 if ! diff -u \
-  <(yq -P 'map(select(.name != "app-verdaccio" and .name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "app-vaultwarden" and .name != "app-jellyfin" and .name != "app-plex" and .name != "app-forgejo-database" and .name != "app-forgejo" and .name != "app-litellm-database" and .name != "app-litellm" and .name != "app-playwright-mcp" and .name != "platform-sops-secrets-operator" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge" and .name != "platform-pocket-id-operator" and .name != "platform-pocket-id-clients")) | sort_by(.name) | map(del(.valueFiles) | sort_keys(.))' "$tmpdir/before.json") \
-  <(yq -P 'map(select(.name != "app-verdaccio" and .name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "app-vaultwarden" and .name != "app-jellyfin" and .name != "app-plex" and .name != "app-forgejo-database" and .name != "app-forgejo" and .name != "app-litellm-database" and .name != "app-litellm" and .name != "app-playwright-mcp" and .name != "platform-sops-secrets-operator" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge" and .name != "platform-pocket-id-operator" and .name != "platform-pocket-id-clients")) | sort_by(.name) | map(del(.valueFiles) | sort_keys(.))' "$tmpdir/k3d.json"); then
+  <(yq -P 'map(select(.name != "app-verdaccio" and .name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "app-vaultwarden" and .name != "app-jellyfin" and .name != "app-plex" and .name != "app-forgejo-database" and .name != "app-forgejo" and .name != "app-litellm-database" and .name != "app-litellm" and .name != "app-playwright-mcp" and .name != "platform-sops-secrets-operator" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge" and .name != "platform-pocket-id-operator" and .name != "platform-pocket-id-clients" and .name != "platform-pod-resource-policy")) | sort_by(.name) | map(del(.valueFiles) | sort_keys(.))' "$tmpdir/before.json") \
+  <(yq -P 'map(select(.name != "app-verdaccio" and .name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "app-vaultwarden" and .name != "app-jellyfin" and .name != "app-plex" and .name != "app-forgejo-database" and .name != "app-forgejo" and .name != "app-litellm-database" and .name != "app-litellm" and .name != "app-playwright-mcp" and .name != "platform-sops-secrets-operator" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge" and .name != "platform-pocket-id-operator" and .name != "platform-pocket-id-clients" and .name != "platform-pod-resource-policy")) | sort_by(.name) | map(del(.valueFiles) | sort_keys(.))' "$tmpdir/k3d.json"); then
   echo "k3d changed existing app fields vs ${against}" >&2
   exit 1
 fi
@@ -641,6 +646,21 @@ tp = re.sub(
     tp,
     count=1,
     flags=re.S,
+)
+# ADR-060: a helm row with chartPath renders a local wrapper chart from the code
+# repo (checked by check-homepage-appset.sh); drop that branch and its extra end.
+tp = re.sub(
+    r"\n[ \t]*\{\{- if and \(hasKey \. \"chartPath\"\) \.chartPath \}\}.*?\{\{- else \}\}",
+    "",
+    tp,
+    count=1,
+    flags=re.S,
+)
+tp = re.sub(
+    r"(targetRevision: \{\{ \.chartVersion \| toJson \}\}\n[ \t]*\{\{- end \}\})\n[ \t]*\{\{- end \}\}",
+    r"\1",
+    tp,
+    count=1,
 )
 # ADR-035: the app-template valuesObject block (homepage-only on master,
 # global cluster parameters + homepage now) is checked by
@@ -753,6 +773,8 @@ render_patches() {
       | del(.patch.spec.sources[0].helm.valuesObject.global)
       | del(.patch.spec.sources[0].helm.valuesObject.ingress.main.annotations["gethomepage.dev/href"])
       | with(select((.patch.spec.sources[0].helm.valuesObject // {"x": 1} | length) == 0); del(.patch.spec.sources[0].helm.valuesObject))
+      # ADR-060 wrapper rows: the chart source moved (asserted in check-homepage-appset.sh)
+      | with(select('"$adr060_rows"'); del(.patch.spec.sources[0].chart, .patch.spec.sources[0].repoURL, .patch.spec.sources[0].targetRevision, .patch.spec.sources[0].path))
     ) | sort_by(.name) | map(sort_keys(..))' >"$out"
 }
 
@@ -760,8 +782,8 @@ render_patches "$(echo "$master_prod" | yq -o=json "$secrets_removed")" "$tmpdir
 render_patches "$prod_items" "$tmpdir/after.patch" "$tmpdir/apps.after.yaml"
 # Prod may add ARC apps vs ${against}; shared apps must still render identically.
 if ! diff -u \
-  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "app-vaultwarden" and .name != "app-forgejo-database" and .name != "app-forgejo" and .name != "app-litellm-database" and .name != "app-litellm" and .name != "platform-sops-secrets-operator" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge" and .name != "platform-pocket-id-operator" and .name != "platform-pocket-id-clients")) | sort_by(.name) | map(sort_keys(..))' "$tmpdir/apps.before.yaml") \
-  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "app-vaultwarden" and .name != "app-forgejo-database" and .name != "app-forgejo" and .name != "app-litellm-database" and .name != "app-litellm" and .name != "platform-sops-secrets-operator" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge" and .name != "platform-pocket-id-operator" and .name != "platform-pocket-id-clients")) | sort_by(.name) | map(sort_keys(..))' "$tmpdir/apps.after.yaml"); then
+  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "app-vaultwarden" and .name != "app-forgejo-database" and .name != "app-forgejo" and .name != "app-litellm-database" and .name != "app-litellm" and .name != "platform-sops-secrets-operator" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge" and .name != "platform-pocket-id-operator" and .name != "platform-pocket-id-clients" and .name != "platform-pod-resource-policy")) | sort_by(.name) | map(sort_keys(..))' "$tmpdir/apps.before.yaml") \
+  <(yq -P 'map(select(.name != "app-onetimesecret-database" and .name != "app-vaultwarden-database" and .name != "app-onetimesecret-secrets" and .name != "app-onetimesecret" and .name != "app-vaultwarden" and .name != "app-forgejo-database" and .name != "app-forgejo" and .name != "app-litellm-database" and .name != "app-litellm" and .name != "platform-sops-secrets-operator" and .name != "platform-gha-runner-scale-set-controller" and .name != "self-hosted-github-runners" and .name != "platform-cloudflare-operator" and .name != "platform-cloudflare-public-edge" and .name != "platform-pocket-id-operator" and .name != "platform-pocket-id-clients" and .name != "platform-pod-resource-policy")) | sort_by(.name) | map(sort_keys(..))' "$tmpdir/apps.after.yaml"); then
   echo "templatePatch renderer output for shared apps differs vs ${against}" >&2
   exit 1
 fi

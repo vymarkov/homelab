@@ -1,0 +1,4 @@
+# ADR-060 binding (templates/resource-policy-binding.yaml). Terraform sets it
+# from var.pod_resource_policy_bindings after the Pod resources are verified.
+resourcePolicy:
+  enabled: false

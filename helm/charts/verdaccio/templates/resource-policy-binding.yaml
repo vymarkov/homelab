@@ -1,0 +1,17 @@
+{{- /* ADR-060 service binding; values resourcePolicy.enabled turns it on. */}}
+{{- if .Values.resourcePolicy.enabled }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: require-pod-resources-verdaccio
+spec:
+  policyName: require-pod-resources
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
+    objectSelector:
+      matchLabels:
+        app.kubernetes.io/name: verdaccio
+{{- end }}

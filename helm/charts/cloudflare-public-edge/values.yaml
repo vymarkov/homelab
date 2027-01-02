@@ -26,3 +26,8 @@ bindings:
     # this name in the binding namespace and derives http://<svc>.<ns>.svc:<port>.
     # app-template names it after the Argo app (app-atuin).
     service: app-atuin
+
+# ADR-060 service binding (templates/resource-policy-binding.yaml). Flip to
+# true in its own revision after the Pod resources are verified.
+resourcePolicy:
+  enabled: false

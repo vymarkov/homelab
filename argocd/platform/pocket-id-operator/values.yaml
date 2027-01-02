@@ -5,17 +5,23 @@
 # The chart renders no PocketIDInstance here: the instance is external and
 # lives in helm/charts/pocket-id-clients (it must sit in the pocket-id
 # namespace next to the STATIC_API_KEY Secret).
-pocket-id-instance:
-  instance:
-    enabled: false
-
-operator:
-  # No logo fetches from cdn.jsdelivr.net.
-  autoGenerateLogos: false
-
-metrics:
+# ADR-060 binding (helm/charts/pocket-id-operator). Flip to true in its own revision
+# after the Pod resources are verified.
+resourcePolicy:
   enabled: false
-  prometheusRule:
+# Upstream pocket-id-operator chart values (wrapped by helm/charts/pocket-id-operator).
+pocket-id-operator:
+  pocket-id-instance:
+    instance:
+      enabled: false
+
+  operator:
+    # No logo fetches from cdn.jsdelivr.net.
+    autoGenerateLogos: false
+
+  metrics:
     enabled: false
-  dashboard:
-    enabled: false
+    prometheusRule:
+      enabled: false
+    dashboard:
+      enabled: false

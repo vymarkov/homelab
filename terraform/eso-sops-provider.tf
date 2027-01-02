@@ -2,10 +2,9 @@
 # and Git-token Secrets must exist before the Helm release. Default off.
 
 locals {
-  eso_sops_provider_namespace     = "eso-sops-provider-system"
-  eso_sops_provider_tls_secret    = "eso-sops-provider-secrets-api-tls"
-  eso_sops_provider_chart_version = "0.1.2"
-  eso_sops_provider_image_tag     = "v0.1.2"
+  eso_sops_provider_namespace  = "eso-sops-provider-system"
+  eso_sops_provider_tls_secret = "eso-sops-provider-secrets-api-tls"
+  eso_sops_provider_image_tag  = "v0.1.2"
   eso_sops_provider_sans = [
     "eso-sops-provider-secrets.eso-sops-provider-system.svc",
     "eso-sops-provider-secrets.eso-sops-provider-system.svc.cluster.local",
@@ -158,10 +157,9 @@ resource "kubernetes_secret_v1" "secrets_repo_token" {
 resource "helm_release" "eso_sops_provider" {
   count = var.eso_sops_provider_enabled ? 1 : 0
 
-  name             = "eso-sops-provider"
-  repository       = "oci://ghcr.io/vymarkov/charts"
-  chart            = "eso-sops-provider"
-  version          = local.eso_sops_provider_chart_version
+  name = "eso-sops-provider"
+  # Wrapper chart (ADR-060): upstream 0.1.2 vendored, values under its key.
+  chart            = "${path.module}/../helm/charts/eso-sops-provider"
   namespace        = kubernetes_namespace_v1.eso_sops_provider[0].metadata[0].name
   create_namespace = false
   # Chart readiness stays failing until ClusterGitRepository syncs.
@@ -171,18 +169,21 @@ resource "helm_release" "eso_sops_provider" {
   timeout = 600
 
   values = [yamlencode({
-    image = {
-      tag = local.eso_sops_provider_image_tag
-    }
-    httpPlain = false
-    webhook = {
-      enabled = false
-    }
-    tls = {
-      secretName = local.eso_sops_provider_tls_secret
-    }
-    networkPolicy = {
-      enabled = false
+    resourcePolicy = { enabled = contains(var.pod_resource_policy_bindings, "eso-sops-provider") }
+    eso-sops-provider = {
+      image = {
+        tag = local.eso_sops_provider_image_tag
+      }
+      httpPlain = false
+      webhook = {
+        enabled = false
+      }
+      tls = {
+        secretName = local.eso_sops_provider_tls_secret
+      }
+      networkPolicy = {
+        enabled = false
+      }
     }
   })]
 

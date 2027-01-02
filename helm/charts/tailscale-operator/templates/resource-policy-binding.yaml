@@ -1,0 +1,23 @@
+{{- $bindings := dict
+  "operator" (dict "app" "operator")
+  "proxy" (dict "homelab/resource-policy" "tailscale-proxy")
+  "nameserver" (dict "tailscale.com/parent-resource-type" "nameserver" "tailscale.com/parent-resource" "ts-dns") }}
+{{- range $kind, $labels := $bindings }}
+{{- if (index $.Values.resourcePolicy $kind).enabled }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: require-pod-resources-tailscale-{{ $kind }}
+spec:
+  policyName: require-pod-resources
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ $.Release.Namespace }}
+    objectSelector:
+      matchLabels:
+        {{- toYaml $labels | nindent 8 }}
+{{- end }}
+{{- end }}

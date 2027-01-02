@@ -55,7 +55,8 @@ change. Skip what does not apply (prod/DR files when the app is k3d-only).
 - **Database.** One full URI in one Secret key (AGENTS.md hard rule). Database
   CR + role SopsSecret under `argocd/<app>/` as a directory row in namespace
   `postgresql`; role entry in `argocd/platform/cnpg-cluster/values.yaml`
-  `cluster.roles`. That values file is shared by prod: a role whose
+  `cluster.cluster.roles` (upstream values sit under the wrapper chart's
+  `cluster:` key). That values file is shared by prod: a role whose
   `passwordSecret` does not exist there is a prod risk — ask before shipping a
   role for a k3d-only app.
 - **app-template 4.6.2.** Its schema rejects `optional` in
@@ -138,6 +139,21 @@ change. Skip what does not apply (prod/DR files when the app is k3d-only).
   `docs/testing/ui-checks.md` when the app has a login.
 - **Cluster prerequisites.** For each new kind of object ask what controller
   or CRD it needs ([cluster-prereqs.md](../../../docs/agents/cluster-prereqs.md)).
+- **Pod resource binding (ADR-060).** Verify CPU and memory requests and
+  limits for application containers and native sidecars. Put the app's
+  binding with the app itself, off by default: its `values.yaml`
+  (`rawResources.resource-policy` with `enabled: false` on `app-template`),
+  its local chart (template gated on `resourcePolicy.enabled`), a
+  `resource-policy-binding.yaml` listed in its `kustomization.yaml` only when
+  enabled, or, for an upstream chart with no extra-object field, a wrapper
+  chart in `helm/charts/<app>/` that vendors it as its dependency (row uses
+  `chartPath`; upstream values move under the dependency key). A workload
+  Terraform installs carries it in its `helm_release` (chart `extraObjects`
+  or a wrapper chart) behind `pod_resource_policy_bindings`. There is no
+  separate bindings directory
+  ([ADR-060 rule](../../../docs/decisions/ADR-060-pod-resource-admission-policy.md#decision)).
+  Enable it in its own revision after verifying its scope and rollout, and
+  add it to `scripts/check-pod-resource-policy.sh`.
 
 ## Terraform `helm_release` path (only when step 1 picked it)
 

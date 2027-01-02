@@ -91,3 +91,8 @@ config: |
     # keys on the untrusted X-Forwarded-For hop and login PUT from the tailnet 429s.
     trustProxy: true
   log: { type: stdout, format: json, level: info }
+
+# ADR-060 service binding (templates/resource-policy-binding.yaml). Flip to
+# true in its own revision after the Pod resources are verified.
+resourcePolicy:
+  enabled: false

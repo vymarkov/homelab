@@ -204,6 +204,24 @@ persistence:
 # Delete are off: removing the app never deletes them in Pocket ID. Group
 # membership stays in the Pocket ID UI.
 rawResources:
+  resource-policy:
+    # ADR-060 service binding. Flip to true in its own revision after the
+    # Pod resources are verified; false renders nothing.
+    enabled: false
+    apiVersion: admissionregistration.k8s.io/v1
+    kind: ValidatingAdmissionPolicyBinding
+    forceRename: require-pod-resources-jellyfin
+    spec:
+      spec:
+        policyName: require-pod-resources
+        validationActions: [Deny]
+        matchResources:
+          namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: jellyfin
+          objectSelector:
+            matchLabels:
+              app.kubernetes.io/name: app-jellyfin
   pocket-id-group:
     apiVersion: pocketid.internal/v1alpha1
     kind: PocketIDUserGroup

@@ -83,3 +83,23 @@ service:
     ports:
       http:
         port: 1411
+
+rawResources:
+  resource-policy:
+    # ADR-060 service binding. Flip to true in its own revision after the
+    # Pod resources are verified; false renders nothing.
+    enabled: false
+    apiVersion: admissionregistration.k8s.io/v1
+    kind: ValidatingAdmissionPolicyBinding
+    forceRename: require-pod-resources-pocket-id
+    spec:
+      spec:
+        policyName: require-pod-resources
+        validationActions: [Deny]
+        matchResources:
+          namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: pocket-id
+          objectSelector:
+            matchLabels:
+              app.kubernetes.io/name: platform-pocket-id

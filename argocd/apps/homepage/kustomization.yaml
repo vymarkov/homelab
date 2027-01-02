@@ -11,6 +11,9 @@ resources:
   - rbac.yaml
   - service.yaml
   - serviceaccount.yaml
+  # ADR-060: uncomment in its own revision, after the Pod resources are
+  # verified, to enforce them (scripts/check-pod-resource-policy.sh).
+  # - resource-policy-binding.yaml
   # sopssecret-homepage-auth.enc.yaml is a consumer artifact (ADR-034): render
   # sopssecret-homepage-auth.yaml.example with `just secrets-init`, then list it
   # here. The template ships in this directory; the encrypted file does not.
