@@ -444,12 +444,18 @@ enforcement for the affected workload while other services can proceed.
    - **Argo Helm apps with extra objects:** The app owns the binding in its
      values. Use `rawResources` with the pinned `app-template`, or the Argo
      chart's supported extra-object field. Charts that already own their
-     dependencies can use a reusable binding-only subchart.
+     dependencies can use a reusable binding-only subchart. Helm replaces
+     lists across value files, so when the list already carries other
+     objects (Forgejo `extraDeploy`, Coder `extraTemplates`), the base
+     values add one list item that renders `resourcePolicy.binding`, empty
+     by default, and the opt-in file sets only that key.
    - **Platform-owned fallback:** Use a binding manifest in the platform
      Application for every Terraform-installed app, even when its chart
      supports extra objects. Use the same path for plain manifests, charts
      without extra objects, workloads outside this repo and
-     operator-generated components without an app-owned binding.
+     operator-generated components without an app-owned binding. The ARC
+     controller and scale-set charts (0.15.1) have no extra-object field,
+     so their bindings stay here.
    - **One owner per binding:** Record the owning Application, namespace,
      Pod selectors and scoped workloads before rollout. For a transfer,
      prune the previous owner and verify the resource is gone before the
@@ -467,8 +473,8 @@ enforcement for the affected workload while other services can proceed.
    | --- | --- | --- |
    | Phase 1 pilot | Pocket ID first, using the values example above. | ARC controller and ESO SOPS provider. If an ARC listener is present, verify its separate selector and resources before binding it. |
    | Phase 1 critical | — | Argo CD, External Secrets, SOPS Secrets Operator and the CNPG operator. Verify the resource fixes before enforcement. Include the Argo CD `argocd-redis-secret-init` Helm hook in render and upgrade checks and set `redisSecretInit.resources` if it matches the binding. |
-   | Later workloads already compliant in the baseline | Atuin, Jellyfin, Plex and Vaultwarden through their `app-template` values. Include Vaultwarden's Jobs and backup CronJob in selector tests. | Coder. Verify current coverage before enabling any of these bindings. |
-   | Later workloads requiring a separate check | OneTimeSecret and the T3 Relay application through their `app-template` values. | PostgreSQL and its initdb Job, the T3 Relay database, Reloader, Pocket ID operator, Homepage, Forgejo, Hermes leader, Verdaccio, ARC runner Pods, the Cursor agent StatefulSet and local-path-provisioner. Verify representative Pods for scaled-to-zero workloads and fix the provisioner through its owning repo. |
+   | Later workloads already compliant in the baseline | Atuin, Jellyfin, Plex and Vaultwarden through their `app-template` values, and Coder through `extraTemplates`. Include Vaultwarden's Jobs and backup CronJob in selector tests. Verify current coverage before enabling any of these bindings. | — |
+   | Later workloads requiring a separate check | OneTimeSecret and the T3 Relay application through their `app-template` values, and Forgejo through `extraDeploy`. The Forgejo binding leaves the opt-in backup CronJob unselected. | PostgreSQL and its initdb Job, the T3 Relay database, Reloader, Pocket ID operator, Homepage, Hermes leader, Verdaccio, ARC runner Pods, the Cursor agent StatefulSet and local-path-provisioner. Verify representative Pods for scaled-to-zero workloads and fix the provisioner through its owning repo. |
    | Networking workloads | — | Tailscale operator, proxies and DNS nameserver; Cloudflare operator and `homelab-public` cloudflared. Give each a separate binding. DNS nameserver and cloudflared need supported resource configuration before enforcement. |
 
    For Hermes, the platform retains binding ownership because the roster

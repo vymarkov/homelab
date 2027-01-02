@@ -59,18 +59,21 @@ while IFS= read -r binding; do
 done < <(yq -N -o=json -I0 'select(.kind == "ValidatingAdmissionPolicyBinding")' <<<"$built")
 
 version() { awk -v r="resource \"helm_release\" \"$2\"" 'index($0, r) {f = 1} f && $1 == "version" {gsub(/"/, "", $3); print $3; exit}' "$1"; }
-render() { local out=$1; shift; helm template "$@" >"$work/$out.yaml" 2>"$work/$out.err"; }
+# Run from $work: a repo-root folder named like a chart (coder/) hides the repo chart.
+render() { local out=$1; shift; (cd "$work" && helm template "$@") >"$work/$out.yaml" 2>"$work/$out.err"; }
 argo_row() {
   local out=$1 app=$2 repo
   shift 2
   repo=$(row "$app" chartRepo)
   local ref=("$(row "$app" chart)" --repo "$repo")
   [[ $repo == https://* ]] || ref=("oci://$repo/$(row "$app" chart)")
+  # clusterParams rows get global.* from the ApplicationSet (ADR-037).
+  [[ $(row "$app" clusterParams) == true ]] && set -- --set global.baseDomain=example.test "$@"
   render "$out" "$app" "${ref[@]}" --version "$(row "$app" chartVersion)" -n "$(row "$app" namespace)" \
-    -f "$(row "$app" valuesPath)/$(row "$app" valueFile)" "$@"
+    -f "$PWD/$(row "$app" valuesPath)/$(row "$app" valueFile)" "$@"
 }
 
-v=terraform/helm-values
+v=$PWD/terraform/helm-values
 esop=$(awk -F'"' '/eso_sops_provider_chart_version *=/ {print $2}' terraform/eso-sops-provider.tf)
 declare -A pids
 render argocd argocd argo-cd --repo https://argoproj.github.io/argo-helm --version "$(version terraform/argocd.tf argocd)" -n argocd --set dex.enabled=false -f "$v/argocd-resources.yaml" & pids[argocd]=$!
@@ -81,17 +84,24 @@ argo_row cnpg-operator platform-cnpg-operator & pids[cnpg-operator]=$!
 argo_row arc-controller platform-gha-runner-scale-set-controller & pids[arc-controller]=$!
 argo_row arc-runners self-hosted-github-runners & pids[arc-runners]=$!
 
-declare -A app_rows=([pocket-id]=platform-pocket-id [atuin]=app-atuin [jellyfin]=app-jellyfin [plex]=app-plex [vaultwarden]=app-vaultwarden [onetimesecret]=app-onetimesecret [t3-relay]=app-t3-relay)
+declare -A app_rows=([pocket-id]=platform-pocket-id [atuin]=app-atuin [jellyfin]=app-jellyfin [plex]=app-plex [vaultwarden]=app-vaultwarden [onetimesecret]=app-onetimesecret [t3-relay]=app-t3-relay [forgejo]=app-forgejo [coder]=platform-coder)
 for service in "${!app_rows[@]}"; do
-  args=(-f "argocd/apps/$service/values-resource-policy.yaml")
+  args=(-f "$PWD/argocd/apps/$service/values-resource-policy.yaml")
   if [[ $service == jellyfin || $service == plex ]]; then
-    args+=(-f "argocd/apps/$service/values-k3d.yaml")
+    args+=(-f "$PWD/argocd/apps/$service/values-k3d.yaml")
   fi
   argo_row "$service" "${app_rows[$service]}" "${args[@]}" & pids[$service]=$!
 done
 for service in "${!pids[@]}"; do
   wait "${pids[$service]}" || fail "helm template $service: $(cat "$work/$service.err")"
 done
+
+# values-backup.yaml replaces extraDeploy, so it must keep the binding item too.
+f=$PWD/argocd/apps/forgejo
+argo_row forgejo-backup app-forgejo -f "$f/values-k3d.yaml" -f "$f/values-backup.yaml" -f "$f/values-resource-policy.yaml" ||
+  fail "helm template forgejo-backup: $(cat "$work/forgejo-backup.err")"
+[[ $(yq 'select(.kind == "ValidatingAdmissionPolicyBinding") | .metadata.name' "$work/forgejo-backup.yaml") == require-pod-resources-forgejo ]] ||
+  fail "values-backup.yaml drops the Forgejo binding"
 
 # ARC generates the listener Pod from the scale-set CR rather than a workload
 # template. These are the labels assigned by ARC 0.15.1's resource builder.

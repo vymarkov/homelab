@@ -120,6 +120,12 @@ pocketIdOidc:
       secret:
         name: coder-oidc
         storeClientSecret: {{ ne (toString .Values.global.pocketIdStoreClientSecret) "false" }}
+# ADR-060 service binding, empty until values-resource-policy.yaml sets it.
+# A map key, not a list item: Helm replaces lists across value files, so the
+# opt-in layer sets only this key and keeps the Pocket ID CRs above.
+resourcePolicy:
+  binding: ""
 extraTemplates:
   - '{{ tpl .Values.pocketIdOidc.group . }}'
   - '{{ tpl .Values.pocketIdOidc.client . }}'
+  - '{{ tpl .Values.resourcePolicy.binding . }}'
